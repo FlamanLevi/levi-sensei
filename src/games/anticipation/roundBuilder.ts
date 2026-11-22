@@ -5,6 +5,7 @@ import {
   hasCuratedNesMotif,
   hasCuratedNesPicture,
   hasDirectNesPicture,
+  resolveCuratedMotifKey,
   resolveCuratedNesStrokes,
 } from './nesVectorBank';
 import { encodeCompactStrokes } from './sketchVectorizer';
@@ -62,7 +63,7 @@ export function buildWordMask(english: string): {
   const trimmed = (english || '').trim();
   const lettersOnly = trimmed.replace(/[^a-zA-Z]/g, '').toUpperCase();
   const maskedChars = trimmed.split('').map((ch) => {
-    if (/[a-zA-Z]/.test(ch)) return '-';
+    if (/[a-zA-Z]/.test(ch)) return '_';
     if (ch === ' ') return ' ';
     return ch;
   });
@@ -177,9 +178,14 @@ export function buildAnticipationRounds(
   const prioritizedTargets = [...directPool, ...picturePool, ...glyphPool, ...otherPool];
 
   const selectedTargets: VocabularyItem[] = [];
-  for (let i = 0; i < desiredRounds; i++) {
-    if (prioritizedTargets.length === 0) break;
-    selectedTargets.push(prioritizedTargets[i % prioritizedTargets.length]);
+  if (prioritizedTargets.length > 0) {
+    while (selectedTargets.length < desiredRounds) {
+      const cycle = selectedTargets.length === 0 ? prioritizedTargets : shuffleArray(prioritizedTargets);
+      for (const item of cycle) {
+        if (selectedTargets.length >= desiredRounds) break;
+        selectedTargets.push(item);
+      }
+    }
   }
 
   const drawCompletionMs = Math.max(5000, (settings.drawCompletionSeconds || 11) * 1000);
@@ -193,8 +199,10 @@ export function buildAnticipationRounds(
 
   return selectedTargets.map((targetWord, roundIndex) => {
     const targetNorm = normalizeGuessAnswer(targetWord.english);
+    const targetMotifKey = resolveCuratedMotifKey(targetWord.english);
 
-    // Prefer same-category distractors with similar length first (shuffled within length proximity) so mask doesn't spoil choice
+    // Prefer same-category distractors with similar length AND a different visual motif first
+    // so students never get unfair 4-choice rounds where wrong options draw the exact same sketch.
     const targetLen = targetNorm.length;
     const rankClose = (arr: VocabularyItem[]) =>
       shuffleArray(arr).sort((a, b) => {
@@ -203,20 +211,37 @@ export function buildAnticipationRounds(
         return Math.floor(diffA / 3) - Math.floor(diffB / 3);
       });
 
-    const sameCatDistractors = rankClose(
+    const isDifferentMotif = (d: VocabularyItem) => {
+      if (!targetMotifKey) return true;
+      const dMotif = resolveCuratedMotifKey(d.english);
+      return !dMotif || dMotif !== targetMotifKey;
+    };
+
+    const sameCatDiffMotif = rankClose(
       distractorUniverse.filter(
-        (d) => normalizeGuessAnswer(d.english) !== targetNorm && d.category === targetWord.category
+        (d) =>
+          normalizeGuessAnswer(d.english) !== targetNorm &&
+          d.category === targetWord.category &&
+          isDifferentMotif(d)
       )
     );
-    const otherDistractors = rankClose(
+    const otherDiffMotif = rankClose(
       distractorUniverse.filter(
-        (d) => normalizeGuessAnswer(d.english) !== targetNorm && d.category !== targetWord.category
+        (d) =>
+          normalizeGuessAnswer(d.english) !== targetNorm &&
+          d.category !== targetWord.category &&
+          isDifferentMotif(d)
+      )
+    );
+    const sameMotifFallback = rankClose(
+      distractorUniverse.filter(
+        (d) => normalizeGuessAnswer(d.english) !== targetNorm && !isDifferentMotif(d)
       )
     );
 
     const distractors: VocabularyItem[] = [];
     const seenOptNorm = new Set<string>([targetNorm]);
-    for (const cand of [...sameCatDistractors, ...otherDistractors]) {
+    for (const cand of [...sameCatDiffMotif, ...otherDiffMotif, ...sameMotifFallback]) {
       if (distractors.length >= 3) break;
       const norm = normalizeGuessAnswer(cand.english);
       if (!seenOptNorm.has(norm)) {

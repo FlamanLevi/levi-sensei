@@ -4,7 +4,7 @@ import { useClassroom } from '@/context/ClassroomContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { RubyText } from '@/components/common/RubyText';
 import { getServerTime } from '@/services/rtdbSafe';
-import { generateSketchVector, SketchPoint, SketchVectorData } from './sketchVectorizer';
+import { generateSketchVector, SketchDot, SketchVectorData } from './sketchVectorizer';
 import {
   AnticipationCanvasStyle,
   AnticipationRevealedCard,
@@ -62,7 +62,7 @@ function formatProgressiveMask(
   return rawMask
     .split('')
     .map((ch) => {
-      if (ch !== '-' && ch !== '_') return ch;
+      if (ch !== '_') return ch;
       seenLetters++;
       if (seenLetters === 1 && elapsedRatio >= 0.55 && firstHint) return firstHint;
       if (seenLetters === 2 && elapsedRatio >= 1.0 && secondHint) return secondHint;
@@ -173,6 +173,7 @@ export const SketchCanvas: React.FC<SketchCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const vectorRef = useRef<SketchVectorData | null>(null);
   const [vectorVersion, setVectorVersion] = useState(0);
+  const [resizeVersion, setResizeVersion] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -219,6 +220,7 @@ export const SketchCanvas: React.FC<SketchCanvasProps> = ({
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
+        setResizeVersion((v) => v + 1);
       }
     };
 
@@ -293,9 +295,14 @@ export const SketchCanvas: React.FC<SketchCanvasProps> = ({
           const toY = (ny: number) => offY + ny * drawSize;
 
           // A. Pre-plotted gleaming unnumbered 3D Pearl Guide Dots in CONNECT_DOTS mode (pure NES match: image.png & image_2.png)
-          if (drawStyle === 'CONNECT_DOTS' && vec.dots.length > 0) {
-            const dots: SketchPoint[] = vec.dots;
+          // Dots are cleanly absorbed as the pencil reaches each vertex's normalized arc-length `atLen`.
+          if (drawStyle === 'CONNECT_DOTS' && !isRevealed && vec.dots.length > 0) {
+            const dots: SketchDot[] = vec.dots;
             dots.forEach((pt) => {
+              const threshold = typeof pt.atLen === 'number' ? pt.atLen : 1;
+              if (rawProgress >= 0.995 || (rawProgress > 0.01 && threshold <= rawProgress + 0.005)) {
+                return;
+              }
               const dx = toX(pt.x);
               const dy = toY(pt.y);
               const r = compact ? 3.2 : 4.2;
@@ -444,6 +451,7 @@ export const SketchCanvas: React.FC<SketchCanvasProps> = ({
     isFeatureDots,
     compact,
     vectorVersion,
+    resizeVersion,
   ]);
 
   const showHintChips = !compact && !isRevealed;
@@ -605,7 +613,15 @@ export const SketchCanvas: React.FC<SketchCanvasProps> = ({
                   className="mt-3 px-4 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer"
                 >
                   <Volume2 size={16} />
-                  <span>{t('Hear English Audio', '英語をきく')}</span>
+                  <span>
+                    {language === 'ja' ? (
+                      <>
+                        <ruby>英語<rt>えいご</rt></ruby>をきく
+                      </>
+                    ) : (
+                      'Hear English Audio'
+                    )}
+                  </span>
                 </button>
               )}
             </div>

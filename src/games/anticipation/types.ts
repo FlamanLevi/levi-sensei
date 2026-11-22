@@ -379,6 +379,7 @@ export interface AnticipationDiceEvent {
   roundIndex: number;
   rollerId: string;
   rollerName: string;
+  tokenId?: string;
   pieceId: PiecePresetId;
   steps: number;
   fromSpace: number;
@@ -422,6 +423,7 @@ export interface AnticipationResponsePayload {
  * Mandatory penalty floor matching GEMINI.md §2 (speed quizzes forbid spam clicking).
  */
 export const ANTICIPATION_WRONG_LOCKOUT_MS = 2500;
+export const PUZZLE_PIECE_BONUS_POINTS = 200;
 
 /**
  * Deterministic 32-bit FNV-1a answer hash so client iPads can verify 4-choice & spelling guesses

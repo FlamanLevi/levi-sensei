@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
+import { soundEffects } from '@/services/soundEffects';
 import {
   AnticipationBoardToken,
   AnticipationDiceEvent,
@@ -14,6 +15,7 @@ interface SpiralBoardProps {
   tokens: Record<string, AnticipationBoardToken>;
   lastDiceEvent?: AnticipationDiceEvent | null;
   highlightTokenId?: string;
+  playDiceSound?: boolean;
 }
 
 const TONE_FILL: Record<SpiralColorTone, string> = {
@@ -23,12 +25,51 @@ const TONE_FILL: Record<SpiralColorTone, string> = {
   pink: '#fb7185',
 };
 
+const NesDieFace: React.FC<{ steps: number }> = ({ steps }) => {
+  const pips = Math.max(1, Math.min(3, steps));
+  const coords: [number, number][] =
+    pips === 1
+      ? [[12, 12]]
+      : pips === 2
+      ? [
+          [7, 7],
+          [17, 17],
+        ]
+      : [
+          [7, 7],
+          [12, 12],
+          [17, 17],
+        ];
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" className="shrink-0 drop-shadow-xs">
+      <rect x="2" y="2" width="20" height="20" rx="4" fill="#fef08a" stroke="#0f172a" strokeWidth="2" />
+      {coords.map(([cx, cy], idx) => (
+        <circle key={idx} cx={cx} cy={cy} r="2.2" fill="#0f172a" />
+      ))}
+    </svg>
+  );
+};
+
 export const SpiralBoard: React.FC<SpiralBoardProps> = ({
   tokens,
   lastDiceEvent,
   highlightTokenId,
+  playDiceSound = true,
 }) => {
   const { t, language } = useLanguage();
+  const lastSoundTsRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!playDiceSound || !lastDiceEvent?.timestamp) return;
+    if (lastSoundTsRef.current === lastDiceEvent.timestamp) return;
+    lastSoundTsRef.current = lastDiceEvent.timestamp;
+    soundEffects.playDiceRattle();
+    const timer = setTimeout(() => {
+      soundEffects.playDiceLand();
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [lastDiceEvent?.timestamp, playDiceSound]);
+
   const tokenList = Object.values(tokens || {}).sort((a, b) => b.spaceIndex - a.spaceIndex);
 
   // Group tokens by space index so co-located tokens spread in a tiny fan instead of overlapping
@@ -57,14 +98,21 @@ export const SpiralBoard: React.FC<SpiralBoardProps> = ({
 
         {lastDiceEvent ? (
           <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1 whitespace-nowrap shrink-0 shadow-xs animate-in zoom-in-95 duration-150">
+            <NesDieFace steps={lastDiceEvent.steps} />
             <span>{PIECE_PRESETS[lastDiceEvent.pieceId]?.emoji || '🎲'}</span>
             <span>+{lastDiceEvent.steps}</span>
             {lastDiceEvent.hitWarp && <span>🚀 WARP!</span>}
-            {lastDiceEvent.hitPuzzle && <span>🧩 +1</span>}
+            {lastDiceEvent.hitPuzzle && <span>🧩 +200</span>}
           </span>
         ) : (
           <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-            {t('+1–3 / solve', '1〜3マス前進')}
+            {language === 'ja' ? (
+              <>
+                1〜3マス<ruby>前進<rt>ぜんしん</rt></ruby>
+              </>
+            ) : (
+              t('+1–3 / solve', '1〜3マス前進')
+            )}
           </span>
         )}
       </div>
@@ -157,7 +205,9 @@ export const SpiralBoard: React.FC<SpiralBoardProps> = ({
               const offsetDist = list.length > 1 ? 10 : 0;
               const tx = node.x + Math.cos(angle) * offsetDist;
               const ty = node.y + Math.sin(angle) * offsetDist;
-              const isHighlighted = tk.id === highlightTokenId;
+              const isHighlighted =
+                Boolean(highlightTokenId) &&
+                (tk.id === highlightTokenId || tk.pieceId === highlightTokenId);
 
               return (
                 <g
@@ -197,7 +247,8 @@ export const SpiralBoard: React.FC<SpiralBoardProps> = ({
             <div
               key={tk.id}
               className={`px-2 py-1.5 rounded-xl border flex flex-col gap-0.5 text-[11px] min-w-0 ${
-                tk.id === highlightTokenId
+                Boolean(highlightTokenId) &&
+                (tk.id === highlightTokenId || tk.pieceId === highlightTokenId)
                   ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400'
                   : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
               }`}

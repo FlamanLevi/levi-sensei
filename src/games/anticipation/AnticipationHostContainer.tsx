@@ -45,7 +45,6 @@ import {
   DEFAULT_ANTICIPATION_SETTINGS,
   PIECE_PRESETS,
   SPIRAL_GOAL_INDEX,
-  SPIRAL_NODES,
 } from './types';
 
 export type AnticipationHostStep = 'SETUP' | 'LOBBY' | 'PLAYING' | 'GAME_OVER';
@@ -121,10 +120,6 @@ export const AnticipationHostContainer: React.FC<AnticipationHostContainerProps>
     addBots,
     clearBots,
   } = useAnticipationRoom();
-
-  const isDarkHost =
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
-  void isDarkHost;
 
   useEffect(() => {
     ensureCluesLoaded();
@@ -386,8 +381,8 @@ export const AnticipationHostContainer: React.FC<AnticipationHostContainerProps>
               </div>
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
                 {t(
-                  'Live progressive sketch & numbered dot reveal for front TV + synced student iPads',
-                  '線のスケッチと点つなぎで単語を予想！テレビと生徒iPadがリアルタイム連動！'
+                  'Live progressive NES sketch & pearl-dot hints for front TV + synced student iPads',
+                  '線のスケッチと白い点ヒントで単語を予想！テレビと生徒iPadがリアルタイム連動！'
                 )}
               </p>
             </div>
@@ -1168,7 +1163,7 @@ export const AnticipationHostContainer: React.FC<AnticipationHostContainerProps>
               <SpiralBoard
                 tokens={antState.tokens || {}}
                 lastDiceEvent={antState.lastDiceEvent}
-                highlightTokenId={antState.lastDiceEvent?.pieceId}
+                highlightTokenId={antState.lastDiceEvent?.tokenId || antState.lastDiceEvent?.pieceId}
               />
             ) : (
               /* Quick Rounds Live Standings Panel */
@@ -1250,12 +1245,9 @@ export const AnticipationHostContainer: React.FC<AnticipationHostContainerProps>
                   )}
                 </div>
 
-                {/* Spiral space preview legend (reused node helper guard so SPIRAL_NODES ref clean) */}
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between shrink-0">
                   <span>{t('Speed + Streak = Bonus Pts', 'スピード＋連続正解でボーナス！')}</span>
-                  <span>
-                    {SPIRAL_NODES.length > 0 ? t('Quick Mode', 'クイック') : ''}
-                  </span>
+                  <span>{t('Quick Mode', 'クイック')}</span>
                 </div>
               </div>
             )}

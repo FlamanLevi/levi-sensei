@@ -32,6 +32,7 @@ import {
   AnticipationSettings,
   DEFAULT_ANTICIPATION_SETTINGS,
   PIECE_ORDER,
+  PUZZLE_PIECE_BONUS_POINTS,
   SPIRAL_GOAL_INDEX,
   advanceSpiralSpace,
   calculateRoundPoints,
@@ -158,11 +159,15 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
     [settings, primaryPool, fallbackPool, activeGrade]
   );
 
+  const poolSignature = `${activeGrade}:${primaryPool.length}:${primaryPool[0]?.id || ''}:${primaryPool[primaryPool.length - 1]?.id || ''}`;
+  const lastPoolSigRef = useRef<string>('');
+
   useEffect(() => {
-    if (fallbackPool.length > 0) {
+    if (fallbackPool.length > 0 && lastPoolSigRef.current !== poolSignature) {
+      lastPoolSigRef.current = poolSignature;
       startNewSession();
     }
-  }, [activeGrade, primaryPool.length]);
+  }, [poolSignature, fallbackPool.length, startNewSession]);
 
   const activeHostRound = rounds[roundIdx] || null;
   const activePublicRound = useMemo(() => {
@@ -263,7 +268,8 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
             : 1 + (roundIdx % 2);
           const adv = advanceSpiralSpace(tk.spaceIndex, steps);
           const collected = [...(tk.collectedPieces || [])];
-          if (adv.puzzlePiece && !collected.includes(adv.puzzlePiece)) {
+          const newlyCollected = Boolean(adv.puzzlePiece && !collected.includes(adv.puzzlePiece));
+          if (newlyCollected && adv.puzzlePiece) {
             collected.push(adv.puzzlePiece);
           }
           next[moverId] = {
@@ -272,12 +278,38 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
             collectedPieces: collected,
             score: tk.score + 1,
           };
+
+          if (didSolve && newlyCollected) {
+            setScore((s) => s + PUZZLE_PIECE_BONUS_POINTS);
+            setLastPoints((p) => (typeof p === 'number' ? p + PUZZLE_PIECE_BONUS_POINTS : p));
+          }
+
+          // Subtle CPU pacing: if player solves slowly (>65% of draw time), 1 CPU rival steps +1
+          if (didSolve && solvedTimeMs! > completionMs * 0.65) {
+            const rivalId = PIECE_ORDER[1 + (roundIdx % (PIECE_ORDER.length - 1))];
+            const rival = next[rivalId];
+            if (rival && rival.spaceIndex < SPIRAL_GOAL_INDEX) {
+              const rivalAdv = advanceSpiralSpace(rival.spaceIndex, 1);
+              const rivalCollected = [...(rival.collectedPieces || [])];
+              if (rivalAdv.puzzlePiece && !rivalCollected.includes(rivalAdv.puzzlePiece)) {
+                rivalCollected.push(rivalAdv.puzzlePiece);
+              }
+              next[rivalId] = {
+                ...rival,
+                spaceIndex: rivalAdv.nextSpace,
+                collectedPieces: rivalCollected,
+                score: rival.score + 1,
+              };
+            }
+          }
+
           tokensRef.current = next;
           setTokens(next);
           setLastDiceEvent({
             roundIndex: roundIdx,
             rollerId: moverId,
             rollerName: language === 'ja' ? tk.jaName || tk.name : tk.name,
+            tokenId: moverId,
             pieceId: tk.pieceId,
             steps,
             fromSpace: tk.spaceIndex,
@@ -413,11 +445,29 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
                 🏆
               </div>
               <h2 className="text-2xl font-black tracking-tight">
-                {settings.loopMode === 'SPIRAL_BOARD' && boardLeader
-                  ? boardLeader.id === 'shoes'
-                    ? t('Spiral Champion! Amazing!', 'スパイラル優勝！おめでとう！')
-                    : t('Great Sketch Challenge!', 'スケッチ対決おつかれさま！')
-                  : t('Sketch Challenge Complete!', 'スケッチ練習クリア！')}
+                {settings.loopMode === 'SPIRAL_BOARD' && boardLeader ? (
+                  boardLeader.id === 'shoes' ? (
+                    language === 'ja' ? (
+                      <>
+                        スパイラル<ruby>優勝<rt>ゆうしょう</rt></ruby>！おめでとう！
+                      </>
+                    ) : (
+                      'Spiral Champion! Amazing!'
+                    )
+                  ) : language === 'ja' ? (
+                    <>
+                      スケッチ<ruby>対決<rt>たいけつ</rt></ruby>おつかれさま！
+                    </>
+                  ) : (
+                    'Great Sketch Challenge!'
+                  )
+                ) : language === 'ja' ? (
+                  <>
+                    スケッチ<ruby>練習<rt>れんしゅう</rt></ruby>クリア！
+                  </>
+                ) : (
+                  'Sketch Challenge Complete!'
+                )}
               </h2>
               {earnedXpGold && (
                 <div className="mt-2 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 font-black text-xs">
@@ -571,7 +621,7 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
           </button>
 
           {settings.loopMode === 'SPIRAL_BOARD' && (
-            <span className="lg:hidden px-2 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono font-black text-xs whitespace-nowrap">
+            <span className="md:hidden px-2 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono font-black text-xs whitespace-nowrap">
               👟 {tokens.shoes?.spaceIndex || 0}/{SPIRAL_GOAL_INDEX}
             </span>
           )}
@@ -593,13 +643,23 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
           >
             <Clock size={12} />
             <span>
-              {phase === 'ROUND_REVEAL'
-                ? t('REVEAL', '発表')
-                : isTimedCutoff
-                ? `${remainingSec}s`
-                : isSketchDone
-                ? `∞ ${t('Complete!', 'かんせい！')}`
-                : `∞ ${t('Drawing...', 'お絵かき中')}`}
+              {phase === 'ROUND_REVEAL' ? (
+                language === 'ja' ? (
+                  <ruby>発表<rt>はっぴょう</rt></ruby>
+                ) : (
+                  'REVEAL'
+                )
+              ) : isTimedCutoff ? (
+                `${remainingSec}s`
+              ) : isSketchDone ? (
+                `∞ ${t('Complete!', 'かんせい！')}`
+              ) : language === 'ja' ? (
+                <>
+                  ∞ お<ruby>絵<rt>え</rt></ruby>かき<ruby>中<rt>ちゅう</rt></ruby>
+                </>
+              ) : (
+                '∞ Drawing...'
+              )}
             </span>
           </span>
 
@@ -624,7 +684,15 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
               className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shadow-sm whitespace-nowrap"
             >
               <Eye size={14} />
-              <span>{t('Show Answer', '答えを見る')}</span>
+              <span>
+                {language === 'ja' ? (
+                  <>
+                    <ruby>答<rt>こた</rt></ruby>えを<ruby>見<rt>み</rt></ruby>る
+                  </>
+                ) : (
+                  'Show Answer'
+                )}
+              </span>
             </button>
           )}
           {phase === 'ROUND_REVEAL' && (
@@ -675,14 +743,14 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
         <div
           className={`grid grid-cols-1 gap-2.5 flex-1 min-h-0 overflow-hidden ${
             settings.loopMode === 'SPIRAL_BOARD'
-              ? 'lg:grid-cols-12'
+              ? 'md:grid-cols-12'
               : 'md:grid-cols-12'
           }`}
         >
           <div
             className={
               settings.loopMode === 'SPIRAL_BOARD'
-                ? 'lg:col-span-5 min-h-[190px] lg:min-h-0'
+                ? 'md:col-span-5 min-h-[190px] md:min-h-0'
                 : 'md:col-span-6 min-h-[210px] md:min-h-0'
             }
           >
@@ -717,7 +785,7 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
           <div
             className={
               settings.loopMode === 'SPIRAL_BOARD'
-                ? 'lg:col-span-4 min-h-0'
+                ? 'md:col-span-4 min-h-0'
                 : 'md:col-span-6 min-h-0'
             }
           >
@@ -729,13 +797,14 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
               incorrectAttempts={incorrectAttempts}
               pointsEarned={lastPoints}
               elapsedMs={elapsedMs}
+              disableKeyboard={isSettingsOpen || isInstructionsOpen}
               onSubmitCorrect={handleCorrectGuess}
               onWrongAttempt={(next) => setIncorrectAttempts(next)}
             />
           </div>
 
           {settings.loopMode === 'SPIRAL_BOARD' && (
-            <div className="hidden lg:block lg:col-span-3 min-h-0">
+            <div className="hidden md:block md:col-span-3 min-h-0">
               <SpiralBoard
                 tokens={tokens}
                 lastDiceEvent={lastDiceEvent}
@@ -748,7 +817,15 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center p-8 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800">
             <div className="text-4xl mb-2 animate-bounce">🎨</div>
-            <p className="font-black">{t('Preparing vocabulary deck...', '単語カードを準備中...')}</p>
+            <p className="font-black">
+              {language === 'ja' ? (
+                <>
+                  <ruby>単語<rt>たんご</rt></ruby>カードを<ruby>準備中<rt>じゅんびちゅう</rt></ruby>...
+                </>
+              ) : (
+                'Preparing vocabulary deck...'
+              )}
+            </p>
           </div>
         </div>
       )}
@@ -757,8 +834,14 @@ export const AnticipationSoloContainer: React.FC<AnticipationSoloContainerProps>
         isOpen={isSettingsOpen}
         settings={settings}
         onChange={(next) => {
+          const needsRebuild =
+            next.roundCount !== settings.roundCount ||
+            next.loopMode !== settings.loopMode ||
+            next.inputMode !== settings.inputMode;
           setSettings(next);
-          startNewSession(next);
+          if (needsRebuild) {
+            startNewSession(next);
+          }
         }}
         onClose={() => setIsSettingsOpen(false)}
         showHostOptions={false}

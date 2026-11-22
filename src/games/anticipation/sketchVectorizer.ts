@@ -6,10 +6,14 @@ export interface SketchPoint {
   y: number; // Normalized 0..1
 }
 
+export interface SketchDot extends SketchPoint {
+  atLen?: number; // Normalized 0..1 cumulative stroke progress where dot is absorbed
+}
+
 export interface SketchVectorData {
   key: string;
   strokes: SketchPoint[][];
-  dots: SketchPoint[];
+  dots: SketchDot[];
   source: 'NES_CURATED' | 'IMAGE_SILHOUETTE' | 'FALLBACK_VECTOR';
   pointCount: number;
 }
@@ -106,24 +110,49 @@ function simplifyPolyline(points: SketchPoint[], epsilon: number): SketchPoint[]
 }
 
 /**
- * Extracts clean guide dots directly along the polygonal vertices of each stroke
- * (preserving sequential corner order like NES Anticipation pearl dots in image.png / image_2.png,
- * deduplicating near-overlapping endpoints so dots stay readable).
+ * Extracts clean guide dots across ALL strokes using stratified vertex sampling,
+ * recording normalized cumulative arc-length `atLen` (0..1) so the NES pencil
+ * cleanly connects and absorbs each pearl dot as it passes over it.
  */
-function extractDotsFromStrokes(strokes: SketchPoint[][], maxDots = 24): SketchPoint[] {
-  const dots: SketchPoint[] = [];
-  const minSpacing = 0.046;
+function extractDotsFromStrokes(strokes: SketchPoint[][], maxDots = 24): SketchDot[] {
+  let totalLen = 0;
+  const strokeVerts: { pt: SketchPoint; atLenAbs: number }[][] = [];
 
   for (const stroke of strokes) {
+    const verts: { pt: SketchPoint; atLenAbs: number }[] = [];
     for (let i = 0; i < stroke.length; i++) {
-      if (dots.length >= maxDots) break;
-      const pt = stroke[i];
-      const tooClose = dots.some((d) => Math.hypot(d.x - pt.x, d.y - pt.y) < minSpacing);
+      if (i > 0) {
+        totalLen += Math.hypot(stroke[i].x - stroke[i - 1].x, stroke[i].y - stroke[i - 1].y);
+      }
+      verts.push({ pt: stroke[i], atLenAbs: totalLen });
+    }
+    if (verts.length > 0) {
+      strokeVerts.push(verts);
+    }
+  }
+
+  if (strokeVerts.length === 0) return [];
+  const safeTotal = Math.max(1e-5, totalLen);
+  const dots: SketchDot[] = [];
+  const minSpacing = 0.046;
+
+  // Round-robin across strokes (start/end/mid vertices first) so multi-stroke sketches
+  // never leave later strokes completely undotted when hitting maxDots.
+  const maxVertsInAnyStroke = Math.max(...strokeVerts.map((v) => v.length));
+  for (let vi = 0; vi < maxVertsInAnyStroke && dots.length < maxDots; vi++) {
+    for (let si = 0; si < strokeVerts.length && dots.length < maxDots; si++) {
+      const verts = strokeVerts[si];
+      if (vi >= verts.length) continue;
+      const cand = verts[vi];
+      const tooClose = dots.some((d) => Math.hypot(d.x - cand.pt.x, d.y - cand.pt.y) < minSpacing);
       if (!tooClose) {
-        dots.push(pt);
+        dots.push({
+          x: cand.pt.x,
+          y: cand.pt.y,
+          atLen: +(cand.atLenAbs / safeTotal).toFixed(4),
+        });
       }
     }
-    if (dots.length >= maxDots) break;
   }
 
   return dots;
@@ -269,15 +298,35 @@ function extractOuterSilhouetteFromImage(img: HTMLImageElement): SketchVectorDat
   }
 
   const total = GRID * GRID;
-  // Determine corner paper background color (avg of 4 corners if opaque)
-  const bgR = data[0];
-  const bgG = data[1];
-  const bgB = data[2];
+  // Inspect all 4 corners: if >=2 corners are transparent, classify background strictly by alpha
+  // so opaque black ink outlines on transparent PNGs are NEVER eroded against (0,0,0,0)!
+  const cornerIndices = [0, GRID - 1, (GRID - 1) * GRID, total - 1];
+  let transparentCorners = 0;
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let opaqueCorners = 0;
+  for (const ci of cornerIndices) {
+    const p = ci * 4;
+    if (data[p + 3] < 45) {
+      transparentCorners++;
+    } else {
+      opaqueCorners++;
+      sumR += data[p];
+      sumG += data[p + 1];
+      sumB += data[p + 2];
+    }
+  }
+  const useAlphaOnlyBg = transparentCorners >= 2 || opaqueCorners === 0;
+  const bgR = opaqueCorners > 0 ? Math.round(sumR / opaqueCorners) : 255;
+  const bgG = opaqueCorners > 0 ? Math.round(sumG / opaqueCorners) : 255;
+  const bgB = opaqueCorners > 0 ? Math.round(sumB / opaqueCorners) : 255;
 
   const isBgCandidate = (idx: number): boolean => {
     const p = idx * 4;
     const a = data[p + 3];
     if (a < 45) return true;
+    if (useAlphaOnlyBg) return false;
     const dist =
       Math.abs(data[p] - bgR) +
       Math.abs(data[p + 1] - bgG) +
@@ -465,7 +514,10 @@ export async function generateSketchVector(
   precomputedEncoded?: string | null
 ): Promise<SketchVectorData> {
   const cleanUrl = (imageUrl || '').trim();
-  const cacheKey = `${precomputedEncoded ? 'vec' : cleanUrl || 'none'}::${word.english.toLowerCase()}`;
+  const vecHash = precomputedEncoded ? hashSeed(precomputedEncoded).toString(16) : '';
+  const cacheKey = precomputedEncoded
+    ? `vec::${word.id || ''}::${vecHash}`
+    : `${cleanUrl || 'none'}::${word.id || ''}::${(word.english || '').toLowerCase()}`;
 
   const cached = vectorCache.get(cacheKey);
   if (cached) return cached;

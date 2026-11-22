@@ -104,6 +104,15 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
     return () => clearInterval(timer);
   }, [currentRound, isRevealed]);
 
+  // Update optimistic score to authoritative host-computed score (includes first-solver & puzzle bonus) on reveal
+  useEffect(() => {
+    if (!currentRound || !isRevealed) return;
+    const authoritativePts = player.answers?.[currentRound.roundIndex]?.pointsEarned;
+    if (typeof authoritativePts === 'number' && authoritativePts > 0) {
+      setEarnedPoints(authoritativePts);
+    }
+  }, [currentRound, isRevealed, player.answers]);
+
   const handleSubmitCorrect = useCallback(
     async ({
       optionId,
@@ -164,10 +173,22 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 max-w-md w-full text-center border-3 border-amber-300 dark:border-amber-700 shadow-2xl">
           <div className="text-5xl mb-3 animate-bounce">✏️</div>
           <h2 className="text-xl font-black text-slate-900 dark:text-white">
-            {t('Get Ready for Sketching!', 'お絵かきタイムの準備中！')}
+            {language === 'ja' ? (
+              <>
+                お<ruby>絵<rt>え</rt></ruby>かきタイムの<ruby>準備中<rt>じゅんびちゅう</rt></ruby>！
+              </>
+            ) : (
+              'Get Ready for Sketching!'
+            )}
           </h2>
           <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
-            {t('Watch the front TV and wait for the next word...', '前のテレビを見て、次のスケッチを待ってね！')}
+            {language === 'ja' ? (
+              <>
+                <ruby>前<rt>まえ</rt></ruby>のテレビを<ruby>見<rt>み</rt></ruby>て、<ruby>次<rt>つぎ</rt></ruby>のスケッチを<ruby>待<rt>ま</rt></ruby>ってね！
+              </>
+            ) : (
+              'Watch the front TV and wait for the next word...'
+            )}
           </p>
         </div>
       </div>
@@ -233,13 +254,23 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
           >
             <Clock size={12} />
             <span>
-              {isRevealed
-                ? t('Reveal', '発表')
-                : isTimedCutoff
-                ? `${remainingSec}s`
-                : isSketchDone
-                ? `∞ ${t('Complete', 'かんせい')}`
-                : `∞ ${t('Drawing', '描画中')}`}
+              {isRevealed ? (
+                language === 'ja' ? (
+                  <ruby>発表<rt>はっぴょう</rt></ruby>
+                ) : (
+                  'Reveal'
+                )
+              ) : isTimedCutoff ? (
+                `${remainingSec}s`
+              ) : isSketchDone ? (
+                `∞ ${t('Complete', 'かんせい')}`
+              ) : language === 'ja' ? (
+                <>
+                  ∞ <ruby>描画中<rt>びょうがちゅう</rt></ruby>
+                </>
+              ) : (
+                '∞ Drawing'
+              )}
             </span>
           </span>
           <button
@@ -256,7 +287,9 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
             className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 font-black text-xs flex items-center gap-1 cursor-pointer"
           >
             <LogOut size={13} />
-            <span className="hidden sm:inline">{t('Leave', '退出')}</span>
+            <span className="hidden sm:inline">
+              {language === 'ja' ? <ruby>退出<rt>たいしゅつ</rt></ruby> : 'Leave'}
+            </span>
           </button>
         </div>
       </div>
@@ -270,7 +303,7 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
               compact
               roundIndex={currentRound.roundIndex}
               wordId={currentRound.wordId}
-              wordHintEnglish={currentRound.revealedCard?.english || currentRound.categoryKey}
+              wordHintEnglish={currentRound.categoryKey}
               categoryKey={currentRound.categoryKey}
               categoryNameEn={currentRound.categoryNameEn}
               categoryNameJa={currentRound.categoryNameJa}
@@ -298,7 +331,15 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
             <div className="px-3 py-1.5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-black shrink-0">
               <span className="flex items-center gap-1.5">
                 <span>{piecePreset.emoji}</span>
-                <span>{t('Board Space:', 'ボード位置:')}</span>
+                <span>
+                  {language === 'ja' ? (
+                    <>
+                      ボード<ruby>位置<rt>いち</rt></ruby>:
+                    </>
+                  ) : (
+                    'Board Space:'
+                  )}
+                </span>
                 <span className="font-mono text-indigo-600 dark:text-indigo-400">
                   {myBoardToken.spaceIndex} / {SPIRAL_GOAL_INDEX}
                 </span>
@@ -320,6 +361,7 @@ export const AnticipationStudentContainer: React.FC<AnticipationStudentContainer
             incorrectAttempts={incorrectAttempts}
             pointsEarned={earnedPoints}
             elapsedMs={elapsedMs}
+            disableKeyboard={isInstructionsOpen}
             onSubmitCorrect={handleSubmitCorrect}
             onWrongAttempt={(next) => setIncorrectAttempts(next)}
           />

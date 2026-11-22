@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { OPTION_STYLES, EnglishReadingAid } from '@/games/quiz/types';
 import { useLanguage } from '@/context/LanguageContext';
 import { soundEffects } from '@/services/soundEffects';
@@ -40,6 +40,7 @@ interface GuessingDeckProps {
   incorrectAttempts: number;
   pointsEarned?: number;
   elapsedMs: number;
+  disableKeyboard?: boolean;
   onSubmitCorrect: (payload: { optionId?: string; guessText?: string; incorrectAttempts: number }) => void;
   onWrongAttempt: (nextAttempts: number) => void;
 }
@@ -52,10 +53,11 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
   incorrectAttempts,
   pointsEarned,
   elapsedMs,
+  disableKeyboard = false,
   onSubmitCorrect,
   onWrongAttempt,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [inputMode, setInputMode] = useState<AnticipationEffectiveInputMode>(round.effectiveInputMode);
   const [lockoutUntilMs, setLockoutUntilMs] = useState<number>(0);
   const [lockoutLeftSec, setLockoutLeftSec] = useState<number>(0);
@@ -63,15 +65,23 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
 
   // Spelling state: indices picked from round.letterBank
   const [pickedIndices, setPickedIndices] = useState<number[]>([]);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearPendingTimers = useCallback(() => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  }, []);
 
   // Reset per round
   useEffect(() => {
+    clearPendingTimers();
     setInputMode(round.effectiveInputMode);
     setLockoutUntilMs(0);
     setLockoutLeftSec(0);
     setPickedIndices([]);
     setShakeWrong(false);
-  }, [round.roundIndex, round.wordId, round.effectiveInputMode]);
+    return clearPendingTimers;
+  }, [round.roundIndex, round.wordId, round.effectiveInputMode, clearPendingTimers]);
 
   // Countdown tick during 2.5s mandatory wrong-answer lockout
   useEffect(() => {
@@ -103,7 +113,7 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
     const nextAttempts = incorrectAttempts + 1;
     soundEffects.playIncorrect();
     setShakeWrong(true);
-    setTimeout(() => setShakeWrong(false), 380);
+    timersRef.current.push(setTimeout(() => setShakeWrong(false), 380));
     setLockoutUntilMs(Date.now() + ANTICIPATION_WRONG_LOCKOUT_MS);
     onWrongAttempt(nextAttempts);
   }, [incorrectAttempts, onWrongAttempt]);
@@ -121,7 +131,7 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
 
   const assembledText = pickedIndices.map((idx) => round.letterBank[idx] || '').join('');
 
-  const handleTilePick = (bankIdx: number) => {
+  const handleTilePick = useCallback((bankIdx: number) => {
     if (isDisabled) return;
     if (pickedIndices.includes(bankIdx)) return;
     if (pickedIndices.length >= round.englishLength) return;
@@ -138,26 +148,26 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
         onSubmitCorrect({ guessText: fullGuess, incorrectAttempts });
       } else {
         triggerLockout();
-        setTimeout(() => setPickedIndices([]), 450);
+        timersRef.current.push(setTimeout(() => setPickedIndices([]), 450));
       }
     }
-  };
+  }, [isDisabled, pickedIndices, round.englishLength, round.letterBank, round.roundIndex, round.answerHash, incorrectAttempts, onSubmitCorrect, triggerLockout]);
 
   const handleSubmitSpelling = useCallback(() => {
-    if (isDisabled || assembledText.length === 0) return;
+    if (isDisabled || assembledText.length < round.englishLength) return;
     const isMatch = hashWordAnswer(round.roundIndex, assembledText) === round.answerHash;
     if (isMatch) {
       soundEffects.playCorrect();
       onSubmitCorrect({ guessText: assembledText, incorrectAttempts });
     } else {
       triggerLockout();
-      setTimeout(() => setPickedIndices([]), 450);
+      timersRef.current.push(setTimeout(() => setPickedIndices([]), 450));
     }
-  }, [isDisabled, assembledText, round.roundIndex, round.answerHash, incorrectAttempts, onSubmitCorrect, triggerLockout]);
+  }, [isDisabled, assembledText, round.englishLength, round.roundIndex, round.answerHash, incorrectAttempts, onSubmitCorrect, triggerLockout]);
 
   // Physical keyboard support for laptop/chromebook/iPad folio users in Spelling Mode
   useEffect(() => {
-    if (inputMode !== 'SPELLING_TILES' || isDisabled) return;
+    if (inputMode !== 'SPELLING_TILES' || isDisabled || disableKeyboard) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Backspace') {
         e.preventDefault();
@@ -181,7 +191,7 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [inputMode, isDisabled, pickedIndices, round.letterBank, handleSubmitSpelling]);
+  }, [inputMode, isDisabled, disableKeyboard, pickedIndices, round.letterBank, handleTilePick, handleSubmitSpelling]);
 
   if (solved) {
     return (
@@ -198,7 +208,13 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
           </div>
         )}
         <p className="text-xs font-bold text-emerald-100 mt-2">
-          {t('Wait for round reveal & next sketch!', 'みんなの回答と正解発表を待ってね！')}
+          {language === 'ja' ? (
+            <>
+              みんなの<ruby>回答<rt>かいとう</rt></ruby>と<ruby>正解発表<rt>せいかいはっぴょう</rt></ruby>を<ruby>待<rt>ま</rt></ruby>ってね！
+            </>
+          ) : (
+            'Wait for round reveal & next sketch!'
+          )}
         </p>
       </div>
     );
@@ -214,7 +230,12 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
           <span className="px-2 py-0.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-black text-[11px] sm:text-xs whitespace-nowrap">
-            {round.englishLength} {t('letters', '文字')}
+            {round.englishLength}{' '}
+            {language === 'ja' ? (
+              <ruby>文字<rt>もじ</rt></ruby>
+            ) : (
+              'letters'
+            )}
           </span>
           {showFirstLetterHint && (
             <span className="px-2 py-0.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-300 font-black text-[11px] sm:text-xs flex items-center gap-1 whitespace-nowrap">
@@ -241,7 +262,15 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
               }`}
             >
               <Grid2x2 size={12} />
-              <span>{t('4-Choice', '4択')}</span>
+              <span>
+                {language === 'ja' ? (
+                  <>
+                    4<ruby>択<rt>たく</rt></ruby>
+                  </>
+                ) : (
+                  '4-Choice'
+                )}
+              </span>
             </button>
             <button
               type="button"
@@ -316,32 +345,50 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
         </div>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col justify-between gap-2.5">
-          {/* Letter Slot Tray */}
+          {/* Letter Slot Tray (preserves word spaces & hyphens from round.wordMask) */}
           <div className="flex flex-wrap items-center justify-center gap-1.5 py-2 px-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-            {Array.from({ length: round.englishLength }, (_, slotIdx) => {
-              const char = assembledText[slotIdx];
-              const isFirstHint = !char && slotIdx === 0 && showFirstLetterHint;
-              const isSecondHint = !char && slotIdx === 1 && showSecondLetterHint;
-              const hintChar = isFirstHint
-                ? round.firstLetterHint
-                : isSecondHint
-                ? round.secondLetterHint
-                : '';
-              return (
-                <div
-                  key={slotIdx}
-                  className={`w-8 h-10 sm:w-10 sm:h-12 rounded-xl border-2 flex items-center justify-center font-mono font-black text-lg sm:text-xl transition-all ${
-                    char
-                      ? 'bg-indigo-600 border-indigo-700 text-white shadow-sm'
-                      : hintChar
-                      ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 text-amber-600 dark:text-amber-300'
-                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-400'
-                  }`}
-                >
-                  {char || hintChar || '_'}
-                </div>
-              );
-            })}
+            {(() => {
+              const maskChars = (round.wordMask || '_'.repeat(round.englishLength)).split('');
+              let letterCursor = 0;
+              return maskChars.map((mCh, maskIdx) => {
+                if (mCh === ' ') {
+                  return <div key={`sp-${maskIdx}`} className="w-3 sm:w-4 shrink-0" aria-hidden="true" />;
+                }
+                if (mCh !== '_' && mCh !== '-') {
+                  return (
+                    <span
+                      key={`lit-${maskIdx}`}
+                      className="font-mono font-black text-base sm:text-lg text-slate-500 dark:text-slate-400 px-0.5"
+                    >
+                      {mCh}
+                    </span>
+                  );
+                }
+                const slotIdx = letterCursor++;
+                const char = assembledText[slotIdx];
+                const isFirstHint = !char && slotIdx === 0 && showFirstLetterHint;
+                const isSecondHint = !char && slotIdx === 1 && showSecondLetterHint;
+                const hintChar = isFirstHint
+                  ? round.firstLetterHint
+                  : isSecondHint
+                  ? round.secondLetterHint
+                  : '';
+                return (
+                  <div
+                    key={`slot-${maskIdx}`}
+                    className={`w-8 h-10 sm:w-10 sm:h-12 rounded-xl border-2 flex items-center justify-center font-mono font-black text-lg sm:text-xl transition-all ${
+                      char
+                        ? 'bg-indigo-600 border-indigo-700 text-white shadow-sm'
+                        : hintChar
+                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 text-amber-600 dark:text-amber-300'
+                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-400'
+                    }`}
+                  >
+                    {char || hintChar || '_'}
+                  </div>
+                );
+              });
+            })()}
           </div>
 
           {/* Scrambled Letter Bank */}
@@ -391,11 +438,13 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
             </button>
             <button
               type="button"
-              disabled={pickedIndices.length === 0 || isDisabled}
+              disabled={pickedIndices.length < round.englishLength || isDisabled}
               onClick={handleSubmitSpelling}
               className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm shadow-md disabled:opacity-40 cursor-pointer active:scale-98"
             >
-              {t('Check Spelling!', 'こたえあわせ！')}
+              {pickedIndices.length < round.englishLength
+                ? `${t('Check Spelling!', 'こたえあわせ！')} (${pickedIndices.length}/${round.englishLength})`
+                : t('Check Spelling!', 'こたえあわせ！')}
             </button>
           </div>
         </div>
@@ -407,9 +456,24 @@ export const GuessingDeck: React.FC<GuessingDeckProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-rose-500 flex items-center justify-center mb-2 shadow-lg animate-pulse">
             <Lock size={24} />
           </div>
-          <h4 className="text-lg font-black">{t('Not quite! Look closely...', 'おしい！よく絵を見てね！')}</h4>
+          <h4 className="text-lg font-black">
+            {language === 'ja' ? (
+              <>
+                おしい！よく<ruby>絵<rt>え</rt></ruby>を<ruby>見<rt>み</rt></ruby>てね！
+              </>
+            ) : (
+              'Not quite! Look closely...'
+            )}
+          </h4>
           <p className="text-xs font-bold text-rose-200 mt-1">
-            {t('Unlocking in', 'もうすぐ再開')}: <span className="font-mono text-base font-black text-amber-300">{lockoutLeftSec.toFixed(1)}s</span>
+            {language === 'ja' ? (
+              <>
+                もうすぐ<ruby>再開<rt>さいかい</rt></ruby>
+              </>
+            ) : (
+              'Unlocking in'
+            )}
+            : <span className="font-mono text-base font-black text-amber-300">{lockoutLeftSec.toFixed(1)}s</span>
           </p>
         </div>
       )}

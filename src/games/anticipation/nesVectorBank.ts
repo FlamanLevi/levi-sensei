@@ -51,25 +51,25 @@ function arcPts(cx: number, cy: number, rx: number, ry: number, startRad: number
 const NES_MOTIFS: Record<string, PolyList> = {
   // === INSTRUMENTS (matches classic NES Trumpet & musical gear!) ===
   trumpet: [
-    poly([0.14, 0.48], [0.54, 0.48], [0.76, 0.24], [0.76, 0.72], [0.54, 0.48]),
-    poly([0.14, 0.42], [0.14, 0.54]),
-    poly([0.28, 0.48], [0.28, 0.65], [0.52, 0.65], [0.52, 0.48]),
     poly([0.36, 0.40], [0.36, 0.60]),
     poly([0.44, 0.40], [0.44, 0.60]),
+    poly([0.28, 0.48], [0.28, 0.65], [0.52, 0.65], [0.52, 0.48]),
+    poly([0.14, 0.42], [0.14, 0.54]),
+    poly([0.14, 0.48], [0.54, 0.48], [0.76, 0.24], [0.76, 0.72], [0.54, 0.48]),
   ],
   guitar: [
-    poly([0.22, 0.78], [0.18, 0.64], [0.30, 0.52], [0.28, 0.40], [0.42, 0.36], [0.54, 0.48], [0.46, 0.62], [0.50, 0.76], [0.34, 0.84], [0.22, 0.78]),
-    poly([0.48, 0.42], [0.78, 0.16], [0.84, 0.22], [0.54, 0.48]),
     ngon(0.36, 0.62, 0.06, 0.06, 8),
+    poly([0.48, 0.42], [0.78, 0.16], [0.84, 0.22], [0.54, 0.48]),
+    poly([0.22, 0.78], [0.18, 0.64], [0.30, 0.52], [0.28, 0.40], [0.42, 0.36], [0.54, 0.48], [0.46, 0.62], [0.50, 0.76], [0.34, 0.84], [0.22, 0.78]),
   ],
   piano: [
-    poly([0.16, 0.34], [0.84, 0.34], [0.84, 0.68], [0.16, 0.68], [0.16, 0.34]),
-    poly([0.16, 0.52], [0.84, 0.52]),
-    poly([0.22, 0.68], [0.22, 0.84]),
-    poly([0.78, 0.68], [0.78, 0.84]),
     poly([0.30, 0.34], [0.30, 0.52]),
     poly([0.46, 0.34], [0.46, 0.52]),
     poly([0.62, 0.34], [0.62, 0.52]),
+    poly([0.16, 0.52], [0.84, 0.52]),
+    poly([0.22, 0.68], [0.22, 0.84]),
+    poly([0.78, 0.68], [0.78, 0.84]),
+    poly([0.16, 0.34], [0.84, 0.34], [0.84, 0.68], [0.16, 0.68], [0.16, 0.34]),
   ],
   recorder: [
     poly([0.22, 0.78], [0.74, 0.20], [0.82, 0.26], [0.30, 0.84], [0.22, 0.78]),
@@ -93,11 +93,11 @@ const NES_MOTIFS: Record<string, PolyList> = {
 
   // === FOOD & DRINK (matches NES Cake wedge, Banana, Pizza, Sausage, Ramen, Onigiri!) ===
   cake: [
-    poly([0.22, 0.30], [0.66, 0.30], [0.82, 0.48], [0.22, 0.30]),
-    poly([0.22, 0.30], [0.22, 0.62], [0.82, 0.80], [0.82, 0.48]),
-    poly([0.22, 0.46], [0.82, 0.64]),
-    poly([0.50, 0.30], [0.50, 0.16]),
     ngon(0.50, 0.13, 0.035, 0.04, 6),
+    poly([0.50, 0.30], [0.50, 0.16]),
+    poly([0.22, 0.46], [0.82, 0.64]),
+    poly([0.22, 0.30], [0.22, 0.62], [0.82, 0.80], [0.82, 0.48]),
+    poly([0.22, 0.30], [0.66, 0.30], [0.82, 0.48], [0.22, 0.30]),
   ],
   pizza: [
     poly([0.18, 0.28], [0.82, 0.28], [0.50, 0.86], [0.18, 0.28]),
@@ -1087,6 +1087,134 @@ const NES_MOTIFS: Record<string, PolyList> = {
     poly([0.64, 0.26], [0.84, 0.20]),
     poly([0.64, 0.30], [0.84, 0.36]),
   ],
+
+  // === DISTINCT MOTIFS TO PREVENT SAME-CATEGORY COLLISIONS & FIX BROKEN ALIASES ===
+  mouse: [
+    ngon(0.32, 0.32, 0.11, 0.11, 8),
+    ngon(0.68, 0.32, 0.11, 0.11, 8),
+    ngon(0.50, 0.54, 0.20, 0.18, 10),
+    poly([0.16, 0.56], [0.34, 0.56]),
+    poly([0.66, 0.56], [0.84, 0.56]),
+    ngon(0.50, 0.60, 0.035, 0.035, 6),
+  ],
+  hippo: [
+    ngon(0.32, 0.28, 0.07, 0.07, 6),
+    ngon(0.68, 0.28, 0.07, 0.07, 6),
+    ngon(0.50, 0.44, 0.22, 0.16, 10),
+    ngon(0.50, 0.66, 0.28, 0.16, 10),
+    ngon(0.40, 0.64, 0.035, 0.035, 6),
+    ngon(0.60, 0.64, 0.035, 0.035, 6),
+  ],
+  peach: [
+    poly([0.50, 0.26], [0.64, 0.16], [0.68, 0.28], [0.50, 0.26]),
+    poly([0.50, 0.26], [0.50, 0.80]),
+    poly([0.50, 0.28], [0.30, 0.28], [0.20, 0.46], [0.28, 0.72], [0.50, 0.84], [0.72, 0.72], [0.80, 0.46], [0.70, 0.28], [0.50, 0.28]),
+  ],
+  lemon: [
+    poly([0.16, 0.50], [0.28, 0.34], [0.50, 0.28], [0.72, 0.34], [0.84, 0.50], [0.72, 0.66], [0.50, 0.72], [0.28, 0.66], [0.16, 0.50]),
+    poly([0.34, 0.42], [0.50, 0.38], [0.66, 0.42]),
+  ],
+  pear: [
+    poly([0.50, 0.24], [0.52, 0.14]),
+    poly([0.50, 0.24], [0.40, 0.26], [0.36, 0.44], [0.26, 0.62], [0.34, 0.80], [0.66, 0.80], [0.74, 0.62], [0.64, 0.44], [0.60, 0.26], [0.50, 0.24]),
+  ],
+  cabbage: [
+    ngon(0.50, 0.52, 0.28, 0.26, 12),
+    arcPts(0.50, 0.56, 0.20, 0.18, Math.PI * 0.15, Math.PI * 0.85, 5),
+    arcPts(0.42, 0.46, 0.16, 0.14, Math.PI * 1.1, Math.PI * 1.9, 5),
+  ],
+  salad: [
+    poly([0.18, 0.52], [0.82, 0.52], [0.70, 0.80], [0.30, 0.80], [0.18, 0.52]),
+    arcPts(0.36, 0.48, 0.14, 0.14, Math.PI, Math.PI * 2, 5),
+    arcPts(0.60, 0.46, 0.16, 0.16, Math.PI, Math.PI * 2, 5),
+    ngon(0.48, 0.40, 0.06, 0.06, 6),
+  ],
+  curry: [
+    ngon(0.50, 0.56, 0.34, 0.22, 12),
+    poly([0.20, 0.56], [0.46, 0.44], [0.56, 0.58], [0.46, 0.72], [0.20, 0.56]),
+    poly([0.54, 0.52], [0.78, 0.28]),
+  ],
+  rice: [
+    poly([0.18, 0.52], [0.82, 0.52], [0.70, 0.78], [0.30, 0.78], [0.18, 0.52]),
+    poly([0.38, 0.78], [0.62, 0.78], [0.62, 0.84], [0.38, 0.84]),
+    arcPts(0.50, 0.52, 0.26, 0.18, Math.PI, Math.PI * 2, 7),
+  ],
+  water: [
+    poly([0.32, 0.24], [0.68, 0.24], [0.62, 0.82], [0.38, 0.82], [0.32, 0.24]),
+    poly([0.34, 0.44], [0.46, 0.40], [0.56, 0.46], [0.66, 0.42]),
+  ],
+  steak: [
+    poly([0.20, 0.56], [0.26, 0.34], [0.54, 0.28], [0.78, 0.40], [0.80, 0.62], [0.58, 0.74], [0.28, 0.70], [0.20, 0.56]),
+    poly([0.32, 0.46], [0.48, 0.62]),
+    poly([0.48, 0.40], [0.64, 0.56]),
+  ],
+  tiger: [
+    ngon(0.28, 0.30, 0.08, 0.08, 6),
+    ngon(0.72, 0.30, 0.08, 0.08, 6),
+    poly([0.50, 0.34], [0.50, 0.44]),
+    poly([0.42, 0.36], [0.44, 0.44]),
+    poly([0.58, 0.36], [0.56, 0.44]),
+    poly([0.24, 0.52], [0.34, 0.52]),
+    poly([0.66, 0.52], [0.76, 0.52]),
+    ngon(0.50, 0.54, 0.26, 0.24, 10),
+  ],
+  zebra: [
+    poly([0.24, 0.58], [0.26, 0.42], [0.58, 0.40], [0.68, 0.20], [0.82, 0.30], [0.76, 0.40], [0.64, 0.38], [0.64, 0.82], [0.56, 0.82], [0.56, 0.60], [0.32, 0.60], [0.32, 0.82], [0.24, 0.82], [0.24, 0.58]),
+    poly([0.34, 0.42], [0.34, 0.60]),
+    poly([0.46, 0.42], [0.46, 0.60]),
+    poly([0.56, 0.42], [0.56, 0.60]),
+  ],
+  sheep: [
+    ngon(0.36, 0.44, 0.14, 0.14, 7),
+    ngon(0.54, 0.40, 0.16, 0.14, 7),
+    ngon(0.66, 0.52, 0.14, 0.14, 7),
+    ngon(0.28, 0.54, 0.10, 0.12, 8),
+    poly([0.38, 0.64], [0.38, 0.82]),
+    poly([0.62, 0.64], [0.62, 0.82]),
+  ],
+  fox: [
+    poly([0.22, 0.42], [0.24, 0.18], [0.42, 0.34], [0.58, 0.34], [0.76, 0.18], [0.78, 0.42], [0.50, 0.78], [0.22, 0.42]),
+    poly([0.28, 0.50], [0.50, 0.60], [0.72, 0.50]),
+    ngon(0.50, 0.74, 0.04, 0.04, 6),
+  ],
+  nose: [
+    poly([0.50, 0.20], [0.44, 0.58], [0.28, 0.68], [0.40, 0.78], [0.60, 0.78], [0.72, 0.68], [0.56, 0.58], [0.50, 0.20]),
+  ],
+  mouth: [
+    poly([0.18, 0.50], [0.38, 0.38], [0.50, 0.44], [0.62, 0.38], [0.82, 0.50], [0.64, 0.68], [0.36, 0.68], [0.18, 0.50]),
+    poly([0.22, 0.50], [0.78, 0.50]),
+  ],
+  teeth: [
+    poly([0.26, 0.36], [0.38, 0.24], [0.50, 0.32], [0.62, 0.24], [0.74, 0.36], [0.72, 0.78], [0.58, 0.78], [0.50, 0.58], [0.42, 0.78], [0.28, 0.78], [0.26, 0.36]),
+  ],
+  firetruck: [
+    rect(0.16, 0.36, 0.54, 0.30),
+    poly([0.70, 0.42], [0.84, 0.42], [0.86, 0.66], [0.70, 0.66]),
+    poly([0.20, 0.28], [0.68, 0.28]),
+    poly([0.20, 0.36], [0.68, 0.28]),
+    ngon(0.30, 0.70, 0.09, 0.09, 8),
+    ngon(0.72, 0.70, 0.09, 0.09, 8),
+  ],
+  police: [
+    poly([0.22, 0.48], [0.78, 0.48], [0.70, 0.74], [0.50, 0.84], [0.30, 0.74], [0.22, 0.48]),
+    poly([0.20, 0.48], [0.30, 0.22], [0.50, 0.32], [0.70, 0.22], [0.80, 0.48]),
+    ngon(0.50, 0.38, 0.06, 0.06, 5),
+  ],
+  volleyball: [
+    ngon(0.50, 0.50, 0.28, 0.28, 12),
+    poly([0.50, 0.22], [0.50, 0.50], [0.74, 0.64]),
+    poly([0.50, 0.50], [0.26, 0.64]),
+    arcPts(0.38, 0.38, 0.16, 0.16, -0.4, 1.4, 4),
+  ],
+  notebook: [
+    rect(0.26, 0.18, 0.52, 0.64),
+    poly([0.20, 0.28], [0.30, 0.28]),
+    poly([0.20, 0.44], [0.30, 0.44]),
+    poly([0.20, 0.60], [0.30, 0.60]),
+    poly([0.20, 0.74], [0.30, 0.74]),
+    poly([0.38, 0.38], [0.68, 0.38]),
+    poly([0.38, 0.54], [0.68, 0.54]),
+  ],
 };
 
 // Direct keyword aliases so plurals, compounds & verbs map cleanly
@@ -1126,13 +1254,13 @@ const ALIASES: Record<string, string> = {
   melon: 'watermelon',
   pineapples: 'pineapple',
   oranges: 'orange',
-  peach: 'orange',
-  peaches: 'orange',
-  'japanese pear': 'orange',
-  pear: 'orange',
-  lemon: 'orange',
-  persimmon: 'orange',
-  'kiwi fruit': 'orange',
+  peach: 'peach',
+  peaches: 'peach',
+  'japanese pear': 'pear',
+  pear: 'pear',
+  lemon: 'lemon',
+  persimmon: 'peach',
+  'kiwi fruit': 'lemon',
   fruits: 'apple',
   cherries: 'cherry',
   grape: 'grapes',
@@ -1144,8 +1272,8 @@ const ALIASES: Record<string, string> = {
   potatoes: 'potato',
   onions: 'onion',
   mushrooms: 'mushroom',
-  cabbage: 'broccoli',
-  lettuce: 'broccoli',
+  cabbage: 'cabbage',
+  lettuce: 'cabbage',
   spinach: 'broccoli',
   'green pepper': 'broccoli',
   vegetables: 'broccoli',
@@ -1167,7 +1295,7 @@ const ALIASES: Record<string, string> = {
   'candy cane': 'candycane',
   onigiri: 'riceball',
   'rice ball': 'riceball',
-  'fried rice': 'ramen',
+  'fried rice': 'rice',
   noodle: 'ramen',
   noodles: 'ramen',
   spaghetti: 'ramen',
@@ -1175,15 +1303,15 @@ const ALIASES: Record<string, string> = {
   soup: 'ramen',
   'miso soup': 'ramen',
   'hot pot': 'ramen',
-  curry: 'ramen',
-  'curry and rice': 'ramen',
+  curry: 'curry',
+  'curry and rice': 'curry',
   'french fries': 'popcorn',
   omelet: 'egg',
   eggs: 'egg',
   'green tea': 'tea',
   juicebox: 'juice',
-  water: 'juice',
-  'mineral water': 'juice',
+  water: 'water',
+  'mineral water': 'water',
   soda: 'juice',
   'soda pop': 'juice',
   'orange juice': 'juice',
@@ -1201,8 +1329,8 @@ const ALIASES: Record<string, string> = {
   'lunch room': 'hamburger',
   dinner: 'ramen',
   'dinner time': 'ramen',
-  steak: 'cheese',
-  beefsteak: 'cheese',
+  steak: 'steak',
+  beefsteak: 'steak',
   beef: 'cow',
   pork: 'pig',
   salmon: 'fish',
@@ -1212,8 +1340,8 @@ const ALIASES: Record<string, string> = {
   jam: 'bread',
   nut: 'potato',
   nuts: 'potato',
-  salad: 'broccoli',
-  rice: 'riceball',
+  salad: 'salad',
+  rice: 'rice',
   seaweed: 'riceball',
   snack: 'candy',
   'snack time': 'candy',
@@ -1269,19 +1397,19 @@ const ALIASES: Record<string, string> = {
   cows: 'cow',
   horses: 'horse',
   deer: 'horse',
-  fox: 'cat',
+  fox: 'fox',
   wolf: 'dog',
   lions: 'lion',
-  tiger: 'lion',
-  tigers: 'lion',
-  zebra: 'horse',
+  tiger: 'tiger',
+  tigers: 'tiger',
+  zebra: 'zebra',
   hippos: 'hippo',
-  hippo: 'cow',
+  hippo: 'hippo',
   hamster: 'mouse',
-  mouse: 'cat',
+  mouse: 'mouse',
   pigs: 'pig',
   'wild boar': 'pig',
-  sheep: 'pig',
+  sheep: 'sheep',
   seal: 'dolphin',
   squid: 'octopus',
   dragon: 'dinosaur',
@@ -1358,8 +1486,8 @@ const ALIASES: Record<string, string> = {
   'pencil cases': 'pencilcase',
   books: 'book',
   bookstore: 'book',
-  notebook: 'book',
-  notebooks: 'book',
+  notebook: 'notebook',
+  notebooks: 'notebook',
   dictionary: 'book',
   read: 'book',
   reading: 'book',
@@ -1445,10 +1573,10 @@ const ALIASES: Record<string, string> = {
   castles: 'castle',
   stations: 'station',
   'gas station': 'car',
-  'fire station': 'fireworks',
-  'fire fighter': 'fireworks',
-  'police station': 'star',
-  'police officer': 'star',
+  'fire station': 'firetruck',
+  'fire fighter': 'firetruck',
+  'police station': 'police',
+  'police officer': 'police',
   'post office': 'box',
   post: 'box',
   parks: 'park',
@@ -1510,8 +1638,8 @@ const ALIASES: Record<string, string> = {
   athletics: 'running',
   'track and field': 'running',
   'track team': 'running',
-  'volleyball team': 'soccer',
-  volleyball: 'soccer',
+  'volleyball team': 'volleyball',
+  volleyball: 'volleyball',
   'jump rope': 'balloon',
   'jumping rope': 'balloon',
   jump: 'balloon',
@@ -1605,9 +1733,9 @@ const ALIASES: Record<string, string> = {
   legs: 'pants',
   face: 'happy',
   head: 'happy',
-  nose: 'happy',
-  mouth: 'happy',
-  teeth: 'happy',
+  nose: 'nose',
+  mouth: 'mouth',
+  teeth: 'teeth',
   brush: 'happy',
   'brush my teeth': 'happy',
   'wash my face': 'happy',
@@ -1760,6 +1888,66 @@ const DIRECT_OBJECT_ALIASES: Record<string, string> = {
   watch: 'clock',
 };
 
+const PROPER_GEO_TOKEN_BLOCKLIST = /\b(island|islands|territory|republic|federation|kingdom|republics|states|emirat|guinea|timor)\b/i;
+
+/**
+ * Resolves the canonical NES_MOTIFS key (or 'glyph:<char>' / 'num:<digits>') for a vocabulary item,
+ * used both for rendering and for preventing same-motif distractor collisions in 4-choice rounds.
+ */
+export function resolveCuratedMotifKey(english: string): string | null {
+  const rawTrimmed = (english || '').trim();
+  if (!rawTrimmed) return null;
+
+  if (/^[a-zA-Z]$/.test(rawTrimmed)) {
+    const up = rawTrimmed.toUpperCase();
+    if (GLYPH_STROKES[up]) return `glyph:${up}`;
+  }
+
+  const norm = normalizeWordKey(english);
+  if (!norm) return null;
+
+  if (NUMBER_WORD_MAP[norm]) {
+    return `num:${NUMBER_WORD_MAP[norm]}`;
+  }
+
+  // 1. Direct, alias, or compact (stripped space/hyphen) match
+  const compact = norm.replace(/[\s\-]+/g, '');
+  const directKey =
+    (NES_MOTIFS[norm] ? norm : ALIASES[norm]) ||
+    (NES_MOTIFS[compact] ? compact : ALIASES[compact]);
+  if (directKey && NES_MOTIFS[directKey]) {
+    return directKey;
+  }
+
+  // 2. Simple plural stem removal ("bikes" -> "bike", "potatoes" -> "potato")
+  const singular = norm.endsWith('s') && norm.length > 3 ? norm.slice(0, -1) : '';
+  const singularKey = singular && (NES_MOTIFS[singular] ? singular : ALIASES[singular]);
+  if (singularKey && NES_MOTIFS[singularKey]) {
+    return singularKey;
+  }
+  const esSingular = norm.endsWith('es') && norm.length > 4 ? norm.slice(0, -2) : '';
+  const esKey = esSingular && (NES_MOTIFS[esSingular] ? esSingular : ALIASES[esSingular]);
+  if (esKey && NES_MOTIFS[esKey]) {
+    return esKey;
+  }
+
+  // 3. Token keyword match inside short phrases — skip geographic proper nouns ("Cook Islands")
+  // and festival compounds that would falsely match unrelated motifs.
+  if (PROPER_GEO_TOKEN_BLOCKLIST.test(norm) || norm === 'dolls festival') {
+    return null;
+  }
+  const tokens = norm.split(' ');
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const tk = tokens[i];
+    const hit = NES_MOTIFS[tk] ? tk : ALIASES[tk];
+    if (hit && NES_MOTIFS[hit]) {
+      return hit;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Checks if a word resolves directly to a concrete standalone NES picture motif
  * (excluding vague multi-word holiday/activity aliases like "New Year's Day" -> sun).
@@ -1782,17 +1970,8 @@ export function hasDirectNesPicture(english: string): boolean {
  * (excludes pure single letters or bare numbers so mixed unit decks favor rich illustrations).
  */
 export function hasCuratedNesPicture(english: string): boolean {
-  const norm = normalizeWordKey(english);
-  if (!norm) return false;
-  if (NES_MOTIFS[norm] || ALIASES[norm]) return true;
-  const singular = norm.endsWith('s') && norm.length > 3 ? norm.slice(0, -1) : '';
-  if (singular && (NES_MOTIFS[singular] || ALIASES[singular])) return true;
-  const tokens = norm.split(' ');
-  for (let i = tokens.length - 1; i >= 0; i--) {
-    const tk = tokens[i];
-    if (NES_MOTIFS[tk] || ALIASES[tk]) return true;
-  }
-  return false;
+  const key = resolveCuratedMotifKey(english);
+  return Boolean(key && !key.startsWith('glyph:') && !key.startsWith('num:'));
 }
 
 /**
@@ -1800,50 +1979,20 @@ export function hasCuratedNesPicture(english: string): boolean {
  * (including concrete pictures AND clean alphabet/number glyph strokes).
  */
 export function resolveCuratedNesStrokes(english: string): SketchPoint[][] | null {
-  const rawTrimmed = (english || '').trim();
-  if (!rawTrimmed) return null;
+  const key = resolveCuratedMotifKey(english);
+  if (!key) return null;
 
-  // Single alphabet letter ("A", "b")
-  if (/^[a-zA-Z]$/.test(rawTrimmed)) {
-    const glyph = GLYPH_STROKES[rawTrimmed.toUpperCase()];
-    if (glyph) return toSketchStrokes(glyph);
+  if (key.startsWith('glyph:')) {
+    const glyph = GLYPH_STROKES[key.slice(6)];
+    return glyph ? toSketchStrokes(glyph) : null;
   }
-
-  const norm = normalizeWordKey(english);
-  if (!norm) return null;
-
-  // 0. Number words ("twenty", "five", "one hundred")
-  if (NUMBER_WORD_MAP[norm]) {
-    const numStrokes = buildMultiDigitStrokes(NUMBER_WORD_MAP[norm]);
-    if (numStrokes) return toSketchStrokes(numStrokes);
+  if (key.startsWith('num:')) {
+    const numStrokes = buildMultiDigitStrokes(key.slice(4));
+    return numStrokes ? toSketchStrokes(numStrokes) : null;
   }
-
-  // 1. Direct or alias match
-  const directKey = NES_MOTIFS[norm] ? norm : ALIASES[norm];
-  if (directKey && NES_MOTIFS[directKey]) {
-    return toSketchStrokes(NES_MOTIFS[directKey]);
-  }
-
-  // 2. Simple plural stem removal ("bikes" -> "bike")
-  const singular = norm.endsWith('s') && norm.length > 3 ? norm.slice(0, -1) : '';
-  const singularKey = singular && (NES_MOTIFS[singular] ? singular : ALIASES[singular]);
-  if (singularKey && NES_MOTIFS[singularKey]) {
-    return toSketchStrokes(NES_MOTIFS[singularKey]);
-  }
-
-  // 3. Token keyword match inside short phrases (e.g. "play basketball" -> "basketball", "blue bag" -> "bag")
-  const tokens = norm.split(' ');
-  for (let i = tokens.length - 1; i >= 0; i--) {
-    const tk = tokens[i];
-    const hit = NES_MOTIFS[tk] ? tk : ALIASES[tk];
-    if (hit && NES_MOTIFS[hit]) {
-      return toSketchStrokes(NES_MOTIFS[hit]);
-    }
-  }
-
-  return null;
+  return NES_MOTIFS[key] ? toSketchStrokes(NES_MOTIFS[key]) : null;
 }
 
 export function hasCuratedNesMotif(english: string): boolean {
-  return resolveCuratedNesStrokes(english) !== null;
+  return resolveCuratedMotifKey(english) !== null;
 }

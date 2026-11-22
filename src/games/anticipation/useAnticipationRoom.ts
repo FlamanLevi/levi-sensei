@@ -36,6 +36,7 @@ import {
   AnticipationSettings,
   PIECE_ORDER,
   PIECE_PRESETS,
+  PUZZLE_PIECE_BONUS_POINTS,
   advanceSpiralSpace,
   calculateRoundPoints,
   computeDiceSteps,
@@ -187,7 +188,26 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
     const unsubRoom = safeSubscribe<QuizRoomState>(
       `rooms/${roomCode}`,
       (data) => {
-        setRoom(data || null);
+        if (!data) {
+          setRoom(null);
+          return;
+        }
+        setRoom((prev) => {
+          const isNewRound =
+            data.status === 'LOBBY' ||
+            (data.status === 'ANTICIPATION' && data.currentQuestionIndex !== prev?.currentQuestionIndex);
+          if (isNewRound) {
+            latestResp = {};
+          }
+          return {
+            ...data,
+            responses: isNewRound
+              ? {}
+              : data.responses !== undefined && data.responses !== null
+              ? data.responses
+              : prev?.responses || {},
+          };
+        });
       },
       (err) => {
         setError(err?.message || 'Sync error');
@@ -316,16 +336,16 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
           gamePlayType: 'ANTICIPATION',
           englishReadingAid: settings.englishReadingAid,
           timeLimitSeconds: settings.drawDurationSeconds,
-          questions: mirrorQuestions,
           bgm: settings.bgm,
           anticipationState,
         };
 
         await safeRemove(`roomResponses/${code}`).catch(() => {});
         await safeRemove(`roomPlayers/${code}`).catch(() => {});
+        await safeSet(`hostSessions/${code}/questions`, mirrorQuestions);
         await safeSet(`rooms/${code}`, initialRoom);
         await safeConfigureOnDisconnectUpdate(`rooms/${code}`, {
-          hostDisconnectedAt: Date.now(),
+          hostDisconnectedAt: getServerTime(),
         });
 
         if (settings.schoolId && settings.classId && !settings.isStudentHost && !isTest) {
@@ -483,14 +503,14 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
       let incorrectCount = 0;
 
       Object.entries(players).forEach(([pId, p]) => {
-        const resp = responses[pId];
+        const rawResp = responses[pId];
+        const resp = rawResp && rawResp.roundIndex === roundIdx ? rawResp : undefined;
         let score = p.score || 0;
         let streak = p.currentStreak || 0;
         let maxStreak = p.maxStreak || 0;
         let correctCount = p.correctCount || 0;
         let totalAnswered = p.totalAnswered || 0;
         let fastestTime = p.fastestTimeMs || 999999;
-        let pointsEarned = 0;
         const answers = { ...(p.answers || {}) };
         const isCorrect = Boolean(resp && resp.isCorrect);
 
@@ -543,12 +563,61 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
         };
       });
 
-      // Award points cleanly after finding fastest solver
+      // Advance Spiral Board Token for fastest solver (exact-landing puzzle bonus calculated before team totals)
+      const nextTokens = { ...(antState.tokens || {}) };
+      let diceEvent: AnticipationDiceEvent | null = null;
+      let nextFeatureDots = false;
+      let puzzleBonusWinnerId: string | null = null;
+
+      if (antState.loopMode === 'SPIRAL_BOARD' && fastestCorrect) {
+        const fc = fastestCorrect as { player: QuizPlayer; timeMs: number };
+        const targetTokenKey =
+          currentRoom.mode === 'TEAM' && fc.player.teamId && nextTokens[fc.player.teamId]
+            ? fc.player.teamId
+            : getPieceForTeamId(fc.player.teamId, fc.player.attendanceNumber || 0);
+        const token = nextTokens[targetTokenKey] || Object.values(nextTokens)[0];
+        if (token) {
+          const steps = computeDiceSteps(fc.timeMs, drawCompletionMs);
+          const adv = advanceSpiralSpace(token.spaceIndex, steps);
+          const updatedCollected = [...(token.collectedPieces || [])];
+          if (adv.puzzlePiece && !updatedCollected.includes(adv.puzzlePiece)) {
+            updatedCollected.push(adv.puzzlePiece);
+            puzzleBonusWinnerId = fc.player.id;
+          }
+          nextTokens[token.id] = {
+            ...token,
+            spaceIndex: adv.nextSpace,
+            collectedPieces: updatedCollected,
+            score: token.score + 1,
+          };
+          diceEvent = {
+            roundIndex: roundIdx,
+            rollerId: fc.player.id,
+            rollerName: fc.player.nickname,
+            tokenId: token.id,
+            pieceId: token.pieceId,
+            steps,
+            fromSpace: token.spaceIndex,
+            toSpace: adv.nextSpace,
+            hitWarp: adv.hitWarp,
+            hitPuzzle: adv.hitPuzzle,
+            hitFeatureDots: adv.hitFeatureDots,
+            reachedGoal: adv.reachedGoal,
+            timestamp: getServerTime(),
+          };
+          nextFeatureDots = adv.hitFeatureDots;
+        }
+      }
+
+      // Award points cleanly after finding fastest solver & exact-landing puzzle bonus
       Object.entries(updatedPlayers).forEach(([pId, p]) => {
         const ans = p.answers?.[roundIdx];
         if (ans?.isCorrect) {
           const isFirst = fastestCorrect?.player.id === pId;
-          const pts = calculateRoundPoints(ans.timeTakenMs, drawCompletionMs, p.currentStreak, isFirst);
+          const puzzleBonus = puzzleBonusWinnerId === pId ? PUZZLE_PIECE_BONUS_POINTS : 0;
+          const pts =
+            calculateRoundPoints(ans.timeTakenMs, drawCompletionMs, p.currentStreak, isFirst) +
+            puzzleBonus;
           ans.pointsEarned = pts;
           p.score += pts;
           p.lastAnswer = {
@@ -584,66 +653,28 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
         });
       }
 
-      // Advance Spiral Board Token for fastest solver (or team token!)
-      const nextTokens = { ...(antState.tokens || {}) };
-      let diceEvent: AnticipationDiceEvent | null = null;
-      let nextFeatureDots = false;
-
-      if (antState.loopMode === 'SPIRAL_BOARD' && fastestCorrect) {
-        const fc = fastestCorrect as { player: QuizPlayer; timeMs: number };
-        const targetTokenKey =
-          currentRoom.mode === 'TEAM' && fc.player.teamId && nextTokens[fc.player.teamId]
-            ? fc.player.teamId
-            : getPieceForTeamId(fc.player.teamId, fc.player.attendanceNumber || 0);
-        const token = nextTokens[targetTokenKey] || Object.values(nextTokens)[0];
-        if (token) {
-          const steps = computeDiceSteps(fc.timeMs, drawCompletionMs);
-          const adv = advanceSpiralSpace(token.spaceIndex, steps);
-          const updatedCollected = [...(token.collectedPieces || [])];
-          if (adv.puzzlePiece && !updatedCollected.includes(adv.puzzlePiece)) {
-            updatedCollected.push(adv.puzzlePiece);
-          }
-          nextTokens[token.id] = {
-            ...token,
-            spaceIndex: adv.nextSpace,
-            collectedPieces: updatedCollected,
-            score: token.score + 1,
-          };
-          diceEvent = {
-            roundIndex: roundIdx,
-            rollerId: fc.player.id,
-            rollerName: fc.player.nickname,
-            pieceId: token.pieceId,
-            steps,
-            fromSpace: token.spaceIndex,
-            toSpace: adv.nextSpace,
-            hitWarp: adv.hitWarp,
-            hitPuzzle: adv.hitPuzzle,
-            hitFeatureDots: adv.hitFeatureDots,
-            reachedGoal: adv.reachedGoal,
-            timestamp: getServerTime(),
-          };
-          nextFeatureDots = adv.hitFeatureDots;
-        }
-      }
-
-      // Trouble word tracking
+      // Trouble word tracking (using totalEvaluated so denominator is never smaller than incorrectCount)
+      const totalEvaluated = Object.keys(updatedPlayers).length;
       const troubleWords = { ...(currentRoom.troubleWords || {}) };
-      if (totalAttempts > 0 && incorrectCount / totalAttempts >= 0.5) {
+      if (totalEvaluated > 0 && incorrectCount / totalEvaluated >= 0.5) {
         troubleWords[hostRound.targetWord.id] = {
           english: hostRound.targetWord.english,
           ja: hostRound.targetWord.ja_kanji || hostRound.targetWord.ja_hiragana || hostRound.targetWord.english,
           image: hostRound.publicRound.imageUrl,
           sound: hostRound.targetWord.sound_file || hostRound.targetWord.primary_audio,
           incorrectCount,
-          totalCount: totalAttempts,
+          totalCount: totalEvaluated,
         };
       }
+
+      const validSolvedCount = Object.values(responses).filter(
+        (r) => r && r.roundIndex === roundIdx && r.isCorrect
+      ).length;
 
       const revealedRound = {
         ...antState.currentRound,
         phase: 'ROUND_REVEAL' as const,
-        solvedCount: Object.values(responses).filter((r) => r.isCorrect).length,
+        solvedCount: validSolvedCount,
         firstSolverId: (fastestCorrect as { player: QuizPlayer; timeMs: number } | null)?.player.id,
         firstSolverName: (fastestCorrect as { player: QuizPlayer; timeMs: number } | null)?.player.nickname,
         revealedCard: {
@@ -708,6 +739,7 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
 
     await safeUpdate(`rooms/${roomCode}`, {
       status: 'GAME_OVER',
+      questions: mirrorQ,
       awardedBadges: awards,
       ...(sessionAnalytics ? { analytics: sessionAnalytics } : {}),
       'anticipationState/phase': 'FINISHED',
@@ -742,6 +774,25 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
         const activeTeams =
           teamCount === 2 ? (['team_red', 'team_white'] as TeamId[]) : RAINBOW_TEAM_ORDER.slice(0, teamCount);
 
+        const resetTeamScores: Partial<Record<TeamId, TeamScoreData>> = {};
+        if (newSettings.gameMode === 'TEAM') {
+          activeTeams.forEach((tId) => {
+            const p = TEAM_PRESETS[tId];
+            if (p) {
+              resetTeamScores[tId] = {
+                name: p.name,
+                jaName: p.jaName,
+                score: 0,
+                correctCount: 0,
+                memberCount: 0,
+                averageScore: 0,
+                color: p.color,
+                emoji: p.emoji,
+              };
+            }
+          });
+        }
+
         const nextState: AnticipationRoomState = {
           phase: 'ACTIVE',
           loopMode: newSettings.loopMode,
@@ -760,16 +811,34 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
           triggerNextFeatureDots: false,
         };
 
+        const isTest = Boolean(
+          newSettings.isTestGame || newSettings.classId === 'TEST' || roomCode.startsWith('9')
+        );
+        const mirrorQuestions = buildMirrorQuizQuestions(newRounds);
+
         await safeRemove(`roomResponses/${roomCode}`).catch(() => {});
+        await safeSet(`hostSessions/${roomCode}/questions`, mirrorQuestions).catch(() => {});
         await safeUpdate(`rooms/${roomCode}`, {
           status: 'LOBBY',
+          mode: newSettings.gameMode,
+          teamCount,
+          activeTeams,
+          teamScores: resetTeamScores,
+          englishReadingAid: newSettings.englishReadingAid,
+          timeLimitSeconds: newSettings.drawDurationSeconds,
+          bgm: newSettings.bgm,
+          schoolId: newSettings.schoolId ?? cur?.schoolId,
+          classId: isTest ? 'TEST' : newSettings.classId ?? cur?.classId,
+          recordRoster: newSettings.recordRoster !== false && !newSettings.isStudentHost && !isTest,
+          isTestGame: isTest,
+          eyesUp: false,
           currentQuestionIndex: 0,
           totalQuestions: newRounds.length,
           players: resetPlayers,
           responses: null,
+          questions: null,
           troubleWords: {},
           awardedBadges: null,
-          questions: buildMirrorQuizQuestions(newRounds),
           anticipationState: nextState,
           updatedAt: getServerTime(),
         });
@@ -788,6 +857,7 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
     try {
       await ensureAnonymousAuth();
       const cur = roomRef.current;
+      safeRemove(`hostSessions/${roomCode}`).catch(() => {});
       safeRemove(`roomResponses/${roomCode}`).catch(() => {});
       safeRemove(`roomPlayers/${roomCode}`).catch(() => {});
       if (cur?.schoolId && cur?.classId && !cur?.isStudentHost) {
@@ -844,9 +914,10 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
       const diffCycle: BotDifficulty[] = ['fast', 'normal', 'chill'];
       const updates: Record<string, QuizPlayer> = {};
 
+      const nowServer = getServerTime();
       for (let i = 0; i < toAdd; i++) {
         const idx = existingBotCount + i;
-        const botId = `bot_${Date.now()}_${idx + 1}`;
+        const botId = `bot_${nowServer}_${idx + 1}`;
         updates[`players/${botId}`] = {
           id: botId,
           nickname: ANTICIPATION_BOT_NAMES[idx % ANTICIPATION_BOT_NAMES.length],
@@ -857,7 +928,7 @@ export function useAnticipationRoom(initialRoomCode?: string | null) {
           correctCount: 0,
           totalAnswered: 0,
           fastestTimeMs: 999999,
-          joinedAt: Date.now() + i * 25,
+          joinedAt: nowServer + i * 25,
           answers: {},
           teamId: roomRef.current?.mode === 'TEAM' ? activeTeams[idx % activeTeams.length] : undefined,
           botDifficulty: difficulty === 'mixed' ? diffCycle[i % diffCycle.length] : difficulty,

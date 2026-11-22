@@ -36,6 +36,7 @@ import { TownModelInspector } from './games/town_navigator/TownModelInspector';
 import { TownNavigator } from './games/town_navigator/TownNavigator';
 import { DreamTownContainer } from './games/dream_town/DreamTownContainer';
 import { MysteryPencilCaseGame } from './games/mystery_pencil_case';
+import { EigoStepGame } from './games/eigo_step';
 import { MonsterMakerGame } from './games/monster_maker';
 import { JankenWorksheetStudio } from './games/janken_worksheet';
 import { ProfileStudioHost } from './games/profile_studio/ProfileStudioHost';
@@ -454,6 +455,18 @@ export const App: React.FC = () => {
             jaTitle={<><ruby>不思議<rt>ふしぎ</rt></ruby>な<ruby>筆箱<rt>ふでばこ</rt></ruby></>}
           >
             <MysteryPencilCaseGame onExit={exitToHub} />
+          </GameContainer>
+        );
+      }
+
+      if (activeGameId === 'eigo_step') {
+        return (
+          <GameContainer
+            title="Eigo Step (Colors, Shapes & Counting)"
+            jaTitle={<>Eigo Step（<ruby>色<rt>いろ</rt></ruby>・<ruby>形<rt>かたち</rt></ruby>・かず）</>}
+            hideScopeDropdown
+          >
+            <EigoStepGame onExit={exitToHub} />
           </GameContainer>
         );
       }

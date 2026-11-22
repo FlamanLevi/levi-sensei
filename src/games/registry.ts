@@ -199,6 +199,20 @@ export const GAME_REGISTRY: GameDefinition[] = [
     minPlayers: 'Whole Class / Groups',
     status: 'ready'
   },
+  {
+    id: 'eigo_step',
+    title: 'Eigo Step (Colors, Shapes & Counting)',
+    jaTitle: 'Eigo Step (色・形・かず ボード)',
+    description: 'Interactive Grade 1 & 2 classroom TV lesson board! Scaffold from 12 colors & 8 shapes ("Close your eyes!" What\'s Missing?), to counting 1–20 with clap milestones, to layered phrases like "three yellow stars".',
+    jaDescription: '小1・小2向けのテレビ授業ボード！12色・8つの形（「目をとじて！」何が消えた？ゲーム）から、1〜20の数え方、「three yellow stars」の組み立てまで4ステップで楽しく練習！',
+    stream: 'STREAM_A',
+    targetGrades: ['ES_G1', 'ES_G2'],
+    skills: ['Choral Speaking', 'Vocabulary', 'Counting', 'Visual Memory', 'Grammar Patterns'],
+    icon: 'Layers',
+    color: 'from-sky-500 via-blue-600 to-indigo-600',
+    minPlayers: 'Front TV / Whole Class',
+    status: 'ready'
+  },
 
   // =========================================================================
   // 2. IN ACTIVE DEVELOPMENT (3 Games)

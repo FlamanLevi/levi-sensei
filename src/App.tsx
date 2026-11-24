@@ -232,14 +232,14 @@ export const App: React.FC = () => {
     });
   }, [searchQuery, selectedTeachingMoment, selectedStatus, selectedStream, selectedPlayer, selectedSkill, selectedSort]);
 
-  const isDirectStudentJoin = (() => {
+  const [isDirectStudentJoin] = useState<boolean>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       return Boolean(params.get('pin') || params.get('room') || params.get('setup'));
     } catch {
       return false;
     }
-  })();
+  });
 
   if (isLoading && !isDirectStudentJoin) {
     return (

@@ -70,13 +70,7 @@ export const StudentPortal: React.FC = () => {
   const [activeSetupCode, setActiveSetupCode] = useState<string | null>(() => {
     try {
       const url = new URL(window.location.href);
-      const setupParam = url.searchParams.get('setup');
-      if (setupParam) {
-        url.searchParams.delete('setup');
-        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
-        return setupParam;
-      }
-      return null;
+      return url.searchParams.get('setup') || null;
     } catch {
       return null;
     }
@@ -86,17 +80,44 @@ export const StudentPortal: React.FC = () => {
     try {
       const url = new URL(window.location.href);
       const urlPin = url.searchParams.get('pin') || url.searchParams.get('room');
-      if (urlPin) {
-        url.searchParams.delete('pin');
-        url.searchParams.delete('room');
-        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
-        return urlPin;
-      }
+      if (urlPin) return urlPin;
       return sessionStorage.getItem('activeQuizRoomCode') || null;
     } catch {
       return null;
     }
   });
+
+  // Capture compact school/class hints from QR URL before cleanup (instant fallback for StudentDeviceLinker)
+  const [urlRoomHint] = useState<{ schoolId?: 'futakotamagawa' | 'toyogaoka'; classId?: string }>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawSchool = params.get('school') || params.get('s');
+      const rawClass = params.get('class') || params.get('c');
+      const parsedClass = rawClass ? parseSchoolAndClassFromPath(rawClass) : {};
+      const schoolId = (rawSchool ? resolveSchoolFromKeyword(rawSchool) : null) || parsedClass.schoolId || undefined;
+      const classId = parsedClass.classId || undefined;
+      return { schoolId, classId };
+    } catch {
+      return {};
+    }
+  });
+
+  // Clean ?pin= / ?room= / ?setup= from address bar AFTER mount (never inside useState initializers)
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      for (const key of ['pin', 'room', 'setup']) {
+        if (url.searchParams.has(key)) {
+          url.searchParams.delete(key);
+          changed = true;
+        }
+      }
+      if (changed) {
+        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+      }
+    } catch {}
+  }, []);
 
   const [pendingQuizRoomMeta, setPendingQuizRoomMeta] = useState<{
     code: string;
@@ -105,10 +126,12 @@ export const StudentPortal: React.FC = () => {
     isStudentHost?: boolean;
     isTestGame?: boolean;
   } | null>(null);
-  const [isCheckingQuizRoomMeta, setIsCheckingQuizRoomMeta] = useState<boolean>(false);
+  const [isCheckingQuizRoomMeta, setIsCheckingQuizRoomMeta] = useState<boolean>(() =>
+    Boolean(activeQuizPin && activeQuizPin.length === 4)
+  );
   const [bypassPinClassMismatch, setBypassPinClassMismatch] = useState<boolean>(false);
 
-  // Route 4-digit PINs to setup room if applicable, and fetch room school/class for profile gating
+  // Route 4-digit PINs to setup room if applicable, and fetch lightweight room school/class metadata
   useEffect(() => {
     setBypassPinClassMismatch(false);
     if (!activeQuizPin || activeQuizPin.length !== 4) {
@@ -120,29 +143,37 @@ export const StudentPortal: React.FC = () => {
     setIsCheckingQuizRoomMeta(true);
     Promise.all([
       safeGet<{ status: string }>(`setupRooms/${activeQuizPin}`).catch(() => null),
-      safeGet<{
-        schoolId?: 'futakotamagawa' | 'toyogaoka';
-        classId?: string;
-        isStudentHost?: boolean;
-        isTestGame?: boolean;
-      }>(`rooms/${activeQuizPin}`).catch(() => null),
-    ]).then(([setup, roomMeta]) => {
+      safeGet<'futakotamagawa' | 'toyogaoka'>(`rooms/${activeQuizPin}/schoolId`).catch(() => null),
+      safeGet<string>(`rooms/${activeQuizPin}/classId`).catch(() => null),
+      safeGet<boolean>(`rooms/${activeQuizPin}/isStudentHost`).catch(() => null),
+      safeGet<boolean>(`rooms/${activeQuizPin}/isTestGame`).catch(() => null),
+    ]).then(([setup, schoolId, classId, isStudentHost, isTestGame]) => {
       if (cancelled) return;
       if (setup && setup.status === 'ACTIVE') {
         setActiveSetupCode(activeQuizPin);
         setActiveQuizPin(null);
         setPendingQuizRoomMeta(null);
-      } else if (roomMeta) {
-        setPendingQuizRoomMeta({ code: activeQuizPin, ...roomMeta });
       } else {
-        setPendingQuizRoomMeta(null);
+        const resolvedSchool = schoolId || urlRoomHint.schoolId;
+        const resolvedClass = classId || urlRoomHint.classId;
+        if (resolvedSchool || resolvedClass || isStudentHost || isTestGame) {
+          setPendingQuizRoomMeta({
+            code: activeQuizPin,
+            schoolId: resolvedSchool,
+            classId: resolvedClass,
+            isStudentHost: Boolean(isStudentHost),
+            isTestGame: Boolean(isTestGame),
+          });
+        } else {
+          setPendingQuizRoomMeta(null);
+        }
       }
       setIsCheckingQuizRoomMeta(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [activeQuizPin]);
+  }, [activeQuizPin, urlRoomHint.schoolId, urlRoomHint.classId]);
 
   const [profile, setProfile] = useState<StudentProfile | null>(() => getSavedStudentProfile());
   const [isCheckingCloud, setIsCheckingCloud] = useState<boolean>(() => !getSavedStudentProfile());

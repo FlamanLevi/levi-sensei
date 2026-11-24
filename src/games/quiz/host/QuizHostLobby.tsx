@@ -165,10 +165,14 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [isQrZoomOpen, setIsQrZoomOpen] = useState<boolean>(false);
 
-  // Generate high-resolution, high-contrast QR Code with full 4-module quiet zone and minimal URL density
+  // Generate high-resolution, high-contrast QR Code with full 4-module quiet zone and compact school/class fallback
   useEffect(() => {
     const origin = window.location.origin;
-    const directJoinUrl = `${origin}/?pin=${roomCode}`;
+    const schoolShort = schoolId === 'toyogaoka' ? 't' : schoolId === 'futakotamagawa' ? 'f' : '';
+    const hasClass = !isStudentHost && classId && classId !== 'TEST';
+    const directJoinUrl = hasClass
+      ? `${origin}/?pin=${roomCode}${schoolShort ? `&s=${schoolShort}` : ''}&c=${classId}`
+      : `${origin}/?pin=${roomCode}`;
     QRCode.toDataURL(directJoinUrl, {
       width: 640,
       margin: 4,
@@ -180,7 +184,7 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
     })
       .then(url => setQrDataUrl(url))
       .catch(() => {});
-  }, [roomCode]);
+  }, [roomCode, classId, schoolId, isStudentHost]);
 
   // Preload & pre-warm 3D circuit assets during lobby waiting
   useEffect(() => {

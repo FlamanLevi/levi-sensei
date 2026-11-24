@@ -453,8 +453,14 @@ export const StudentPortal: React.FC = () => {
     } catch {}
   }, []);
 
-  // Sync active school, class, and grade with student's linked profile
+  // Sync active school, class, and initial default grade ONLY when the linked profile's school/class changes
+  // (so choosing another grade in Lesson Deck Studio or the portal isn't immediately reverted!)
+  const lastSyncedProfileClassRef = React.useRef<string | null>(null);
   useEffect(() => {
+    const syncKey = profile?.schoolId && profile?.classId ? `${profile.schoolId}:${profile.classId}` : null;
+    if (!syncKey || lastSyncedProfileClassRef.current === syncKey) return;
+    lastSyncedProfileClassRef.current = syncKey;
+
     if (profile?.schoolId && profile.schoolId !== activeSchool) {
       setActiveSchool(profile.schoolId);
     }
@@ -476,7 +482,7 @@ export const StudentPortal: React.FC = () => {
         setActiveGrade('ES_G1');
       }
     }
-  }, [profile?.schoolId, profile?.classId, activeSchool, activeClassId, setActiveSchool, setActiveClassId, setActiveGrade]);
+  }, [profile?.schoolId, profile?.classId]);
 
   // Sleeping state if another tab was opened on this device
   if (isTabSuperseded) {

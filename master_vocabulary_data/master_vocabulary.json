@@ -38053,7 +38053,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0482/hwg_word_0482_apple_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_apple_1144_1_c.webp",
+    "card_image": "letstry2_u7_apple_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -38077,7 +38077,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 1,
-    "primary_image": "dic_wb_03fooddrink_apple_1144_1_c.webp",
+    "primary_image": "letstry2_u7_apple_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0482/hwg_word_0482_apple_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -38093,10 +38093,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_apple_1144_1_c.webp",
+        "card_image": "letstry2_u7_apple_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_apple_1144.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_apple_1144_1_ce.webp",
+        "card_full": "letstry2_u7_apple_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_apple_1144_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -38104,10 +38104,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_apple_1144_1_c.webp",
+        "card_image": "letstry2_u7_apple_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_apple_1144.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_apple_1144_1_ce.webp",
+        "card_full": "letstry2_u7_apple_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_apple_1144_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -38150,7 +38150,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0483/hwg_word_0483_banana_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_banana_1145_1_c.webp",
+    "card_image": "letstry2_u7_banana_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -38172,7 +38172,7 @@
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_banana_1145_1_c.webp",
+    "primary_image": "letstry2_u7_banana_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0483/hwg_word_0483_banana_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -38188,18 +38188,18 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_banana_1145_1_c.webp",
+        "card_image": "letstry2_u7_banana_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_banana_1145.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_banana_1145_1_ce.webp",
+        "card_full": "letstry2_u7_banana_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_banana_1145_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)"
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_banana_1145_1_c.webp",
+        "card_image": "letstry2_u7_banana_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_banana_1145.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_banana_1145_1_ce.webp",
+        "card_full": "letstry2_u7_banana_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_banana_1145_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -38461,7 +38461,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0487/hwg_word_0487_cabbage_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_cabbage_1156_1_c.webp",
+    "card_image": "letstry2_u7_cabbage_1_c.webp",
     "grades": [
       "ES_G4",
       "ES_G5"
@@ -38482,7 +38482,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_cabbage_1156_1_c.webp",
+    "primary_image": "letstry2_u7_cabbage_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0487/hwg_word_0487_cabbage_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -38498,10 +38498,10 @@
     ],
     "media_by_grade": {
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_cabbage_1156_1_c.webp",
+        "card_image": "letstry2_u7_cabbage_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_cabbage_1156.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_cabbage_1156_1_ce.webp",
+        "card_full": "letstry2_u7_cabbage_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_cabbage_1156_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -38631,7 +38631,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0489/hwg_word_0489_carrot_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_carrot_1157_1_c.webp",
+    "card_image": "letstry2_u7_carrot_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -38653,7 +38653,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_carrot_1157_1_c.webp",
+    "primary_image": "letstry2_u7_carrot_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0489/hwg_word_0489_carrot_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -38669,10 +38669,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_carrot_1157_1_c.webp",
+        "card_image": "letstry2_u7_carrot_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_carrot_1157.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_carrot_1157_1_ce.webp",
+        "card_full": "letstry2_u7_carrot_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_carrot_1157_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -38680,10 +38680,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_carrot_1157_1_c.webp",
+        "card_image": "letstry2_u7_carrot_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_carrot_1157.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_carrot_1157_1_ce.webp",
+        "card_full": "letstry2_u7_carrot_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_carrot_1157_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -38728,7 +38728,7 @@
       }
     ],
     "sound_file": "sound_suite/letstry/word_0490/letstry_word_0490_cherry_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_cherry_1146_1_c.webp",
+    "card_image": "letstry2_u7_cherry_1_c.webp",
     "grades": [
       "ES_G4"
     ],
@@ -38745,7 +38745,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_cherry_1146_1_c.webp",
+    "primary_image": "letstry2_u7_cherry_1_c.webp",
     "primary_audio": "sound_suite/letstry/word_0490/letstry_word_0490_cherry_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -38761,10 +38761,10 @@
     ],
     "media_by_grade": {
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_cherry_1146_1_c.webp",
+        "card_image": "letstry2_u7_cherry_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_cherry_1146.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_cherry_1146_1_ce.webp",
+        "card_full": "letstry2_u7_cherry_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_cherry_1146_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       }
@@ -38949,7 +38949,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0493/hwg_word_0493_corn_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_corn_1158_1_c.webp",
+    "card_image": "letstry2_u7_corn_1_c.webp",
     "grades": [
       "ES_G4",
       "ES_G5"
@@ -38970,7 +38970,7 @@
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_corn_1158_1_c.webp",
+    "primary_image": "letstry2_u7_corn_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0493/hwg_word_0493_corn_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -38986,10 +38986,10 @@
     ],
     "media_by_grade": {
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_corn_1158_1_c.webp",
+        "card_image": "letstry2_u7_corn_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_corn_1158.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_corn_1158_1_ce.webp",
+        "card_full": "letstry2_u7_corn_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_corn_1158_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -39034,7 +39034,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0494/hwg_word_0494_cucumber_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_cucumber_1159_1_c.webp",
+    "card_image": "letstry2_u7_cucumber_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -39056,7 +39056,7 @@
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_cucumber_1159_1_c.webp",
+    "primary_image": "letstry2_u7_cucumber_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0494/hwg_word_0494_cucumber_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -39072,10 +39072,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_cucumber_1159_1_c.webp",
+        "card_image": "letstry2_u7_cucumber_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_cucumber_1159.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_cucumber_1159_1_ce.webp",
+        "card_full": "letstry2_u7_cucumber_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_cucumber_1159_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -39083,10 +39083,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_cucumber_1159_1_c.webp",
+        "card_image": "letstry2_u7_cucumber_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_cucumber_1159.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_cucumber_1159_1_ce.webp",
+        "card_full": "letstry2_u7_cucumber_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_cucumber_1159_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -39683,7 +39683,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0502/hwg_word_0502_green_pepper_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_greenpepper_1160_1_c.webp",
+    "card_image": "letstry2_u7_green_pepper_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -39705,7 +39705,7 @@
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_03fooddrink_greenpepper_1160_1_c.webp",
+    "primary_image": "letstry2_u7_green_pepper_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0502/hwg_word_0502_green_pepper_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -39721,10 +39721,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_greenpepper_1160_1_c.webp",
+        "card_image": "letstry2_u7_green_pepper_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_greenpepper_1160.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_greenpepper_1160_1_ce.webp",
+        "card_full": "letstry2_u7_green_pepper_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_greenpepper_1160_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -39732,10 +39732,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_greenpepper_1160_1_c.webp",
+        "card_image": "letstry2_u7_green_pepper_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_greenpepper_1160.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_greenpepper_1160_1_ce.webp",
+        "card_full": "letstry2_u7_green_pepper_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_greenpepper_1160_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -40261,7 +40261,7 @@
       }
     ],
     "sound_file": "sound_suite/letstry/word_0509/letstry_word_0509_kiwi_fruit_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_kiwifruit_1148_1_c.webp",
+    "card_image": "letstry2_u7_kiwi_fruit_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4"
@@ -40279,7 +40279,7 @@
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_03fooddrink_kiwifruit_1148_1_c.webp",
+    "primary_image": "letstry2_u7_kiwi_fruit_1_c.webp",
     "primary_audio": "sound_suite/letstry/word_0509/letstry_word_0509_kiwi_fruit_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a delicious food or dish!",
@@ -40295,18 +40295,18 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_kiwifruit_1148_1_c.webp",
+        "card_image": "letstry2_u7_kiwi_fruit_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_kiwifruit_1148.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_kiwifruit_1148_1_ce.webp",
+        "card_full": "letstry2_u7_kiwi_fruit_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_kiwifruit_1148_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)"
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_kiwifruit_1148_1_c.webp",
+        "card_image": "letstry2_u7_kiwi_fruit_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_kiwifruit_1148.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_kiwifruit_1148_1_ce.webp",
+        "card_full": "letstry2_u7_kiwi_fruit_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_kiwifruit_1148_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       }
@@ -40489,7 +40489,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0512/hwg_word_0512_melon_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_melon_1150_1_c.webp",
+    "card_image": "letstry2_u7_melon_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -40511,7 +40511,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 1,
-    "primary_image": "dic_wb_03fooddrink_melon_1150_1_c.webp",
+    "primary_image": "letstry2_u7_melon_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0512/hwg_word_0512_melon_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -40527,18 +40527,18 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_melon_1150_1_c.webp",
+        "card_image": "letstry2_u7_melon_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_melon_1150.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_melon_1150_1_ce.webp",
+        "card_full": "letstry2_u7_melon_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_melon_1150_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)"
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_melon_1150_1_c.webp",
+        "card_image": "letstry2_u7_melon_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_melon_1150.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_melon_1150_1_ce.webp",
+        "card_full": "letstry2_u7_melon_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_melon_1150_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -40740,7 +40740,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0515/hwg_word_0515_mushroom_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_mushroom_1162_1_c.webp",
+    "card_image": "letstry2_u7_mushroom_1_c.webp",
     "grades": [
       "ES_G4",
       "ES_G5"
@@ -40761,7 +40761,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_mushroom_1162_1_c.webp",
+    "primary_image": "letstry2_u7_mushroom_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0515/hwg_word_0515_mushroom_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -40777,10 +40777,10 @@
     ],
     "media_by_grade": {
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_mushroom_1162_1_c.webp",
+        "card_image": "letstry2_u7_mushroom_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_mushroom_1162.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_mushroom_1162_1_ce.webp",
+        "card_full": "letstry2_u7_mushroom_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_mushroom_1162_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -41051,7 +41051,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0519/hwg_word_0519_onion_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_onion_1164_1_c.webp",
+    "card_image": "letstry2_u7_onion_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -41073,7 +41073,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 1,
-    "primary_image": "dic_wb_03fooddrink_onion_1164_1_c.webp",
+    "primary_image": "letstry2_u7_onion_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0519/hwg_word_0519_onion_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -41089,10 +41089,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_onion_1164_1_c.webp",
+        "card_image": "letstry2_u7_onion_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_onion_1164.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_onion_1164_1_ce.webp",
+        "card_full": "letstry2_u7_onion_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_onion_1164_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -41100,10 +41100,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_4_card_onion_2614_1_c.webp",
+        "card_image": "letstry2_u7_onion_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_onion_1164.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_4_card_onion_2614_1_ce.webp",
+        "card_full": "letstry2_u7_onion_1_c.webp",
         "card_bw": "dic_4_card_onion_2614_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -41148,7 +41148,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0520/hwg_word_0520_orange_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_orange_1151_1_c.webp",
+    "card_image": "letstry2_u7_orange_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -41173,7 +41173,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_orange_1151_1_c.webp",
+    "primary_image": "letstry2_u7_orange_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0520/hwg_word_0520_orange_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -41189,18 +41189,18 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_orange_1151_1_c.webp",
+        "card_image": "letstry2_u7_orange_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_orange_1151.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_orange_1151_1_ce.webp",
+        "card_full": "letstry2_u7_orange_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_orange_1151_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)"
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_orange_1151_1_c.webp",
+        "card_image": "letstry2_u7_orange_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_orange_1151.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_orange_1151_1_ce.webp",
+        "card_full": "letstry2_u7_orange_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_orange_1151_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -41316,7 +41316,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0522/hwg_word_0522_peach_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_peach_1152_1_c.webp",
+    "card_image": "letstry2_u7_peach_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -41338,7 +41338,7 @@
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 1,
-    "primary_image": "dic_wb_03fooddrink_peach_1152_1_c.webp",
+    "primary_image": "letstry2_u7_peach_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0522/hwg_word_0522_peach_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -41354,18 +41354,18 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_peach_1152_1_c.webp",
+        "card_image": "letstry2_u7_peach_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_peach_1152.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_peach_1152_1_ce.webp",
+        "card_full": "letstry2_u7_peach_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_peach_1152_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)"
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_peach_1152_1_c.webp",
+        "card_image": "letstry2_u7_peach_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_peach_1152.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_peach_1152_1_ce.webp",
+        "card_full": "letstry2_u7_peach_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_peach_1152_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -41486,7 +41486,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0524/hwg_word_0524_pineapple_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_pineapple_1153_1_c.webp",
+    "card_image": "letstry2_u7_pineapple_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -41508,7 +41508,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_03fooddrink_pineapple_1153_1_c.webp",
+    "primary_image": "letstry2_u7_pineapple_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0524/hwg_word_0524_pineapple_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -41524,18 +41524,18 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_pineapple_1153_1_c.webp",
+        "card_image": "letstry2_u7_pineapple_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_pineapple_1153.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_pineapple_1153_1_ce.webp",
+        "card_full": "letstry2_u7_pineapple_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_pineapple_1153_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)"
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_pineapple_1153_1_c.webp",
+        "card_image": "letstry2_u7_pineapple_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_pineapple_1153.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_pineapple_1153_1_ce.webp",
+        "card_full": "letstry2_u7_pineapple_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_pineapple_1153_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -41737,7 +41737,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0527/hwg_word_0527_potato_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_potato_1165_1_c.webp",
+    "card_image": "letstry2_u7_potato_1_c.webp",
     "grades": [
       "ES_G4",
       "ES_G5"
@@ -41758,7 +41758,7 @@
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_potato_1165_1_c.webp",
+    "primary_image": "letstry2_u7_potato_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0527/hwg_word_0527_potato_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -41774,10 +41774,10 @@
     ],
     "media_by_grade": {
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_potato_1165_1_c.webp",
+        "card_image": "letstry2_u7_potato_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_potato_1165.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_potato_1165_1_ce.webp",
+        "card_full": "letstry2_u7_potato_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_potato_1165_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -42222,7 +42222,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0533/hwg_word_0533_sausage_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_sausage_1677_1_c.webp",
+    "card_image": "letstry2_u7_sausage_1_c.webp",
     "grades": [
       "ES_G4",
       "ES_G5"
@@ -42242,7 +42242,7 @@
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_sausage_1677_1_c.webp",
+    "primary_image": "letstry2_u7_sausage_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0533/hwg_word_0533_sausage_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a delicious food or dish!",
@@ -42258,10 +42258,10 @@
     ],
     "media_by_grade": {
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_sausage_1677_1_c.webp",
+        "card_image": "letstry2_u7_sausage_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_sausage_1677.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_sausage_1677_1_ce.webp",
+        "card_full": "letstry2_u7_sausage_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_sausage_1677_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -42686,7 +42686,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0539/hwg_word_0539_strawberry_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_strawberry_1154_1_c.webp",
+    "card_image": "letstry2_u7_strawberry_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -42710,7 +42710,7 @@
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_03fooddrink_strawberry_1154_1_c.webp",
+    "primary_image": "letstry2_u7_strawberry_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0539/hwg_word_0539_strawberry_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a sweet fruit!",
@@ -42726,10 +42726,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_strawberry_1154_1_c.webp",
+        "card_image": "letstry2_u7_strawberry_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_strawberry_1154.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_strawberry_1154_1_ce.webp",
+        "card_full": "letstry2_u7_strawberry_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_strawberry_1154_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -42737,10 +42737,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_strawberry_1154_1_c.webp",
+        "card_image": "letstry2_u7_strawberry_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_strawberry_1154.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_strawberry_1154_1_ce.webp",
+        "card_full": "letstry2_u7_strawberry_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_strawberry_1154_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },
@@ -42864,7 +42864,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0541/hwg_word_0541_tomato_jenny.mp3",
-    "card_image": "dic_wb_03fooddrink_tomato_1166_1_c.webp",
+    "card_image": "letstry2_u7_tomato_1_c.webp",
     "grades": [
       "ES_G3",
       "ES_G4",
@@ -42886,7 +42886,7 @@
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "dic_wb_03fooddrink_tomato_1166_1_c.webp",
+    "primary_image": "letstry2_u7_tomato_1_c.webp",
     "primary_audio": "sound_suite/hwg/word_0541/hwg_word_0541_tomato_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a healthy vegetable!",
@@ -42902,10 +42902,10 @@
     ],
     "media_by_grade": {
       "ES_G3": {
-        "card_image": "dic_wb_03fooddrink_tomato_1166_1_c.webp",
+        "card_image": "letstry2_u7_tomato_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_tomato_1166.mp3",
         "source": "lets_try_1",
-        "card_full": "dic_wb_03fooddrink_tomato_1166_1_ce.webp",
+        "card_full": "letstry2_u7_tomato_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_tomato_1166_1.png",
         "unit": "Unit 5: What do you like? (何がすき？)",
         "additional_units": [
@@ -42913,10 +42913,10 @@
         ]
       },
       "ES_G4": {
-        "card_image": "dic_wb_03fooddrink_tomato_1166_1_c.webp",
+        "card_image": "letstry2_u7_tomato_1_c.webp",
         "sound_file": "dic_wb_03fooddrink_tomato_1166.mp3",
         "source": "lets_try_2",
-        "card_full": "dic_wb_03fooddrink_tomato_1166_1_ce.webp",
+        "card_full": "letstry2_u7_tomato_1_c.webp",
         "card_bw": "dic_wb_03fooddrink_tomato_1166_1.png",
         "unit": "Unit 7: What do you want? (ほしいものをたずねよう)"
       },

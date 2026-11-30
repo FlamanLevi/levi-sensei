@@ -16,9 +16,11 @@ import {
   Pause,
   Play,
   QrCode,
+  Radio,
   RotateCcw,
   Sparkles,
   Sun,
+  Tv,
   Unlock,
   Users,
   Volume2,
@@ -44,6 +46,7 @@ import { PizzeriaDiningStage } from './scene/PizzeriaDiningStage';
 import { CulinaryStage, type CameraPreset } from './scene/CulinaryStage';
 import { useParfaitPizzaHostRoom } from './useParfaitPizzaRoom';
 import { ParfaitPizzaInstructionsModal } from './ParfaitPizzaInstructionsModal';
+import { ParfaitPizzaStreamABuilder } from './ParfaitPizzaStreamABuilder';
 
 interface ParfaitPizzaHostContainerProps {
   onExit: () => void;
@@ -97,6 +100,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     closeRoom,
   } = useParfaitPizzaHostRoom();
 
+  // Delivery mode: STREAM_B (Multi-iPad Room) vs STREAM_A (Front TV Whole-Class Builder)
+  const [deliveryMode, setDeliveryMode] = useState<'STREAM_B' | 'STREAM_A'>('STREAM_B');
+
   // Venue Chooser state: null = Venue Chooser screen; 'parfait' = Ice Cream Parlor; 'pizza' = Trattoria Pizzeria
   const [selectedVenue, setSelectedVenue] = useState<DishType | null>(null);
 
@@ -118,18 +124,35 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   const [heroRotating, setHeroRotating] = useState(true);
   const [heroCameraPreset, setHeroCameraPreset] = useState<CameraPreset>('hero');
 
-  // Launch chosen venue & immediately open the Stream B room
+  // Launch chosen venue in either Stream A (Front TV Builder) or Stream B (Live Multi-iPad Room)
   const handleOpenVenue = useCallback(
     async (venue: DishType) => {
       soundEffects.playChime();
       setSelectedVenue(venue);
       setShelfFilter('ALL');
       setIsMiniQrDismissed(false);
-      await createRoom(activeSchool, activeClassId, {
-        dishAllowMode: venue,
-      });
+      if (deliveryMode === 'STREAM_B') {
+        await createRoom(activeSchool, activeClassId, {
+          dishAllowMode: venue,
+        });
+      }
     },
-    [activeSchool, activeClassId, createRoom]
+    [deliveryMode, activeSchool, activeClassId, createRoom]
+  );
+
+  // Toggle Stream A (Front TV) <-> Stream B (Multi-iPad) live from the header
+  const handleSwitchDeliveryMode = useCallback(
+    async (nextMode: 'STREAM_A' | 'STREAM_B') => {
+      if (nextMode === deliveryMode) return;
+      soundEffects.playTick();
+      setDeliveryMode(nextMode);
+      if (nextMode === 'STREAM_B' && selectedVenue && !roomCode) {
+        await createRoom(activeSchool, activeClassId, {
+          dishAllowMode: selectedVenue,
+        });
+      }
+    },
+    [deliveryMode, selectedVenue, roomCode, createRoom, activeSchool, activeClassId]
   );
 
   // Switch venue cleanly mid-session (e.g. Parfait Shop -> Trattoria Pizzeria for Round 2)
@@ -140,10 +163,12 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       setSelectedVenue(nextVenue);
       setShelfFilter('ALL');
       setProjectedSlots([]);
-      await setSpotlight(null);
-      await updateStudioState({ dishAllowMode: nextVenue });
+      if (roomCode) {
+        await setSpotlight(null);
+        await updateStudioState({ dishAllowMode: nextVenue });
+      }
     },
-    [selectedVenue, setSpotlight, updateStudioState]
+    [selectedVenue, roomCode, setSpotlight, updateStudioState]
   );
 
   // Register clean exit handler with parent App shell
@@ -262,7 +287,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
 
   useEffect(() => {
     const el = showcaseHostRef.current;
-    if (!el || !selectedVenue || isSpotlightMode) return;
+    if (!el || !selectedVenue || isSpotlightMode || deliveryMode === 'STREAM_A') return;
 
     const callbacks = {
       onSelectOrder: (pid: string) => handleSelectOrderRef.current(pid),
@@ -282,7 +307,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       showcaseStageRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedVenue, isSpotlightMode]);
+  }, [selectedVenue, isSpotlightMode, deliveryMode]);
 
   useEffect(() => {
     showcaseStageRef.current?.updateOrders(
@@ -300,7 +325,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
 
   useEffect(() => {
     const el = heroHostRef.current;
-    if (!el || !spotlightOrder) return;
+    if (!el || !spotlightOrder || deliveryMode === 'STREAM_A') return;
 
     const flagLabel = formatSeatFlagLabel(spotlightOrder);
     const stage = new CulinaryStage(
@@ -332,7 +357,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       heroStageRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spotlightOrder?.playerId]);
+  }, [spotlightOrder?.playerId, deliveryMode]);
 
   useEffect(() => {
     if (!spotlightOrder || !heroStageRef.current) return;
@@ -527,7 +552,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         {/* Main 2-Column Landscape Venue Chooser */}
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-4 sm:p-8 overflow-y-auto">
           <div className="w-full max-w-5xl space-y-5">
-            <div className="text-center space-y-1">
+            <div className="text-center space-y-2.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-black uppercase tracking-wider">
                 Let&apos;s Try! 2 · Unit 7 · What do you want?
               </span>
@@ -540,10 +565,53 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                   'Which 3D Shop Are We Opening Today?'
                 )}
               </h2>
-              <p className="text-sm font-bold text-slate-600 dark:text-slate-400">
-                {isJa
-                  ? '1クラス最大40人までゆったり表示！途中で別のお店に切りかえることもできます。'
-                  : 'Purpose-built 3D stages sized cleanly for up to 40 students. You can also switch shops anytime.'}
+
+              {/* Stream A (Front TV Solo Builder) vs Stream B (Multi-iPad Classroom Room) Toggle */}
+              <div className="inline-flex items-center gap-1 rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 p-1 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setDeliveryMode('STREAM_B');
+                  }}
+                  className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                    deliveryMode === 'STREAM_B'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Radio size={15} />
+                  <span>
+                    {isJa ? 'Stream B · みんなのiPadで参加' : 'Stream B · Multi-iPad Room'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setDeliveryMode('STREAM_A');
+                  }}
+                  className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                    deliveryMode === 'STREAM_A'
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Tv size={15} />
+                  <span>
+                    {isJa ? 'Stream A · テレビだけで操作' : 'Stream A · Front TV Only'}
+                  </span>
+                </button>
+              </div>
+
+              <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-400">
+                {deliveryMode === 'STREAM_A'
+                  ? isJa
+                    ? 'テレビ画面でトッピングをえらんで「ちゅうもんをだす」を押すと、豪華な3D料理が大きく映ります！'
+                    : 'Build directly on the Front TV with ingredient buttons—tap Submit Order to minimize controls and showcase the fancied-up 3D dish!'
+                  : isJa
+                  ? '1クラス最大40人までゆったり表示！途中でテレビ操作や別のお店に切りかえることもできます。'
+                  : 'Purpose-built 3D stages sized cleanly for up to 40 students. Switch shops or modes anytime.'}
               </p>
             </div>
 
@@ -657,6 +725,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   }
 
   const isParlor = selectedVenue === 'parfait';
+  const isStreamA = deliveryMode === 'STREAM_A';
 
   return (
     <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-slate-950 flex flex-col select-none">
@@ -664,7 +733,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       {/* ZERO-SHIFT BILINGUAL FRONT TV HEADER                                */}
       {/* =================================================================== */}
       <header className="h-14 px-3 sm:px-4 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-30 shadow-xs">
-        {/* Left: Exit + Venue Title + Room PIN + Order Counter */}
+        {/* Left: Exit + Venue Title + Stream B Room PIN & Order Counter */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
@@ -686,7 +755,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
               : 'Trattoria Pizzeria'}
           </h1>
 
-          {roomCode && (
+          {!isStreamA && roomCode && (
             <button
               type="button"
               onClick={() => setIsQrModalOpen(true)}
@@ -697,17 +766,49 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
             </button>
           )}
 
-          <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-black shrink-0 tabular-nums">
-            <Users size={13} />
-            <span>
-              {venueOrders.length} / {Math.max(connectedCount, venueOrders.length)}{' '}
-              {isJa ? '注文' : 'Orders'}
+          {!isStreamA && (
+            <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-black shrink-0 tabular-nums">
+              <Users size={13} />
+              <span>
+                {venueOrders.length} / {Math.max(connectedCount, venueOrders.length)}{' '}
+                {isJa ? '注文' : 'Orders'}
+              </span>
             </span>
-          </span>
+          )}
         </div>
 
-        {/* Center: Venue Switcher + Script Style + Kitchen Lock */}
+        {/* Center: Stream A / B Switcher + Venue Switcher + (Stream B Script & Lock) */}
         <div className="hidden md:flex items-center gap-1.5 shrink-0 flex-nowrap">
+          {/* Stream A (Front TV Solo) vs Stream B (Multi-iPad) Toggle */}
+          <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => void handleSwitchDeliveryMode('STREAM_A')}
+              className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                isStreamA
+                  ? 'bg-amber-500 text-slate-950 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+              title={isJa ? 'テレビだけで操作 (Stream A)' : 'Front TV Builder Only (Stream A)'}
+            >
+              <Tv size={13} />
+              <span>{isJa ? 'TV' : 'Stream A'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSwitchDeliveryMode('STREAM_B')}
+              className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all flex items-center gap-1 whitespace-nowrap ${
+                !isStreamA
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+              title={isJa ? 'みんなのiPadで参加 (Stream B)' : 'Multi-iPad Classroom Room (Stream B)'}
+            >
+              <Radio size={13} />
+              <span>{isJa ? 'iPad' : 'Stream B'}</span>
+            </button>
+          </div>
+
           {/* Quick Venue Switcher (Parlor vs Pizzeria) */}
           <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
             <button
@@ -734,73 +835,79 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
             </button>
           </div>
 
-          {/* Script Style Toggle */}
-          <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
-            {(
-              [
-                { id: 'intro', en: 'Intro Script', ja: '自己紹介' },
-                { id: 'qa', en: 'Q&A Script', ja: 'Q&A会話' },
-              ] as { id: ScriptStyle; en: string; ja: string }[]
-            ).map((opt) => (
+          {!isStreamA && (
+            <>
+              {/* Script Style Toggle */}
+              <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+                {(
+                  [
+                    { id: 'intro', en: 'Intro Script', ja: '自己紹介' },
+                    { id: 'qa', en: 'Q&A Script', ja: 'Q&A会話' },
+                  ] as { id: ScriptStyle; en: string; ja: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => void updateStudioState({ scriptStyle: opt.id })}
+                    className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                      studioState.scriptStyle === opt.id
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {isJa ? opt.ja : opt.en}
+                  </button>
+                ))}
+              </div>
+
+              {/* Kitchen Open/Lock */}
               <button
-                key={opt.id}
                 type="button"
-                onClick={() => void updateStudioState({ scriptStyle: opt.id })}
-                className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
-                  studioState.scriptStyle === opt.id
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
+                onClick={() =>
+                  void updateStudioState({ kitchenLocked: !studioState.kitchenLocked })
+                }
+                className={`h-8 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 border transition-colors whitespace-nowrap ${
+                  studioState.kitchenLocked
+                    ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300'
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                 }`}
               >
-                {isJa ? opt.ja : opt.en}
+                {studioState.kitchenLocked ? <Lock size={13} /> : <Unlock size={13} />}
+                <span className="hidden lg:inline">
+                  {studioState.kitchenLocked
+                    ? isJa
+                      ? '受付終了'
+                      : 'Locked'
+                    : isJa
+                    ? '受付中'
+                    : 'Open'}
+                </span>
               </button>
-            ))}
-          </div>
-
-          {/* Kitchen Open/Lock */}
-          <button
-            type="button"
-            onClick={() =>
-              void updateStudioState({ kitchenLocked: !studioState.kitchenLocked })
-            }
-            className={`h-8 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 border transition-colors whitespace-nowrap ${
-              studioState.kitchenLocked
-                ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300'
-                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            {studioState.kitchenLocked ? <Lock size={13} /> : <Unlock size={13} />}
-            <span className="hidden lg:inline">
-              {studioState.kitchenLocked
-                ? isJa
-                  ? '受付終了'
-                  : 'Locked'
-                : isJa
-                ? '受付中'
-                : 'Open'}
-            </span>
-          </button>
+            </>
+          )}
         </div>
 
-        {/* Right: Random Pick CTA + Utility Cluster */}
+        {/* Right: (Stream B Random Pick) + Utility Cluster */}
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
-          <button
-            type="button"
-            disabled={venueOrders.length === 0 || isSpinningRoulette}
-            onClick={handleRandomPick}
-            className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-black text-xs sm:text-sm shadow-md active:scale-95 transition-all disabled:opacity-45 flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Dices size={16} className={isSpinningRoulette ? 'animate-spin' : ''} />
-            <span>
-              {isSpinningRoulette
-                ? isJa
-                  ? 'ルーレット中...'
-                  : 'Picking...'
-                : isJa
-                ? 'ランダムに選ぶ'
-                : 'Random Pick'}
-            </span>
-          </button>
+          {!isStreamA && (
+            <button
+              type="button"
+              disabled={venueOrders.length === 0 || isSpinningRoulette}
+              onClick={handleRandomPick}
+              className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-black text-xs sm:text-sm shadow-md active:scale-95 transition-all disabled:opacity-45 flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Dices size={16} className={isSpinningRoulette ? 'animate-spin' : ''} />
+              <span>
+                {isSpinningRoulette
+                  ? isJa
+                    ? 'ルーレット中...'
+                    : 'Picking...'
+                  : isJa
+                  ? 'ランダムに選ぶ'
+                  : 'Random Pick'}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -834,11 +941,14 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       </header>
 
       {/* =================================================================== */}
-      {/* STAGE AREA: TIER 1 (PARLOR / PIZZERIA) vs TIER 2 (HERO SPOTLIGHT)   */}
+      {/* STAGE AREA: STREAM A (TV BUILDER) OR STREAM B (PARLOR / PIZZERIA)   */}
       {/* =================================================================== */}
       <div className="relative flex-1 min-h-0 overflow-hidden">
-        {/* -------- TIER 1: FULL 3D VENUE STAGE -------- */}
-        {!isSpotlightMode && (
+        {/* -------- STREAM A: FRONT TV WHOLE-CLASS BUILDER -------- */}
+        {isStreamA && <ParfaitPizzaStreamABuilder dish={selectedVenue} />}
+
+        {/* -------- STREAM B TIER 1: FULL 3D VENUE STAGE -------- */}
+        {!isStreamA && !isSpotlightMode && (
           <>
             <div ref={showcaseHostRef} className="w-full h-full" />
 
@@ -1105,8 +1215,8 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
           </>
         )}
 
-        {/* -------- TIER 2: GOURMET HERO SPOTLIGHT (LEFT TEACHER SIDEBAR + UNOBSTRUCTED RIGHT 3D STAGE) -------- */}
-        {isSpotlightMode && spotlightOrder && (
+        {/* -------- STREAM B TIER 2: GOURMET HERO SPOTLIGHT (LEFT TEACHER SIDEBAR + UNOBSTRUCTED RIGHT 3D STAGE) -------- */}
+        {!isStreamA && isSpotlightMode && spotlightOrder && (
           <div className="w-full h-full flex flex-col-reverse md:flex-row overflow-hidden bg-slate-950">
             {/* LEFT TEACHER SIDEBAR (Matches Hot Potato & Speed Flashcard stand position!) */}
             <aside className="h-[46%] md:h-full md:w-[355px] lg:w-[395px] bg-slate-950/95 border-t md:border-t-0 md:border-r border-amber-500/30 p-3.5 sm:p-4 flex flex-col justify-between gap-3 text-white overflow-hidden shrink-0 z-10">

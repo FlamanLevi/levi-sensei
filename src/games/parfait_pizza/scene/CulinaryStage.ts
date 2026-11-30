@@ -39,6 +39,7 @@ export interface CulinaryStageOptions {
   isStudentView?: boolean;
   heroMode?: boolean;
   isDarkTheme?: boolean;
+  hidePennantFlag?: boolean;
 }
 
 const STUDIO_BG_LIGHT = 0xe8e2d8;
@@ -229,7 +230,7 @@ export class CulinaryStage {
       this.pizzaRig.root.add(pizzaHero.group);
       this.heroGarnishDisposers.push(pizzaHero.dispose);
 
-      this.heroFlourish = createHeroFlourishController();
+      this.heroFlourish = createHeroFlourishController(Boolean(options.hidePennantFlag));
       this.scene.add(this.heroFlourish.root);
       this.heroFlourish.setBanner(initialState.studentName || 'Chef', initialState.dish);
 

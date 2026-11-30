@@ -485,14 +485,15 @@ export function buildPizzaHeroGarnishes(): {
  * - Rising chilled mist + golden sparkles (parfait) / rising oven-fresh steam wisps (pizza)
  * - Celebratory 3D confetti burst on unveil
  */
-export function createHeroFlourishController(): HeroFlourishController {
+export function createHeroFlourishController(hideFlag = false): HeroFlourishController {
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
 
-  // 1. Custom Student Pennant Flag (larger, projector-crisp seat badge!)
+  // 1. Custom Student Pennant Flag (larger, projector-crisp seat badge; hidden in Stream A mode)
   const flagGroup = new THREE.Group();
+  flagGroup.visible = !hideFlag;
   const poleMat = new THREE.MeshStandardMaterial({
     color: 0xe6c16c,
     metalness: 0.88,

@@ -1,0 +1,934 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Edit3,
+  Eye,
+  Lock,
+  LogOut,
+  Mic,
+  Pause,
+  Play,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
+import { useClassroom } from '@/context/ClassroomContext';
+import { soundEffects } from '@/services/soundEffects';
+import type { QuizPlayer, QuizRoomState } from '@/games/quiz/types';
+import {
+  DISH_BASE_INFO,
+  PARFAIT_FRUITS,
+  PIZZA_EXTRAS,
+  PIZZA_VEGETABLES,
+  buildIntroScriptLines,
+  buildPresentationScript,
+  buildQaScriptLines,
+  getCatalogForDish,
+  toggleTopping,
+  validateOrder,
+  type DishAllowMode,
+  type DishType,
+  type PizzaToppingId,
+  type ScriptStyle,
+  type ToppingDefinition,
+  type ToppingId,
+} from './orderRules';
+import {
+  DEFAULT_PARFAIT_PIZZA_STATE,
+  type ParfaitPizzaOrder,
+  type ParfaitPizzaRoomState,
+} from './types';
+import {
+  CulinaryStage,
+  type CameraPreset,
+  type StageMode,
+  type StageState,
+} from './scene/CulinaryStage';
+import { useParfaitPizzaStudentOrder } from './useParfaitPizzaRoom';
+
+interface ParfaitPizzaStudentContainerProps {
+  room?: QuizRoomState;
+  player?: QuizPlayer;
+  playerId?: string;
+  onLeave: () => void;
+}
+
+export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainerProps> = ({
+  room,
+  player,
+  playerId,
+  onLeave,
+}) => {
+  const { language, setLanguage } = useLanguage();
+  const { theme } = useClassroom();
+  const isJa = language === 'ja';
+  const isDark = theme === 'dark';
+
+  const isMultiplayer = Boolean(room?.code && playerId);
+  const studioState: ParfaitPizzaRoomState = useMemo(
+    () => ({
+      ...DEFAULT_PARFAIT_PIZZA_STATE,
+      ...(room?.parfaitPizzaState || {}),
+    }),
+    [room?.parfaitPizzaState]
+  );
+
+  const dishAllowMode: DishAllowMode = studioState.dishAllowMode || 'both';
+  const scriptStyle: ScriptStyle = studioState.scriptStyle || 'intro';
+  const kitchenLocked = Boolean(studioState.kitchenLocked);
+  const isSpotlit = Boolean(
+    isMultiplayer && playerId && studioState.spotlightPlayerId === playerId
+  );
+  const highlightedToppingId = studioState.highlightedToppingId;
+
+  const { submittedOrder, submitting, submitOrder } = useParfaitPizzaStudentOrder(
+    room?.code || null,
+    playerId || null
+  );
+
+  // Local solo order fallback when launched outside a multiplayer room
+  const [localSoloOrder, setLocalSoloOrder] = useState<ParfaitPizzaOrder | null>(null);
+  const activeSubmittedOrder = isMultiplayer ? submittedOrder : localSoloOrder;
+
+  const [stageMode, setStageMode] = useState<StageMode>(() =>
+    dishAllowMode === 'both' ? 'select' : 'customize'
+  );
+  const [dish, setDish] = useState<DishType>(() =>
+    dishAllowMode === 'pizza' ? 'pizza' : 'parfait'
+  );
+  const [parfaitToppings, setParfaitToppings] = useState<ToppingId[]>([]);
+  const [pizzaToppings, setPizzaToppings] = useState<ToppingId[]>([]);
+  const [isRotating, setIsRotating] = useState(true);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
+  const [hoverDish, setHoverDish] = useState<DishType | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const studentName = player?.nickname || (isJa ? 'シェフ' : 'Chef');
+  const hydratedRef = useRef(false);
+
+  // Restore previously submitted order on reconnect/refresh
+  useEffect(() => {
+    if (!hydratedRef.current && activeSubmittedOrder) {
+      hydratedRef.current = true;
+      setDish(activeSubmittedOrder.dish);
+      if (activeSubmittedOrder.dish === 'parfait') {
+        setParfaitToppings(activeSubmittedOrder.toppings);
+      } else {
+        setPizzaToppings(activeSubmittedOrder.toppings);
+      }
+      setStageMode('finalized');
+    }
+  }, [activeSubmittedOrder]);
+
+  // Follow teacher's Dish Lock toggle seamlessly (unless already finalized)
+  useEffect(() => {
+    if (dishAllowMode === 'parfait') {
+      setDish('parfait');
+      if (stageMode === 'select') setStageMode('customize');
+    } else if (dishAllowMode === 'pizza') {
+      setDish('pizza');
+      if (stageMode === 'select') setStageMode('customize');
+    }
+  }, [dishAllowMode, stageMode]);
+
+  // Play soft chime when spotlight lands on this student!
+  const prevSpotlitRef = useRef(false);
+  useEffect(() => {
+    if (isSpotlit && !prevSpotlitRef.current) {
+      soundEffects.playChime();
+    }
+    prevSpotlitRef.current = isSpotlit;
+  }, [isSpotlit]);
+
+  const selectedToppings = dish === 'parfait' ? parfaitToppings : pizzaToppings;
+  const validation = useMemo(
+    () => validateOrder(dish, selectedToppings),
+    [dish, selectedToppings]
+  );
+
+  // WebGL CulinaryStage mount & sync
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<CulinaryStage | null>(null);
+
+  const stageState: StageState = useMemo(
+    () => ({
+      stageMode,
+      dish,
+      selectedToppings,
+      isRotating,
+      cameraPreset,
+      hoverDish,
+      studentName,
+    }),
+    [stageMode, dish, selectedToppings, isRotating, cameraPreset, hoverDish, studentName]
+  );
+
+  useEffect(() => {
+    const el = canvasHostRef.current;
+    if (!el || isSpotlit) return;
+
+    const stage = new CulinaryStage(el, stageState, {
+      isStudentView: true,
+      heroMode: false,
+      isDarkTheme: isDark,
+    });
+    stageRef.current = stage;
+
+    return () => {
+      stage.dispose();
+      stageRef.current = null;
+    };
+    // Only recreate when exiting/entering spotlight overlay
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSpotlit]);
+
+  useEffect(() => {
+    stageRef.current?.updateState(stageState);
+  }, [stageState]);
+
+  useEffect(() => {
+    stageRef.current?.setTheme(isDark);
+  }, [isDark]);
+
+  const handleSelectDish = useCallback((nextDish: DishType) => {
+    soundEffects.playTick();
+    setDish(nextDish);
+    setStageMode('customize');
+    setCameraPreset('hero');
+    setValidationError(null);
+    setHoverDish(null);
+  }, []);
+
+  const handleToggleTopping = useCallback(
+    (id: ToppingId) => {
+      if (kitchenLocked && activeSubmittedOrder) return;
+      setValidationError(null);
+      if (dish === 'parfait') {
+        setParfaitToppings((prev) => {
+          const added = !prev.includes(id);
+          if (added) soundEffects.playPopcornPop();
+          else soundEffects.playTick();
+          return toggleTopping('parfait', prev, id);
+        });
+      } else {
+        setPizzaToppings((prev) => {
+          const added = !prev.includes(id);
+          if (added) {
+            soundEffects.playPopcornPop();
+            stageRef.current?.triggerPizzaProjectile(id as PizzaToppingId);
+          } else {
+            soundEffects.playTick();
+          }
+          return toggleTopping('pizza', prev, id);
+        });
+      }
+    },
+    [dish, kitchenLocked, activeSubmittedOrder]
+  );
+
+  const handleClearToppings = useCallback(() => {
+    setValidationError(null);
+    soundEffects.playTick();
+    if (dish === 'parfait') setParfaitToppings([]);
+    else setPizzaToppings([]);
+  }, [dish]);
+
+  const handleSubmitOrder = useCallback(async () => {
+    const check = validateOrder(dish, selectedToppings);
+    if (!check.valid) {
+      setValidationError(isJa ? check.jaReason : check.reason);
+      soundEffects.playIncorrect();
+      return;
+    }
+    setValidationError(null);
+
+    if (isMultiplayer) {
+      const ok = await submitOrder(dish, selectedToppings, {
+        nickname: studentName,
+        attendanceNumber: player?.attendanceNumber,
+        avatar: player?.avatar,
+      });
+      if (!ok) {
+        setValidationError(
+          isJa
+            ? 'そうしんできませんでした。もういちどおしてね！'
+            : 'Could not submit order. Please tap again!'
+        );
+        return;
+      }
+    } else {
+      const now = Date.now();
+      setLocalSoloOrder({
+        playerId: 'solo',
+        nickname: studentName,
+        dish,
+        toppings: [...selectedToppings],
+        submittedAt: now,
+        updatedAt: now,
+      });
+    }
+
+    soundEffects.playChime();
+    setCameraPreset('hero');
+    setStageMode('finalized');
+  }, [dish, selectedToppings, isJa, isMultiplayer, submitOrder, studentName, player]);
+
+  const handleEditOrder = useCallback(() => {
+    if (kitchenLocked) return;
+    soundEffects.playTick();
+    setStageMode('customize');
+  }, [kitchenLocked]);
+
+  const displayDish = activeSubmittedOrder?.dish || dish;
+  const displayToppings = activeSubmittedOrder?.toppings || selectedToppings;
+
+  const introLines = useMemo(
+    () => buildIntroScriptLines(displayDish, displayToppings, studentName),
+    [displayDish, displayToppings, studentName]
+  );
+  const qaLines = useMemo(
+    () => buildQaScriptLines(displayDish, displayToppings),
+    [displayDish, displayToppings]
+  );
+  const activeScriptLines = scriptStyle === 'qa' ? qaLines : introLines;
+  const fullSpokenScript = useMemo(
+    () => buildPresentationScript(displayDish, displayToppings, studentName),
+    [displayDish, displayToppings, studentName]
+  );
+
+  const canUseSpeech =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    (!isMultiplayer || studioState.studentSpeechEnabled) &&
+    !soundEffects.isMuted();
+
+  const handleReadAloud = useCallback(() => {
+    if (!canUseSpeech) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(fullSpokenScript);
+      utter.lang = 'en-US';
+      utter.rate = 0.88;
+      utter.onstart = () => setIsSpeaking(true);
+      utter.onend = () => setIsSpeaking(false);
+      utter.onerror = () => setIsSpeaking(false);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setIsSpeaking(false);
+    }
+  }, [canUseSpeech, fullSpokenScript]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
+    };
+  }, []);
+
+  const catalog = getCatalogForDish(displayDish);
+  const selectedDefs = displayToppings
+    .map((id) => catalog.find((item) => item.id === id))
+    .filter((item): item is ToppingDefinition => Boolean(item));
+
+  // =========================================================================
+  // SPOTLIGHT PRESENTATION VIEW (Auto-activates when Teacher picks this student!)
+  // =========================================================================
+  if (isSpotlit) {
+    return (
+      <div className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-gradient-to-br from-amber-100 via-orange-50 to-rose-100 dark:from-slate-950 dark:via-slate-900 dark:to-amber-950/60 flex flex-col p-3 sm:p-5 select-none">
+        {/* Top Celebratory Banner */}
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white px-4 sm:px-6 py-3 shadow-xl border-2 border-yellow-300 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <span className="text-3xl sm:text-4xl animate-bounce">🌟</span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black tracking-wider uppercase text-yellow-100">
+                {isJa ? 'テレビにうつっているよ！' : "YOU'RE ON THE BIG SCREEN!"}
+              </div>
+              <h1 className="text-lg sm:text-2xl font-black truncate">
+                {isJa ? (
+                  <>
+                    <ruby>立<rt>た</rt></ruby>って<ruby>英語<rt>えいご</rt></ruby>で<ruby>発表<rt>はっぴょう</rt></ruby>しよう！
+                  </>
+                ) : (
+                  'Stand Up & Introduce Your Creation!'
+                )}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+            <span className="px-3 py-1.5 rounded-xl bg-white/20 font-black text-xs sm:text-sm whitespace-nowrap">
+              {scriptStyle === 'qa'
+                ? isJa
+                  ? 'Q&Aモード'
+                  : 'Q&A Mode'
+                : isJa
+                ? 'スピーチモード'
+                : 'Intro Script'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLanguage(isJa ? 'en' : 'ja')}
+              className="h-9 px-3 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-black"
+            >
+              {isJa ? 'EN' : '日'}
+            </button>
+          </div>
+        </div>
+
+        {/* 2-Column Landscape Presentation Body */}
+        <div className="flex-1 min-h-0 mt-3 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 overflow-hidden">
+          {/* Left Column: Dish & Toppings Checklist */}
+          <div className="md:col-span-4 rounded-3xl bg-white/95 dark:bg-slate-900/95 border-2 border-amber-300 dark:border-amber-700 p-4 flex flex-col justify-between shadow-lg overflow-y-auto">
+            <div>
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="text-4xl">{displayDish === 'parfait' ? '🍨' : '🍕'}</span>
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-amber-600 dark:text-amber-400">
+                    {player?.attendanceNumber ? `#${player.attendanceNumber} · ` : ''}
+                    {studentName}
+                  </div>
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white truncate">
+                    {isJa
+                      ? DISH_BASE_INFO[displayDish].jaTitle
+                      : DISH_BASE_INFO[displayDish].title}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="text-xs font-black text-slate-500 dark:text-slate-400 mb-2">
+                {isJa ? 'えらんだトッピング' : 'Your Toppings'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {selectedDefs.map((item) => {
+                  const isPulsed = highlightedToppingId === item.id;
+                  return (
+                    <span
+                      key={item.id}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black border-2 transition-all ${
+                        isPulsed
+                          ? 'bg-amber-400 text-slate-950 border-amber-600 scale-110 shadow-md'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <span>{item.emoji}</span>
+                      <span>{item.label}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {canUseSpeech && (
+              <button
+                type="button"
+                onClick={handleReadAloud}
+                className="mt-4 h-12 w-full rounded-2xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-md"
+              >
+                <Volume2 size={18} />
+                <span>
+                  {isSpeaking
+                    ? isJa
+                      ? 'よみあげ中...'
+                      : 'Speaking...'
+                    : isJa
+                    ? 'おてほんをきく'
+                    : 'Listen to Model'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Right Column: Giant Scannable Presentation Script */}
+          <div className="md:col-span-8 rounded-3xl bg-white dark:bg-slate-900 border-4 border-amber-400 dark:border-amber-500 p-4 sm:p-6 shadow-2xl flex flex-col justify-center gap-3 sm:gap-4 overflow-y-auto">
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black text-xs sm:text-sm uppercase tracking-wider">
+              <Mic size={18} />
+              <span>
+                {isJa ? (
+                  <>
+                    <ruby>大<rt>おお</rt></ruby>きな<ruby>声<rt>こえ</rt></ruby>でよんでみよう！
+                  </>
+                ) : (
+                  'Read Your Lines Clearly!'
+                )}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {activeScriptLines.map((seg, idx) => {
+                const isClass = seg.speaker === 'CLASS';
+                return (
+                  <div
+                    key={idx}
+                    className={`rounded-2xl border-2 p-3.5 sm:p-5 transition-all ${
+                      isClass
+                        ? 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700'
+                        : 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-500 shadow-sm'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
+                          isClass
+                            ? 'bg-slate-300 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
+                            : 'bg-rose-600 text-white'
+                        }`}
+                      >
+                        {isJa ? seg.speakerLabelJa : seg.speakerLabelEn}
+                      </span>
+                    </div>
+                    <p
+                      className={`font-black leading-snug ${
+                        isClass
+                          ? 'text-lg sm:text-2xl text-slate-600 dark:text-slate-300'
+                          : 'text-xl sm:text-3xl lg:text-4xl text-slate-950 dark:text-white'
+                      }`}
+                    >
+                      &ldquo;{seg.text}&rdquo;
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // MAIN BUILDER & SUBMITTED VIEW (Landscape-First 100dvh)
+  // =========================================================================
+  const accentBg = dish === 'parfait' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500';
+  const accentBorder = dish === 'parfait' ? 'border-rose-500' : 'border-emerald-500';
+  const selectedSet = new Set(selectedToppings);
+  const vegSelectedCount =
+    dish === 'pizza'
+      ? PIZZA_VEGETABLES.filter((v) => selectedSet.has(v.id)).length
+      : selectedToppings.length;
+  const hasSausage = dish === 'pizza' && selectedSet.has('sausage');
+
+  const renderToppingButton = (item: ToppingDefinition) => {
+    const active = selectedSet.has(item.id);
+    return (
+      <button
+        key={item.id}
+        type="button"
+        aria-pressed={active}
+        onClick={() => handleToggleTopping(item.id)}
+        className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-left transition-all active:scale-95 ${
+          active
+            ? `${accentBorder} ${
+                dish === 'parfait' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+              } shadow-md`
+            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:border-slate-400'
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 rounded-full border border-black/15"
+            style={{
+              background: `linear-gradient(135deg, ${item.swatch} 55%, ${item.accentSwatch} 55%)`,
+            }}
+          />
+          <span className="min-w-0">
+            <span className="block text-xs sm:text-sm font-black leading-tight truncate">
+              {item.label}
+            </span>
+            {isJa && (
+              <span
+                className={`block text-[11px] font-bold leading-tight truncate ${
+                  active ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {item.jaLabel}
+              </span>
+            )}
+          </span>
+        </span>
+        {active && <Check size={16} className="shrink-0" />}
+      </button>
+    );
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-[#E8E2D8] dark:bg-slate-950 flex flex-col select-none">
+      {/* Compact Zero-Shift Header */}
+      <header className="h-14 px-3 sm:px-4 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="text-xl shrink-0">🍨🍕</span>
+          <span className="font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
+            {isJa ? (
+              <>
+                3Dパフェ＆ピザ<ruby>工房<rt>こうぼう</rt></ruby>
+              </>
+            ) : (
+              '3D Parfait & Pizza Studio'
+            )}
+          </span>
+          {room?.code && (
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-black shrink-0">
+              PIN {room.code}
+            </span>
+          )}
+        </div>
+
+        {/* Dish Switcher (only when teacher allows Both and not finalized) */}
+        {dishAllowMode === 'both' && stageMode === 'customize' && (
+          <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectDish('parfait')}
+              className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                dish === 'parfait'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              🍨 {isJa ? 'パフェ' : 'Parfait'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectDish('pizza')}
+              className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                dish === 'pizza'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              🍕 {isJa ? 'ピザ' : 'Pizza'}
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          <span className="hidden md:inline-block px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 max-w-[130px] truncate">
+            {player?.attendanceNumber ? `#${player.attendanceNumber} ` : ''}
+            {studentName}
+          </span>
+          <button
+            type="button"
+            onClick={() => setLanguage(isJa ? 'en' : 'ja')}
+            className="h-9 px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100"
+          >
+            {isJa ? 'EN' : '日'}
+          </button>
+          <button
+            type="button"
+            onClick={onLeave}
+            className="h-9 px-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-200 flex items-center gap-1 text-xs font-black"
+          >
+            <LogOut size={14} />
+            <span className="hidden sm:inline">{isJa ? 'でる' : 'Exit'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content Area: Full-bleed for Select, 2-Column Landscape Split for Customize/Finalized */}
+      <div className="relative flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+        {/* 3D Viewport */}
+        <div
+          className={`relative overflow-hidden ${
+            stageMode === 'select'
+              ? 'flex-1 w-full h-full'
+              : 'h-[42%] md:h-full md:flex-1 min-h-0'
+          }`}
+        >
+          <div ref={canvasHostRef} className="w-full h-full" />
+
+          {/* Floating Camera Controls over 3D canvas */}
+          {stageMode !== 'select' && (
+            <div className="absolute bottom-3 left-3 flex items-center gap-1.5 z-10">
+              <button
+                type="button"
+                onClick={() => setIsRotating((r) => !r)}
+                className="h-9 px-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black flex items-center gap-1.5 shadow-sm"
+              >
+                {isRotating ? <Pause size={14} /> : <Play size={14} />}
+                <span className="hidden sm:inline">
+                  {isRotating ? (isJa ? 'とめる' : 'Pause') : isJa ? 'まわす' : 'Spin'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraPreset((p) => (p === 'hero' ? 'top' : 'hero'))}
+                className="h-9 px-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black flex items-center gap-1.5 shadow-sm"
+              >
+                <Eye size={14} />
+                <span className="hidden sm:inline">
+                  {cameraPreset === 'top'
+                    ? isJa
+                      ? 'よこから'
+                      : 'Angle'
+                    : isJa
+                    ? 'うえから'
+                    : 'Top View'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Dish Picker Overlay (Select Mode — jumps straight in upon joining!) */}
+          {stageMode === 'select' && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4 sm:p-6">
+              <div className="pointer-events-auto mx-auto text-center bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 rounded-2xl px-5 py-3 shadow-md max-w-2xl">
+                <p className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Unit 7 · What do you want?
+                </p>
+                <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white mt-0.5">
+                  {isJa ? (
+                    <>
+                      パフェかピザをえらんで<ruby>作<rt>つく</rt></ruby>ろう！
+                    </>
+                  ) : (
+                    'Choose Your 3D Creation!'
+                  )}
+                </h1>
+              </div>
+
+              <div className="pointer-events-auto mx-auto grid w-full max-w-3xl grid-cols-2 gap-3 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={() => handleSelectDish('parfait')}
+                  onMouseEnter={() => setHoverDish('parfait')}
+                  onMouseLeave={() => setHoverDish(null)}
+                  className="group rounded-2xl border-3 border-rose-300 dark:border-rose-700 bg-white/95 dark:bg-slate-900/95 p-4 sm:p-5 text-left shadow-xl hover:-translate-y-1 hover:border-rose-500 transition-all"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
+                      🍨 {isJa ? 'パフェをつくる' : 'Make a Parfait'}
+                    </span>
+                    <ArrowRight
+                      size={22}
+                      className="text-rose-600 group-hover:translate-x-1 transition-transform shrink-0"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+                    {isJa
+                      ? 'バニラアイス＋すきなくだものを1〜9こ！'
+                      : 'Vanilla ice cream base + choose 1 to 9 fresh fruits!'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectDish('pizza')}
+                  onMouseEnter={() => setHoverDish('pizza')}
+                  onMouseLeave={() => setHoverDish(null)}
+                  className="group rounded-2xl border-3 border-emerald-300 dark:border-emerald-700 bg-white/95 dark:bg-slate-900/95 p-4 sm:p-5 text-left shadow-xl hover:-translate-y-1 hover:border-emerald-500 transition-all"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
+                      🍕 {isJa ? 'ピザをつくる' : 'Make a Pizza'}
+                    </span>
+                    <ArrowRight
+                      size={22}
+                      className="text-emerald-600 group-hover:translate-x-1 transition-transform shrink-0"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+                    {isJa
+                      ? 'トマト＆チーズ＋すきなやさい1〜9こ（ソーセージもOK）！'
+                      : 'Tomato & mozzarella base + 1 to 9 veggies + optional sausage!'}
+                  </p>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Side Panel (Customize Mode) */}
+        {stageMode === 'customize' && (
+          <aside className="h-[58%] md:h-full md:w-[410px] lg:w-[450px] bg-white dark:bg-slate-900 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 p-3 sm:p-4 flex flex-col justify-between gap-2.5 overflow-hidden shrink-0 z-10">
+            {/* Panel Title & Counter */}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
+                  {isJa ? DISH_BASE_INFO[dish].jaTitle : DISH_BASE_INFO[dish].title}
+                </h2>
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                  {dish === 'parfait'
+                    ? isJa
+                      ? `くだもの ${vegSelectedCount} / 9 こ`
+                      : `${vegSelectedCount} of 9 fruits selected`
+                    : isJa
+                    ? `やさい ${vegSelectedCount} / 9 こ${hasSausage ? ' ＋ ソーセージ' : ''}`
+                    : `${vegSelectedCount} of 9 vegetables${hasSausage ? ' + Sausage' : ''}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={selectedToppings.length === 0}
+                onClick={handleClearToppings}
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1.5 shrink-0"
+              >
+                <RotateCcw size={14} />
+                <span>{isJa ? 'リセット' : 'Clear'}</span>
+              </button>
+            </div>
+
+            {/* Topping Buttons Grid */}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+              <div className="grid grid-cols-2 gap-2">
+                {dish === 'parfait'
+                  ? PARFAIT_FRUITS.map((f) => renderToppingButton(f))
+                  : [
+                      ...PIZZA_VEGETABLES.map((v) => renderToppingButton(v)),
+                      ...PIZZA_EXTRAS.map((e) => renderToppingButton(e)),
+                    ]}
+              </div>
+            </div>
+
+            {/* Validation + Submit CTA */}
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2">
+              {validationError && (
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 px-3 py-2 text-xs font-black text-rose-700 dark:text-rose-200">
+                  {validationError}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={submitting || (kitchenLocked && Boolean(activeSubmittedOrder))}
+                onClick={handleSubmitOrder}
+                className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${accentBg}`}
+              >
+                <Send size={20} />
+                <span>
+                  {submitting
+                    ? isJa
+                      ? 'そうしん中...'
+                      : 'Submitting...'
+                    : activeSubmittedOrder
+                    ? isJa
+                      ? 'ちゅうもんをこうしん！'
+                      : 'Update My Order!'
+                    : isJa
+                    ? 'ちゅうもんをだす！'
+                    : 'Submit Order!'}
+                </span>
+              </button>
+              {!validation.valid && (
+                <p className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  {isJa
+                    ? DISH_BASE_INFO[dish].jaRequirementHint
+                    : DISH_BASE_INFO[dish].requirementHint}
+                </p>
+              )}
+            </div>
+          </aside>
+        )}
+
+        {/* Right Side Panel (Finalized / Submitted Mode) */}
+        {stageMode === 'finalized' && (
+          <aside className="h-[58%] md:h-full md:w-[440px] lg:w-[480px] bg-white dark:bg-slate-900 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 overflow-hidden shrink-0 z-10">
+            <div className="space-y-3 overflow-y-auto pr-0.5 flex-1 min-h-0">
+              {/* Success Pill */}
+              <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-300 dark:border-emerald-700 p-3 flex items-center gap-3">
+                <CheckCircle2 size={28} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div>
+                  <div className="text-sm sm:text-base font-black text-emerald-900 dark:text-emerald-200">
+                    {isMultiplayer
+                      ? isJa
+                        ? 'テレビのカウンターに並んだよ！'
+                        : 'Sent to the Front TV Counter!'
+                      : isJa
+                      ? 'オリジナルりょうりが完成！'
+                      : 'Your Creation is Ready!'}
+                  </div>
+                  <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    {isJa
+                      ? 'よばれるまで、下の英語スピーチをれんしゅうして待とう！'
+                      : 'Practice your English script below while waiting for your turn!'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Practice Script Card */}
+              <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-300 dark:border-amber-700 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <Sparkles size={14} />
+                    {isJa ? 'はっぴょうの台本' : 'Your Presentation Script'}
+                  </span>
+                  {canUseSpeech && (
+                    <button
+                      type="button"
+                      onClick={handleReadAloud}
+                      className="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1"
+                    >
+                      <Volume2 size={14} />
+                      <span>{isSpeaking ? '...' : isJa ? 'きく' : 'Listen'}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {activeScriptLines.map((seg, i) => (
+                    <div
+                      key={i}
+                      className={`rounded-xl px-3 py-2 text-sm font-bold leading-snug ${
+                        seg.speaker === 'CLASS'
+                          ? 'bg-white/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+                          : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-amber-200 dark:border-amber-800'
+                      }`}
+                    >
+                      <span className="text-[11px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-400 mr-1.5">
+                        [{isJa ? seg.speakerLabelJa : seg.speakerLabelEn}]
+                      </span>
+                      &ldquo;{seg.text}&rdquo;
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Selected Toppings Chips */}
+              <div className="flex flex-wrap gap-1.5">
+                {selectedDefs.map((item) => (
+                  <span
+                    key={item.id}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100"
+                  >
+                    <span>{item.emoji}</span>
+                    <span>{item.label}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Edit / Locked Footer */}
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 flex items-center gap-2">
+              {kitchenLocked ? (
+                <div className="h-12 w-full rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-black text-xs sm:text-sm flex items-center justify-center gap-2">
+                  <Lock size={16} />
+                  <span>
+                    {isJa
+                      ? '先生がキッチンをしめました（発表タイム！）'
+                      : 'Kitchen closed — Presentation Time!'}
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleEditOrder}
+                  className="h-12 w-full rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-sm flex items-center justify-center gap-2"
+                >
+                  <Edit3 size={16} />
+                  <span>{isJa ? 'トッピングをかえる' : 'Edit My Creation'}</span>
+                </button>
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+};

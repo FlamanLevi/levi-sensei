@@ -19,6 +19,7 @@ import { Play, Sparkles, RefreshCw, Star } from 'lucide-react';
 import { QuizHostContainer } from './games/quiz/host/QuizHostContainer';
 import { QuizStudentContainer } from './games/quiz/student/QuizStudentContainer';
 import { AnticipationHostContainer, AnticipationSoloContainer } from './games/anticipation';
+import { ParfaitPizzaHostContainer, ParfaitPizzaStudentContainer } from './games/parfait_pizza';
 import { WhatsMissingGame } from './games/missing';
 import { ConcentrationGame } from './games/concentration';
 import { ThreeHintsGame } from './games/three_hints';
@@ -321,6 +322,19 @@ export const App: React.FC = () => {
               onStepChange={setHostQuizStep}
             />
           </GameContainer>
+        );
+      }
+
+      if (activeGameId === 'parfait_pizza_studio') {
+        const isTeacherContestant = isContestantMode || (typeof window !== 'undefined' && sessionStorage.getItem('isTeacherContestantMode') === 'true');
+        if (userRole === 'STUDENT' || !isTeacherUnlocked || isTeacherContestant) {
+          return <ParfaitPizzaStudentContainer onLeave={exitToHub} />;
+        }
+        return (
+          <ParfaitPizzaHostContainer
+            onExit={exitToHub}
+            onRegisterExit={handleRegisterExit}
+          />
         );
       }
 

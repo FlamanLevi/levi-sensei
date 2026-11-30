@@ -799,16 +799,23 @@ export const StudentPortal: React.FC = () => {
       {detectedRoom && profile && (
         <div className="mb-6 p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-white shadow-2xl border-4 border-yellow-300 animate-in fade-in slide-in-from-top-2 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 text-center sm:text-left">
-            <span className="text-4xl sm:text-5xl animate-bounce">🚀</span>
+            <span className="text-4xl sm:text-5xl animate-bounce">
+              {detectedRoom.gamePlayType === 'PARFAIT_PIZZA' ? '🍨🍕' : '🚀'}
+            </span>
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-yellow-300 text-slate-900 font-black text-xs mb-1">
                 {t("LIVE NOW!", "いま先生の画面でゲーム中！")}
               </span>
               <h3 className="text-xl sm:text-2xl font-black tracking-tight">
-                {t(
-                  `Class ${profile.classId} Game is Ready!`,
-                  <>{profile.classId} のゲームがはじまったよ！</>
-                )}
+                {detectedRoom.gamePlayType === 'PARFAIT_PIZZA'
+                  ? t(
+                      `Class ${profile.classId}: 3D Parfait & Pizza Studio!`,
+                      <>{profile.classId}：3Dパフェ＆ピザ工房がはじまったよ！</>
+                    )
+                  : t(
+                      `Class ${profile.classId} Game is Ready!`,
+                      <>{profile.classId} のゲームがはじまったよ！</>
+                    )}
               </h3>
               <p className="text-xs sm:text-sm font-bold text-emerald-100">
                 {t("No PIN needed! Tap the button to jump right in!", "4けたの番号はパス！ボタンを1回タップするだけで参加できるよ！")}
@@ -1761,14 +1768,18 @@ export const StudentPortal: React.FC = () => {
         <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 max-w-xl w-auto pointer-events-auto animate-in slide-in-from-bottom-5 duration-300">
           <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-2xl border-3 sm:border-4 border-yellow-300 flex items-center justify-between gap-3 sm:gap-4 ring-4 ring-emerald-500/30 backdrop-blur-md">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <span className="text-2xl sm:text-3xl animate-bounce shrink-0">🏎️</span>
+              <span className="text-2xl sm:text-3xl animate-bounce shrink-0">
+                {detectedRoom.gamePlayType === 'PARFAIT_PIZZA' ? '🍨🍕' : '🏎️'}
+              </span>
               <div className="min-w-0 text-left">
                 <div className="flex items-center gap-1.5 leading-none mb-1">
                   <span className="px-1.5 py-0.5 rounded-full bg-yellow-300 text-slate-950 font-black text-[10px]">
                     {t("LIVE NOW", "いまゲーム中！")}
                   </span>
                   <span className="text-xs sm:text-sm font-black truncate">
-                    {profile.classId} {t("Game Ready!", "ゲームがはじまったよ！")}
+                    {detectedRoom.gamePlayType === 'PARFAIT_PIZZA'
+                      ? t("3D Parfait & Pizza Studio!", "3Dパフェ＆ピザ工房！")
+                      : <>{profile.classId} {t("Game Ready!", "ゲームがはじまったよ！")}</>}
                   </span>
                 </div>
                 <p className="text-[11px] font-bold text-emerald-100 truncate">

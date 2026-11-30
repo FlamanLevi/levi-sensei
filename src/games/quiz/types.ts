@@ -14,6 +14,7 @@ import type {
   SuzukaPrecipitationSelection,
 } from '@/games/suzuka_grand_prix/trackThemes';
 import type { AnticipationRoomState } from '@/games/anticipation/types';
+import type { ParfaitPizzaRoomState } from '@/games/parfait_pizza/types';
 
 export type QuizSubject = 'ENGLISH' | 'MATH';
 
@@ -52,9 +53,9 @@ export type IpadDisplayMode = 'EYES_UP' | 'MIRRORED';
 
 export type DeliveryStream = 'STREAM_B_MULTIPLAYER';
 
-export type QuizStatus = 'LOBBY' | 'QUESTION' | 'REVEAL' | 'LEADERBOARD' | 'GAME_OVER' | 'CLOSED' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL' | 'ANTICIPATION' | 'TOWN_NAVIGATOR';
+export type QuizStatus = 'LOBBY' | 'QUESTION' | 'REVEAL' | 'LEADERBOARD' | 'GAME_OVER' | 'CLOSED' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL' | 'ANTICIPATION' | 'TOWN_NAVIGATOR' | 'PARFAIT_PIZZA';
 
-export type GamePlayType = 'KAHOOT' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL' | 'ANTICIPATION' | 'TOWN_NAVIGATOR';
+export type GamePlayType = 'KAHOOT' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL' | 'ANTICIPATION' | 'TOWN_NAVIGATOR' | 'PARFAIT_PIZZA';
 
 export type RecallDelaySeconds = 0 | 3 | 5;
 
@@ -363,6 +364,7 @@ export interface QuizRoomState {
   englishReadingAid?: EnglishReadingAid;
   analytics?: SessionAnalytics;
   anticipationState?: AnticipationRoomState;
+  parfaitPizzaState?: ParfaitPizzaRoomState;
 }
 
 export interface QuizHostSettings {

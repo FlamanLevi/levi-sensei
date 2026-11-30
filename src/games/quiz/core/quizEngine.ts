@@ -52,7 +52,8 @@ export type QuizStatus =
   | 'TUG_OF_WAR'
   | 'TAMAIRE'
   | 'VOLLEYBALL'
-  | 'TOWN_NAVIGATOR';
+  | 'TOWN_NAVIGATOR'
+  | 'PARFAIT_PIZZA';
 
 export type TeamId =
   | 'team_red'
@@ -1485,7 +1486,7 @@ export const ALL_EIGHT_PROMPT_TYPES: PromptType[] = [
 
 export function isPromptTypeAllowedInGamePlay(
   promptType: PromptType,
-  gamePlayType: GamePlayType | 'ANTICIPATION'
+  gamePlayType: GamePlayType | 'ANTICIPATION' | 'PARFAIT_PIZZA'
 ): boolean {
   if (gamePlayType === 'KAHOOT') return true;
   return promptType !== 'SHORT_CLOZE' && promptType !== 'THREE_HINTS';
@@ -1493,7 +1494,7 @@ export function isPromptTypeAllowedInGamePlay(
 
 export function normalizePromptTypesForGamePlay(
   promptTypes: readonly PromptType[],
-  gamePlayType: GamePlayType | 'ANTICIPATION'
+  gamePlayType: GamePlayType | 'ANTICIPATION' | 'PARFAIT_PIZZA'
 ): PromptType[] {
   const unique: PromptType[] = [];
   for (const p of promptTypes) {

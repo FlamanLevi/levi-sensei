@@ -74,6 +74,20 @@ export const GAME_REGISTRY: GameDefinition[] = [
     status: 'ready'
   },
   {
+    id: 'parfait_pizza_studio',
+    title: '3D Parfait & Pizza Studio',
+    jaTitle: '3Dパフェ＆ピザ工房 (What do you want?)',
+    description: 'Let\'s Try 2 Unit 7 live 3D showcase! Students design custom 3D parfaits & pizzas on iPads—creations pop live onto the Front TV 3D café shelves, then unveil in gourmet hero 3D with an iPad speaking script!',
+    jaDescription: 'Let\'s Try! 2 Unit 7対応！iPadでオリジナル3Dパフェやピザを作って送信すると、テレビの3Dカフェ棚に続々登場！ランダム指名＆豪華3Dアップで楽しく英語発表しよう！',
+    stream: 'STREAM_B',
+    targetGrades: ['ES_G3', 'ES_G4', 'ES_G5', 'ES_G6'],
+    skills: ['Speaking Q&A', 'Oral Speaking', 'Vocabulary', 'Creativity & Art'],
+    icon: 'Utensils',
+    color: 'from-rose-500 via-amber-500 to-emerald-600',
+    minPlayers: 'Whole Class / iPads',
+    status: 'ready'
+  },
+  {
     id: 'undokai_tamaire',
     title: '3D Undokai Bean Bag Toss (Tamaire)',
     jaTitle: '3D 運動会 玉入れバトル',

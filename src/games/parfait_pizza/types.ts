@@ -1,0 +1,34 @@
+import type { DishAllowMode, DishType, ScriptStyle, ToppingId } from './orderRules';
+
+export interface ParfaitPizzaOrder {
+  playerId: string;
+  nickname: string;
+  attendanceNumber?: number;
+  avatar?: string;
+  dish: DishType;
+  toppings: ToppingId[];
+  submittedAt: number;
+  updatedAt: number;
+}
+
+export interface ParfaitPizzaRoomState {
+  dishAllowMode: DishAllowMode;
+  scriptStyle: ScriptStyle;
+  kitchenLocked: boolean;
+  spotlightPlayerId: string | null;
+  presentedIds: Record<string, boolean>;
+  highlightedToppingId: ToppingId | null;
+  studentSpeechEnabled: boolean;
+  updatedAt: number;
+}
+
+export const DEFAULT_PARFAIT_PIZZA_STATE: ParfaitPizzaRoomState = {
+  dishAllowMode: 'both',
+  scriptStyle: 'intro',
+  kitchenLocked: false,
+  spotlightPlayerId: null,
+  presentedIds: {},
+  highlightedToppingId: null,
+  studentSpeechEnabled: false,
+  updatedAt: 0,
+};

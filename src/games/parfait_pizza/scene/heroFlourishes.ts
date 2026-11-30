@@ -410,18 +410,21 @@ export function buildPizzaHeroGarnishes(): {
   const basilGeo = trackG(new THREE.ShapeGeometry(basilShape, 10));
 
   const basilSpots: [number, number, number, number][] = [
-    [0.05, 0.345, -0.05, 0.4],
+    [0.05, 0.34, -0.05, 0.4],
     [0.72, 0.335, 0.42, 1.8],
     [-0.78, 0.335, 0.34, 3.6],
     [0.54, 0.335, -0.76, 5.1],
     [-0.58, 0.335, -0.68, 2.7],
   ];
   for (const [bx, by, bz, ry] of basilSpots) {
+    const leafHolder = new THREE.Group();
+    leafHolder.position.set(bx, by, bz);
+    leafHolder.rotation.y = ry;
     const leaf = new THREE.Mesh(basilGeo, basilMat);
-    leaf.position.set(bx, by, bz);
-    leaf.rotation.set(-Math.PI / 2 + 0.18, ry, 0.1);
-    leaf.scale.setScalar(0.88);
-    group.add(leaf);
+    leaf.rotation.x = -Math.PI / 2 + 0.14;
+    leaf.scale.setScalar(0.84);
+    leafHolder.add(leaf);
+    group.add(leafHolder);
   }
 
   // 3. Sleek stainless steel & walnut rotary pizza cutter resting beside the peel
@@ -488,7 +491,7 @@ export function createHeroFlourishController(): HeroFlourishController {
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
 
-  // 1. Custom Student Pennant Flag (pole + crisp CanvasTexture flag)
+  // 1. Custom Student Pennant Flag (larger, projector-crisp seat badge!)
   const flagGroup = new THREE.Group();
   const poleMat = new THREE.MeshStandardMaterial({
     color: 0xe6c16c,
@@ -496,15 +499,15 @@ export function createHeroFlourishController(): HeroFlourishController {
     roughness: 0.2,
   });
   mats.push(poleMat);
-  const poleGeo = new THREE.CylinderGeometry(0.016, 0.012, 1.25, 10);
+  const poleGeo = new THREE.CylinderGeometry(0.018, 0.014, 1.48, 10);
   geos.push(poleGeo);
   const poleMesh = new THREE.Mesh(poleGeo, poleMat);
-  poleMesh.position.y = 0.62;
+  poleMesh.position.y = 0.74;
   flagGroup.add(poleMesh);
 
   const flagCanvas = document.createElement('canvas');
   flagCanvas.width = 512;
-  flagCanvas.height = 176;
+  flagCanvas.height = 184;
   drawPennantCanvas(flagCanvas, 'Chef', 'parfait');
   const flagTex = new THREE.CanvasTexture(flagCanvas);
   flagTex.colorSpace = THREE.SRGBColorSpace;
@@ -513,14 +516,14 @@ export function createHeroFlourishController(): HeroFlourishController {
   const flagMat = new THREE.MeshStandardMaterial({
     map: flagTex,
     transparent: true,
-    roughness: 0.45,
+    roughness: 0.42,
     side: THREE.DoubleSide,
   });
   mats.push(flagMat);
-  const flagGeo = new THREE.PlaneGeometry(1.18, 0.41);
+  const flagGeo = new THREE.PlaneGeometry(1.42, 0.51);
   geos.push(flagGeo);
   const flagMesh = new THREE.Mesh(flagGeo, flagMat);
-  flagMesh.position.set(0.59, 1.04, 0);
+  flagMesh.position.set(0.71, 1.24, 0);
   flagGroup.add(flagMesh);
   root.add(flagGroup);
 
@@ -646,11 +649,11 @@ export function createHeroFlourishController(): HeroFlourishController {
     drawPennantCanvas(flagCanvas, studentName, dish);
     flagTex.needsUpdate = true;
     if (dish === 'parfait') {
-      flagGroup.position.set(-0.42, 2.52, -0.25);
-      flagGroup.rotation.set(0, 0.35, 0.14);
+      flagGroup.position.set(-0.46, 2.74, -0.22);
+      flagGroup.rotation.set(0, 0.25, 0.1);
     } else {
-      flagGroup.position.set(-0.92, 0.34, -0.78);
-      flagGroup.rotation.set(0, 0.4, 0.06);
+      flagGroup.position.set(-1.05, 0.34, -0.55);
+      flagGroup.rotation.set(0, 0.28, 0.05);
     }
   };
 

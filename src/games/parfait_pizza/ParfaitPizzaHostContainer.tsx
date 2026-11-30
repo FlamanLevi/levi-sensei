@@ -1105,107 +1105,47 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
           </>
         )}
 
-        {/* -------- TIER 2: GOURMET HERO SPOTLIGHT (PARLOR COUNTER OR BRICK-OVEN KITCHEN!) -------- */}
+        {/* -------- TIER 2: GOURMET HERO SPOTLIGHT (LEFT TEACHER SIDEBAR + UNOBSTRUCTED RIGHT 3D STAGE) -------- */}
         {isSpotlightMode && spotlightOrder && (
-          <div className="w-full h-full flex flex-col md:flex-row overflow-hidden bg-slate-950">
-            {/* Left / Center: Giant Interactive 3D Hero Stage */}
-            <div className="relative flex-1 min-h-0">
-              <div ref={heroHostRef} className="w-full h-full" />
-
-              {/* Top-Left Giant Seat-Number Order Banner readable from 8m away */}
-              <div className="pointer-events-none absolute top-4 left-4 z-10 flex items-center gap-3 rounded-2xl bg-slate-950/80 border-2 border-amber-400/80 px-4 py-2.5 text-white shadow-2xl">
-                <span className="text-3xl sm:text-4xl">
-                  {spotlightOrder.dish === 'parfait' ? '🍨' : '🔥🍕'}
-                </span>
-                <div>
-                  <div className="text-xs font-black uppercase tracking-widest text-amber-300">
-                    {spotlightOrder.dish === 'parfait'
-                      ? isJa
-                        ? 'アイスクリーム・パーラー 特製パフェ'
-                        : 'PARLOR SPECIAL PARFAIT'
-                      : isJa
-                      ? '石窯キッチン 焼きたてピザ'
-                      : 'FRESH FROM THE STONE OVEN'}
+          <div className="w-full h-full flex flex-col-reverse md:flex-row overflow-hidden bg-slate-950">
+            {/* LEFT TEACHER SIDEBAR (Matches Hot Potato & Speed Flashcard stand position!) */}
+            <aside className="h-[46%] md:h-full md:w-[355px] lg:w-[395px] bg-slate-950/95 border-t md:border-t-0 md:border-r border-amber-500/30 p-3.5 sm:p-4 flex flex-col justify-between gap-3 text-white overflow-hidden shrink-0 z-10">
+              <div className="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0">
+                {/* Compact Seat Banner squeezed cleanly right above Toppings */}
+                <div className="rounded-2xl bg-slate-900 border-2 border-amber-400/70 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-md">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-2xl sm:text-3xl shrink-0">
+                      {spotlightOrder.dish === 'parfait' ? '🍨' : '🔥🍕'}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-widest text-amber-300 truncate">
+                        {spotlightOrder.dish === 'parfait'
+                          ? isJa
+                            ? 'パーラー特製パフェ'
+                            : 'PARLOR SPECIAL PARFAIT'
+                          : isJa
+                          ? '石窯焼きたてピザ'
+                          : 'FRESH FROM STONE OVEN'}
+                      </div>
+                      <div className="text-xl sm:text-2xl font-black leading-tight tabular-nums truncate">
+                        {isJa
+                          ? `出席番号 ${formatSeatLabel(spotlightOrder, true)}`
+                          : `Seat ${formatSeatLabel(spotlightOrder, false)}`}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-2xl sm:text-4xl font-black leading-tight tabular-nums">
-                    {isJa ? `出席番号 ${formatSeatLabel(spotlightOrder, true)}` : `Seat ${formatSeatLabel(spotlightOrder, false)}`}
-                  </div>
+                  {studioState.presentedIds[spotlightOrder.playerId] && (
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-black flex items-center gap-1 shrink-0">
+                      <CheckCircle2 size={12} />
+                      {isJa ? '済' : 'Done'}
+                    </span>
+                  )}
                 </div>
-                {studioState.presentedIds[spotlightOrder.playerId] && (
-                  <span className="ml-2 px-2.5 py-1 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black flex items-center gap-1">
-                    <CheckCircle2 size={14} />
-                    {isJa ? '発表ずみ' : 'Presented'}
-                  </span>
-                )}
-              </div>
 
-              {/* Bottom-Left Hero Stage Controls */}
-              <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCloseSpotlight(false)}
-                  className="h-10 px-4 rounded-xl bg-white/95 hover:bg-white text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5"
-                >
-                  <ArrowLeft size={16} />
-                  <span>
-                    {isParlor
-                      ? isJa
-                        ? 'パーラーにもどる'
-                        : 'Back to Parlor'
-                      : isJa
-                      ? 'ダイニングにもどる'
-                      : 'Back to Tickets'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHeroRotating((r) => !r)}
-                  className="h-10 px-3 rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-white/20 text-white font-black text-xs flex items-center gap-1.5"
-                >
-                  {heroRotating ? <Pause size={15} /> : <Play size={15} />}
-                  <span className="hidden sm:inline">
-                    {heroRotating ? (isJa ? '停止' : 'Pause') : isJa ? '回転' : 'Spin'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setHeroCameraPreset((p) => (p === 'hero' ? 'top' : 'hero'))
-                  }
-                  className="h-10 px-3 rounded-xl bg-slate-950/75 hover:bg-slate-900 border border-white/20 text-white font-black text-xs flex items-center gap-1.5"
-                >
-                  <Eye size={15} />
-                  <span className="hidden sm:inline">
-                    {heroCameraPreset === 'top'
-                      ? isJa
-                        ? '横から'
-                        : 'Oven View'
-                      : isJa
-                      ? '上から'
-                      : 'Top View'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    heroStageRef.current?.triggerConfettiBurst();
-                    soundEffects.playFanfare();
-                  }}
-                  className="h-10 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1"
-                  title={isJa ? '紙ふぶき！' : 'Celebrate!'}
-                >
-                  <span>🎉</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Right: Gourmet Presentation Panel */}
-            <aside className="h-[44%] md:h-full md:w-[370px] lg:w-[410px] bg-slate-950/92 border-t md:border-t-0 md:border-l border-amber-500/30 p-4 flex flex-col justify-between gap-3 text-white overflow-hidden shrink-0">
-              <div className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0">
                 {/* Interactive Toppings (Click to Pulse in 3D + Speak!) */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-black uppercase tracking-wider text-amber-300">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
                       {isJa
                         ? 'トッピング（タップで3D強調＆発音）'
                         : 'Toppings (Tap to Pulse & Speak)'}
@@ -1214,7 +1154,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                       {spotlightToppings.length}
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {spotlightToppings.map((item) => {
                       const active = studioState.highlightedToppingId === item.id;
                       return (
@@ -1222,7 +1162,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                           key={item.id}
                           type="button"
                           onClick={() => handlePulseTopping(item)}
-                          className={`px-3 py-2 rounded-xl border-2 text-xs sm:text-sm font-black transition-all active:scale-95 flex items-center gap-1.5 ${
+                          className={`px-2.5 py-1.5 rounded-xl border-2 text-xs sm:text-sm font-black transition-all active:scale-95 flex items-center gap-1.5 ${
                             active
                               ? 'bg-amber-400 text-slate-950 border-white scale-105 shadow-lg'
                               : 'bg-slate-900 border-slate-700 hover:border-amber-400 text-white'
@@ -1237,9 +1177,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                 </div>
 
                 {/* Unit 7 Class Prompt & Script Reference */}
-                <div className="rounded-2xl bg-slate-900 border border-amber-500/30 p-3.5 space-y-2.5">
+                <div className="rounded-2xl bg-slate-900 border border-amber-500/30 p-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase tracking-wider text-amber-400">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
                       {studioState.scriptStyle === 'qa'
                         ? isJa
                           ? 'みんなのセリフ (Q&A)'
@@ -1249,11 +1189,11 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                         : 'Student Script (Live on iPad)'}
                     </span>
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {spotlightScriptLines.map((seg, idx) => (
                       <div
                         key={idx}
-                        className={`rounded-xl px-3 py-2 text-sm font-bold leading-snug ${
+                        className={`rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold leading-snug ${
                           seg.speaker === 'CLASS'
                             ? 'bg-amber-500/20 border border-amber-400/50 text-amber-100'
                             : 'bg-slate-800/90 text-slate-200'
@@ -1269,14 +1209,14 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                 </div>
               </div>
 
-              {/* Spotlight Action Footer */}
-              <div className="pt-3 border-t border-slate-800 shrink-0 space-y-2">
+              {/* Consolidated Bottom Control Stack (Done -> Prev/Random/Next -> Back/Pause/TopView/Confetti) */}
+              <div className="pt-2.5 border-t border-slate-800 shrink-0 space-y-2">
                 <button
                   type="button"
                   onClick={() => handleCloseSpotlight(true)}
-                  className="h-12 w-full rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm sm:text-base shadow-lg flex items-center justify-center gap-2"
+                  className="h-11 w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg flex items-center justify-center gap-2"
                 >
-                  <CheckCircle2 size={20} />
+                  <CheckCircle2 size={18} />
                   <span>
                     {isJa
                       ? '発表完了！もどる'
@@ -1284,37 +1224,91 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                   </span>
                 </button>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     disabled={venueOrders.length <= 1}
                     onClick={() => handleStepSpotlight(-1)}
-                    className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-black text-xs flex items-center justify-center gap-1"
+                    className="h-9 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-black text-xs flex items-center justify-center gap-1"
                   >
-                    <ChevronLeft size={16} />
+                    <ChevronLeft size={15} />
                     <span>{isJa ? '前へ' : 'Prev'}</span>
                   </button>
                   <button
                     type="button"
                     disabled={venueOrders.length <= 1}
                     onClick={handleRandomPick}
-                    className="h-10 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
+                    className="h-9 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
                   >
-                    <Dices size={15} />
+                    <Dices size={14} />
                     <span>{isJa ? '次ランダム' : 'Next Random'}</span>
                   </button>
                   <button
                     type="button"
                     disabled={venueOrders.length <= 1}
                     onClick={() => handleStepSpotlight(1)}
-                    className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-black text-xs flex items-center justify-center gap-1"
+                    className="h-9 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-black text-xs flex items-center justify-center gap-1"
                   >
                     <span>{isJa ? '次へ' : 'Next'}</span>
-                    <ChevronRight size={16} />
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+
+                {/* Moved Stage Controls Row cleanly underneath Prev / Next Random / Next */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCloseSpotlight(false)}
+                    className="h-9 px-2 rounded-xl bg-white/95 hover:bg-white text-slate-950 font-black text-[11px] flex items-center justify-center gap-1 whitespace-nowrap"
+                  >
+                    <ArrowLeft size={13} />
+                    <span>{isJa ? 'もどる' : 'Back'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeroRotating((r) => !r)}
+                    className="h-9 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-[11px] flex items-center justify-center gap-1 whitespace-nowrap"
+                  >
+                    {heroRotating ? <Pause size={13} /> : <Play size={13} />}
+                    <span>{heroRotating ? (isJa ? '停止' : 'Pause') : isJa ? '回転' : 'Spin'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHeroCameraPreset((p) => (p === 'hero' ? 'top' : 'hero'))
+                    }
+                    className="h-9 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-[11px] flex items-center justify-center gap-1 whitespace-nowrap"
+                  >
+                    <Eye size={13} />
+                    <span>
+                      {heroCameraPreset === 'top'
+                        ? isJa
+                          ? '横'
+                          : 'Angle'
+                        : isJa
+                        ? '上'
+                        : 'Top'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      heroStageRef.current?.triggerConfettiBurst();
+                      soundEffects.playFanfare();
+                    }}
+                    className="h-9 rounded-xl bg-amber-500/90 hover:bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center"
+                    title={isJa ? '紙ふぶき！' : 'Celebrate!'}
+                  >
+                    🎉
                   </button>
                 </div>
               </div>
             </aside>
+
+            {/* RIGHT 100% UNOBSTRUCTED 3D HERO STAGE */}
+            <div className="relative flex-1 min-h-0">
+              <div ref={heroHostRef} className="w-full h-full" />
+            </div>
           </div>
         )}
       </div>

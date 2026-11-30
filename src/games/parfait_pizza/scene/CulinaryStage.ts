@@ -556,12 +556,12 @@ export class CulinaryStage {
         }
       } else {
         if (s.cameraPreset === 'top') {
-          _camGoalPos.set(0, 6.4 * narrowScale, 1.3 * narrowScale);
-          _camGoalTarget.set(0, 0.2, 0.15);
+          _camGoalPos.set(0, 6.0 * narrowScale, 1.15 * narrowScale);
+          _camGoalTarget.set(0, 0.2, 0.25);
         } else {
-          // Framed cleanly to showcase the pizza pulled halfway out of the glowing brick oven + tiled kitchen!
-          _camGoalPos.set(1.45 * narrowScale, 3.75 * narrowScale, 6.25 * narrowScale);
-          _camGoalTarget.set(0, 0.72, -0.55);
+          // Emphasize the full finished pizza center-stage with the glowing brick oven & kitchen framed behind!
+          _camGoalPos.set(0.35 * narrowScale, 4.1 * narrowScale, 5.25 * narrowScale);
+          _camGoalTarget.set(0, 0.15, 0.15);
         }
       }
       return;

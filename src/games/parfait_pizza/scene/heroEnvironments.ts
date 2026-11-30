@@ -191,21 +191,21 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   kRightWall.position.set(8.6, 4.4, 1.5);
   pizzaKitchenGroup.add(kRightWall);
 
-  // 2c. Stone Wood-Fired Pizza Oven Hearth + Brick Dome directly behind the pulled-out pizza!
+  // 2c. Stone Wood-Fired Pizza Oven Hearth + Brick Dome framing behind the pulled-out pizza!
   // Oven hearth deck extends cleanly forward under y = 0 so the wooden pizza peel rests halfway out!
-  const hearthDeck = new THREE.Mesh(trackG(new THREE.BoxGeometry(5.6, 0.28, 5.2)), stoneMat);
-  hearthDeck.position.set(0, -0.14, -2.25);
+  const hearthDeck = new THREE.Mesh(trackG(new THREE.BoxGeometry(5.6, 0.28, 5.8)), stoneMat);
+  hearthDeck.position.set(0, -0.14, -2.5);
   hearthDeck.receiveShadow = true;
   pizzaKitchenGroup.add(hearthDeck);
 
   // Stone oven base pedestal down to the black-and-white tile floor
-  const hearthBase = new THREE.Mesh(trackG(new THREE.BoxGeometry(5.2, 1.72, 4.6)), stoneMat);
-  hearthBase.position.set(0, -1.0, -2.55);
+  const hearthBase = new THREE.Mesh(trackG(new THREE.BoxGeometry(5.2, 1.72, 5.0)), stoneMat);
+  hearthBase.position.set(0, -1.0, -2.9);
   pizzaKitchenGroup.add(hearthBase);
 
   // Arched wood-storage alcove dark recess in front of oven base
   const woodRecess = new THREE.Mesh(trackG(new THREE.BoxGeometry(2.6, 1.1, 0.3)), darkBrickMat);
-  woodRecess.position.set(0, -1.15, -0.2);
+  woodRecess.position.set(0, -1.15, -0.35);
   pizzaKitchenGroup.add(woodRecess);
 
   // Stacked firewood logs inside the oven base alcove
@@ -214,54 +214,54 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   logGeo.rotateX(Math.PI / 2);
   for (let i = 0; i < 6; i++) {
     const log = new THREE.Mesh(logGeo, logMat);
-    log.position.set(-0.8 + (i % 3) * 0.42 + (i >= 3 ? 0.2 : 0), -1.45 + Math.floor(i / 3) * 0.24, -0.1);
+    log.position.set(-0.8 + (i % 3) * 0.42 + (i >= 3 ? 0.2 : 0), -1.45 + Math.floor(i / 3) * 0.24, -0.25);
     pizzaKitchenGroup.add(log);
   }
 
-  // Curved Stone Dome of the wood-fired oven (positioned right behind the pizza peel at z = -3.8)
+  // Curved Stone Dome of the wood-fired oven set cleanly behind the pizza (z = -4.9)
   const ovenDome = new THREE.Mesh(
-    trackG(new THREE.SphereGeometry(2.95, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+    trackG(new THREE.SphereGeometry(2.75, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.54)),
     stoneMat
   );
-  ovenDome.position.set(0, 0.0, -4.1);
+  ovenDome.position.set(0, 0.0, -4.9);
   pizzaKitchenGroup.add(ovenDome);
 
-  // Brick arched tunnel collar around the oven mouth
+  // Brick arched tunnel collar framing the glowing oven mouth
   const archCollar = new THREE.Mesh(
-    trackG(new THREE.TorusGeometry(1.52, 0.34, 14, 28, Math.PI)),
+    trackG(new THREE.TorusGeometry(1.55, 0.32, 14, 28, Math.PI)),
     stoneMat
   );
-  archCollar.position.set(0, 0.05, -1.55);
+  archCollar.position.set(0, 0.04, -2.35);
   pizzaKitchenGroup.add(archCollar);
 
   // Brick chimney rising from oven front
-  const chimney = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.45, 0.56, 3.8, 16)), stoneMat);
-  chimney.position.set(0, 3.8, -2.5);
+  const chimney = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.42, 0.52, 3.6, 16)), stoneMat);
+  chimney.position.set(0, 3.6, -3.25);
   pizzaKitchenGroup.add(chimney);
 
   // Dark soot-kissed arched interior cavity inside the stone oven
-  const fireboxCav = new THREE.Mesh(trackG(new THREE.CircleGeometry(1.42, 24, 0, Math.PI)), darkBrickMat);
-  fireboxCav.position.set(0, 0.02, -3.2);
+  const fireboxCav = new THREE.Mesh(trackG(new THREE.CircleGeometry(1.48, 24, 0, Math.PI)), darkBrickMat);
+  fireboxCav.position.set(0, 0.02, -3.65);
   pizzaKitchenGroup.add(fireboxCav);
 
-  // Glowing ember bed + animated flickering wood-fire tongues inside the oven!
+  // Glowing ember bed + animated flickering wood-fire tongues clearly visible inside the oven arch!
   const emberMat = trackM(
     new THREE.MeshBasicMaterial({ color: 0xff5a1f })
   );
-  const emberBed = new THREE.Mesh(trackG(new THREE.CylinderGeometry(1.1, 1.2, 0.14, 18)), emberMat);
-  emberBed.position.set(0, 0.06, -2.7);
+  const emberBed = new THREE.Mesh(trackG(new THREE.CylinderGeometry(1.15, 1.25, 0.16, 18)), emberMat);
+  emberBed.position.set(0, 0.08, -3.1);
   pizzaKitchenGroup.add(emberBed);
 
-  const flameCoreMat = trackM(new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+  const flameCoreMat = trackM(new THREE.MeshBasicMaterial({ color: 0xffe066 }));
   const flameOuterMat = trackM(new THREE.MeshBasicMaterial({ color: 0xff6b1a }));
-  const flameGeo = trackG(new THREE.ConeGeometry(0.28, 0.95, 10));
+  const flameGeo = trackG(new THREE.ConeGeometry(0.32, 1.05, 10));
   const ovenFlames: THREE.Mesh[] = [];
   const flameOffsets: [number, number, number, boolean][] = [
-    [-0.55, 0.45, -2.65, false],
-    [-0.2, 0.55, -2.85, true],
-    [0.18, 0.58, -2.8, true],
-    [0.52, 0.44, -2.65, false],
-    [0.0, 0.42, -2.55, false],
+    [-0.62, 0.52, -3.05, false],
+    [-0.22, 0.64, -3.2, true],
+    [0.2, 0.68, -3.15, true],
+    [0.58, 0.52, -3.05, false],
+    [0.0, 0.5, -2.95, false],
   ];
   for (const [fx, fy, fz, isCore] of flameOffsets) {
     const fl = new THREE.Mesh(flameGeo, isCore ? flameCoreMat : flameOuterMat);
@@ -271,8 +271,8 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   }
 
   // Dynamic flickering warm firelight streaming out of the brick oven onto the pizza!
-  const ovenFireLight = new THREE.PointLight(0xff7d29, 12.0, 14, 1.35);
-  ovenFireLight.position.set(0, 0.95, -1.85);
+  const ovenFireLight = new THREE.PointLight(0xff7d29, 13.0, 15, 1.35);
+  ovenFireLight.position.set(0, 1.15, -2.25);
   pizzaKitchenGroup.add(ovenFireLight);
 
   // 2d. Stainless Steel Prep Counter, Wall Shelves, Mixing Bowls & Appliances!

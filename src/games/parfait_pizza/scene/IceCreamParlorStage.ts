@@ -268,7 +268,10 @@ export class IceCreamParlorStage {
   private buildParlorArchitecture(aniso: number): void {
     // 1. Gleaming white ceramic tile floor
     const tileTex = createWhiteTileTexture(10, 8, aniso);
-    this.extraTexs.push(tileTex);
+    const wallTileTex = createWhiteTileTexture(10, 5, aniso);
+    const sideTileTex = createWhiteTileTexture(6, 5, aniso);
+    this.extraTexs.push(tileTex, wallTileTex, sideTileTex);
+
     const floorGeo = new THREE.PlaneGeometry(34, 24);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshPhysicalMaterial({
@@ -283,37 +286,92 @@ export class IceCreamParlorStage {
     floor.position.set(0, 0, 2);
     this.scene.add(floor);
 
-    // 2. Crisp white parlor walls (back + angled side wings)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfcfdff, roughness: 0.78 });
-    const wainscotMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.45 });
-    this.extraMats.push(wallMat, wainscotMat, trimMat);
+    // 2. Crisp white ceramic-tiled parlor walls (matching Hero view detail!)
+    const backWallMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: wallTileTex,
+      roughness: 0.36,
+    });
+    const sideWallMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: sideTileTex,
+      roughness: 0.38,
+    });
+    const pinkTrimMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.42 });
+    const mintTrimMat = new THREE.MeshStandardMaterial({ color: 0x6ee7b7, roughness: 0.42 });
+    const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xfff7f9, roughness: 0.6 });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xd9b465,
+      metalness: 0.85,
+      roughness: 0.22,
+    });
+    this.extraMats.push(backWallMat, sideWallMat, pinkTrimMat, mintTrimMat, creamPanelMat, brassMat);
 
     const backWallGeo = new THREE.PlaneGeometry(32, 14);
     this.extraGeos.push(backWallGeo);
-    const backWall = new THREE.Mesh(backWallGeo, wallMat);
+    const backWall = new THREE.Mesh(backWallGeo, backWallMat);
     backWall.position.set(0, 6.5, -3.2);
     this.scene.add(backWall);
 
     // Side walls framing the parlor room
     const sideWallGeo = new THREE.PlaneGeometry(20, 14);
     this.extraGeos.push(sideWallGeo);
-    const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
+    const leftWall = new THREE.Mesh(sideWallGeo, sideWallMat);
     leftWall.rotation.y = Math.PI / 2;
     leftWall.position.set(-11.5, 6.5, 4);
     this.scene.add(leftWall);
 
-    const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
+    const rightWall = new THREE.Mesh(sideWallGeo, sideWallMat);
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(11.5, 6.5, 4);
     this.scene.add(rightWall);
 
-    // Pastel pink crown accent molding across back wall
-    const moldingGeo = new THREE.BoxGeometry(24, 0.2, 0.2);
-    this.extraGeos.push(moldingGeo);
-    const molding = new THREE.Mesh(moldingGeo, trimMat);
-    molding.position.set(0, 7.65, -3.05);
-    this.scene.add(molding);
+    // Matching pastel pink & mint parlor accent stripes across back wall (matching Hero view!)
+    const stripeGeo = new THREE.BoxGeometry(26, 0.22, 0.14);
+    const mintStripeGeo = new THREE.BoxGeometry(26, 0.13, 0.14);
+    this.extraGeos.push(stripeGeo, mintStripeGeo);
+
+    const upperPink = new THREE.Mesh(stripeGeo, pinkTrimMat);
+    upperPink.position.set(0, 7.65, -3.1);
+    this.scene.add(upperPink);
+
+    const midPink = new THREE.Mesh(stripeGeo, pinkTrimMat);
+    midPink.position.set(0, 3.65, -3.14);
+    this.scene.add(midPink);
+
+    const midMint = new THREE.Mesh(mintStripeGeo, mintTrimMat);
+    midMint.position.set(0, 3.4, -3.14);
+    this.scene.add(midMint);
+
+    // Subtle pastel menu boards framed in brass flanking left & right of the display showcase
+    const boardFrameGeo = new THREE.BoxGeometry(2.15, 2.75, 0.12);
+    const boardFaceGeo = new THREE.BoxGeometry(1.9, 2.5, 0.14);
+    const headerStripGeo = new THREE.BoxGeometry(1.6, 0.24, 0.16);
+    const lineStripGeo = new THREE.BoxGeometry(1.45, 0.1, 0.16);
+    this.extraGeos.push(boardFrameGeo, boardFaceGeo, headerStripGeo, lineStripGeo);
+
+    const roseLineMat = new THREE.MeshStandardMaterial({ color: 0xf47292, roughness: 0.5 });
+    const slateLineMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.6 });
+    this.extraMats.push(roseLineMat, slateLineMat);
+
+    for (const bx of [-9.35, 9.35]) {
+      const board = new THREE.Group();
+      board.position.set(bx, 5.15, -3.12);
+
+      board.add(new THREE.Mesh(boardFrameGeo, brassMat));
+      board.add(new THREE.Mesh(boardFaceGeo, creamPanelMat));
+
+      const hdr = new THREE.Mesh(headerStripGeo, roseLineMat);
+      hdr.position.set(0, 0.85, 0);
+      board.add(hdr);
+
+      for (let ln = 0; ln < 5; ln++) {
+        const line = new THREE.Mesh(lineStripGeo, ln % 2 === 0 ? mintTrimMat : slateLineMat);
+        line.position.set(0, 0.35 - ln * 0.32, 0);
+        board.add(line);
+      }
+      this.scene.add(board);
+    }
 
     // 3. Striped strawberry-cream parlor awning canopy above the display wall
     const awningTex = createParlorAwningTexture(8, 1, aniso);
@@ -334,14 +392,9 @@ export class IceCreamParlorStage {
     // 4. Warm milk-glass globe pendant lamps hanging from ceiling
     const globeGeo = new THREE.SphereGeometry(0.28, 14, 12);
     const globeMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1 });
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xd9b465,
-      metalness: 0.85,
-      roughness: 0.22,
-    });
     const rodGeo = new THREE.CylinderGeometry(0.02, 0.02, 2.5, 8);
     this.extraGeos.push(globeGeo, rodGeo);
-    this.extraMats.push(globeMat, brassMat);
+    this.extraMats.push(globeMat);
 
     for (const lx of [-5.2, -1.75, 1.75, 5.2]) {
       const globe = new THREE.Mesh(globeGeo, globeMat);

@@ -210,36 +210,40 @@ export class PizzeriaDiningStage {
 
     // 2. Wood-panel wainscoting half-walls + Italian Red/White/Green striped upper wallpaper!
     const wainscotTex = createWoodWainscotingTexture(9, 1, aniso);
-    const stripeTex = createItalianStripeWallpaperTexture(10, 1, aniso);
-    this.extraTexs.push(wainscotTex, stripeTex);
+    const flankStripeTex = createItalianStripeWallpaperTexture(3.2, 1, aniso);
+    const topStripeTex = createItalianStripeWallpaperTexture(6.6, 1, aniso);
+    const sideStripeTex = createItalianStripeWallpaperTexture(9, 1, aniso);
+    this.extraTexs.push(wainscotTex, flankStripeTex, topStripeTex, sideStripeTex);
 
     const wainscotMat = new THREE.MeshStandardMaterial({ map: wainscotTex, roughness: 0.62 });
-    const stripeMat = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.85 });
+    const flankStripeMat = new THREE.MeshStandardMaterial({ map: flankStripeTex, roughness: 0.85 });
+    const topStripeMat = new THREE.MeshStandardMaterial({ map: topStripeTex, roughness: 0.85 });
+    const sideStripeMat = new THREE.MeshStandardMaterial({ map: sideStripeTex, roughness: 0.85 });
     const darkOakMat = new THREE.MeshStandardMaterial({ color: 0x3b2113, roughness: 0.54 });
-    this.extraMats.push(wainscotMat, stripeMat, darkOakMat);
+    this.extraMats.push(wainscotMat, flankStripeMat, topStripeMat, sideStripeMat, darkOakMat);
 
-    // Back wall built around the wide central open kitchen pass-through window (x: -5.4..+5.4, y: 1.7..6.0)
-    // Lower solid wood wainscoting across entire back wall (y: 0..1.7)
-    const lowerBackGeo = new THREE.BoxGeometry(26, 1.72, 0.35);
+    // Wider central open kitchen pass-through window (x: -6.6..+6.6 = 13.2 wide, y: 1.72..6.05)
+    // Comfortably fits 12 tickets x 3 rows = 36 orders completely INSIDE the window!
+    const lowerBackGeo = new THREE.BoxGeometry(28, 1.72, 0.35);
     this.extraGeos.push(lowerBackGeo);
     const lowerBack = new THREE.Mesh(lowerBackGeo, wainscotMat);
     lowerBack.position.set(0, 0.86, -2.55);
     this.scene.add(lowerBack);
 
-    // Left & right upper striped wallpaper wall sections flanking the pass-through window
-    const flankGeo = new THREE.BoxGeometry(7.6, 5.8, 0.35);
+    // Left & right upper striped wallpaper wall sections flanking the wider window
+    const flankGeo = new THREE.BoxGeometry(6.8, 6.1, 0.35);
     this.extraGeos.push(flankGeo);
-    const leftFlank = new THREE.Mesh(flankGeo, stripeMat);
-    leftFlank.position.set(-9.2, 4.6, -2.55);
+    const leftFlank = new THREE.Mesh(flankGeo, flankStripeMat);
+    leftFlank.position.set(-10.1, 4.75, -2.55);
     this.scene.add(leftFlank);
-    const rightFlank = new THREE.Mesh(flankGeo, stripeMat);
-    rightFlank.position.set(9.2, 4.6, -2.55);
+    const rightFlank = new THREE.Mesh(flankGeo, flankStripeMat);
+    rightFlank.position.set(10.1, 4.75, -2.55);
     this.scene.add(rightFlank);
 
-    // Header lintel wall above pass-through window (y: 6.05..7.8)
-    const topLintelGeo = new THREE.BoxGeometry(11.2, 1.85, 0.35);
+    // Header lintel wall cleanly above pass-through window (flush width = 13.4)
+    const topLintelGeo = new THREE.BoxGeometry(13.4, 1.85, 0.35);
     this.extraGeos.push(topLintelGeo);
-    const topLintel = new THREE.Mesh(topLintelGeo, stripeMat);
+    const topLintel = new THREE.Mesh(topLintelGeo, topStripeMat);
     topLintel.position.set(0, 6.95, -2.55);
     this.scene.add(topLintel);
 
@@ -250,20 +254,20 @@ export class PizzeriaDiningStage {
     for (const side of [-1, 1]) {
       const sLow = new THREE.Mesh(sideLowerGeo, wainscotMat);
       sLow.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
-      sLow.position.set(side * 11.2, 1.1, 4);
+      sLow.position.set(side * 12.2, 1.1, 4);
       this.scene.add(sLow);
 
-      const sUp = new THREE.Mesh(sideUpperGeo, stripeMat);
+      const sUp = new THREE.Mesh(sideUpperGeo, sideStripeMat);
       sUp.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
-      sUp.position.set(side * 11.2, 5.3, 4);
+      sUp.position.set(side * 12.2, 5.3, 4);
       this.scene.add(sUp);
     }
 
-    // Dark oak timber frame around the open pass-through window
-    const postGeo = new THREE.BoxGeometry(0.28, 4.5, 0.48);
-    const beamGeo = new THREE.BoxGeometry(11.4, 0.3, 0.48);
+    // Dark oak timber frame around the wide open pass-through window
+    const postGeo = new THREE.BoxGeometry(0.3, 4.5, 0.48);
+    const beamGeo = new THREE.BoxGeometry(13.8, 0.3, 0.48);
     this.extraGeos.push(postGeo, beamGeo);
-    for (const px of [-5.5, 5.5]) {
+    for (const px of [-6.75, 6.75]) {
       const post = new THREE.Mesh(postGeo, darkOakMat);
       post.position.set(px, 3.85, -2.5);
       this.scene.add(post);
@@ -273,7 +277,7 @@ export class PizzeriaDiningStage {
     this.scene.add(topBeam);
 
     // Stainless steel pass-through service shelf ledge
-    const steelTex = createBrushedSteelTexture(4, 1, aniso);
+    const steelTex = createBrushedSteelTexture(5, 1, aniso);
     this.extraTexs.push(steelTex);
     const steelMat = new THREE.MeshStandardMaterial({
       map: steelTex,
@@ -281,17 +285,17 @@ export class PizzeriaDiningStage {
       roughness: 0.25,
     });
     this.extraMats.push(steelMat);
-    const ledgeGeo = new THREE.BoxGeometry(11.2, 0.14, 0.95);
+    const ledgeGeo = new THREE.BoxGeometry(13.6, 0.14, 0.95);
     this.extraGeos.push(ledgeGeo);
     const ledge = new THREE.Mesh(ledgeGeo, steelMat);
     ledge.position.set(0, 1.72, -2.42);
     this.scene.add(ledge);
 
-    // 4 Taut Stainless Ticket Wires strung across the open pass-through window!
-    const wireGeo = new THREE.CylinderGeometry(0.014, 0.014, 10.8, 6);
+    // 3 Taut Stainless Ticket Wires cleanly inside the window (row 3 ends well above sill!)
+    const wireGeo = new THREE.CylinderGeometry(0.014, 0.014, 13.2, 6);
     wireGeo.rotateZ(Math.PI / 2);
     this.extraGeos.push(wireGeo);
-    const wireYs = [5.52, 4.42, 3.32, 2.22];
+    const wireYs = [5.46, 4.24, 3.02];
     for (const wy of wireYs) {
       const wire = new THREE.Mesh(wireGeo, steelMat);
       wire.position.set(0, wy, -2.3);
@@ -310,7 +314,7 @@ export class PizzeriaDiningStage {
     const bulbGeo = new THREE.SphereGeometry(0.11, 10, 8);
     this.extraGeos.push(lampConeGeo, bulbGeo);
 
-    for (const lx of [-3.4, 0, 3.4]) {
+    for (const lx of [-4.2, 0, 4.2]) {
       const shade = new THREE.Mesh(lampConeGeo, brassMat);
       shade.position.set(lx, 5.88, -2.18);
       this.scene.add(shade);
@@ -322,8 +326,8 @@ export class PizzeriaDiningStage {
 
   /** Recessed Pizzeria Kitchen glimpsed right through the open pass-through window! */
   private buildKitchenPassThroughVista(aniso: number): void {
-    const subwayTex = createSubwayTileTexture(6, 3, aniso);
-    const checkerTex = createCheckerFloorTexture(5, 3, aniso);
+    const subwayTex = createSubwayTileTexture(7, 3, aniso);
+    const checkerTex = createCheckerFloorTexture(6, 3, aniso);
     const stoneTex = createStoneOvenTexture(3, 2, aniso);
     this.extraTexs.push(subwayTex, checkerTex, stoneTex);
 
@@ -333,15 +337,15 @@ export class PizzeriaDiningStage {
     const fireMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c });
     this.extraMats.push(tileMat, floorMat, stoneMat, fireMat);
 
-    // Kitchen back white subway-tile wall behind window
-    const kBackGeo = new THREE.PlaneGeometry(14, 7.5);
+    // Kitchen back white subway-tile wall behind the wider window
+    const kBackGeo = new THREE.PlaneGeometry(16, 7.5);
     this.extraGeos.push(kBackGeo);
     const kBack = new THREE.Mesh(kBackGeo, tileMat);
     kBack.position.set(0, 4.2, -6.4);
     this.scene.add(kBack);
 
     // Kitchen floor strip visible through pass-through
-    const kFloorGeo = new THREE.PlaneGeometry(14, 4.5);
+    const kFloorGeo = new THREE.PlaneGeometry(16, 4.5);
     kFloorGeo.rotateX(-Math.PI / 2);
     this.extraGeos.push(kFloorGeo);
     const kFloor = new THREE.Mesh(kFloorGeo, floorMat);
@@ -418,8 +422,8 @@ export class PizzeriaDiningStage {
 
     // Two cozy foreground tables framing the lower-left and lower-right edges
     const tableSpots: [number, number][] = [
-      [-5.3, 4.35],
-      [5.3, 4.35],
+      [-5.1, 4.25],
+      [5.1, 4.25],
     ];
 
     for (const [tx, tz] of tableSpots) {
@@ -492,16 +496,16 @@ export class PizzeriaDiningStage {
   }
 
   private computeTicketLayout(count: number): void {
-    // 4 taut stainless wires across the open pass-through window (width ~10.2 units)
-    const wireYs = [5.52, 4.42, 3.32, 2.22];
+    // 3 taut stainless wires cleanly inside the wider pass-through window (12 per row = 36, up to 14/row = 40!)
+    const wireYs = [5.46, 4.24, 3.02];
     const z = -2.28;
 
-    const cols = count <= 10 ? Math.max(5, count) : 10;
-    const spacingX = cols >= 10 ? 0.98 : 1.15;
+    const cols = count <= 12 ? Math.max(6, count) : count <= 36 ? 12 : Math.ceil(count / 3);
+    const spacingX = cols > 12 ? 12.1 / (cols - 1) : cols >= 12 ? 1.04 : 1.15;
 
     const slots: TicketSlot[] = [];
     for (let i = 0; i < count; i++) {
-      const row = Math.min(3, Math.floor(i / cols));
+      const row = Math.min(2, Math.floor(i / cols));
       const idxInRow = i % cols;
       const itemsInRow = Math.min(cols, count - row * cols);
       const rowWidth = (itemsInRow - 1) * spacingX;

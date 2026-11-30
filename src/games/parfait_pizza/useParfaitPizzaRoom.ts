@@ -307,50 +307,90 @@ export function useParfaitPizzaHostRoom() {
     [roomCode]
   );
 
-  const addDemoOrders = useCallback(async () => {
-    if (!roomCode) return;
-    const now = getServerTime();
-    const writes: Promise<unknown>[] = [];
-    for (let i = 0; i < DEMO_ORDERS.length; i++) {
-      const demo = DEMO_ORDERS[i];
-      const order: ParfaitPizzaOrder = {
-        playerId: demo.id,
-        nickname: demo.nickname,
-        attendanceNumber: demo.seat,
-        avatar: demo.avatar,
-        dish: demo.dish,
-        toppings: demo.toppings,
-        submittedAt: now + i * 50,
-        updatedAt: now + i * 50,
-      };
-      writes.push(safeSet(`roomResponses/${roomCode}/${demo.id}`, order));
-      writes.push(
-        safeSet(`rooms/${roomCode}/players/${demo.id}`, {
-          id: demo.id,
-          nickname: demo.nickname,
-          attendanceNumber: demo.seat,
-          avatar: demo.avatar,
-          score: 0,
-          streak: 0,
-          maxStreak: 0,
-          correctCount: 0,
-          totalAnswered: 0,
-          fastestTimeMs: 999999,
-          joinedAt: now,
-          answers: {},
-        })
-      );
-    }
-    await Promise.all(writes).catch(() => {});
-  }, [roomCode]);
+  const addDemoOrders = useCallback(
+    async (dish: DishType, count = 10) => {
+      if (!roomCode) return;
+      const now = getServerTime();
+      const parfaitPool: ToppingId[] = [
+        'strawberries',
+        'bananas',
+        'cherries',
+        'kiwis',
+        'peaches',
+        'melons',
+        'oranges',
+        'apples',
+        'pineapples',
+      ];
+      const pizzaVegPool: ToppingId[] = [
+        'tomatoes',
+        'mushrooms',
+        'green_peppers',
+        'onions',
+        'cabbage',
+        'corn',
+        'carrots',
+        'cucumbers',
+        'potatoes',
+      ];
+      const avatars = ['🦊', '🦁', '🐰', '🐼', '🐱', '🐶', '🐨', '🐯', '🐸', '🐧'];
+      const writes: Promise<unknown>[] = [];
+
+      for (let i = 0; i < count; i++) {
+        const seat = i + 1;
+        const id = `demo_${String(seat).padStart(2, '0')}`;
+        const pool = dish === 'parfait' ? parfaitPool : pizzaVegPool;
+        const pickCount = 2 + ((seat * 3) % 4); // 2 to 5 varied toppings
+        const toppings: ToppingId[] = [];
+        for (let k = 0; k < pickCount; k++) {
+          const item = pool[(seat * 2 + k * 3) % pool.length];
+          if (!toppings.includes(item)) toppings.push(item);
+        }
+        if (dish === 'pizza' && seat % 2 === 0) {
+          toppings.push('sausage');
+        }
+
+        const order: ParfaitPizzaOrder = {
+          playerId: id,
+          nickname: `#${seat}`,
+          attendanceNumber: seat,
+          avatar: avatars[i % avatars.length],
+          dish,
+          toppings,
+          submittedAt: now + i * 25,
+          updatedAt: now + i * 25,
+        };
+        writes.push(safeSet(`roomResponses/${roomCode}/${id}`, order));
+        writes.push(
+          safeSet(`rooms/${roomCode}/players/${id}`, {
+            id,
+            nickname: `#${seat}`,
+            attendanceNumber: seat,
+            avatar: avatars[i % avatars.length],
+            score: 0,
+            streak: 0,
+            maxStreak: 0,
+            correctCount: 0,
+            totalAnswered: 0,
+            fastestTimeMs: 999999,
+            joinedAt: now,
+            answers: {},
+          })
+        );
+      }
+      await Promise.all(writes).catch(() => {});
+    },
+    [roomCode]
+  );
 
   const clearDemoOrders = useCallback(async () => {
     if (!roomCode) return;
     const writes: Promise<unknown>[] = [];
-    for (const demo of DEMO_ORDERS) {
-      writes.push(safeRemove(`roomResponses/${roomCode}/${demo.id}`));
-      writes.push(safeRemove(`rooms/${roomCode}/players/${demo.id}`));
-      writes.push(safeRemove(`rooms/${roomCode}/parfaitPizzaState/presentedIds/${demo.id}`));
+    for (let seat = 1; seat <= 40; seat++) {
+      const id = `demo_${String(seat).padStart(2, '0')}`;
+      writes.push(safeRemove(`roomResponses/${roomCode}/${id}`));
+      writes.push(safeRemove(`rooms/${roomCode}/players/${id}`));
+      writes.push(safeRemove(`rooms/${roomCode}/parfaitPizzaState/presentedIds/${id}`));
     }
     await Promise.all(writes).catch(() => {});
   }, [roomCode]);

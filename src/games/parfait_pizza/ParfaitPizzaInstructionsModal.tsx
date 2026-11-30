@@ -60,23 +60,23 @@ const SLIDES: TutorialSlide[] = [
     badgeEn: 'STEP 1',
     titleJa: (
       <>
-        iPadで<ruby>参加<rt>さんか</rt></ruby>してメニューをえらぼう！
+        お<ruby>店<rt>みせ</rt></ruby>をえらんでiPadで<ruby>参加<rt>さんか</rt></ruby>しよう！
       </>
     ),
-    titleEn: 'Join on iPad & Pick Parfait or Pizza!',
+    titleEn: 'Open the Parlor or Pizzeria & Join on iPad!',
     instructionJa: (
       <>
-        テレビのQRコード・4けたPIN・またはポータルの「ゲームに<ruby>参加<rt>さんか</rt></ruby>」ボタンからルームに入ると、すぐにパフェかピザをえらべます。
+        <ruby>先生<rt>せんせい</rt></ruby>が「アイスクリーム・パーラー」か「石窯ピッツェリア」をひらくと、児童はQR・PIN・ワンタップ参加ですぐに3Dづくりをスタートできます。
       </>
     ),
     instructionEn:
-      'Scan the QR code, enter the 4-digit PIN, or tap the live room banner on your iPad. You jump straight into choosing a Parfait or Pizza!',
+      'Pick the Ice Cream Parlor (Parfaits) or Trattoria Pizzeria (Pizzas). Students scan the QR code, enter the PIN, or tap the live banner to jump right in!',
     tipJa: (
       <>
-        <ruby>先生<rt>せんせい</rt></ruby>は<ruby>画面上<rt>がめんじょう</rt></ruby>のボタンで「パフェのみ」「ピザのみ」「りょうほう」をいつでも<ruby>切<rt>き</rt></ruby>りかえられます。
+        1クラス40人までゆったり<ruby>表示<rt>ひょうじ</rt></ruby>！<ruby>途中<rt>とちゅう</rt></ruby>から別のお店に切りかえることもできます。
       </>
     ),
-    tipEn: 'Teachers can switch between Both, Parfait Only, or Pizza Only anytime from the top bar.',
+    tipEn: 'Built to hold up to 40 students cleanly—and you can switch between Parlor and Pizzeria anytime from the top bar.',
   },
   {
     step: 2,
@@ -100,14 +100,14 @@ const SLIDES: TutorialSlide[] = [
         3Dでトッピングをのせて<ruby>注文<rt>ちゅうもん</rt></ruby>しよう！
       </>
     ),
-    titleEn: 'Add Toppings in 3D & Submit Your Order!',
+    titleEn: 'Build in 3D & Send Your Order!',
     instructionJa: (
       <>
-        すきな<ruby>果物<rt>くだもの</rt></ruby>や<ruby>野菜<rt>やさい</rt></ruby>をタップしてオリジナルりょうりを<ruby>作<rt>つく</rt></ruby>り、「<ruby>注文<rt>ちゅうもん</rt></ruby>をだす」をおすと、テレビの3Dカウンターにぽんっと<ruby>並<rt>なら</rt></ruby>びます！
+        パーラーでは4段ショーケースにパフェが並び、ピッツェリアでは厨房の窓に<ruby>出席番号<rt>しゅっせきばんごう</rt></ruby>のミステリーチケットが並びます！
       </>
     ),
     instructionEn:
-      'Tap fruits or vegetables to build your 3D creation, spin it around, and tap Submit Order. Your dish pops right onto the Front TV 3D café shelves!',
+      'Parfaits pop onto the 4-tier illuminated parlor showcase; pizza orders clip onto the kitchen pass-through wire as mystery seat-number tickets!',
     tipJa: (
       <>
         「I want strawberries, bananas, please!」と<ruby>英語<rt>えいご</rt></ruby>をつぶやきながらえらぶと<ruby>練習<rt>れんしゅう</rt></ruby>になるよ！
@@ -134,17 +134,17 @@ const SLIDES: TutorialSlide[] = [
     badgeEn: 'STEP 3',
     titleJa: (
       <>
-        スポットライトで<ruby>英語<rt>えいご</rt></ruby>スピーチ！
+        豪華3D＆石窯キッチンで<ruby>英語<rt>えいご</rt></ruby>スピーチ！
       </>
     ),
-    titleEn: 'Spotlight Reveal & English Presentation!',
+    titleEn: 'Gourmet Reveal & English Presentation!',
     instructionJa: (
       <>
-        カウンターのりょうりをクリックするか「ランダムにえらぶ」をおすと、テレビに<ruby>豪華<rt>ごうか</rt></ruby>な3Dでアップ<ruby>表示<rt>ひょうじ</rt></ruby>！えらばれた<ruby>人<rt>ひと</rt></ruby>はiPadの台本を<ruby>見<rt>み</rt></ruby>ながら<ruby>立<rt>た</rt></ruby>って<ruby>発表<rt>はっぴょう</rt></ruby>しよう！
+        パフェやチケットを選ぶか「ランダムに選ぶ」を押すと、豪華なパフェカウンターや石窯キッチンに切りかわって登場！選ばれた<ruby>人<rt>ひと</rt></ruby>はiPadの台本で<ruby>発表<rt>はっぴょう</rt></ruby>しよう！
       </>
     ),
     instructionEn:
-      'Click any dish on the 3D shelves or press Random Pick to unveil it in full gourmet 3D! The chosen student stands up and presents using the script on their iPad.',
+      'Click any parfait or hanging ticket (or hit Random Pick) to unveil it on the marble counter or pull the steaming pizza right out of the stone oven! The student presents using the script on their iPad.',
     tipJa: (
       <>
         ランダムボタンは<ruby>発表<rt>はっぴょう</rt></ruby>ずみの<ruby>人<rt>ひと</rt></ruby>を<ruby>自動<rt>じどう</rt></ruby>でスキップ！スピーチ<ruby>形式<rt>けいしき</rt></ruby>は「<ruby>自己紹介<rt>じこしょうかい</rt></ruby>」と「What do you want? Q&amp;A」を<ruby>切<rt>き</rt></ruby>りかえられます。

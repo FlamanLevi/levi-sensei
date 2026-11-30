@@ -546,16 +546,22 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
                           maxLength={10}
                           value={customNameSuffix}
                           onChange={(e) => {
-                            const val = e.target.value;
+                            const isComposing = (e.nativeEvent as InputEvent)?.isComposing;
+                            const val = isComposing ? e.target.value : Array.from(e.target.value).slice(0, 10).join('');
                             setCustomNameSuffix(val);
                             if (typeof selectedAttendanceNumber === 'number') {
                               const prefix = selectedAttendanceNumber === 0
                                 ? '00'
                                 : (language === 'ja' ? `${selectedAttendanceNumber}番` : `#${selectedAttendanceNumber}`);
-                              setNickname(val.trim() ? `${prefix} ${val.trim()}` : (selectedAttendanceNumber === 0 ? (language === 'ja' ? '00 先生' : '#00 Teacher') : prefix));
+                              const composed = val.trim() ? `${prefix} ${val.trim()}` : (selectedAttendanceNumber === 0 ? (language === 'ja' ? '00 先生' : '#00 Teacher') : prefix);
+                              setNickname(Array.from(composed).slice(0, 10).join(''));
                             } else if (val.trim()) {
-                              setNickname(val.trim());
+                              setNickname(Array.from(val.trim()).slice(0, 10).join(''));
                             }
+                          }}
+                          onCompositionEnd={(e) => {
+                            const clamped = Array.from(e.currentTarget.value).slice(0, 10).join('');
+                            setCustomNameSuffix(clamped);
                           }}
                           placeholder={t('Add nickname (optional, e.g. Panda)', 'ニックネームを追加 (省略OK / 例: パンダ)')}
                           className="w-full py-2 px-3 text-center font-bold text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-purple-500 focus:outline-none"
@@ -572,12 +578,17 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
                         maxLength={10}
                         value={nickname}
                         onChange={(e) => {
-                          setNickname(e.target.value);
-                          const match = e.target.value.match(/^(\d+)番/) || e.target.value.match(/#(\d+)/);
+                          const isComposing = (e.nativeEvent as InputEvent)?.isComposing;
+                          const nextVal = isComposing ? e.target.value : Array.from(e.target.value).slice(0, 10).join('');
+                          setNickname(nextVal);
+                          const match = nextVal.match(/^(\d+)番/) || nextVal.match(/#(\d+)/);
                           if (match) {
                             const n = parseInt(match[1], 10);
                             if (n > 0) setSelectedAttendanceNumber(n);
                           }
+                        }}
+                        onCompositionEnd={(e) => {
+                          setNickname(Array.from(e.currentTarget.value).slice(0, 10).join(''));
                         }}
                         placeholder={t('Enter nickname (e.g. #27 Panda)', 'ニックネームを入力 (例: 27番 パンダ)')}
                         className="w-full py-3 px-4 text-center font-black text-lg rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-purple-500 focus:outline-none focus:ring-4 focus:ring-purple-100 dark:focus:ring-purple-950/40"

@@ -125,16 +125,26 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     }
   }, [activeSubmittedOrder]);
 
-  // Follow teacher's Dish Lock toggle seamlessly (unless already finalized)
+  // Follow teacher's Venue / Dish Lock toggle seamlessly (even if switching shops mid-lesson!)
   useEffect(() => {
     if (dishAllowMode === 'parfait') {
-      setDish('parfait');
-      if (stageMode === 'select') setStageMode('customize');
+      if (dish !== 'parfait') {
+        setDish('parfait');
+        setStageMode('customize');
+        setValidationError(null);
+      } else if (stageMode === 'select') {
+        setStageMode('customize');
+      }
     } else if (dishAllowMode === 'pizza') {
-      setDish('pizza');
-      if (stageMode === 'select') setStageMode('customize');
+      if (dish !== 'pizza') {
+        setDish('pizza');
+        setStageMode('customize');
+        setValidationError(null);
+      } else if (stageMode === 'select') {
+        setStageMode('customize');
+      }
     }
-  }, [dishAllowMode, stageMode]);
+  }, [dishAllowMode, dish, stageMode]);
 
   // Play soft chime when spotlight lands on this student!
   const prevSpotlitRef = useRef(false);
@@ -288,8 +298,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   const displayToppings = activeSubmittedOrder?.toppings || selectedToppings;
 
   const introLines = useMemo(
-    () => buildIntroScriptLines(displayDish, displayToppings, studentName),
-    [displayDish, displayToppings, studentName]
+    () => buildIntroScriptLines(displayDish, displayToppings),
+    [displayDish, displayToppings]
   );
   const qaLines = useMemo(
     () => buildQaScriptLines(displayDish, displayToppings),
@@ -297,8 +307,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   );
   const activeScriptLines = scriptStyle === 'qa' ? qaLines : introLines;
   const fullSpokenScript = useMemo(
-    () => buildPresentationScript(displayDish, displayToppings, studentName),
-    [displayDish, displayToppings, studentName]
+    () => buildPresentationScript(displayDish, displayToppings),
+    [displayDish, displayToppings]
   );
 
   const canUseSpeech =

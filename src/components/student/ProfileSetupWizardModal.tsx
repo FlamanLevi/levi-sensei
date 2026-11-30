@@ -288,7 +288,7 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
                     {t('Nickname (Max 10 chars)', 'ニックネーム（10もじまで）')}
                   </label>
                   <span className="text-xs font-mono font-black px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    {nickname.length} / 10
+                    {Array.from(nickname).length} / 10
                   </span>
                 </div>
 
@@ -296,7 +296,16 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
                   type="text"
                   maxLength={10}
                   value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
+                  onChange={(e) => {
+                    const isComposing = (e.nativeEvent as InputEvent)?.isComposing;
+                    setNickname(isComposing ? e.target.value : Array.from(e.target.value).slice(0, 10).join(''));
+                  }}
+                  onCompositionEnd={(e) => {
+                    setNickname(Array.from(e.currentTarget.value).slice(0, 10).join(''));
+                  }}
+                  onBlur={(e) => {
+                    setNickname(Array.from(e.currentTarget.value.trim()).slice(0, 10).join(''));
+                  }}
                   placeholder={language === 'ja' ? '例: パンダ / ドラゴン / PANDA' : 'e.g. Panda / Ninja / Star'}
                   autoFocus
                   className="w-full h-16 px-5 font-black text-xl sm:text-2xl rounded-2xl border-3 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-hidden shadow-xs"

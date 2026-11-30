@@ -1857,7 +1857,7 @@ export function useQuizRoom(
         const reconnectedPlayer: QuizPlayer = {
           ...existingPlayer,
           ...(liveExisting || {}),
-          nickname: nickname.trim() || existingPlayer.nickname,
+          nickname: Array.from((nickname || existingPlayer.nickname || '').trim()).slice(0, 10).join('').trim() || existingPlayer.nickname,
           avatar: studentProfile?.avatar || existingPlayer.avatar,
           frame: studentProfile?.equipped?.frame || existingPlayer.frame,
           title: studentProfile?.equipped?.title || existingPlayer.title,
@@ -1918,10 +1918,11 @@ export function useQuizRoom(
         }
       }
 
+      const safeNick = Array.from((nickname || '').trim()).slice(0, 10).join('').trim() || (attendanceNumber ? `#${attendanceNumber}` : 'Student');
       const studentProfile = getSavedStudentProfile();
       const newPlayer: QuizPlayer = {
         id: playerId,
-        nickname: nickname.trim(),
+        nickname: safeNick,
         avatar: studentProfile?.avatar,
         frame: studentProfile?.equipped?.frame,
         title: studentProfile?.equipped?.title,

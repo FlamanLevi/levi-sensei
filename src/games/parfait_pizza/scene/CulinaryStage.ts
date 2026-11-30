@@ -17,6 +17,10 @@ import {
   createHeroFlourishController,
   type HeroFlourishController,
 } from './heroFlourishes';
+import {
+  buildHeroEnvironments,
+  type HeroEnvironmentHandle,
+} from './heroEnvironments';
 
 export type StageMode = 'select' | 'customize' | 'finalized';
 export type CameraPreset = 'hero' | 'top';
@@ -38,7 +42,8 @@ export interface CulinaryStageOptions {
 }
 
 const STUDIO_BG_LIGHT = 0xe8e2d8;
-const STUDIO_BG_HERO_LIGHT = 0x261c16;
+const STUDIO_BG_HERO_PARFAIT = 0xf4f7fb;
+const STUDIO_BG_HERO_PIZZA = 0x1d1715;
 const STUDIO_BG_DARK = 0x121622;
 
 // Pre-allocated scratch vectors outside render loop (zero GC churn)
@@ -59,6 +64,7 @@ export class CulinaryStage {
   private parfaitTurntable: THREE.Group;
   private pizzaTurntable: THREE.Group;
   private heroFlourish: HeroFlourishController | null = null;
+  private heroEnv: HeroEnvironmentHandle | null = null;
   private heroGarnishDisposers: (() => void)[] = [];
   private extraGeos: THREE.BufferGeometry[] = [];
   private extraMats: THREE.Material[] = [];
@@ -72,6 +78,9 @@ export class CulinaryStage {
   private hasCameraGoal = false;
   private userDragging = false;
   private projectileThrowCount = 0;
+
+  // Dramatic oven slide-out progress for Hero Pizza reveal (0 = inside glowing oven, 1 = pulled halfway out!)
+  private pizzaOvenSlideProgress = 1;
 
   // Topping highlight pulse (Hero Spotlight interactive teaching tool)
   private pulsedToppingId: ToppingId | null = null;
@@ -87,16 +96,18 @@ export class CulinaryStage {
     this.heroMode = Boolean(options.heroMode);
 
     const bgHex = this.heroMode
-      ? STUDIO_BG_HERO_LIGHT
+      ? initialState.dish === 'parfait'
+        ? STUDIO_BG_HERO_PARFAIT
+        : STUDIO_BG_HERO_PIZZA
       : options.isDarkTheme
       ? STUDIO_BG_DARK
       : STUDIO_BG_LIGHT;
 
     // 1. Centralized Classroom Renderer (enforces GEMINI.md WebGL budgets & Adaptive DRS)
     this.ctx3d = createClassroomRenderer(container, {
-      fov: this.heroMode ? 34 : 36,
+      fov: this.heroMode ? 36 : 36,
       near: 0.1,
-      far: 60,
+      far: 70,
       isStudentView: options.isStudentView ?? !this.heroMode,
       enableDrs: true,
       toneMapping: THREE.ACESFilmicToneMapping,
@@ -116,11 +127,11 @@ export class CulinaryStage {
     // 2. Scene, horizon-matched fog, and studio RoomEnvironment IBL
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, this.heroMode ? 11 : 13, this.heroMode ? 24 : 30);
+    this.scene.fog = new THREE.Fog(bgHex, this.heroMode ? 14 : 13, this.heroMode ? 32 : 30);
 
     this.envHandle = createRoomEnvironmentPMREM(this.renderer, 0.04);
     this.scene.environment = this.envHandle.texture;
-    this.scene.environmentIntensity = this.heroMode ? 0.72 : 0.54;
+    this.scene.environmentIntensity = this.heroMode ? 0.68 : 0.54;
 
     // 3. OrbitControls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -140,20 +151,20 @@ export class CulinaryStage {
       this.userDragging = false;
     });
 
-    // 4. Lighting Rig (elevated dramatic 4-point bistro spotlight in Hero mode)
+    // 4. Lighting Rig
     const hemiLight = new THREE.HemisphereLight(
-      this.heroMode ? 0xfff1dc : 0xe4effc,
-      this.heroMode ? 0x4a3525 : 0x9c8973,
-      this.heroMode ? 0.58 : 0.65
+      this.heroMode ? 0xfff8ee : 0xe4effc,
+      this.heroMode ? 0x6b5748 : 0x9c8973,
+      this.heroMode ? 0.78 : 0.65
     );
     hemiLight.position.set(0, 12, 0);
     this.scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(
-      this.heroMode ? 0xffe4bc : 0xffe9ca,
-      this.heroMode ? 2.15 : 1.65
+      this.heroMode ? 0xffe9cc : 0xffe9ca,
+      this.heroMode ? 1.85 : 1.65
     );
-    keyLight.position.set(4.6, 8.8, 5.0);
+    keyLight.position.set(4.6, 8.8, 5.2);
     if (this.ctx3d.gpuProfile.enableDynamicShadows) {
       keyLight.castShadow = true;
       const res = Math.min(1024, this.ctx3d.gpuProfile.shadowMapRes || 1024);
@@ -169,25 +180,25 @@ export class CulinaryStage {
     }
     this.scene.add(keyLight);
 
-    // Cool rim light to sculpt glass & crust edges
     const rimLight = new THREE.DirectionalLight(
-      this.heroMode ? 0xa5d8ff : 0xcfe4ff,
-      this.heroMode ? 1.15 : 0.72
+      this.heroMode ? 0xbbe0ff : 0xcfe4ff,
+      this.heroMode ? 0.95 : 0.72
     );
     rimLight.position.set(-5.2, 4.8, -5.0);
     this.scene.add(rimLight);
 
-    if (this.heroMode) {
-      // Warm amber café accent light from front-left for culinary sparkle
-      const warmAccent = new THREE.PointLight(0xffb454, 6.5, 16, 1.5);
-      warmAccent.position.set(-3.2, 4.2, 3.6);
-      this.scene.add(warmAccent);
-    }
-
-    // 5. Procedural Textures & Tabletop
+    // 5. Procedural Textures & Environment
     const aniso = getCappedAnisotropy(this.renderer, this.ctx3d.gpuProfile);
     this.textures = createStudioTextures(aniso);
-    this.buildTabletop();
+
+    if (this.heroMode) {
+      this.heroEnv = buildHeroEnvironments(aniso);
+      this.scene.add(this.heroEnv.parfaitGroup);
+      this.scene.add(this.heroEnv.pizzaKitchenGroup);
+      this.heroEnv.update(0, initialState.dish);
+    } else {
+      this.buildTabletop();
+    }
 
     // 6. Composite 3D Parfait & Pizza Turntables
     this.parfaitTurntable = new THREE.Group();
@@ -199,13 +210,16 @@ export class CulinaryStage {
     this.parfaitRig.root.position.y = this.heroMode ? 0.24 : 0.16;
     this.parfaitTurntable.add(this.parfaitRig.root);
 
-    const pizzaPedestal = this.buildOakTurntable(2.26, this.heroMode ? 0.2 : 0.14);
-    this.pizzaTurntable.add(pizzaPedestal);
+    // In Hero Pizza mode, the pizza rests directly on its wooden peel pulled halfway out of the stone oven!
+    if (!this.heroMode) {
+      const pizzaPedestal = this.buildOakTurntable(2.26, 0.14);
+      this.pizzaTurntable.add(pizzaPedestal);
+    }
     this.pizzaRig = buildPizzaRig(this.textures);
-    this.pizzaRig.root.position.y = this.heroMode ? 0.2 : 0.14;
+    this.pizzaRig.root.position.y = this.heroMode ? 0.02 : 0.14;
     this.pizzaTurntable.add(this.pizzaRig.root);
 
-    // 7. Attach "Depachika Gourmet" Hero Upgrades on Front TV Spotlight
+    // 7. Attach "Depachika Gourmet" & "Artisan Brick-Oven" Hero Upgrades on Front TV Spotlight
     if (this.heroMode) {
       const parfaitHero = buildParfaitHeroGarnishes();
       this.parfaitRig.root.add(parfaitHero.group);
@@ -218,6 +232,10 @@ export class CulinaryStage {
       this.heroFlourish = createHeroFlourishController();
       this.scene.add(this.heroFlourish.root);
       this.heroFlourish.setBanner(initialState.studentName || 'Chef', initialState.dish);
+
+      if (initialState.dish === 'pizza') {
+        this.pizzaOvenSlideProgress = 0;
+      }
     }
 
     this.scene.add(this.parfaitTurntable);
@@ -366,6 +384,16 @@ export class CulinaryStage {
 
     if (this.heroFlourish && (dishChanged || nameChanged)) {
       this.heroFlourish.setBanner(next.studentName || 'Chef', next.dish);
+      if (this.heroMode && next.dish === 'pizza') {
+        this.pizzaOvenSlideProgress = 0;
+      }
+      if (this.heroMode && dishChanged) {
+        const bgHex =
+          next.dish === 'parfait' ? STUDIO_BG_HERO_PARFAIT : STUDIO_BG_HERO_PIZZA;
+        this.scene.background = new THREE.Color(bgHex);
+        this.scene.fog = new THREE.Fog(bgHex, 14, 32);
+        this.renderer.setClearColor(bgHex, 1);
+      }
     }
 
     this.syncStageState(next, false, modeChanged || dishChanged || presetChanged, snapToppings);
@@ -523,16 +551,17 @@ export class CulinaryStage {
           _camGoalPos.set(0, 6.2 * narrowScale, 2.6 * narrowScale);
           _camGoalTarget.set(0, 2.2, 0);
         } else {
-          _camGoalPos.set(0, 3.65 * narrowScale, 6.65 * narrowScale);
+          _camGoalPos.set(0, 3.65 * narrowScale, 6.75 * narrowScale);
           _camGoalTarget.set(0, 1.85, 0);
         }
       } else {
         if (s.cameraPreset === 'top') {
-          _camGoalPos.set(0, 6.2 * narrowScale, 1.15 * narrowScale);
+          _camGoalPos.set(0, 6.4 * narrowScale, 1.3 * narrowScale);
           _camGoalTarget.set(0, 0.2, 0.15);
         } else {
-          _camGoalPos.set(0, 4.35 * narrowScale, 5.45 * narrowScale);
-          _camGoalTarget.set(0, 0.3, 0.12);
+          // Framed cleanly to showcase the pizza pulled halfway out of the glowing brick oven + tiled kitchen!
+          _camGoalPos.set(1.45 * narrowScale, 3.75 * narrowScale, 6.25 * narrowScale);
+          _camGoalTarget.set(0, 0.72, -0.55);
         }
       }
       return;
@@ -634,7 +663,19 @@ export class CulinaryStage {
       }
     }
 
-    if (this.state.isRotating) {
+    // Hero Pizza Oven Slide-Out Animation: glides piping hot out of the brick oven on its wooden peel!
+    if (this.heroMode && this.state.dish === 'pizza') {
+      if (this.pizzaOvenSlideProgress < 1) {
+        this.pizzaOvenSlideProgress = Math.min(1, this.pizzaOvenSlideProgress + dt * 1.15);
+      }
+      const easeOut = 1 - Math.pow(1 - this.pizzaOvenSlideProgress, 3);
+      // Starts inside glowing oven mouth (z = -1.65) and settles halfway pulled out (z = 0.22)
+      this.pizzaTurntable.position.z = THREE.MathUtils.lerp(-1.65, 0.22, easeOut);
+      // Keep peel handle cleanly facing out of the oven, with gentle sway when rotating is enabled
+      if (this.state.isRotating) {
+        this.pizzaTurntable.rotation.y = Math.sin(this.elapsedSec * 0.45) * 0.28;
+      }
+    } else if (this.state.isRotating) {
       const rotSpeed = this.heroMode ? 0.32 : this.state.stageMode === 'finalized' ? 0.34 : 0.24;
       if (this.parfaitTurntable.visible) {
         this.parfaitTurntable.rotation.y += rotSpeed * dt;
@@ -660,6 +701,7 @@ export class CulinaryStage {
 
     this.animateToppings(this.parfaitRig.toppings, dt);
     this.animatePizzaToppings(dt);
+    this.heroEnv?.update(this.elapsedSec, this.state.dish);
     this.heroFlourish?.update(dt, this.elapsedSec, this.state.dish);
 
     if (this.hasCameraGoal && !this.userDragging) {
@@ -696,6 +738,7 @@ export class CulinaryStage {
     this.controls.dispose();
     this.parfaitRig.dispose();
     this.pizzaRig.dispose();
+    this.heroEnv?.dispose();
     this.heroFlourish?.dispose();
     this.heroGarnishDisposers.forEach((fn) => fn());
     this.textures.dispose();

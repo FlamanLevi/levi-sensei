@@ -32,6 +32,17 @@ export type RewardedStudentProfile = StudentProfile & {
   levelUps?: BadgeLevelUpEvent[];
 };
 
+export const MAX_NICKNAME_LENGTH = 10;
+
+/**
+ * Enforces the 10-character nickname cap safely for Japanese IME, emoji, and pasted strings
+ * (iOS Safari's HTML maxLength does not block IME composition or predictive suggestions).
+ */
+export function sanitizeNickname(raw: string | undefined | null, maxChars = MAX_NICKNAME_LENGTH): string {
+  if (!raw) return '';
+  return Array.from(raw.trim()).slice(0, maxChars).join('').trim();
+}
+
 /**
  * Update an existing student's nickname or avatar without resetting seat, level, gold, or XP
  */
@@ -46,7 +57,7 @@ export async function updateStudentProfileInfo(
     schoolId,
     classId,
     attendanceNumber,
-    nickname: updates.nickname || 'Student',
+    nickname: sanitizeNickname(updates.nickname) || 'Student',
     avatar: updates.avatar || '🇯🇵',
     xp: 0,
     level: 1,
@@ -54,7 +65,7 @@ export async function updateStudentProfileInfo(
     boundAt: Date.now()
   };
 
-  const newNickname = updates.nickname !== undefined ? updates.nickname.trim() : current.nickname;
+  const newNickname = updates.nickname !== undefined ? sanitizeNickname(updates.nickname) : sanitizeNickname(current.nickname);
   const newCallsign = updates.callsign !== undefined 
     ? updates.callsign.trim().toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 6) 
     : (current.callsign || generateDefaultCallsign(newNickname, attendanceNumber, classId));
@@ -63,7 +74,7 @@ export async function updateStudentProfileInfo(
 
   const updatedProfile: StudentProfile = {
     ...current,
-    nickname: newNickname || current.nickname,
+    nickname: newNickname || sanitizeNickname(current.nickname) || 'Student',
     callsign: newCallsign,
     avatar: newAvatar || current.avatar,
     secretCharm: newSecretCharm || current.secretCharm,
@@ -363,7 +374,7 @@ export async function claimAttendanceNumber(
     
     profile = {
       ...existing,
-      nickname: nickname || existing.nickname,
+      nickname: sanitizeNickname(nickname) || sanitizeNickname(existing.nickname) || ('#' + attendanceNumber),
       callsign: resolvedCallsign,
       avatar: avatar || existing.avatar || fallbackAvatar,
       ...(resolvedCharm ? { secretCharm: resolvedCharm } : {}),
@@ -414,7 +425,7 @@ export async function claimAttendanceNumber(
       schoolId,
       classId,
       attendanceNumber,
-      nickname: nickname || ('Student ' + attendanceNumber),
+      nickname: sanitizeNickname(nickname) || ('#' + attendanceNumber),
       callsign: resolvedCallsign,
       avatar: avatar || fallbackAvatar,
       ...(resolvedCharm ? { secretCharm: resolvedCharm } : {}),

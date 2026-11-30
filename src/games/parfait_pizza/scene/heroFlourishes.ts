@@ -141,8 +141,13 @@ function drawPennantCanvas(
   ctx.lineWidth = 5;
   ctx.stroke();
 
-  const label = studentName.trim() ? `${studentName.trim()}'s` : 'Chef';
-  const sub = dish === 'parfait' ? 'SPECIAL PARFAIT' : 'SPECIAL PIZZA';
+  const clean = studentName.trim();
+  const label = clean
+    ? clean.startsWith('#') || clean.endsWith('番')
+      ? `ORDER ${clean}`
+      : `${clean}'s`
+    : 'CHEF';
+  const sub = dish === 'parfait' ? 'SPECIAL PARFAIT' : 'WOOD-FIRED PIZZA';
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 42px system-ui, -apple-system, sans-serif';

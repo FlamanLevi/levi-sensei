@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Dices,
   Eye,
+  Flame,
   HelpCircle,
   Lock,
   Moon,
@@ -31,15 +33,14 @@ import {
   buildIntroScriptLines,
   buildQaScriptLines,
   getCatalogForDish,
-  type DishAllowMode,
+  type DishType,
   type ScriptStyle,
   type ToppingDefinition,
 } from './orderRules';
 import type { ParfaitPizzaOrder } from './types';
-import {
-  BistroShowcaseStage,
-  type ProjectedDishSlot,
-} from './scene/BistroShowcaseStage';
+import type { ProjectedDishSlot } from './scene/BistroShowcaseStage';
+import { IceCreamParlorStage } from './scene/IceCreamParlorStage';
+import { PizzeriaDiningStage } from './scene/PizzeriaDiningStage';
 import { CulinaryStage, type CameraPreset } from './scene/CulinaryStage';
 import { useParfaitPizzaHostRoom } from './useParfaitPizzaRoom';
 import { ParfaitPizzaInstructionsModal } from './ParfaitPizzaInstructionsModal';
@@ -49,7 +50,24 @@ interface ParfaitPizzaHostContainerProps {
   onRegisterExit?: (fn: (() => void) | null) => void;
 }
 
-type ShelfFilter = 'ALL' | 'UNPRESENTED' | 'PARFAIT' | 'PIZZA';
+type ShelfFilter = 'ALL' | 'UNPRESENTED';
+
+function formatSeatLabel(order: ParfaitPizzaOrder, isJa: boolean): string {
+  if (typeof order.attendanceNumber === 'number' && order.attendanceNumber > 0) {
+    return isJa ? `${order.attendanceNumber}番` : `#${order.attendanceNumber}`;
+  }
+  if (order.attendanceNumber === 0) {
+    return isJa ? '00番' : '#00';
+  }
+  return Array.from((order.nickname || '?').trim()).slice(0, 6).join('');
+}
+
+function formatSeatFlagLabel(order: ParfaitPizzaOrder): string {
+  if (typeof order.attendanceNumber === 'number' && order.attendanceNumber >= 0) {
+    return `#${order.attendanceNumber}`;
+  }
+  return Array.from((order.nickname || 'Chef').trim()).slice(0, 8).join('');
+}
 
 export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps> = ({
   onExit,
@@ -79,6 +97,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     closeRoom,
   } = useParfaitPizzaHostRoom();
 
+  // Venue Chooser state: null = Venue Chooser screen; 'parfait' = Ice Cream Parlor; 'pizza' = Trattoria Pizzeria
+  const [selectedVenue, setSelectedVenue] = useState<DishType | null>(null);
+
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isMiniQrDismissed, setIsMiniQrDismissed] = useState(false);
@@ -86,7 +107,6 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   const [isMuted, setIsMuted] = useState(() => soundEffects.isMuted());
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('ALL');
 
-  // Showcase projected 2D name placards
   const [projectedSlots, setProjectedSlots] = useState<ProjectedDishSlot[]>([]);
 
   // Fair Random Roulette state
@@ -94,17 +114,37 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   const [rouletteHighlightId, setRouletteHighlightId] = useState<string | null>(null);
   const rouletteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Hero Spotlight local camera/spin controls
+  // Hero Spotlight camera/spin controls
   const [heroRotating, setHeroRotating] = useState(true);
   const [heroCameraPreset, setHeroCameraPreset] = useState<CameraPreset>('hero');
 
-  // Auto-create room immediately on mount (zero waiting lobby!)
-  const hasCreatedRef = useRef(false);
-  useEffect(() => {
-    if (hasCreatedRef.current) return;
-    hasCreatedRef.current = true;
-    createRoom(activeSchool, activeClassId);
-  }, [activeSchool, activeClassId, createRoom]);
+  // Launch chosen venue & immediately open the Stream B room
+  const handleOpenVenue = useCallback(
+    async (venue: DishType) => {
+      soundEffects.playChime();
+      setSelectedVenue(venue);
+      setShelfFilter('ALL');
+      setIsMiniQrDismissed(false);
+      await createRoom(activeSchool, activeClassId, {
+        dishAllowMode: venue,
+      });
+    },
+    [activeSchool, activeClassId, createRoom]
+  );
+
+  // Switch venue cleanly mid-session (e.g. Parfait Shop -> Trattoria Pizzeria for Round 2)
+  const handleSwitchVenue = useCallback(
+    async (nextVenue: DishType) => {
+      if (nextVenue === selectedVenue) return;
+      soundEffects.playReveal();
+      setSelectedVenue(nextVenue);
+      setShelfFilter('ALL');
+      setProjectedSlots([]);
+      await setSpotlight(null);
+      await updateStudioState({ dishAllowMode: nextVenue });
+    },
+    [selectedVenue, setSpotlight, updateStudioState]
+  );
 
   // Register clean exit handler with parent App shell
   const handleExit = useCallback(async () => {
@@ -155,46 +195,56 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       .catch(() => {});
   }, [roomCode, activeSchool, activeClassId]);
 
-  // Play gentle cheerful chime whenever a new student order lands on the shelf
+  // Filter orders to the active venue's dish (keeps Parfaits in the Parlor & Pizzas in the Pizzeria!)
+  const venueOrders = useMemo(() => {
+    if (!selectedVenue) return [];
+    return orders
+      .filter((o) => o.dish === selectedVenue)
+      .sort((a, b) => {
+        const sa = a.attendanceNumber ?? 999;
+        const sb = b.attendanceNumber ?? 999;
+        if (sa !== sb) return sa - sb;
+        return (a.submittedAt || 0) - (b.submittedAt || 0);
+      });
+  }, [orders, selectedVenue]);
+
+  // Play gentle pop whenever a new student order lands in the active venue
   const prevOrderCountRef = useRef(0);
   useEffect(() => {
-    if (orders.length > prevOrderCountRef.current && prevOrderCountRef.current >= 0) {
-      if (orders.length - prevOrderCountRef.current === 1) {
+    if (venueOrders.length > prevOrderCountRef.current && prevOrderCountRef.current >= 0) {
+      if (venueOrders.length - prevOrderCountRef.current === 1) {
         soundEffects.playPopcornPop();
-      } else if (orders.length > 0) {
+      } else if (venueOrders.length > 0) {
         soundEffects.playChime();
       }
     }
-    prevOrderCountRef.current = orders.length;
-  }, [orders.length]);
+    prevOrderCountRef.current = venueOrders.length;
+  }, [venueOrders.length]);
 
-  // Filtered shelf orders
   const visibleOrders = useMemo(() => {
-    return orders.filter((o) => {
-      if (shelfFilter === 'UNPRESENTED') return !studioState.presentedIds[o.playerId];
-      if (shelfFilter === 'PARFAIT') return o.dish === 'parfait';
-      if (shelfFilter === 'PIZZA') return o.dish === 'pizza';
-      return true;
-    });
-  }, [orders, shelfFilter, studioState.presentedIds]);
+    if (shelfFilter === 'UNPRESENTED') {
+      return venueOrders.filter((o) => !studioState.presentedIds[o.playerId]);
+    }
+    return venueOrders;
+  }, [venueOrders, shelfFilter, studioState.presentedIds]);
 
   const presentedCount = useMemo(
-    () => orders.filter((o) => studioState.presentedIds[o.playerId]).length,
-    [orders, studioState.presentedIds]
+    () => venueOrders.filter((o) => studioState.presentedIds[o.playerId]).length,
+    [venueOrders, studioState.presentedIds]
   );
 
   const spotlightOrder: ParfaitPizzaOrder | null = useMemo(() => {
     if (!studioState.spotlightPlayerId) return null;
-    return orders.find((o) => o.playerId === studioState.spotlightPlayerId) || null;
-  }, [orders, studioState.spotlightPlayerId]);
+    return venueOrders.find((o) => o.playerId === studioState.spotlightPlayerId) || null;
+  }, [venueOrders, studioState.spotlightPlayerId]);
 
   const isSpotlightMode = Boolean(spotlightOrder);
 
   // =========================================================================
-  // TIER 1: LIVE 3D BISTRO COUNTER & SHELVES STAGE
+  // TIER 1: DEDICATED FULL-3D VENUE STAGE (Ice Cream Parlor OR Trattoria Pizzeria)
   // =========================================================================
   const showcaseHostRef = useRef<HTMLDivElement | null>(null);
-  const showcaseStageRef = useRef<BistroShowcaseStage | null>(null);
+  const showcaseStageRef = useRef<IceCreamParlorStage | PizzeriaDiningStage | null>(null);
 
   const handleSelectOrder = useCallback(
     (playerId: string) => {
@@ -212,16 +262,18 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
 
   useEffect(() => {
     const el = showcaseHostRef.current;
-    if (!el || isSpotlightMode) return;
+    if (!el || !selectedVenue || isSpotlightMode) return;
 
-    const stage = new BistroShowcaseStage(
-      el,
-      {
-        onSelectOrder: (pid) => handleSelectOrderRef.current(pid),
-        onProjectedSlots: (slots) => setProjectedSlots(slots),
-      },
-      isDark
-    );
+    const callbacks = {
+      onSelectOrder: (pid: string) => handleSelectOrderRef.current(pid),
+      onProjectedSlots: (slots: ProjectedDishSlot[]) => setProjectedSlots(slots),
+    };
+
+    const stage =
+      selectedVenue === 'parfait'
+        ? new IceCreamParlorStage(el, callbacks)
+        : new PizzeriaDiningStage(el, callbacks);
+
     showcaseStageRef.current = stage;
     stage.updateOrders(visibleOrders, studioState.presentedIds, rouletteHighlightId);
 
@@ -230,7 +282,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       showcaseStageRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSpotlightMode]);
+  }, [selectedVenue, isSpotlightMode]);
 
   useEffect(() => {
     showcaseStageRef.current?.updateOrders(
@@ -240,12 +292,8 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     );
   }, [visibleOrders, studioState.presentedIds, rouletteHighlightId]);
 
-  useEffect(() => {
-    showcaseStageRef.current?.setTheme(isDark);
-  }, [isDark]);
-
   // =========================================================================
-  // TIER 2: GOURMET HERO SPOTLIGHT STAGE (Elevated Detail + Effects!)
+  // TIER 2: GOURMET HERO SPOTLIGHT STAGE (Parlor Marble Counter OR Brick-Oven Kitchen!)
   // =========================================================================
   const heroHostRef = useRef<HTMLDivElement | null>(null);
   const heroStageRef = useRef<CulinaryStage | null>(null);
@@ -254,6 +302,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     const el = heroHostRef.current;
     if (!el || !spotlightOrder) return;
 
+    const flagLabel = formatSeatFlagLabel(spotlightOrder);
     const stage = new CulinaryStage(
       el,
       {
@@ -263,7 +312,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         isRotating: heroRotating,
         cameraPreset: heroCameraPreset,
         hoverDish: null,
-        studentName: spotlightOrder.nickname,
+        studentName: flagLabel,
       },
       {
         isStudentView: false,
@@ -273,10 +322,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     );
     heroStageRef.current = stage;
 
-    // Trigger celebratory confetti burst on reveal!
     const t = setTimeout(() => {
       stage.triggerConfettiBurst();
-    }, 180);
+    }, 260);
 
     return () => {
       clearTimeout(t);
@@ -295,7 +343,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       isRotating: heroRotating,
       cameraPreset: heroCameraPreset,
       hoverDish: null,
-      studentName: spotlightOrder.nickname,
+      studentName: formatSeatFlagLabel(spotlightOrder),
     });
   }, [spotlightOrder, heroRotating, heroCameraPreset]);
 
@@ -303,13 +351,12 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   // FAIR RANDOM PICKER ROULETTE (Skips already-presented students!)
   // =========================================================================
   const handleRandomPick = useCallback(() => {
-    if (orders.length === 0 || isSpinningRoulette) return;
+    if (venueOrders.length === 0 || isSpinningRoulette) return;
 
-    const unpresented = orders.filter((o) => !studioState.presentedIds[o.playerId]);
-    const pool = unpresented.length > 0 ? unpresented : orders;
+    const unpresented = venueOrders.filter((o) => !studioState.presentedIds[o.playerId]);
+    const pool = unpresented.length > 0 ? unpresented : venueOrders;
     const winner = pool[Math.floor(Math.random() * pool.length)];
 
-    // If currently in spotlight mode, switch directly to the next winner cleanly
     if (isSpotlightMode) {
       if (spotlightOrder) {
         void markPresented(spotlightOrder.playerId, true);
@@ -321,10 +368,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       return;
     }
 
-    // Animate a dramatic roulette highlight sweep right across the 3D shelves!
     setIsSpinningRoulette(true);
     setShelfFilter('ALL');
-    const totalSteps = Math.min(16, Math.max(8, pool.length * 2 + 4));
+    const totalSteps = Math.min(18, Math.max(10, pool.length + 6));
     let step = 0;
 
     const runStep = () => {
@@ -345,13 +391,13 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       const pick = pool[Math.floor(Math.random() * pool.length)];
       setRouletteHighlightId(pick.playerId);
       soundEffects.playWheelClick(650 + step * 35);
-      const delay = 65 + Math.pow(step / totalSteps, 2) * 190;
+      const delay = 60 + Math.pow(step / totalSteps, 2) * 185;
       rouletteTimerRef.current = setTimeout(runStep, delay);
     };
 
     runStep();
   }, [
-    orders,
+    venueOrders,
     isSpinningRoulette,
     studioState.presentedIds,
     isSpotlightMode,
@@ -373,15 +419,15 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
 
   const handleStepSpotlight = useCallback(
     (delta: number) => {
-      if (!spotlightOrder || orders.length <= 1) return;
-      const idx = orders.findIndex((o) => o.playerId === spotlightOrder.playerId);
+      if (!spotlightOrder || venueOrders.length <= 1) return;
+      const idx = venueOrders.findIndex((o) => o.playerId === spotlightOrder.playerId);
       if (idx < 0) return;
-      const next = orders[(idx + delta + orders.length) % orders.length];
+      const next = venueOrders[(idx + delta + venueOrders.length) % venueOrders.length];
       soundEffects.playReveal();
       setHeroCameraPreset('hero');
       void setSpotlight(next.playerId);
     },
-    [spotlightOrder, orders, setSpotlight]
+    [spotlightOrder, venueOrders, setSpotlight]
   );
 
   const handlePulseTopping = useCallback(
@@ -390,7 +436,6 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       void pulseTopping(item.id);
       soundEffects.playPopcornPop();
 
-      // Speak the single English topping word cleanly on Front TV (unless muted)
       if (!isMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();
@@ -422,20 +467,204 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     if (!spotlightOrder) return [];
     return studioState.scriptStyle === 'qa'
       ? buildQaScriptLines(spotlightOrder.dish, spotlightOrder.toppings)
-      : buildIntroScriptLines(
-          spotlightOrder.dish,
-          spotlightOrder.toppings,
-          spotlightOrder.nickname
-        );
+      : buildIntroScriptLines(spotlightOrder.dish, spotlightOrder.toppings);
   }, [spotlightOrder, studioState.scriptStyle]);
 
+  // =========================================================================
+  // VENUE CHOOSER SCREEN (2-Column Landscape Setup — Ice Cream Parlor vs Pizzeria)
+  // =========================================================================
+  if (!selectedVenue) {
+    return (
+      <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-gradient-to-br from-rose-50 via-amber-50/70 to-emerald-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col select-none">
+        {/* Compact Zero-Shift Header */}
+        <header className="h-14 px-4 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => void handleExit()}
+              className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 text-xs font-black shrink-0"
+            >
+              <ArrowLeft size={16} />
+              <span>{isJa ? 'もどる' : 'Hub'}</span>
+            </button>
+            <span className="text-xl shrink-0">🍨🍕</span>
+            <h1 className="font-black text-base sm:text-lg text-slate-900 dark:text-white truncate">
+              {isJa ? (
+                <>
+                  3Dパフェ＆ピザ<ruby>工房<rt>こうぼう</rt></ruby> — お<ruby>店<rt>みせ</rt></ruby>をえらぼう
+                </>
+              ) : (
+                '3D Parfait & Pizza Studio — Choose Today’s Shop'
+              )}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+            >
+              <HelpCircle size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLanguage(isJa ? 'en' : 'ja')}
+              className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100"
+            >
+              {isJa ? 'EN' : '日'}
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-amber-300 flex items-center justify-center"
+            >
+              {isDark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          </div>
+        </header>
+
+        {/* Main 2-Column Landscape Venue Chooser */}
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-4 sm:p-8 overflow-y-auto">
+          <div className="w-full max-w-5xl space-y-5">
+            <div className="text-center space-y-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-black uppercase tracking-wider">
+                Let&apos;s Try! 2 · Unit 7 · What do you want?
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">
+                {isJa ? (
+                  <>
+                    <ruby>今日<rt>きょう</rt></ruby>はどちらのお<ruby>店<rt>みせ</rt></ruby>をオープンする？
+                  </>
+                ) : (
+                  'Which 3D Shop Are We Opening Today?'
+                )}
+              </h2>
+              <p className="text-sm font-bold text-slate-600 dark:text-slate-400">
+                {isJa
+                  ? '1クラス最大40人までゆったり表示！途中で別のお店に切りかえることもできます。'
+                  : 'Purpose-built 3D stages sized cleanly for up to 40 students. You can also switch shops anytime.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+              {/* Venue 1: Ice Cream Parlor */}
+              <button
+                type="button"
+                onClick={() => void handleOpenVenue('parfait')}
+                className="group relative rounded-3xl border-4 border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 p-6 sm:p-7 text-left shadow-xl hover:-translate-y-1.5 hover:border-rose-500 hover:shadow-2xl transition-all flex flex-col justify-between overflow-hidden"
+              >
+                <div className="absolute inset-x-0 top-0 h-3 bg-gradient-to-r from-rose-400 via-pink-300 to-emerald-300" />
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border-2 border-rose-200 dark:border-rose-800 flex items-center justify-center text-4xl shadow-sm">
+                      🍨
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-xs font-black">
+                      {isJa ? 'くだもの (9しゅるい)' : '9 Fruits · Max 40 Slots'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+                      {isJa ? 'アイスクリーム・パーラー' : 'Ice Cream Parlor'}
+                    </h3>
+                    <p className="mt-1.5 text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {isJa
+                        ? '白タイルの明るいパーラー！手前にアイス＆トッピングのショーケース、後ろの壁4段棚にクラス全員の3Dパフェがずらりと並びます。'
+                        : 'Bright white-tile parlor with a glass-front ice cream & fruit dipping cooler and a 4-tier illuminated back display wall holding up to 40 custom 3D parfaits.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {['🍓 Strawberries', '🍌 Bananas', '🥝 Kiwis', '🍑 Peaches', '🍒 Cherries'].map(
+                      (tag) => (
+                        <span
+                          key={tag}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-slate-800 text-rose-800 dark:text-rose-200 text-xs font-black"
+                        >
+                          {tag}
+                        </span>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-6 h-13 w-full rounded-2xl bg-rose-600 group-hover:bg-rose-500 text-white font-black text-base sm:text-lg flex items-center justify-center gap-2 shadow-lg transition-colors">
+                  <span>{isJa ? 'パフェのお店をオープン！' : 'Open Ice Cream Parlor'}</span>
+                  <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                </div>
+              </button>
+
+              {/* Venue 2: Old-World Trattoria Pizzeria */}
+              <button
+                type="button"
+                onClick={() => void handleOpenVenue('pizza')}
+                className="group relative rounded-3xl border-4 border-emerald-400 dark:border-emerald-700 bg-white dark:bg-slate-900 p-6 sm:p-7 text-left shadow-xl hover:-translate-y-1.5 hover:border-emerald-600 hover:shadow-2xl transition-all flex flex-col justify-between overflow-hidden"
+              >
+                <div className="absolute inset-x-0 top-0 h-3 bg-gradient-to-r from-red-600 via-white to-emerald-600" />
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border-2 border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-4xl shadow-sm">
+                      🍕
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black">
+                      {isJa ? 'やさい＋ソーセージ' : '9 Veggies + Sausage · Mystery Tickets'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+                      {isJa ? '石窯イタリアン・ピッツェリア' : 'Trattoria Pizzeria'}
+                    </h3>
+                    <p className="mt-1.5 text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {isJa
+                        ? '赤・白・緑の壁紙＆キャンドルの本格イタリアン！厨房の窓に並んだ出席番号チケットを選ぶと、石窯キッチンに切りかわってアツアツのピザが登場！'
+                        : 'Old-world Italian dining room with striped wallpaper & candlelit tables. Pick a mystery seat-number ticket from the pass-through wire to shift into the brick-oven kitchen!'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {['🍅 Tomatoes', '🫑 Peppers', '🍄 Mushrooms', '🌽 Corn', '🌭 Sausage'].map(
+                      (tag) => (
+                        <span
+                          key={tag}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-slate-800 text-emerald-800 dark:text-emerald-200 text-xs font-black"
+                        >
+                          {tag}
+                        </span>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-6 h-13 w-full rounded-2xl bg-emerald-600 group-hover:bg-emerald-500 text-white font-black text-base sm:text-lg flex items-center justify-center gap-2 shadow-lg transition-colors">
+                  <Flame size={20} />
+                  <span>{isJa ? 'ピッツェリアをオープン！' : 'Open Trattoria Pizzeria'}</span>
+                  <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <ParfaitPizzaInstructionsModal
+          isOpen={isHelpOpen}
+          onClose={() => setIsHelpOpen(false)}
+        />
+      </div>
+    );
+  }
+
+  const isParlor = selectedVenue === 'parfait';
+
   return (
-    <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-[#F4ECE0] dark:bg-slate-950 flex flex-col select-none">
+    <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-slate-950 flex flex-col select-none">
       {/* =================================================================== */}
       {/* ZERO-SHIFT BILINGUAL FRONT TV HEADER                                */}
       {/* =================================================================== */}
       <header className="h-14 px-3 sm:px-4 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-30 shadow-xs">
-        {/* Left: Exit + Title + Room PIN */}
+        {/* Left: Exit + Venue Title + Room PIN + Order Counter */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
@@ -446,15 +675,15 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
             <span className="hidden lg:inline">{isJa ? 'もどる' : 'Hub'}</span>
           </button>
 
-          <span className="text-xl shrink-0">🍨🍕</span>
+          <span className="text-xl shrink-0">{isParlor ? '🍨' : '🍕'}</span>
           <h1 className="font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
-            {isJa ? (
-              <>
-                3Dパフェ＆ピザ<ruby>工房<rt>こうぼう</rt></ruby>
-              </>
-            ) : (
-              '3D Parfait & Pizza Studio'
-            )}
+            {isParlor
+              ? isJa
+                ? 'アイスクリーム・パーラー'
+                : 'Ice Cream Parlor'
+              : isJa
+              ? '石窯ピッツェリア'
+              : 'Trattoria Pizzeria'}
           </h1>
 
           {roomCode && (
@@ -471,39 +700,41 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
           <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-black shrink-0 tabular-nums">
             <Users size={13} />
             <span>
-              {orders.length} / {Math.max(connectedCount, orders.length)}{' '}
-              {isJa ? '提出ずみ' : 'Orders'}
+              {venueOrders.length} / {Math.max(connectedCount, venueOrders.length)}{' '}
+              {isJa ? '注文' : 'Orders'}
             </span>
           </span>
         </div>
 
-        {/* Center: Compact Teacher Controls (Dish Allow Mode + Script Toggle + Kitchen Lock) */}
+        {/* Center: Venue Switcher + Script Style + Kitchen Lock */}
         <div className="hidden md:flex items-center gap-1.5 shrink-0 flex-nowrap">
-          {/* Dish Lock Toggle */}
+          {/* Quick Venue Switcher (Parlor vs Pizzeria) */}
           <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
-            {(
-              [
-                { id: 'both', en: 'Both', ja: '両方' },
-                { id: 'parfait', en: '🍨', ja: '🍨' },
-                { id: 'pizza', en: '🍕', ja: '🍕' },
-              ] as { id: DishAllowMode; en: string; ja: string }[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => void updateStudioState({ dishAllowMode: opt.id })}
-                className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
-                  studioState.dishAllowMode === opt.id
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {isJa ? opt.ja : opt.en}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => void handleSwitchVenue('parfait')}
+              className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                isParlor
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              🍨 {isJa ? 'パーラー' : 'Parlor'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSwitchVenue('pizza')}
+              className={`h-7 px-2.5 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                !isParlor
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              🍕 {isJa ? 'ピザ屋' : 'Pizzeria'}
+            </button>
           </div>
 
-          {/* Script Style Toggle (Solo Intro vs Unit 7 Q&A) */}
+          {/* Script Style Toggle */}
           <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
             {(
               [
@@ -526,7 +757,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
             ))}
           </div>
 
-          {/* Kitchen Open/Lock Toggle */}
+          {/* Kitchen Open/Lock */}
           <button
             type="button"
             onClick={() =>
@@ -555,7 +786,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <button
             type="button"
-            disabled={orders.length === 0 || isSpinningRoulette}
+            disabled={venueOrders.length === 0 || isSpinningRoulette}
             onClick={handleRandomPick}
             className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-black text-xs sm:text-sm shadow-md active:scale-95 transition-all disabled:opacity-45 flex items-center gap-1.5 whitespace-nowrap"
           >
@@ -574,7 +805,6 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
           <button
             type="button"
             onClick={() => setIsHelpOpen(true)}
-            title={isJa ? 'あそびかた' : 'How to Play'}
             className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center"
           >
             <HelpCircle size={16} />
@@ -604,15 +834,15 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       </header>
 
       {/* =================================================================== */}
-      {/* STAGE AREA: TIER 1 (3D BISTRO SHELVES) vs TIER 2 (HERO SPOTLIGHT)   */}
+      {/* STAGE AREA: TIER 1 (PARLOR / PIZZERIA) vs TIER 2 (HERO SPOTLIGHT)   */}
       {/* =================================================================== */}
       <div className="relative flex-1 min-h-0 overflow-hidden">
-        {/* -------- TIER 1: LIVE 3D BISTRO COUNTER & SHELVES -------- */}
+        {/* -------- TIER 1: FULL 3D VENUE STAGE -------- */}
         {!isSpotlightMode && (
           <>
             <div ref={showcaseHostRef} className="w-full h-full" />
 
-            {/* Projected 2D Student Name Placards positioned under each 3D dish */}
+            {/* Projected 2D Seat-Number-Only Labels (Parfait Shelves OR Mystery Pizzeria Tickets!) */}
             <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
               {projectedSlots.map((slot) => {
                 if (
@@ -623,54 +853,75 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                 ) {
                   return null;
                 }
+                const seatText = formatSeatLabel(slot.order, isJa);
+
+                // Pizzeria: crisp Mystery Order Ticket styling directly over the 3D hanging ticket!
+                if (!isParlor) {
+                  return (
+                    <button
+                      key={slot.playerId}
+                      type="button"
+                      onClick={() => handleSelectOrder(slot.playerId)}
+                      style={{ left: `${slot.screenX}%`, top: `${slot.screenY}%` }}
+                      className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 min-w-[48px] px-2 py-1 rounded-lg border-2 font-black text-xs sm:text-sm shadow-md transition-all flex flex-col items-center leading-tight ${
+                        slot.isHighlighted
+                          ? 'bg-amber-400 text-slate-950 border-white scale-125 shadow-2xl z-20 ring-4 ring-amber-300/70'
+                          : slot.isHovered
+                          ? 'bg-amber-50 text-slate-950 border-amber-500 scale-115 z-20'
+                          : slot.isPresented
+                          ? 'bg-emerald-100/95 text-emerald-900 border-emerald-500'
+                          : 'bg-[#FEF9EB]/95 text-slate-900 border-amber-800/35'
+                      }`}
+                    >
+                      <span className="text-[9px] uppercase tracking-wider opacity-60 font-extrabold">
+                        {slot.isPresented ? '✓ DONE' : 'ORDER'}
+                      </span>
+                      <span className="tabular-nums">{seatText}</span>
+                    </button>
+                  );
+                }
+
+                // Ice Cream Parlor: sleek compact Seat-Number placard under each parfait!
                 return (
                   <button
                     key={slot.playerId}
                     type="button"
                     onClick={() => handleSelectOrder(slot.playerId)}
-                    style={{
-                      left: `${slot.screenX}%`,
-                      top: `${slot.screenY}%`,
-                    }}
-                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-xl border-2 font-black text-xs shadow-md transition-all flex items-center gap-1 whitespace-nowrap ${
+                    style={{ left: `${slot.screenX}%`, top: `${slot.screenY}%` }}
+                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-0.5 rounded-full border-2 font-black text-xs shadow-md transition-all flex items-center gap-1 whitespace-nowrap tabular-nums ${
                       slot.isHighlighted
-                        ? 'bg-amber-400 text-slate-950 border-white scale-125 shadow-xl z-20 ring-4 ring-amber-300/60'
+                        ? 'bg-rose-500 text-white border-white scale-125 shadow-xl z-20 ring-4 ring-rose-300/70'
                         : slot.isHovered
-                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-amber-400 scale-110 z-20'
+                        ? 'bg-white text-rose-700 border-rose-400 scale-115 z-20'
                         : slot.isPresented
-                        ? 'bg-emerald-50/95 dark:bg-emerald-950/90 text-emerald-900 dark:text-emerald-200 border-emerald-400/80'
-                        : 'bg-white/92 dark:bg-slate-900/92 text-slate-900 dark:text-white border-amber-700/25 dark:border-slate-700'
+                        ? 'bg-emerald-100/95 text-emerald-900 border-emerald-400'
+                        : 'bg-white/95 text-slate-900 border-rose-200'
                     }`}
                   >
-                    <span>{slot.order.dish === 'parfait' ? '🍨' : '🍕'}</span>
-                    {slot.order.attendanceNumber ? (
-                      <span className="opacity-65">#{slot.order.attendanceNumber}</span>
-                    ) : null}
-                    <span className="max-w-[92px] truncate">{slot.order.nickname}</span>
+                    <span>{seatText}</span>
                     {slot.isPresented && (
-                      <Check size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <Check size={12} className="text-emerald-600 shrink-0" />
                     )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Compact Floating Join Card (Top-Left) when orders are already arriving */}
-            {orders.length > 0 && !isMiniQrDismissed && qrDataUrl && roomCode && (
+            {/* Compact Floating Join Card (Top-Left) when orders are rolling in */}
+            {venueOrders.length > 0 && !isMiniQrDismissed && qrDataUrl && roomCode && (
               <div className="absolute top-3 left-3 z-20 rounded-2xl bg-white/95 dark:bg-slate-900/95 border-2 border-amber-300 dark:border-amber-700 p-2.5 shadow-xl flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsQrModalOpen(true)}
                   className="shrink-0 rounded-xl overflow-hidden border border-slate-200 hover:scale-105 transition-transform"
-                  title={isJa ? 'QRを大きく表示' : 'Enlarge QR Code'}
                 >
-                  <img src={qrDataUrl} alt="Join QR" className="w-16 h-16 block" />
+                  <img src={qrDataUrl} alt="Join QR" className="w-14 h-14 block" />
                 </button>
                 <div className="pr-1">
                   <div className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
                     {isJa ? 'iPadで参加' : 'Join on iPad'}
                   </div>
-                  <div className="text-xl font-black tracking-widest text-slate-900 dark:text-white leading-tight">
+                  <div className="text-xl font-black tracking-widest text-slate-900 dark:text-white leading-tight tabular-nums">
                     {roomCode}
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -687,15 +938,18 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
               </div>
             )}
 
-            {/* Empty Counter Welcome Join Overlay (2-Column Landscape Card) */}
-            {orders.length === 0 && (
+            {/* Empty Venue Welcome Join Card (2-Column Landscape) */}
+            {venueOrders.length === 0 && (
               <div className="absolute inset-0 z-20 flex items-center justify-center p-4 pointer-events-none">
-                <div className="pointer-events-auto w-full max-w-3xl rounded-3xl bg-white/95 dark:bg-slate-900/95 border-4 border-amber-400 dark:border-amber-500 shadow-2xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                  {/* Left: QR Code */}
+                <div className="pointer-events-auto w-full max-w-3xl rounded-3xl bg-white/95 dark:bg-slate-900/95 border-4 border-amber-400 dark:border-amber-500 shadow-2xl p-6 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
                   <div className="md:col-span-5 flex flex-col items-center justify-center">
                     {qrDataUrl ? (
                       <div className="p-2.5 rounded-2xl bg-white border-2 border-slate-200 shadow-md">
-                        <img src={qrDataUrl} alt="Room QR Code" className="w-44 h-44 sm:w-52 sm:h-52" />
+                        <img
+                          src={qrDataUrl}
+                          alt="Room QR Code"
+                          className="w-44 h-44 sm:w-52 sm:h-52"
+                        />
                       </div>
                     ) : (
                       <div className="w-48 h-48 rounded-2xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
@@ -705,26 +959,35 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                     </div>
                   </div>
 
-                  {/* Right: Room PIN + Status + Demo Preview */}
                   <div className="md:col-span-7 space-y-4 text-center md:text-left">
                     <div>
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black">
                         <Sparkles size={13} />
-                        {isJa ? 'キッチンオープン！' : 'KITCHEN IS OPEN!'}
+                        {isParlor
+                          ? isJa
+                            ? 'パーラーオープン！'
+                            : 'PARLOR IS OPEN!'
+                          : isJa
+                          ? '石窯ピッツェリアオープン！'
+                          : 'PIZZERIA KITCHEN IS OPEN!'}
                       </span>
                       <h2 className="mt-2 text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-                        {isJa ? (
-                          <>
-                            みんなの<ruby>注文<rt>ちゅうもん</rt></ruby>をまっています！
-                          </>
-                        ) : (
-                          'Waiting for Student Orders!'
-                        )}
+                        {isParlor
+                          ? isJa
+                            ? 'みんなのパフェをまっています！'
+                            : 'Waiting for Parfait Orders!'
+                          : isJa
+                          ? 'みんなのピザ注文をまっています！'
+                          : 'Waiting for Pizza Tickets!'}
                       </h2>
                       <p className="mt-1 text-sm font-bold text-slate-600 dark:text-slate-300">
-                        {isJa
-                          ? 'iPadでつながると、すぐパフェ＆ピザづくりが始まります。提出された料理はこの3Dカウンターにどんどん並びます！'
-                          : 'Students jump straight into building a 3D Parfait or Pizza. Submitted creations pop live onto these 3D shelves!'}
+                        {isParlor
+                          ? isJa
+                            ? '提出された3Dパフェは後ろの4段ショーケースにどんどん並びます！'
+                            : 'Students jump straight into building a 3D Parfait. Orders pop live onto the 4-tier display wall!'
+                          : isJa
+                          ? '提出された注文は出席番号チケットになって厨房の窓に並びます。タップすると石窯からアツアツのピザが登場！'
+                          : 'Submitted orders appear as mystery seat-number tickets on the pass-through wire. Tap any ticket to pull the hot pizza out of the stone oven!'}
                       </p>
                     </div>
 
@@ -747,20 +1010,24 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                       </div>
                     </div>
 
-                    {error && (
-                      <div className="text-xs font-black text-rose-600">{error}</div>
-                    )}
+                    {error && <div className="text-xs font-black text-rose-600">{error}</div>}
 
                     <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
                       <button
                         type="button"
-                        onClick={() => void addDemoOrders()}
+                        onClick={() => void addDemoOrders(selectedVenue, 10)}
                         className="h-10 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-sm hover:opacity-90"
                       >
                         <Sparkles size={15} />
-                        <span>
-                          {isJa ? 'サンプル料理で試す (8品)' : 'Preview with 8 Demo Orders'}
-                        </span>
+                        <span>{isJa ? 'サンプル 10人' : 'Demo 10 Orders'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void addDemoOrders(selectedVenue, 32)}
+                        className="h-10 px-4 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-black text-xs sm:text-sm flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-700"
+                      >
+                        <Users size={15} />
+                        <span>{isJa ? 'フルクラス試す (32人)' : 'Test Full Class (32)'}</span>
                       </button>
                     </div>
                   </div>
@@ -768,19 +1035,21 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
               </div>
             )}
 
-            {/* Bottom Shelf Toolbar */}
+            {/* Bottom Venue Toolbar */}
             <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
               <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 shadow-lg">
                 {(
                   [
-                    { id: 'ALL', en: `All (${orders.length})`, ja: `すべて (${orders.length})` },
+                    {
+                      id: 'ALL',
+                      en: `All (${venueOrders.length})`,
+                      ja: `すべて (${venueOrders.length})`,
+                    },
                     {
                       id: 'UNPRESENTED',
-                      en: `Not Yet (${orders.length - presentedCount})`,
-                      ja: `未発表 (${orders.length - presentedCount})`,
+                      en: `Not Yet (${venueOrders.length - presentedCount})`,
+                      ja: `未発表 (${venueOrders.length - presentedCount})`,
                     },
-                    { id: 'PARFAIT', en: '🍨 Parfaits', ja: '🍨 パフェ' },
-                    { id: 'PIZZA', en: '🍕 Pizzas', ja: '🍕 ピザ' },
                   ] as { id: ShelfFilter; en: string; ja: string }[]
                 ).map((f) => (
                   <button
@@ -800,7 +1069,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
 
               <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 shadow-lg">
                 <span className="px-2 text-xs font-black text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                  ✓ {presentedCount} / {orders.length} {isJa ? '発表ずみ' : 'Presented'}
+                  ✓ {presentedCount} / {venueOrders.length} {isJa ? '発表ずみ' : 'Presented'}
                 </span>
                 {presentedCount > 0 && (
                   <button
@@ -821,13 +1090,13 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                     {isJa ? 'サンプル削除' : 'Clear Demos'}
                   </button>
                 ) : (
-                  orders.length > 0 && (
+                  venueOrders.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => void addDemoOrders()}
+                      onClick={() => void addDemoOrders(selectedVenue, 32)}
                       className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 whitespace-nowrap"
                     >
-                      {isJa ? '+ サンプル追加' : '+ Demo Orders'}
+                      {isJa ? '32人テスト' : 'Demo 32'}
                     </button>
                   )
                 )}
@@ -836,29 +1105,30 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
           </>
         )}
 
-        {/* -------- TIER 2: GOURMET HERO SPOTLIGHT STAGE -------- */}
+        {/* -------- TIER 2: GOURMET HERO SPOTLIGHT (PARLOR COUNTER OR BRICK-OVEN KITCHEN!) -------- */}
         {isSpotlightMode && spotlightOrder && (
-          <div className="w-full h-full flex flex-col md:flex-row overflow-hidden bg-[#261C16]">
-            {/* Left / Center: Giant Interactive Gourmet Hero 3D Turntable */}
+          <div className="w-full h-full flex flex-col md:flex-row overflow-hidden bg-slate-950">
+            {/* Left / Center: Giant Interactive 3D Hero Stage */}
             <div className="relative flex-1 min-h-0">
               <div ref={heroHostRef} className="w-full h-full" />
 
-              {/* Top-Left Giant Student Banner readable from 8m away */}
-              <div className="pointer-events-none absolute top-4 left-4 z-10 flex items-center gap-3 rounded-2xl bg-slate-950/75 border-2 border-amber-400/70 px-4 py-2.5 text-white shadow-2xl">
+              {/* Top-Left Giant Seat-Number Order Banner readable from 8m away */}
+              <div className="pointer-events-none absolute top-4 left-4 z-10 flex items-center gap-3 rounded-2xl bg-slate-950/80 border-2 border-amber-400/80 px-4 py-2.5 text-white shadow-2xl">
                 <span className="text-3xl sm:text-4xl">
-                  {spotlightOrder.avatar || (spotlightOrder.dish === 'parfait' ? '🍨' : '🍕')}
+                  {spotlightOrder.dish === 'parfait' ? '🍨' : '🔥🍕'}
                 </span>
                 <div>
                   <div className="text-xs font-black uppercase tracking-widest text-amber-300">
-                    {spotlightOrder.attendanceNumber
-                      ? `#${spotlightOrder.attendanceNumber} · `
-                      : ''}
-                    {isJa
-                      ? DISH_BASE_INFO[spotlightOrder.dish].jaTitle
-                      : DISH_BASE_INFO[spotlightOrder.dish].title}
+                    {spotlightOrder.dish === 'parfait'
+                      ? isJa
+                        ? 'アイスクリーム・パーラー 特製パフェ'
+                        : 'PARLOR SPECIAL PARFAIT'
+                      : isJa
+                      ? '石窯キッチン 焼きたてピザ'
+                      : 'FRESH FROM THE STONE OVEN'}
                   </div>
-                  <div className="text-2xl sm:text-3xl font-black leading-tight">
-                    {spotlightOrder.nickname}
+                  <div className="text-2xl sm:text-4xl font-black leading-tight tabular-nums">
+                    {isJa ? `出席番号 ${formatSeatLabel(spotlightOrder, true)}` : `Seat ${formatSeatLabel(spotlightOrder, false)}`}
                   </div>
                 </div>
                 {studioState.presentedIds[spotlightOrder.playerId] && (
@@ -874,10 +1144,18 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                 <button
                   type="button"
                   onClick={() => handleCloseSpotlight(false)}
-                  className="h-10 px-4 rounded-xl bg-white/90 hover:bg-white text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5"
+                  className="h-10 px-4 rounded-xl bg-white/95 hover:bg-white text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-1.5"
                 >
                   <ArrowLeft size={16} />
-                  <span>{isJa ? 'カウンターにもどる' : 'Back to Counter'}</span>
+                  <span>
+                    {isParlor
+                      ? isJa
+                        ? 'パーラーにもどる'
+                        : 'Back to Parlor'
+                      : isJa
+                      ? 'ダイニングにもどる'
+                      : 'Back to Tickets'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -901,7 +1179,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                     {heroCameraPreset === 'top'
                       ? isJa
                         ? '横から'
-                        : 'Angle'
+                        : 'Oven View'
                       : isJa
                       ? '上から'
                       : 'Top View'}
@@ -921,7 +1199,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
               </div>
             </div>
 
-            {/* Right: Gourmet Presentation Panel (Toppings + Unit 7 Cues + Navigation) */}
+            {/* Right: Gourmet Presentation Panel */}
             <aside className="h-[44%] md:h-full md:w-[370px] lg:w-[410px] bg-slate-950/92 border-t md:border-t-0 md:border-l border-amber-500/30 p-4 flex flex-col justify-between gap-3 text-white overflow-hidden shrink-0">
               <div className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0">
                 {/* Interactive Toppings (Click to Pulse in 3D + Speak!) */}
@@ -1001,7 +1279,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                   <CheckCircle2 size={20} />
                   <span>
                     {isJa
-                      ? '発表完了！カウンターにもどる'
+                      ? '発表完了！もどる'
                       : 'Done! Mark Presented & Return'}
                   </span>
                 </button>
@@ -1009,7 +1287,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    disabled={orders.length <= 1}
+                    disabled={venueOrders.length <= 1}
                     onClick={() => handleStepSpotlight(-1)}
                     className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-black text-xs flex items-center justify-center gap-1"
                   >
@@ -1018,7 +1296,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                   </button>
                   <button
                     type="button"
-                    disabled={orders.length <= 1}
+                    disabled={venueOrders.length <= 1}
                     onClick={handleRandomPick}
                     className="h-10 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
                   >
@@ -1027,7 +1305,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                   </button>
                   <button
                     type="button"
-                    disabled={orders.length <= 1}
+                    disabled={venueOrders.length <= 1}
                     onClick={() => handleStepSpotlight(1)}
                     className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-black text-xs flex items-center justify-center gap-1"
                   >
@@ -1041,9 +1319,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         )}
       </div>
 
-      {/* =================================================================== */}
-      {/* ENLARGED QR CODE & JOIN INFO MODAL                                  */}
-      {/* =================================================================== */}
+      {/* Enlarged QR Code Modal */}
       {isQrModalOpen && roomCode && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -1065,7 +1341,13 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
             <div className="space-y-4 text-center sm:text-left">
               <div>
                 <div className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  {isJa ? '3Dパフェ＆ピザ工房 ルームPIN' : '3D Studio Room PIN'}
+                  {isParlor
+                    ? isJa
+                      ? 'アイスクリーム・パーラー PIN'
+                      : 'Ice Cream Parlor PIN'
+                    : isJa
+                    ? '石窯ピッツェリア PIN'
+                    : 'Trattoria Pizzeria PIN'}
                 </div>
                 <div className="text-5xl font-black tracking-[0.2em] text-slate-900 dark:text-white mt-1 tabular-nums">
                   {roomCode}
@@ -1088,7 +1370,6 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         </div>
       )}
 
-      {/* Instructions Modal */}
       <ParfaitPizzaInstructionsModal
         isOpen={isHelpOpen}
         onClose={() => setIsHelpOpen(false)}

@@ -1,19 +1,58 @@
 import * as THREE from 'three';
-import type { ParfaitFruitId } from '../orderRules';
+import { MAX_PARFAIT_TOPPINGS, type ParfaitFruitId } from '../orderRules';
 import type { StudioTextureLibrary } from './textures';
 
-export interface AnimatedToppingHandle {
+export interface ParfaitSlotHandle {
+  slotIndex: number;
+  fruitId: ParfaitFruitId | null;
   group: THREE.Group;
-  targetY: number;
+  targetPos: THREE.Vector3;
+  targetRot: THREE.Euler;
   visible: boolean;
   progress: number; // 0 = hidden, 1 = settled
 }
 
 export interface ParfaitRig {
   root: THREE.Group;
-  toppings: Record<ParfaitFruitId, AnimatedToppingHandle>;
+  slots: ParfaitSlotHandle[];
+  setSlotFruit: (slotIndex: number, fruitId: ParfaitFruitId | null) => void;
   dispose: () => void;
 }
+
+interface SlotAnchorSpec {
+  pos: [number, number, number];
+  rot: [number, number, number];
+  isPeak?: boolean;
+}
+
+// 9 Non-Overlapping Garnish Slots around the ice cream crown (6 rim + 2 upper tier + 1 peak).
+// Every pair of slots is separated by >= 0.495 units so even 9 identical fruits remain cleanly distinct.
+const R_RIM = 0.63;
+const hexPos = (deg: number, y: number): SlotAnchorSpec => {
+  const rad = (deg * Math.PI) / 180;
+  const x = Math.cos(rad) * R_RIM;
+  const z = Math.sin(rad) * R_RIM;
+  const yawOutward = Math.atan2(x, z);
+  return {
+    pos: [x, y, z],
+    rot: [0.3, yawOutward, 0],
+  };
+};
+
+const PARFAIT_SLOT_ANCHORS: readonly SlotAnchorSpec[] = [
+  // Slots 0..5: Balanced outer rim ring around the ice cream scoop (60° spacing, interleaved front-first)
+  hexPos(60, 2.38),   // 0: Front-right rim
+  hexPos(120, 2.40),  // 1: Front-left rim
+  hexPos(300, 2.38),  // 2: Back-right rim
+  hexPos(180, 2.41),  // 3: Far-left rim
+  hexPos(0, 2.37),    // 4: Far-right rim
+  hexPos(240, 2.40),  // 5: Back-left rim
+  // Slots 6..7: Upper scoop shoulder tier (offset cleanly between rim pairs)
+  { pos: [0.0, 2.75, 0.35], rot: [0.22, 0.0, 0] },           // 6: Front-center upper
+  { pos: [0.0, 2.75, -0.35], rot: [0.22, Math.PI, 0] },      // 7: Back-center upper
+  // Slot 8: Crowning whipped-cream peak
+  { pos: [0.0, 3.09, 0.0], rot: [0.0, 0.25, 0], isPeak: true },
+];
 
 export function buildParfaitRig(
   textures: StudioTextureLibrary,
@@ -78,7 +117,6 @@ export function buildParfaitRig(
   root.add(spoonGroup);
 
   // --- 2. Interior Parfait Layers (inside glass, y = 0.75..2.35) ---
-  // Bottom golden granola / cornflake crunch
   const granolaMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -94,7 +132,6 @@ export function buildParfaitRig(
   granolaMesh.position.y = 1.02;
   root.add(granolaMesh);
 
-  // Warm berry coulis ribbon layer
   const coulisMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xb8223d,
@@ -111,7 +148,6 @@ export function buildParfaitRig(
   coulisMesh.position.y = 1.36;
   root.add(coulisMesh);
 
-  // Lower creamy vanilla custard / ice cream fill inside glass
   const vanillaMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -138,7 +174,6 @@ export function buildParfaitRig(
   mainScoop.receiveShadow = true;
   iceCreamGroup.add(mainScoop);
 
-  // Secondary overlapping scoops for luscious volume
   const subScoopGeo = trackGeo(createSculptedScoopGeometry(0.41, 22, 18));
   const scoopOffsets: [number, number, number, number][] = [
     [-0.36, 2.12, 0.24, 0.4],
@@ -154,7 +189,7 @@ export function buildParfaitRig(
     iceCreamGroup.add(scoop);
   }
 
-  // Piped whipped cream rosette collar around rim
+  // Piped whipped cream rosette collar around rim (single InstancedMesh to keep draw calls low)
   const whipMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfffdf6,
@@ -165,13 +200,17 @@ export function buildParfaitRig(
   const rosetteCount = 12;
   const rosetteGeo = trackGeo(new THREE.SphereGeometry(0.16, 14, 12));
   rosetteGeo.scale(1.0, 0.85, 1.0);
+  const rosetteInst = new THREE.InstancedMesh(rosetteGeo, whipMat, rosetteCount);
+  rosetteInst.castShadow = true;
+  const rosetteDummy = new THREE.Object3D();
   for (let i = 0; i < rosetteCount; i++) {
     const a = (i / rosetteCount) * Math.PI * 2;
-    const puff = new THREE.Mesh(rosetteGeo, whipMat);
-    puff.position.set(Math.cos(a) * 0.68, 2.09, Math.sin(a) * 0.68);
-    puff.castShadow = true;
-    iceCreamGroup.add(puff);
+    rosetteDummy.position.set(Math.cos(a) * 0.68, 2.09, Math.sin(a) * 0.68);
+    rosetteDummy.updateMatrix();
+    rosetteInst.setMatrixAt(i, rosetteDummy.matrix);
   }
+  rosetteInst.instanceMatrix.needsUpdate = true;
+  iceCreamGroup.add(rosetteInst);
 
   // Top piped whipped cream peak
   const peakCurvePoints: THREE.Vector3[] = [];
@@ -231,7 +270,6 @@ export function buildParfaitRig(
   glassMesh.renderOrder = 12;
   root.add(glassMesh);
 
-  // Subtle rim highlight ring so crystal lip reads crisply even on software WebGL
   const lipRingMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -248,41 +286,57 @@ export function buildParfaitRig(
   lipRing.renderOrder = 13;
   root.add(lipRing);
 
-  // --- 5. All 9 Distinct Sculpted Fruit Toppings ---
-  const toppings: Record<ParfaitFruitId, AnimatedToppingHandle> = {
-    strawberries: wrapTopping(buildStrawberries(textures, trackGeo, trackMat)),
-    bananas: wrapTopping(buildBananas(textures, trackGeo, trackMat)),
-    kiwis: wrapTopping(buildKiwis(textures, trackGeo, trackMat)),
-    oranges: wrapTopping(buildOranges(textures, trackGeo, trackMat)),
-    melons: wrapTopping(buildMelons(textures, trackGeo, trackMat)),
-    peaches: wrapTopping(buildPeaches(textures, trackGeo, trackMat)),
-    apples: wrapTopping(buildApples(textures, trackGeo, trackMat)),
-    pineapples: wrapTopping(buildPineapples(textures, trackGeo, trackMat)),
-    cherries: wrapTopping(buildCherries(trackGeo, trackMat)),
-  };
+  // --- 5. Shared Fruit Unit Factory (1 shared geometry/material per fruit -> zero GPU churn) ---
+  const createFruitUnit = createSharedFruitUnitFactory(textures, trackGeo, trackMat);
 
-  for (const handle of Object.values(toppings)) {
-    handle.group.visible = false;
-    handle.group.scale.setScalar(0.001);
-    root.add(handle.group);
+  // --- 6. Build 9 Dynamic Non-Overlapping Garnish Slots ---
+  const slots: ParfaitSlotHandle[] = [];
+  for (let i = 0; i < MAX_PARFAIT_TOPPINGS; i++) {
+    const anchor = PARFAIT_SLOT_ANCHORS[i];
+    const group = new THREE.Group();
+    group.position.set(...anchor.pos);
+    group.rotation.set(...anchor.rot);
+    group.visible = false;
+    group.scale.setScalar(0.001);
+    root.add(group);
+
+    slots.push({
+      slotIndex: i,
+      fruitId: null,
+      group,
+      targetPos: new THREE.Vector3(...anchor.pos),
+      targetRot: new THREE.Euler(...anchor.rot),
+      visible: false,
+      progress: 0,
+    });
   }
+
+  const setSlotFruit = (slotIndex: number, fruitId: ParfaitFruitId | null) => {
+    const slot = slots[slotIndex];
+    if (!slot) return;
+    if (slot.fruitId === fruitId) return;
+
+    // Clear previous lightweight meshes (shared geometries/materials stay owned by rig)
+    while (slot.group.children.length > 0) {
+      slot.group.remove(slot.group.children[0]);
+    }
+    slot.fruitId = fruitId;
+
+    if (fruitId) {
+      const anchor = PARFAIT_SLOT_ANCHORS[slotIndex];
+      const unit = createFruitUnit(fruitId, slotIndex, Boolean(anchor.isPeak));
+      slot.group.add(unit);
+    }
+  };
 
   return {
     root,
-    toppings,
+    slots,
+    setSlotFruit,
     dispose: () => {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },
-  };
-}
-
-function wrapTopping(group: THREE.Group): AnimatedToppingHandle {
-  return {
-    group,
-    targetY: group.position.y,
-    visible: false,
-    progress: 0,
   };
 }
 
@@ -294,7 +348,6 @@ function createSculptedScoopGeometry(radius: number, segW: number, segH: number)
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const angle = Math.atan2(z, x);
-    // Slight artisanal scoop ridge near equator & organic micro-undulation
     const ripple =
       Math.sin(angle * 5 + y * 6) * 0.022 +
       Math.cos(angle * 3 - y * 4) * 0.018;
@@ -330,21 +383,24 @@ function buildParfaitSpoon(
   return g;
 }
 
-// 1. Strawberries (tapered berries with recessed seed texture + 5-leaf green calyx)
-function buildStrawberries(
+/**
+ * Allocates all 9 sculpted fruit geometries & materials ONCE and returns a lightweight
+ * factory producing a centered, outward-facing single-slot garnish group.
+ */
+function createSharedFruitUnitFactory(
   textures: StudioTextureLibrary,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
+): (fruitId: ParfaitFruitId, slotIndex: number, isPeak: boolean) => THREE.Group {
+  // 1. Strawberry
   const berryProfile = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.07, 0.03),
-    new THREE.Vector2(0.15, 0.12),
-    new THREE.Vector2(0.18, 0.24),
-    new THREE.Vector2(0.14, 0.34),
-    new THREE.Vector2(0.06, 0.38),
-    new THREE.Vector2(0.0, 0.38),
+    new THREE.Vector2(0.075, 0.03),
+    new THREE.Vector2(0.16, 0.125),
+    new THREE.Vector2(0.195, 0.25),
+    new THREE.Vector2(0.15, 0.36),
+    new THREE.Vector2(0.065, 0.4),
+    new THREE.Vector2(0.0, 0.4),
   ];
   const berryGeo = trackGeo(new THREE.LatheGeometry(berryProfile, 22));
   const berryMat = trackMat(
@@ -358,94 +414,34 @@ function buildStrawberries(
       clearcoatRoughness: 0.18,
     }),
   );
-  const leafMat = trackMat(
+  const calyxMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x387d2e,
       roughness: 0.52,
       side: THREE.DoubleSide,
     }),
   );
-  const leafGeo = trackGeo(new THREE.ConeGeometry(0.055, 0.14, 5));
+  const calyxLeafGeo = trackGeo(new THREE.ConeGeometry(0.055, 0.145, 5));
 
-  const placements: [number, number, number, number, number, number][] = [
-    [0.52, 2.38, 0.48, 0.38, 0.4, -0.35],
-    [-0.56, 2.36, 0.36, 0.3, -0.5, 0.42],
-    [0.14, 2.68, 0.32, 0.25, 0.8, -0.18],
-    [-0.18, 2.36, -0.58, -0.4, 2.6, 0.2],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const unit = new THREE.Group();
-    const berry = new THREE.Mesh(berryGeo, berryMat);
-    berry.rotation.x = Math.PI; // point tip downward/outward naturally
-    berry.position.y = 0.2;
-    berry.castShadow = true;
-    unit.add(berry);
-
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      const leaf = new THREE.Mesh(leafGeo, leafMat);
-      leaf.position.set(Math.cos(a) * 0.07, 0.18, Math.sin(a) * 0.07);
-      leaf.rotation.set(Math.PI * 0.48, -a, Math.PI * 0.5);
-      unit.add(leaf);
-    }
-
-    unit.position.set(x, y, z);
-    unit.rotation.set(rx, ry, rz);
-    group.add(unit);
-  }
-  return group;
-}
-
-// 2. Bananas (angled creamy coin slices with 3-lobed core pattern)
-function buildBananas(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
-  const faceMat = trackMat(
+  // 2. Banana (twin angled creamy coin fan)
+  const bananaFaceMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.bananaFace,
       roughness: 0.48,
     }),
   );
-  const edgeMat = trackMat(
+  const bananaEdgeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe6d07a,
       roughness: 0.62,
     }),
   );
-  const sliceGeo = trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.085, 24));
-  sliceGeo.scale(1.12, 1.0, 0.92);
+  const bananaSliceGeo = trackGeo(new THREE.CylinderGeometry(0.175, 0.175, 0.078, 22));
+  bananaSliceGeo.scale(1.12, 1.0, 0.92);
 
-  const placements: [number, number, number, number, number, number][] = [
-    [-0.64, 2.24, -0.15, 0.45, 0.2, 0.85],
-    [-0.56, 2.38, -0.32, 0.35, 0.5, 0.72],
-    [-0.45, 2.52, -0.18, 0.28, 0.8, 0.6],
-    [0.42, 2.26, -0.52, -0.5, 0.3, -0.65],
-    [0.54, 2.39, -0.38, -0.35, 0.7, -0.78],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const coin = new THREE.Mesh(sliceGeo, [edgeMat, faceMat, faceMat]);
-    coin.position.set(x, y, z);
-    coin.rotation.set(rx, ry, rz);
-    coin.castShadow = true;
-    group.add(coin);
-  }
-  return group;
-}
-
-// 3. Kiwi fruits (vibrant emerald slices with starburst core & black seeds)
-function buildKiwis(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
-  const faceMat = trackMat(
+  // 3. Kiwi (vibrant emerald starburst disc)
+  const kiwiFaceMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.kiwiFace,
@@ -454,39 +450,17 @@ function buildKiwis(
       clearcoatRoughness: 0.18,
     }),
   );
-  const skinMat = trackMat(
+  const kiwiSkinMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.kiwiSkin,
       roughness: 0.9,
     }),
   );
-  const sliceGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.065, 28));
+  const kiwiSliceGeo = trackGeo(new THREE.CylinderGeometry(0.245, 0.245, 0.062, 26));
 
-  const placements: [number, number, number, number, number, number][] = [
-    [-0.48, 2.48, 0.52, 1.05, 0.55, 0.2],
-    [0.64, 2.34, 0.08, 1.15, -1.2, 0.15],
-    [-0.08, 2.58, -0.52, -1.0, 0.2, 0.1],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const slice = new THREE.Mesh(sliceGeo, [skinMat, faceMat, faceMat]);
-    slice.position.set(x, y, z);
-    slice.rotation.set(rx, ry, rz);
-    slice.castShadow = true;
-    group.add(slice);
-  }
-  return group;
-}
-
-// 4. Oranges (juicy citrus half-moon slices)
-function buildOranges(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
-  const faceMat = trackMat(
+  // 4. Orange (juicy citrus half-moon wheel)
+  const orangeFaceMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.orangeFace,
@@ -495,50 +469,20 @@ function buildOranges(
       clearcoatRoughness: 0.14,
     }),
   );
-  const rindMat = trackMat(
+  const orangeRindMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.orangeRind,
       roughness: 0.62,
     }),
   );
+  const orangeHalfGeo = trackGeo(
+    new THREE.CylinderGeometry(0.275, 0.275, 0.07, 24, 1, false, 0, Math.PI),
+  );
+  const orangeCutGeo = trackGeo(new THREE.PlaneGeometry(0.55, 0.07));
 
-  // Half-wheel citrus geometry
-  const halfGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.075, 24, 1, false, 0, Math.PI));
-  // Close the flat cut face with a thin plane
-  const cutPlaneGeo = trackGeo(new THREE.PlaneGeometry(0.64, 0.075));
-
-  const placements: [number, number, number, number, number, number][] = [
-    [0.58, 2.46, 0.28, 1.25, -0.6, 0.4],
-    [-0.62, 2.42, 0.05, 1.2, 1.4, -0.35],
-    [0.12, 2.42, 0.64, 1.15, 0.1, 0.15],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const unit = new THREE.Group();
-    const arc = new THREE.Mesh(halfGeo, [rindMat, faceMat, faceMat]);
-    arc.castShadow = true;
-    unit.add(arc);
-
-    const cut = new THREE.Mesh(cutPlaneGeo, faceMat);
-    cut.rotation.y = Math.PI;
-    unit.add(cut);
-
-    unit.position.set(x, y, z);
-    unit.rotation.set(rx, ry, rz);
-    group.add(unit);
-  }
-  return group;
-}
-
-// 5. Melons (tall sculpted Japanese musk melon crescent wedges)
-function buildMelons(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
-  const fleshMat = trackMat(
+  // 5. Melon (sculpted Japanese musk melon crescent wedge)
+  const melonFleshMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.melonFlesh,
@@ -546,53 +490,30 @@ function buildMelons(
       clearcoat: 0.4,
     }),
   );
-  const rindMat = trackMat(
+  const melonRindMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.melonRind,
       roughness: 0.78,
     }),
   );
-
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, 0.42, -Math.PI * 0.28, Math.PI * 0.28, false);
-  shape.lineTo(0.18, 0.12);
-  shape.absarc(0, 0, 0.21, Math.PI * 0.22, -Math.PI * 0.22, true);
-  shape.closePath();
-
-  const wedgeGeo = trackGeo(
-    new THREE.ExtrudeGeometry(shape, {
-      depth: 0.13,
+  const melonShape = new THREE.Shape();
+  melonShape.absarc(0, 0, 0.34, -Math.PI * 0.28, Math.PI * 0.28, false);
+  melonShape.lineTo(0.15, 0.1);
+  melonShape.absarc(0, 0, 0.17, Math.PI * 0.22, -Math.PI * 0.22, true);
+  melonShape.closePath();
+  const melonWedgeGeo = trackGeo(
+    new THREE.ExtrudeGeometry(melonShape, {
+      depth: 0.115,
       bevelEnabled: true,
-      bevelThickness: 0.02,
-      bevelSize: 0.018,
+      bevelThickness: 0.018,
+      bevelSize: 0.016,
       bevelSegments: 3,
     }),
   );
-  wedgeGeo.center();
+  melonWedgeGeo.center();
 
-  const placements: [number, number, number, number, number, number][] = [
-    [-0.38, 2.66, -0.44, -0.25, 0.85, 0.45],
-    [0.54, 2.58, -0.34, 0.2, -0.75, -0.35],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const wedge = new THREE.Mesh(wedgeGeo, [fleshMat, rindMat]);
-    wedge.position.set(x, y, z);
-    wedge.rotation.set(rx, ry, rz);
-    wedge.castShadow = true;
-    group.add(wedge);
-  }
-  return group;
-}
-
-// 6. Peaches (curved velvety coral-blush peach wedges)
-function buildPeaches(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
+  // 6. Peach (velvety coral-blush peach wedge)
   const peachMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -600,53 +521,29 @@ function buildPeaches(
       roughness: 0.56,
     }),
   );
-
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, 0.34, -Math.PI * 0.35, Math.PI * 0.35, false);
-  shape.quadraticCurveTo(0.06, 0.06, 0.12, -0.22);
-  shape.closePath();
-
-  const sliceGeo = trackGeo(
-    new THREE.ExtrudeGeometry(shape, {
-      depth: 0.11,
+  const peachShape = new THREE.Shape();
+  peachShape.absarc(0, 0, 0.29, -Math.PI * 0.35, Math.PI * 0.35, false);
+  peachShape.quadraticCurveTo(0.05, 0.05, 0.1, -0.19);
+  peachShape.closePath();
+  const peachSliceGeo = trackGeo(
+    new THREE.ExtrudeGeometry(peachShape, {
+      depth: 0.1,
       bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.02,
+      bevelThickness: 0.022,
+      bevelSize: 0.018,
       bevelSegments: 3,
     }),
   );
-  sliceGeo.center();
+  peachSliceGeo.center();
 
-  const placements: [number, number, number, number, number, number][] = [
-    [0.28, 2.52, -0.48, 0.3, -0.3, -0.55],
-    [-0.18, 2.48, 0.56, 0.45, 0.9, 0.4],
-    [0.52, 2.44, -0.05, 0.25, -1.2, 0.35],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const mesh = new THREE.Mesh(sliceGeo, peachMat);
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(rx, ry, rz);
-    mesh.castShadow = true;
-    group.add(mesh);
-  }
-  return group;
-}
-
-// 7. Apples (crisp crimson-skinned crescent fan slices)
-function buildApples(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
-  const fleshMat = trackMat(
+  // 7. Apple (twin crimson-skinned crescent fan)
+  const appleFleshMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfbf2d8,
       roughness: 0.38,
     }),
   );
-  const skinMat = trackMat(
+  const appleSkinMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.appleSkin,
@@ -655,48 +552,23 @@ function buildApples(
       clearcoatRoughness: 0.08,
     }),
   );
-
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, 0.36, -Math.PI * 0.36, Math.PI * 0.36, false);
-  shape.lineTo(0.09, 0.06);
-  shape.lineTo(0.09, -0.06);
-  shape.closePath();
-
-  const sliceGeo = trackGeo(
-    new THREE.ExtrudeGeometry(shape, {
-      depth: 0.065,
+  const appleShape = new THREE.Shape();
+  appleShape.absarc(0, 0, 0.29, -Math.PI * 0.36, Math.PI * 0.36, false);
+  appleShape.lineTo(0.075, 0.05);
+  appleShape.lineTo(0.075, -0.05);
+  appleShape.closePath();
+  const appleSliceGeo = trackGeo(
+    new THREE.ExtrudeGeometry(appleShape, {
+      depth: 0.058,
       bevelEnabled: true,
-      bevelThickness: 0.014,
-      bevelSize: 0.012,
+      bevelThickness: 0.012,
+      bevelSize: 0.01,
       bevelSegments: 2,
     }),
   );
-  sliceGeo.center();
+  appleSliceGeo.center();
 
-  // Fan of 3 crisp overlapping apple slices tucked into the left-rear crown
-  const placements: [number, number, number, number, number, number][] = [
-    [-0.56, 2.62, -0.02, 0.25, 0.4, 0.55],
-    [-0.46, 2.74, -0.14, 0.2, 0.65, 0.32],
-    [-0.34, 2.82, -0.24, 0.15, 0.9, 0.12],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const slice = new THREE.Mesh(sliceGeo, [fleshMat, skinMat]);
-    slice.position.set(x, y, z);
-    slice.rotation.set(rx, ry, rz);
-    slice.castShadow = true;
-    group.add(slice);
-  }
-  return group;
-}
-
-// 8. Pineapples (golden beveled triangular chunks)
-function buildPineapples(
-  textures: StudioTextureLibrary,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
+  // 8. Pineapple (golden beveled triangular chunk)
   const pineMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -706,47 +578,23 @@ function buildPineapples(
       clearcoatRoughness: 0.18,
     }),
   );
-
-  const tri = new THREE.Shape();
-  tri.moveTo(0, 0.18);
-  tri.lineTo(-0.22, -0.14);
-  tri.quadraticCurveTo(0, -0.2, 0.22, -0.14);
-  tri.closePath();
-
-  const chunkGeo = trackGeo(
-    new THREE.ExtrudeGeometry(tri, {
-      depth: 0.13,
+  const pineTri = new THREE.Shape();
+  pineTri.moveTo(0, 0.185);
+  pineTri.lineTo(-0.225, -0.145);
+  pineTri.quadraticCurveTo(0, -0.205, 0.225, -0.145);
+  pineTri.closePath();
+  const pineChunkGeo = trackGeo(
+    new THREE.ExtrudeGeometry(pineTri, {
+      depth: 0.135,
       bevelEnabled: true,
       bevelThickness: 0.022,
       bevelSize: 0.018,
       bevelSegments: 2,
     }),
   );
-  chunkGeo.center();
+  pineChunkGeo.center();
 
-  const placements: [number, number, number, number, number, number][] = [
-    [0.34, 2.74, 0.12, 0.35, 0.4, -0.25],
-    [0.14, 2.66, -0.34, -0.3, 1.2, 0.4],
-    [-0.24, 2.62, 0.28, 0.4, -0.6, 0.25],
-    [0.44, 2.36, 0.56, 0.55, 0.2, -0.4],
-  ];
-
-  for (const [x, y, z, rx, ry, rz] of placements) {
-    const chunk = new THREE.Mesh(chunkGeo, pineMat);
-    chunk.position.set(x, y, z);
-    chunk.rotation.set(rx, ry, rz);
-    chunk.castShadow = true;
-    group.add(chunk);
-  }
-  return group;
-}
-
-// 9. Cherries (twin glossy deep-crimson cherries crowning the whipped cream peak)
-function buildCherries(
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
-): THREE.Group {
-  const group = new THREE.Group();
+  // 9. Cherry (glossy heart-dimpled crimson cherry with curved green stem)
   const cherryMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xa60c22,
@@ -762,44 +610,140 @@ function buildCherries(
       roughness: 0.55,
     }),
   );
-
-  // Subtle heart-dimpled cherry profile
   const cherryProfile = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.11, 0.02),
-    new THREE.Vector2(0.17, 0.11),
-    new THREE.Vector2(0.16, 0.22),
-    new THREE.Vector2(0.09, 0.27),
-    new THREE.Vector2(0.02, 0.24),
-    new THREE.Vector2(0.0, 0.23),
+    new THREE.Vector2(0.115, 0.02),
+    new THREE.Vector2(0.175, 0.115),
+    new THREE.Vector2(0.165, 0.23),
+    new THREE.Vector2(0.095, 0.28),
+    new THREE.Vector2(0.02, 0.25),
+    new THREE.Vector2(0.0, 0.24),
   ];
   const cherryGeo = trackGeo(new THREE.LatheGeometry(cherryProfile, 24));
+  const stemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.24, 0),
+    new THREE.Vector3(0.06, 0.45, 0.02),
+    new THREE.Vector3(0.2, 0.63, -0.04),
+  ]);
+  const cherryStemGeo = trackGeo(new THREE.TubeGeometry(stemCurve, 14, 0.012, 8, false));
 
-  const cherrySpecs: { pos: [number, number, number]; tilt: number }[] = [
-    { pos: [0.02, 3.06, 0.02], tilt: 0.15 },
-    { pos: [-0.26, 2.86, 0.24], tilt: -0.35 },
-  ];
-
-  for (const spec of cherrySpecs) {
+  return (fruitId: ParfaitFruitId, slotIndex: number, isPeak: boolean): THREE.Group => {
     const unit = new THREE.Group();
-    const fruit = new THREE.Mesh(cherryGeo, cherryMat);
-    fruit.castShadow = true;
-    unit.add(fruit);
+    // Subtle deterministic variation so 9 identical fruits feel hand-placed rather than cloned robots
+    const spinJitter = ((slotIndex % 3) - 1) * 0.14;
 
-    const stemCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.23, 0),
-      new THREE.Vector3(0.05 * Math.sign(spec.tilt), 0.44, 0.02),
-      new THREE.Vector3(0.19 * Math.sign(spec.tilt), 0.62, -0.04),
-    ]);
-    const stem = new THREE.Mesh(
-      trackGeo(new THREE.TubeGeometry(stemCurve, 16, 0.011, 8, false)),
-      stemMat,
-    );
-    unit.add(stem);
+    switch (fruitId) {
+      case 'strawberries': {
+        const berry = new THREE.Mesh(berryGeo, berryMat);
+        // Flip LatheGeometry so wide calyx base rests in the cream and red tip points up/outward
+        berry.rotation.x = Math.PI + (isPeak ? 0 : 0.16);
+        berry.position.y = 0.25;
+        berry.castShadow = true;
+        unit.add(berry);
 
-    unit.position.set(...spec.pos);
-    unit.rotation.z = spec.tilt;
-    group.add(unit);
-  }
-  return group;
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2 + spinJitter;
+          const leaf = new THREE.Mesh(calyxLeafGeo, calyxMat);
+          leaf.position.set(Math.cos(a) * 0.09, -0.11, Math.sin(a) * 0.09);
+          leaf.rotation.set(Math.PI * 0.56, -a, Math.PI * 0.5);
+          unit.add(leaf);
+        }
+        break;
+      }
+
+      case 'bananas': {
+        const coin1 = new THREE.Mesh(bananaSliceGeo, [bananaEdgeMat, bananaFaceMat, bananaFaceMat]);
+        coin1.position.set(-0.075, 0.02, 0.02);
+        coin1.rotation.set(Math.PI * 0.4, 0.18 + spinJitter, -0.28);
+        coin1.castShadow = true;
+        unit.add(coin1);
+
+        const coin2 = new THREE.Mesh(bananaSliceGeo, [bananaEdgeMat, bananaFaceMat, bananaFaceMat]);
+        coin2.position.set(0.08, 0.08, -0.04);
+        coin2.rotation.set(Math.PI * 0.36, -0.22 + spinJitter, 0.24);
+        coin2.castShadow = true;
+        unit.add(coin2);
+        break;
+      }
+
+      case 'kiwis': {
+        const slice = new THREE.Mesh(kiwiSliceGeo, [kiwiSkinMat, kiwiFaceMat, kiwiFaceMat]);
+        slice.rotation.set(isPeak ? 0.45 : Math.PI * 0.44, spinJitter, 0.12);
+        slice.position.y = 0.06;
+        slice.castShadow = true;
+        unit.add(slice);
+        break;
+      }
+
+      case 'oranges': {
+        const arc = new THREE.Mesh(orangeHalfGeo, [orangeRindMat, orangeFaceMat, orangeFaceMat]);
+        arc.castShadow = true;
+        const cut = new THREE.Mesh(orangeCutGeo, orangeFaceMat);
+        cut.rotation.y = Math.PI;
+        const wedge = new THREE.Group();
+        wedge.add(arc, cut);
+        wedge.rotation.set(isPeak ? 0.55 : Math.PI * 0.44, Math.PI * 0.5 + spinJitter, 0.16);
+        wedge.position.y = 0.06;
+        unit.add(wedge);
+        break;
+      }
+
+      case 'melons': {
+        const wedge = new THREE.Mesh(melonWedgeGeo, [melonFleshMat, melonRindMat]);
+        wedge.rotation.set(isPeak ? 0.12 : -0.18, 0.35 + spinJitter, 0.28);
+        wedge.position.y = 0.08;
+        wedge.castShadow = true;
+        unit.add(wedge);
+        break;
+      }
+
+      case 'peaches': {
+        const wedge = new THREE.Mesh(peachSliceGeo, peachMat);
+        wedge.rotation.set(isPeak ? 0.18 : 0.22, -0.3 + spinJitter, -0.35);
+        wedge.position.y = 0.06;
+        wedge.castShadow = true;
+        unit.add(wedge);
+        break;
+      }
+
+      case 'apples': {
+        const s1 = new THREE.Mesh(appleSliceGeo, [appleFleshMat, appleSkinMat]);
+        s1.position.set(-0.055, 0.05, 0.025);
+        s1.rotation.set(0.15, 0.25 + spinJitter, 0.32);
+        s1.castShadow = true;
+        unit.add(s1);
+
+        const s2 = new THREE.Mesh(appleSliceGeo, [appleFleshMat, appleSkinMat]);
+        s2.position.set(0.06, 0.12, -0.04);
+        s2.rotation.set(0.12, -0.2 + spinJitter, -0.15);
+        s2.castShadow = true;
+        unit.add(s2);
+        break;
+      }
+
+      case 'pineapples': {
+        const chunk = new THREE.Mesh(pineChunkGeo, pineMat);
+        chunk.rotation.set(0.28, 0.25 + spinJitter, -0.22);
+        chunk.position.y = 0.05;
+        chunk.castShadow = true;
+        unit.add(chunk);
+        break;
+      }
+
+      case 'cherries': {
+        const fruit = new THREE.Mesh(cherryGeo, cherryMat);
+        fruit.position.y = -0.06;
+        fruit.castShadow = true;
+        unit.add(fruit);
+
+        const stem = new THREE.Mesh(cherryStemGeo, stemMat);
+        stem.position.y = -0.06;
+        stem.rotation.y = spinJitter * 3;
+        unit.add(stem);
+        break;
+      }
+    }
+
+    return unit;
+  };
 }

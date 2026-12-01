@@ -340,14 +340,27 @@ export function useParfaitPizzaHostRoom() {
         const seat = i + 1;
         const id = `demo_${String(seat).padStart(2, '0')}`;
         const pool = dish === 'parfait' ? parfaitPool : pizzaVegPool;
-        const pickCount = 2 + ((seat * 3) % 4); // 2 to 5 varied toppings
         const toppings: ToppingId[] = [];
-        for (let k = 0; k < pickCount; k++) {
-          const item = pool[(seat * 2 + k * 3) % pool.length];
-          if (!toppings.includes(item)) toppings.push(item);
-        }
-        if (dish === 'pizza' && seat % 2 === 0) {
-          toppings.push('sausage');
+        if (seat === 3) {
+          // Showcase a dramatic mono-topping order (6x strawberries or 7x mushrooms)
+          const mono: ToppingId = dish === 'parfait' ? 'strawberries' : 'mushrooms';
+          const qty = dish === 'parfait' ? 6 : 7;
+          for (let k = 0; k < qty; k++) toppings.push(mono);
+        } else if (seat % 4 === 0) {
+          // Multiples mix (e.g., 3x favorite + 2x secondary + 1x accent)
+          const fav = pool[(seat * 2) % pool.length];
+          const sec = pool[(seat * 2 + 3) % pool.length];
+          const acc = dish === 'pizza' ? 'sausage' : pool[(seat * 2 + 5) % pool.length];
+          toppings.push(fav, fav, fav, sec, sec, acc);
+        } else {
+          const pickCount = 3 + ((seat * 3) % 4); // 3 to 6 varied toppings
+          for (let k = 0; k < pickCount; k++) {
+            const item = pool[(seat * 2 + k * 3) % pool.length];
+            toppings.push(item);
+          }
+          if (dish === 'pizza' && seat % 2 === 0 && toppings.length < 10) {
+            toppings.push('sausage');
+          }
         }
 
         const order: ParfaitPizzaOrder = {

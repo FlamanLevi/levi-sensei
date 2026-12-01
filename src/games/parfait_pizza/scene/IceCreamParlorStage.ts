@@ -7,30 +7,44 @@ import {
   type Classroom3DContext,
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
-import { PARFAIT_FRUITS, type ParfaitFruitId } from '../orderRules';
+import { MAX_PARFAIT_TOPPINGS, PARFAIT_FRUITS, type ParfaitFruitId } from '../orderRules';
 import type { ParfaitPizzaOrder } from '../types';
 import type { BistroShowcaseCallbacks, ProjectedDishSlot } from './BistroShowcaseStage';
 import { createParlorAwningTexture, createWhiteTileTexture } from './venueTextures';
 
 const MAX_ORDERS = 40;
+const MAX_FRUIT_INSTANCES = MAX_ORDERS * MAX_PARFAIT_TOPPINGS;
 const _dummy = new THREE.Object3D();
 const _projVec = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 const _pointer = new THREE.Vector2();
 
-const PARFAIT_FRUIT_OFFSETS: Record<
+// 9 non-overlapping mini-parfait garnish slot positions (6 rim + 2 upper + 1 peak)
+const MINI_PARFAIT_SLOTS: readonly [number, number, number][] = [
+  [0.12, 0.85, 0.21],   // 0: Front-right rim
+  [-0.12, 0.85, 0.21],  // 1: Front-left rim
+  [0.12, 0.85, -0.21],  // 2: Back-right rim
+  [-0.24, 0.85, 0.0],   // 3: Far-left rim
+  [0.24, 0.85, 0.0],    // 4: Far-right rim
+  [-0.12, 0.85, -0.21], // 5: Back-left rim
+  [0.0, 0.97, 0.14],    // 6: Front upper tier
+  [0.0, 0.97, -0.14],   // 7: Back upper tier
+  [0.0, 1.09, 0.0],     // 8: Crown peak
+];
+
+const PARFAIT_FRUIT_STYLE: Record<
   ParfaitFruitId,
-  { pos: [number, number, number]; scale: [number, number, number]; color: number }
+  { scale: [number, number, number]; color: number }
 > = {
-  strawberries: { pos: [0.16, 0.9, 0.14], scale: [0.12, 0.15, 0.12], color: 0xe11d48 },
-  bananas: { pos: [-0.19, 0.82, 0.14], scale: [0.14, 0.05, 0.14], color: 0xfde047 },
-  kiwis: { pos: [0.22, 0.78, -0.1], scale: [0.14, 0.045, 0.14], color: 0x65a30d },
-  oranges: { pos: [-0.21, 0.78, -0.14], scale: [0.15, 0.07, 0.11], color: 0xf97316 },
-  melons: { pos: [0.0, 0.85, -0.22], scale: [0.14, 0.1, 0.14], color: 0x84cc16 },
-  peaches: { pos: [-0.06, 0.92, 0.2], scale: [0.13, 0.11, 0.13], color: 0xfb923c },
-  apples: { pos: [0.14, 0.88, -0.18], scale: [0.13, 0.11, 0.1], color: 0xdc2626 },
-  pineapples: { pos: [-0.18, 0.9, -0.02], scale: [0.12, 0.1, 0.12], color: 0xfacc15 },
-  cherries: { pos: [0.02, 1.05, 0.02], scale: [0.095, 0.095, 0.095], color: 0x9f1239 },
+  strawberries: { scale: [0.095, 0.125, 0.095], color: 0xe11d48 },
+  bananas: { scale: [0.105, 0.045, 0.105], color: 0xfde047 },
+  kiwis: { scale: [0.105, 0.04, 0.105], color: 0x65a30d },
+  oranges: { scale: [0.11, 0.06, 0.09], color: 0xf97316 },
+  melons: { scale: [0.105, 0.085, 0.105], color: 0x84cc16 },
+  peaches: { scale: [0.1, 0.09, 0.1], color: 0xfb923c },
+  apples: { scale: [0.1, 0.09, 0.085], color: 0xdc2626 },
+  pineapples: { scale: [0.095, 0.085, 0.095], color: 0xfacc15 },
+  cherries: { scale: [0.08, 0.08, 0.08], color: 0x9f1239 },
 };
 
 interface SlotPosition {
@@ -191,10 +205,10 @@ export class IceCreamParlorStage {
     this.parfaitFruitInsts = {} as Record<ParfaitFruitId, THREE.InstancedMesh>;
     for (const fruit of PARFAIT_FRUITS) {
       const fId = fruit.id as ParfaitFruitId;
-      const spec = PARFAIT_FRUIT_OFFSETS[fId];
+      const spec = PARFAIT_FRUIT_STYLE[fId];
       const mat = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.28 });
       this.extraMats.push(mat);
-      const inst = new THREE.InstancedMesh(fruitGeo, mat, MAX_ORDERS);
+      const inst = new THREE.InstancedMesh(fruitGeo, mat, MAX_FRUIT_INSTANCES);
       inst.count = 0;
       this.scene.add(inst);
       this.parfaitFruitInsts[fId] = inst;
@@ -721,21 +735,23 @@ export class IceCreamParlorStage {
       this.parfaitCoreInst.setMatrixAt(i, _dummy.matrix);
       this.parfaitScoopInst.setMatrixAt(i, _dummy.matrix);
 
-      // Parfait fruits
+      // Parfait fruits placed across 9 non-overlapping mini-slots (supports multiples!)
       const cosR = Math.cos(rotY);
       const sinR = Math.sin(rotY);
-      for (const tId of order.toppings) {
-        const spec = PARFAIT_FRUIT_OFFSETS[tId as ParfaitFruitId];
-        const inst = this.parfaitFruitInsts[tId as ParfaitFruitId];
-        if (!spec || !inst) continue;
-        const idx = fruitCounts[tId as ParfaitFruitId]++;
-        if (idx >= MAX_ORDERS) continue;
-        const [ox, oy, oz] = spec.pos;
+      const maxSlots = Math.min(order.toppings.length, MINI_PARFAIT_SLOTS.length);
+      for (let slotIdx = 0; slotIdx < maxSlots; slotIdx++) {
+        const tId = order.toppings[slotIdx] as ParfaitFruitId;
+        const style = PARFAIT_FRUIT_STYLE[tId];
+        const inst = this.parfaitFruitInsts[tId];
+        if (!style || !inst) continue;
+        const idx = fruitCounts[tId]++;
+        if (idx >= MAX_FRUIT_INSTANCES) continue;
+        const [ox, oy, oz] = MINI_PARFAIT_SLOTS[slotIdx];
         const rx = (ox * cosR + oz * sinR) * s;
         const rz = (-ox * sinR + oz * cosR) * s;
         _dummy.position.set(slot.x + rx, slot.y + activeLift + oy * s, slot.z + rz);
         _dummy.rotation.set(0, rotY, 0);
-        _dummy.scale.set(spec.scale[0] * s, spec.scale[1] * s, spec.scale[2] * s);
+        _dummy.scale.set(style.scale[0] * s, style.scale[1] * s, style.scale[2] * s);
         _dummy.updateMatrix();
         inst.setMatrixAt(idx, _dummy.matrix);
       }

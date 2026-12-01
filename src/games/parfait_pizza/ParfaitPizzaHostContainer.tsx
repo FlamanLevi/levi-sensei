@@ -31,11 +31,12 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import { soundEffects } from '@/services/soundEffects';
 import {
-  DISH_BASE_INFO,
   buildIntroScriptLines,
   buildQaScriptLines,
-  getCatalogForDish,
+  formatSpokenToppingPhrase,
+  getGroupedToppings,
   type DishType,
+  type GroupedToppingCount,
   type ScriptStyle,
   type ToppingDefinition,
 } from './orderRules';
@@ -456,7 +457,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   );
 
   const handlePulseTopping = useCallback(
-    (item: ToppingDefinition) => {
+    (item: ToppingDefinition, count = 1) => {
       heroStageRef.current?.pulseTopping(item.id);
       void pulseTopping(item.id);
       soundEffects.playPopcornPop();
@@ -464,7 +465,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       if (!isMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try {
           window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(item.spokenName);
+          const u = new SpeechSynthesisUtterance(formatSpokenToppingPhrase(item, count));
           u.lang = 'en-US';
           u.rate = 0.92;
           window.speechSynthesis.speak(u);
@@ -480,12 +481,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     setIsMuted(next);
   };
 
-  const spotlightToppings: ToppingDefinition[] = useMemo(() => {
+  const spotlightToppings: GroupedToppingCount[] = useMemo(() => {
     if (!spotlightOrder) return [];
-    const cat = getCatalogForDish(spotlightOrder.dish);
-    return spotlightOrder.toppings
-      .map((id) => cat.find((item) => item.id === id))
-      .filter((item): item is ToppingDefinition => Boolean(item));
+    return getGroupedToppings(spotlightOrder.dish, spotlightOrder.toppings);
   }, [spotlightOrder]);
 
   const spotlightScriptLines = useMemo(() => {
@@ -1260,18 +1258,18 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                         ? 'トッピング（タップで3D強調＆発音）'
                         : 'Toppings (Tap to Pulse & Speak)'}
                     </span>
-                    <span className="text-xs font-bold text-slate-400">
-                      {spotlightToppings.length}
+                    <span className="text-xs font-bold text-slate-400 tabular-nums">
+                      {spotlightOrder.toppings.length}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {spotlightToppings.map((item) => {
+                    {spotlightToppings.map(({ definition: item, count }) => {
                       const active = studioState.highlightedToppingId === item.id;
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => handlePulseTopping(item)}
+                          onClick={() => handlePulseTopping(item, count)}
                           className={`px-2.5 py-1.5 rounded-xl border-2 text-xs sm:text-sm font-black transition-all active:scale-95 flex items-center gap-1.5 ${
                             active
                               ? 'bg-amber-400 text-slate-950 border-white scale-105 shadow-lg'
@@ -1280,6 +1278,17 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                         >
                           <span>{item.emoji}</span>
                           <span>{item.label}</span>
+                          {count > 1 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[11px] font-black tabular-nums ${
+                                active
+                                  ? 'bg-slate-950/20 text-slate-950'
+                                  : 'bg-amber-500/25 text-amber-300'
+                              }`}
+                            >
+                              ×{count}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

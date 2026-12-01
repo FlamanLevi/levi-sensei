@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Check,
   CheckCircle2,
   Edit3,
   Eye,
   Lock,
   LogOut,
   Mic,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Send,
   Sparkles,
@@ -24,15 +25,17 @@ import {
   PARFAIT_FRUITS,
   PIZZA_EXTRAS,
   PIZZA_VEGETABLES,
+  addTopping,
   buildIntroScriptLines,
   buildPresentationScript,
   buildQaScriptLines,
-  getCatalogForDish,
-  toggleTopping,
+  getGroupedToppings,
+  getMaxToppingsForDish,
+  getToppingCounts,
+  removeOneTopping,
   validateOrder,
   type DishAllowMode,
   type DishType,
-  type PizzaToppingId,
   type ScriptStyle,
   type ToppingDefinition,
   type ToppingId,
@@ -214,28 +217,44 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     setHoverDish(null);
   }, []);
 
-  const handleToggleTopping = useCallback(
+  const maxToppings = getMaxToppingsForDish(dish);
+
+  const handleAddTopping = useCallback(
     (id: ToppingId) => {
       if (kitchenLocked && activeSubmittedOrder) return;
       setValidationError(null);
       if (dish === 'parfait') {
         setParfaitToppings((prev) => {
-          const added = !prev.includes(id);
-          if (added) soundEffects.playPopcornPop();
-          else soundEffects.playTick();
-          return toggleTopping('parfait', prev, id);
+          if (prev.length >= maxToppings) {
+            soundEffects.playTick();
+            return prev;
+          }
+          soundEffects.playPopcornPop();
+          return addTopping('parfait', prev, id);
         });
       } else {
         setPizzaToppings((prev) => {
-          const added = !prev.includes(id);
-          if (added) {
-            soundEffects.playPopcornPop();
-            stageRef.current?.triggerPizzaProjectile(id as PizzaToppingId);
-          } else {
+          if (prev.length >= maxToppings) {
             soundEffects.playTick();
+            return prev;
           }
-          return toggleTopping('pizza', prev, id);
+          soundEffects.playPopcornPop();
+          return addTopping('pizza', prev, id);
         });
+      }
+    },
+    [dish, maxToppings, kitchenLocked, activeSubmittedOrder]
+  );
+
+  const handleRemoveOneTopping = useCallback(
+    (id: ToppingId) => {
+      if (kitchenLocked && activeSubmittedOrder) return;
+      setValidationError(null);
+      soundEffects.playTick();
+      if (dish === 'parfait') {
+        setParfaitToppings((prev) => removeOneTopping(prev, id));
+      } else {
+        setPizzaToppings((prev) => removeOneTopping(prev, id));
       }
     },
     [dish, kitchenLocked, activeSubmittedOrder]
@@ -343,10 +362,10 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     };
   }, []);
 
-  const catalog = getCatalogForDish(displayDish);
-  const selectedDefs = displayToppings
-    .map((id) => catalog.find((item) => item.id === id))
-    .filter((item): item is ToppingDefinition => Boolean(item));
+  const groupedDisplayToppings = useMemo(
+    () => getGroupedToppings(displayDish, displayToppings),
+    [displayDish, displayToppings]
+  );
 
   // =========================================================================
   // SPOTLIGHT PRESENTATION VIEW (Auto-activates when Teacher picks this student!)
@@ -415,10 +434,10 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
               </div>
 
               <div className="text-xs font-black text-slate-500 dark:text-slate-400 mb-2">
-                {isJa ? 'えらんだトッピング' : 'Your Toppings'}
+                {isJa ? 'えらんだトッピング' : 'Your Toppings'} ({displayToppings.length})
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {selectedDefs.map((item) => {
+                {groupedDisplayToppings.map(({ definition: item, count }) => {
                   const isPulsed = highlightedToppingId === item.id;
                   return (
                     <span
@@ -431,6 +450,11 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                     >
                       <span>{item.emoji}</span>
                       <span>{item.label}</span>
+                      {count > 1 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-amber-500/25 text-amber-900 dark:text-amber-200 text-xs font-black tabular-nums">
+                          ×{count}
+                        </span>
+                      )}
                     </span>
                   );
                 })}
@@ -519,54 +543,79 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   // =========================================================================
   const accentBg = dish === 'parfait' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500';
   const accentBorder = dish === 'parfait' ? 'border-rose-500' : 'border-emerald-500';
-  const selectedSet = new Set(selectedToppings);
-  const vegSelectedCount =
-    dish === 'pizza'
-      ? PIZZA_VEGETABLES.filter((v) => selectedSet.has(v.id)).length
-      : selectedToppings.length;
-  const hasSausage = dish === 'pizza' && selectedSet.has('sausage');
+  const isAtMax = selectedToppings.length >= maxToppings;
+  const toppingCounts = useMemo(
+    () => getToppingCounts(selectedToppings),
+    [selectedToppings]
+  );
 
   const renderToppingButton = (item: ToppingDefinition) => {
-    const active = selectedSet.has(item.id);
+    const count = toppingCounts[item.id] || 0;
+    const active = count > 0;
+    const canAdd = !isAtMax;
+
     return (
-      <button
+      <div
         key={item.id}
-        type="button"
-        aria-pressed={active}
-        onClick={() => handleToggleTopping(item.id)}
-        className={`flex min-h-[48px] items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-left transition-all active:scale-95 ${
+        className={`flex min-h-[52px] items-stretch rounded-xl border-2 overflow-hidden transition-all ${
           active
             ? `${accentBorder} ${
                 dish === 'parfait' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
               } shadow-md`
-            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:border-slate-400'
+            : canAdd
+            ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:border-slate-400'
+            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-400 dark:text-slate-500 opacity-60'
         }`}
       >
-        <span className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 rounded-full border border-black/15"
-            style={{
-              background: `linear-gradient(135deg, ${item.swatch} 55%, ${item.accentSwatch} 55%)`,
-            }}
-          />
-          <span className="min-w-0">
-            <span className="block text-xs sm:text-sm font-black leading-tight truncate">
-              {item.label}
-            </span>
-            {isJa && (
-              <span
-                className={`block text-[11px] font-bold leading-tight truncate ${
-                  active ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {item.jaLabel}
+        <button
+          type="button"
+          disabled={!canAdd}
+          onClick={() => handleAddTopping(item.id)}
+          className="flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left active:scale-[0.98] disabled:cursor-not-allowed"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 rounded-full border border-black/15"
+              style={{
+                background: `linear-gradient(135deg, ${item.swatch} 55%, ${item.accentSwatch} 55%)`,
+              }}
+            />
+            <span className="min-w-0">
+              <span className="block text-xs sm:text-sm font-black leading-tight truncate">
+                {item.label}
               </span>
-            )}
+              {isJa && (
+                <span
+                  className={`block text-[11px] font-bold leading-tight truncate ${
+                    active ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {item.jaLabel}
+                </span>
+              )}
+            </span>
           </span>
-        </span>
-        {active && <Check size={16} className="shrink-0" />}
-      </button>
+          {active ? (
+            <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/25 text-white font-black text-xs tabular-nums">
+              ×{count}
+            </span>
+          ) : (
+            canAdd && <Plus size={14} className="shrink-0 opacity-45" />
+          )}
+        </button>
+
+        {active && (
+          <button
+            type="button"
+            onClick={() => handleRemoveOneTopping(item.id)}
+            aria-label={isJa ? `${item.jaLabel}を1つへらす` : `Remove one ${item.label}`}
+            className="w-10 shrink-0 flex items-center justify-center border-l border-white/25 bg-black/15 hover:bg-black/25 active:bg-black/35 text-white transition-colors"
+          >
+            <Minus size={15} />
+          </button>
+        )}
+      </div>
     );
   };
 
@@ -747,8 +796,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   </div>
                   <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
                     {isJa
-                      ? 'トマト＆チーズ＋すきなやさい1〜9こ（ソーセージもOK）！'
-                      : 'Tomato & mozzarella base + 1 to 9 veggies + optional sausage!'}
+                      ? 'トマト＆チーズ＋すきなトッピングを1〜10こ（同じ具材もOK）！'
+                      : 'Tomato & mozzarella base + 1 to 10 toppings (multiples allowed)!'}
                   </p>
                 </button>
               </div>
@@ -765,15 +814,21 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
                   {isJa ? DISH_BASE_INFO[dish].jaTitle : DISH_BASE_INFO[dish].title}
                 </h2>
-                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                  {dish === 'parfait'
-                    ? isJa
-                      ? `くだもの ${vegSelectedCount} / 9 こ`
-                      : `${vegSelectedCount} of 9 fruits selected`
-                    : isJa
-                    ? `やさい ${vegSelectedCount} / 9 こ${hasSausage ? ' ＋ ソーセージ' : ''}`
-                    : `${vegSelectedCount} of 9 vegetables${hasSausage ? ' + Sausage' : ''}`}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black tabular-nums ${
+                      isAtMax
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {selectedToppings.length} / {maxToppings}
+                    {isAtMax ? ' MAX' : ''}
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                    {isJa ? 'タップで＋1（おなじ具材もOK）' : 'Tap to add (+1, multiples OK)'}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -902,13 +957,18 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
 
               {/* Selected Toppings Chips */}
               <div className="flex flex-wrap gap-1.5">
-                {selectedDefs.map((item) => (
+                {groupedDisplayToppings.map(({ definition: item, count }) => (
                   <span
                     key={item.id}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100"
                   >
                     <span>{item.emoji}</span>
                     <span>{item.label}</span>
+                    {count > 1 && (
+                      <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-black tabular-nums">
+                        ×{count}
+                      </span>
+                    )}
                   </span>
                 ))}
               </div>

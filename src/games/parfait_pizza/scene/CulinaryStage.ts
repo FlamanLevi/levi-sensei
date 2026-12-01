@@ -9,8 +9,8 @@ import {
 } from '@/utils/classroom3d';
 import type { DishType, ParfaitFruitId, PizzaToppingId, ToppingId } from '../orderRules';
 import { createStudioTextures, type StudioTextureLibrary } from './textures';
-import { buildParfaitRig, type AnimatedToppingHandle, type ParfaitRig } from './parfaitBuilder';
-import { buildPizzaRig, type PizzaRig, type PizzaToppingHandle } from './pizzaBuilder';
+import { buildParfaitRig, type ParfaitRig, type ParfaitSlotHandle } from './parfaitBuilder';
+import { buildPizzaRig, type PizzaRig, type PizzaSlotHandle } from './pizzaBuilder';
 import {
   buildParfaitHeroGarnishes,
   buildPizzaHeroGarnishes,
@@ -409,41 +409,74 @@ export class CulinaryStage {
     this.pulseTimer = 1.15;
   }
 
-  public triggerPizzaProjectile(toppingId: PizzaToppingId): void {
-    const handle = this.pizzaRig.toppings[toppingId];
-    if (!handle) return;
-
+  private launchPizzaSlotFromOffscreen(slot: PizzaSlotHandle): void {
     const worldAngles = [-2.55, -0.58, 2.72, 0.42];
     const worldAngle = worldAngles[this.projectileThrowCount % worldAngles.length];
     this.projectileThrowCount += 1;
 
     const localThrowAngle = worldAngle + this.pizzaTurntable.rotation.y;
-    handle.launchFromOffscreen(localThrowAngle);
-    handle.visible = true;
-    handle.isEntering = true;
-    handle.progress = 0;
-    handle.applyProgress(0, true);
+    slot.launchFromOffscreen(localThrowAngle);
+    slot.visible = true;
+    slot.isEntering = true;
+    slot.progress = 0;
+    slot.applyProgress(0, true);
   }
 
-  private syncPizzaHandle(
-    handle: PizzaToppingHandle,
-    show: boolean,
-    snap: boolean
-  ): void {
-    const wasVisible = handle.visible;
-    handle.visible = show;
-    if (snap) {
-      handle.isEntering = true;
-      handle.progress = show ? 1 : 0;
-      handle.applyProgress(handle.progress, true);
-      return;
+  private syncParfaitSlots(fruitIds: readonly ToppingId[], snap: boolean): void {
+    for (let i = 0; i < this.parfaitRig.slots.length; i++) {
+      const slot = this.parfaitRig.slots[i];
+      const nextFruit = (fruitIds[i] as ParfaitFruitId | undefined) ?? null;
+
+      if (nextFruit) {
+        const changed = slot.fruitId !== nextFruit || !slot.visible;
+        this.parfaitRig.setSlotFruit(i, nextFruit);
+        slot.visible = true;
+        if (snap) {
+          slot.progress = 1;
+          this.applyParfaitSlotTransform(slot);
+        } else if (changed) {
+          slot.progress = 0;
+          this.applyParfaitSlotTransform(slot);
+        }
+      } else {
+        slot.visible = false;
+        if (snap) {
+          slot.progress = 0;
+          this.applyParfaitSlotTransform(slot);
+          this.parfaitRig.setSlotFruit(i, null);
+        }
+      }
     }
-    if (!wasVisible && show) {
-      handle.isEntering = true;
-      handle.progress = 0;
-      handle.applyProgress(0, true);
-    } else if (wasVisible && !show) {
-      handle.isEntering = false;
+  }
+
+  private syncPizzaSlots(toppingIds: readonly ToppingId[], snap: boolean): void {
+    for (let i = 0; i < this.pizzaRig.slots.length; i++) {
+      const slot = this.pizzaRig.slots[i];
+      const nextTopping = (toppingIds[i] as PizzaToppingId | undefined) ?? null;
+
+      if (nextTopping) {
+        const changed = slot.toppingId !== nextTopping || !slot.visible;
+        this.pizzaRig.setSlotTopping(i, nextTopping);
+        slot.visible = true;
+        if (snap) {
+          slot.isEntering = true;
+          slot.progress = 1;
+          slot.applyProgress(1, true);
+        } else if (changed) {
+          this.launchPizzaSlotFromOffscreen(slot);
+        }
+      } else {
+        const wasVisible = slot.visible;
+        slot.visible = false;
+        if (snap) {
+          slot.isEntering = true;
+          slot.progress = 0;
+          slot.applyProgress(0, true);
+          this.pizzaRig.setSlotTopping(i, null);
+        } else if (wasVisible) {
+          slot.isEntering = false;
+        }
+      }
     }
   }
 
@@ -466,20 +499,14 @@ export class CulinaryStage {
         'strawberries',
         'bananas',
         'kiwis',
-        'cherries',
         'oranges',
+        'peaches',
+        'melons',
+        'strawberries',
+        'pineapples',
+        'cherries',
       ];
-      for (const [id, handle] of Object.entries(this.parfaitRig.toppings) as [
-        ParfaitFruitId,
-        AnimatedToppingHandle,
-      ][]) {
-        const show = showcaseFruits.includes(id);
-        handle.visible = show;
-        if (shouldSnapToppings) {
-          handle.progress = show ? 1 : 0;
-          this.applyToppingTransform(handle);
-        }
-      }
+      this.syncParfaitSlots(showcaseFruits, shouldSnapToppings);
 
       const showcasePizza: PizzaToppingId[] = [
         'tomatoes',
@@ -487,13 +514,10 @@ export class CulinaryStage {
         'green_peppers',
         'onions',
         'corn',
+        'sausage',
+        'tomatoes',
       ];
-      for (const [id, handle] of Object.entries(this.pizzaRig.toppings) as [
-        PizzaToppingId,
-        PizzaToppingHandle,
-      ][]) {
-        this.syncPizzaHandle(handle, showcasePizza.includes(id), shouldSnapToppings);
-      }
+      this.syncPizzaSlots(showcasePizza, shouldSnapToppings);
     } else {
       const showParfait = next.dish === 'parfait';
       this.parfaitTurntable.visible = showParfait;
@@ -501,25 +525,10 @@ export class CulinaryStage {
       this.parfaitTurntable.position.set(0, 0, 0);
       this.pizzaTurntable.position.set(0, 0, 0);
 
-      const selectedSet = new Set(next.selectedToppings);
       if (showParfait) {
-        for (const [id, handle] of Object.entries(this.parfaitRig.toppings) as [
-          ParfaitFruitId,
-          AnimatedToppingHandle,
-        ][]) {
-          handle.visible = selectedSet.has(id);
-          if (shouldSnapToppings) {
-            handle.progress = handle.visible ? 1 : 0;
-            this.applyToppingTransform(handle);
-          }
-        }
+        this.syncParfaitSlots(next.selectedToppings, shouldSnapToppings);
       } else {
-        for (const [id, handle] of Object.entries(this.pizzaRig.toppings) as [
-          PizzaToppingId,
-          PizzaToppingHandle,
-        ][]) {
-          this.syncPizzaHandle(handle, selectedSet.has(id), shouldSnapToppings);
-        }
+        this.syncPizzaSlots(next.selectedToppings, shouldSnapToppings);
       }
     }
 
@@ -589,59 +598,72 @@ export class CulinaryStage {
     }
   }
 
-  private applyToppingTransform(handle: AnimatedToppingHandle, extraPulse = 0): void {
-    const p = handle.progress;
+  private applyParfaitSlotTransform(slot: ParfaitSlotHandle, extraPulse = 0): void {
+    const p = slot.progress;
     if (p <= 0.005) {
-      handle.group.visible = false;
-      handle.group.scale.setScalar(0.001);
+      slot.group.visible = false;
+      slot.group.scale.setScalar(0.001);
       return;
     }
-    handle.group.visible = true;
+    slot.group.visible = true;
     const eased = 1 - Math.pow(1 - p, 3);
     const bounce = Math.sin(p * Math.PI) * 0.08;
-    const scale = Math.min(1.22, eased + bounce + extraPulse * 0.16);
-    handle.group.scale.setScalar(Math.max(0.01, scale));
-    handle.group.position.y = handle.targetY + (1 - eased) * 0.65 + extraPulse * 0.24;
+    const scale = Math.min(1.24, eased + bounce + extraPulse * 0.18);
+    slot.group.scale.setScalar(Math.max(0.01, scale));
+    slot.group.position.set(
+      slot.targetPos.x,
+      slot.targetPos.y + (1 - eased) * 0.65 + extraPulse * 0.24,
+      slot.targetPos.z
+    );
   }
 
-  private animateToppings(map: Record<string, AnimatedToppingHandle>, dt: number): void {
-    const speed = 6.5;
-    for (const [id, handle] of Object.entries(map)) {
-      const target = handle.visible ? 1 : 0;
-      const isPulsed = this.pulseTimer > 0 && this.pulsedToppingId === id;
-      const extraPulse = isPulsed ? Math.sin((this.pulseTimer / 1.15) * Math.PI * 2) * 0.5 + 0.5 : 0;
+  private animateParfaitSlots(dt: number): void {
+    const speed = 7.0;
+    for (const slot of this.parfaitRig.slots) {
+      const target = slot.visible ? 1 : 0;
+      const isPulsed =
+        this.pulseTimer > 0 && slot.visible && slot.fruitId === this.pulsedToppingId;
+      const extraPulse = isPulsed
+        ? Math.sin((this.pulseTimer / 1.15) * Math.PI * 2) * 0.5 + 0.5
+        : 0;
 
-      if (Math.abs(handle.progress - target) > 0.002 || isPulsed) {
-        handle.progress = THREE.MathUtils.damp(handle.progress, target, speed, dt);
-        if (Math.abs(handle.progress - target) <= 0.005) {
-          handle.progress = target;
+      if (Math.abs(slot.progress - target) > 0.002 || isPulsed) {
+        slot.progress = THREE.MathUtils.damp(slot.progress, target, speed, dt);
+        if (Math.abs(slot.progress - target) <= 0.005) {
+          slot.progress = target;
+          if (target === 0 && !slot.visible) {
+            this.parfaitRig.setSlotFruit(slot.slotIndex, null);
+          }
         }
-        this.applyToppingTransform(handle, extraPulse);
-      } else if (handle.visible && handle.group.position.y !== handle.targetY) {
-        this.applyToppingTransform(handle, 0);
+        this.applyParfaitSlotTransform(slot, extraPulse);
+      } else if (slot.visible && slot.group.position.y !== slot.targetPos.y) {
+        this.applyParfaitSlotTransform(slot, 0);
       }
     }
   }
 
   private animatePizzaToppings(dt: number): void {
-    const enterDuration = 0.86;
-    const exitDuration = 0.24;
-    for (const [id, handle] of Object.entries(this.pizzaRig.toppings)) {
-      const target = handle.visible ? 1 : 0;
-      if (handle.progress !== target) {
+    const enterDuration = 0.82;
+    const exitDuration = 0.22;
+    for (const slot of this.pizzaRig.slots) {
+      const target = slot.visible ? 1 : 0;
+      if (slot.progress !== target) {
         if (target === 1) {
-          handle.progress = Math.min(1, handle.progress + dt / enterDuration);
+          slot.progress = Math.min(1, slot.progress + dt / enterDuration);
         } else {
-          handle.progress = Math.max(0, handle.progress - dt / exitDuration);
+          slot.progress = Math.max(0, slot.progress - dt / exitDuration);
+          if (slot.progress === 0 && !slot.visible) {
+            this.pizzaRig.setSlotTopping(slot.slotIndex, null);
+          }
         }
-        handle.applyProgress(handle.progress, handle.isEntering);
+        slot.applyProgress(slot.progress, slot.isEntering);
       }
 
-      if (this.pulseTimer > 0 && this.pulsedToppingId === id && handle.visible) {
+      if (this.pulseTimer > 0 && slot.visible && slot.toppingId === this.pulsedToppingId) {
         const lift = Math.sin((this.pulseTimer / 1.15) * Math.PI) * 0.28;
-        handle.group.position.y = lift;
-      } else if (handle.group.position.y !== 0) {
-        handle.group.position.y = 0;
+        slot.group.position.y = lift;
+      } else if (slot.group.position.y !== 0) {
+        slot.group.position.y = 0;
       }
     }
   }
@@ -700,7 +722,7 @@ export class CulinaryStage {
       this.pizzaTurntable.scale.setScalar(1);
     }
 
-    this.animateToppings(this.parfaitRig.toppings, dt);
+    this.animateParfaitSlots(dt);
     this.animatePizzaToppings(dt);
     this.heroEnv?.update(this.elapsedSec, this.state.dish);
     this.heroFlourish?.update(dt, this.elapsedSec, this.state.dish);

@@ -2,6 +2,13 @@ export type DishType = 'parfait' | 'pizza';
 export type DishAllowMode = 'both' | 'parfait' | 'pizza';
 export type ScriptStyle = 'intro' | 'qa';
 
+export const MAX_PARFAIT_TOPPINGS = 9;
+export const MAX_PIZZA_TOPPINGS = 10;
+
+export function getMaxToppingsForDish(dish: DishType): number {
+  return dish === 'parfait' ? MAX_PARFAIT_TOPPINGS : MAX_PIZZA_TOPPINGS;
+}
+
 export type ParfaitFruitId =
   | 'melons'
   | 'peaches'
@@ -35,6 +42,7 @@ export interface ToppingDefinition {
   label: string;
   jaLabel: string;
   spokenName: string;
+  spokenPluralMultiple?: string;
   emoji: string;
   swatch: string;
   accentSwatch: string;
@@ -252,6 +260,7 @@ export const PIZZA_EXTRAS: readonly ToppingDefinition[] = [
     label: 'Sausage',
     jaLabel: 'ソーセージ',
     spokenName: 'sausage',
+    spokenPluralMultiple: 'sausages',
     emoji: '🌭',
     swatch: '#B2523C',
     accentSwatch: '#752D1E',
@@ -286,8 +295,8 @@ export const DISH_BASE_INFO: Record<
     baseLabel: 'Vanilla ice cream base',
     jaBaseLabel: 'バニラアイス入り',
     baseItems: ['Vanilla ice cream'],
-    requirementHint: 'Choose 1 to 9 fruits',
-    jaRequirementHint: 'くだものを 1〜9こ えらぼう',
+    requirementHint: 'Choose 1 to 9 fruits (multiples allowed!)',
+    jaRequirementHint: 'くだものを 1〜9こ えらぼう（おなじ果物もOK！）',
   },
   pizza: {
     title: 'Original Pizza',
@@ -295,8 +304,8 @@ export const DISH_BASE_INFO: Record<
     baseLabel: 'Tomato sauce & mozzarella base',
     jaBaseLabel: 'トマトソース＆チーズ入り',
     baseItems: ['Tomato sauce', 'Mozzarella cheese'],
-    requirementHint: 'Choose 1 to 9 vegetables + optional sausage',
-    jaRequirementHint: 'やさいを 1〜9こ（ソーセージもOK）えらぼう',
+    requirementHint: 'Choose 1 to 10 toppings (multiples allowed!)',
+    jaRequirementHint: 'トッピングを 1〜10こ えらぼう（おなじ具材もOK！）',
   },
 };
 
@@ -311,6 +320,9 @@ export function getToppingDefinition(
   return getCatalogForDish(dish).find((item) => item.id === id);
 }
 
+/**
+ * Adds 1 portion of a topping (multiples allowed) up to the dish's total cap (9 parfait / 10 pizza).
+ */
 export function addTopping(
   dish: DishType,
   current: readonly ToppingId[],
@@ -318,8 +330,22 @@ export function addTopping(
 ): ToppingId[] {
   const def = getToppingDefinition(dish, id);
   if (!def) return [...current];
-  if (current.includes(id)) return [...current];
+  if (current.length >= getMaxToppingsForDish(dish)) {
+    return [...current];
+  }
   return [...current, id];
+}
+
+/**
+ * Removes 1 portion (the last added occurrence) of a topping while preserving all other slots.
+ */
+export function removeOneTopping(
+  current: readonly ToppingId[],
+  id: ToppingId
+): ToppingId[] {
+  const idx = current.lastIndexOf(id);
+  if (idx < 0) return [...current];
+  return [...current.slice(0, idx), ...current.slice(idx + 1)];
 }
 
 export function removeTopping(
@@ -335,9 +361,41 @@ export function toggleTopping(
   id: ToppingId
 ): ToppingId[] {
   if (current.includes(id)) {
-    return removeTopping(current, id);
+    return removeOneTopping(current, id);
   }
   return addTopping(dish, current, id);
+}
+
+export interface GroupedToppingCount {
+  definition: ToppingDefinition;
+  count: number;
+}
+
+export function getToppingCounts(selected: readonly ToppingId[]): Partial<Record<ToppingId, number>> {
+  const counts: Partial<Record<ToppingId, number>> = {};
+  for (const id of selected) {
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  return counts;
+}
+
+export function getGroupedToppings(
+  dish: DishType,
+  selected: readonly ToppingId[]
+): GroupedToppingCount[] {
+  const catalog = getCatalogForDish(dish);
+  const counts = getToppingCounts(selected);
+  const seen = new Set<ToppingId>();
+  const result: GroupedToppingCount[] = [];
+  for (const id of selected) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const def = catalog.find((c) => c.id === id);
+    if (def && counts[id]) {
+      result.push({ definition: def, count: counts[id]! });
+    }
+  }
+  return result;
 }
 
 export interface OrderValidationResult {
@@ -353,18 +411,7 @@ export function validateOrder(
   dish: DishType,
   selected: readonly ToppingId[]
 ): OrderValidationResult {
-  const uniqueIds = new Set(selected);
-  if (uniqueIds.size !== selected.length) {
-    return {
-      valid: false,
-      reason: 'Duplicate toppings are not allowed.',
-      jaReason: 'おなじトッピングは 2つ いれられません。',
-      requiredCount: 0,
-      maxRequiredCount: 9,
-      hasOptionalExtra: false,
-    };
-  }
-
+  const maxAllowed = getMaxToppingsForDish(dish);
   const catalog = getCatalogForDish(dish);
   const catalogMap = new Map(catalog.map((item) => [item.id, item]));
 
@@ -375,51 +422,37 @@ export function validateOrder(
         reason: 'Selection contains an invalid topping for this dish.',
         jaReason: 'このりょうりに あわないトッピングが ふくまれています。',
         requiredCount: 0,
-        maxRequiredCount: 9,
+        maxRequiredCount: maxAllowed,
         hasOptionalExtra: false,
       };
     }
   }
 
-  if (dish === 'parfait') {
-    const fruitCount = selected.length;
-    if (fruitCount < 1) {
-      return {
-        valid: false,
-        reason: 'Choose at least 1 fruit to submit your parfait.',
-        jaReason: 'くだものを 1つ いじょう えらんでね！',
-        requiredCount: 0,
-        maxRequiredCount: PARFAIT_FRUITS.length,
-        hasOptionalExtra: false,
-      };
-    }
+  if (selected.length > maxAllowed) {
     return {
-      valid: true,
-      reason: null,
-      jaReason: null,
-      requiredCount: fruitCount,
-      maxRequiredCount: PARFAIT_FRUITS.length,
-      hasOptionalExtra: false,
+      valid: false,
+      reason: `You can choose up to ${maxAllowed} toppings total.`,
+      jaReason: `トッピングは ぜんぶで ${maxAllowed}こ までえらべます。`,
+      requiredCount: selected.length,
+      maxRequiredCount: maxAllowed,
+      hasOptionalExtra: selected.includes('sausage'),
     };
   }
 
-  const vegCount = selected.filter(
-    (id) => catalogMap.get(id)?.category === 'vegetable'
-  ).length;
-  const hasSausage = selected.includes('sausage');
-
-  if (vegCount < 1) {
+  if (selected.length < 1) {
     return {
       valid: false,
-      reason: hasSausage
-        ? 'Choose at least 1 vegetable topping along with your sausage.'
-        : 'Choose at least 1 vegetable topping to submit your pizza.',
-      jaReason: hasSausage
-        ? 'ソーセージといっしょに、やさいも 1つ いじょう えらんでね！'
-        : 'やさいを 1つ いじょう えらんでね！',
+      reason:
+        dish === 'parfait'
+          ? 'Choose at least 1 fruit to submit your parfait.'
+          : 'Choose at least 1 topping to submit your pizza.',
+      jaReason:
+        dish === 'parfait'
+          ? 'くだものを 1つ いじょう えらんでね！'
+          : 'トッピングを 1つ いじょう えらんでね！',
       requiredCount: 0,
-      maxRequiredCount: PIZZA_VEGETABLES.length,
-      hasOptionalExtra: hasSausage,
+      maxRequiredCount: maxAllowed,
+      hasOptionalExtra: false,
     };
   }
 
@@ -427,10 +460,29 @@ export function validateOrder(
     valid: true,
     reason: null,
     jaReason: null,
-    requiredCount: vegCount,
-    maxRequiredCount: PIZZA_VEGETABLES.length,
-    hasOptionalExtra: hasSausage,
+    requiredCount: selected.length,
+    maxRequiredCount: maxAllowed,
+    hasOptionalExtra: selected.includes('sausage'),
   };
+}
+
+const NUMBER_WORDS: Record<number, string> = {
+  2: 'two',
+  3: 'three',
+  4: 'four',
+  5: 'five',
+  6: 'six',
+  7: 'seven',
+  8: 'eight',
+  9: 'nine',
+  10: 'ten',
+};
+
+export function formatSpokenToppingPhrase(def: ToppingDefinition, count: number): string {
+  if (count <= 1) return def.spokenName;
+  const numWord = NUMBER_WORDS[count] || String(count);
+  const noun = def.spokenPluralMultiple || def.spokenName;
+  return `${numWord} ${noun}`;
 }
 
 export function formatEnglishList(items: readonly string[]): string {
@@ -448,6 +500,12 @@ export interface ScriptSegment {
   highlightWords?: string[];
 }
 
+function buildSpokenGroupedList(dish: DishType, selected: readonly ToppingId[]): string[] {
+  return getGroupedToppings(dish, selected).map(({ definition, count }) =>
+    formatSpokenToppingPhrase(definition, count)
+  );
+}
+
 /**
  * Generates a Solo Intro English classroom presentation script modeled on Let's Try! 2 Unit 7.
  */
@@ -456,11 +514,7 @@ export function buildPresentationScript(
   selected: readonly ToppingId[],
   studentName?: string
 ): string {
-  const catalog = getCatalogForDish(dish);
-  const names = selected
-    .map((id) => catalog.find((item) => item.id === id)?.spokenName)
-    .filter((name): name is string => Boolean(name));
-
+  const names = buildSpokenGroupedList(dish, selected);
   const trimmedName = studentName?.trim();
   const greeting = trimmedName ? `Hi, I'm ${trimmedName}. ` : 'Hello! ';
 
@@ -481,11 +535,7 @@ export function buildIntroScriptLines(
   selected: readonly ToppingId[],
   studentName?: string
 ): ScriptSegment[] {
-  const catalog = getCatalogForDish(dish);
-  const names = selected
-    .map((id) => catalog.find((item) => item.id === id)?.spokenName)
-    .filter((name): name is string => Boolean(name));
-
+  const names = buildSpokenGroupedList(dish, selected);
   const trimmedName = studentName?.trim();
   const greeting = trimmedName ? `Hi, I'm ${trimmedName}.` : 'Hello!';
 
@@ -544,11 +594,7 @@ export function buildQaScriptLines(
   dish: DishType,
   selected: readonly ToppingId[]
 ): ScriptSegment[] {
-  const catalog = getCatalogForDish(dish);
-  const names = selected
-    .map((id) => catalog.find((item) => item.id === id)?.spokenName)
-    .filter((name): name is string => Boolean(name));
-
+  const names = buildSpokenGroupedList(dish, selected);
   const dishWord = dish === 'parfait' ? 'parfait' : 'pizza';
   const itemPhrase =
     dish === 'parfait'

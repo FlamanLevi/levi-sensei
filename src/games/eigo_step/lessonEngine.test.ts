@@ -3,17 +3,16 @@ import assert from 'node:assert/strict';
 import {
   COLORS,
   SHAPES,
-  applyCurtainShuffle,
-  createMissingGame,
+  createMissingRound,
   formatComboPhrase,
   formatMissingReveal,
   formatShapePhrase,
-  generateLayerChallenge,
+  generateRandomCombo,
   getNumberWord,
   getRecommendedGridColumns,
 } from './lessonEngine';
 
-test('includes all 12 requested colors and 8 shapes including oval', () => {
+test('includes all 12 colors and 8 shapes including oval', () => {
   const colorIds = COLORS.map((c) => c.id).sort();
   assert.deepEqual(colorIds, [
     'black',
@@ -43,18 +42,16 @@ test('includes all 12 requested colors and 8 shapes including oval', () => {
   ]);
 });
 
-test('formats singular, plural, and single/double missing reveal phrases with proper articles', () => {
+test('formats singular, plural, and missing reveal phrases with proper articles', () => {
   assert.equal(formatShapePhrase(1, 'square'), 'one square');
   assert.equal(formatShapePhrase(2, 'star'), 'two stars');
   assert.equal(formatShapePhrase(15, 'diamond'), 'fifteen diamonds');
   assert.equal(formatComboPhrase(1, 'red', 'circle'), 'one red circle');
   assert.equal(formatComboPhrase(3, 'yellow', 'star'), 'three yellow stars');
 
-  assert.equal(formatMissingReveal(['oval'], 'shapes'), "It's an oval!");
-  assert.equal(formatMissingReveal(['star'], 'shapes'), "It's a star!");
-  assert.equal(formatMissingReveal(['red'], 'colors'), "It's red!");
-  assert.equal(formatMissingReveal(['oval', 'star'], 'shapes'), "It's an oval and a star!");
-  assert.equal(formatMissingReveal(['red', 'gold'], 'colors'), "It's red and gold!");
+  assert.equal(formatMissingReveal('oval', 'shapes'), "It's an oval!");
+  assert.equal(formatMissingReveal('star', 'shapes'), "It's a star!");
+  assert.equal(formatMissingReveal('red', 'colors'), "It's red!");
 });
 
 test('clamps numbers cleanly between 1 and 20', () => {
@@ -65,7 +62,7 @@ test('clamps numbers cleanly between 1 and 20', () => {
   assert.equal(getNumberWord(25), 'twenty');
 });
 
-test('createMissingGame supports Hide 1/2 and applyCurtainShuffle tracks hidden items behind the curtain', () => {
+test('createMissingRound shuffles items and avoids repeating the previous hidden item', () => {
   const list = ['circle', 'oval', 'square', 'star'] as const;
   let seed = 0.42;
   const rng = () => {
@@ -73,37 +70,30 @@ test('createMissingGame supports Hide 1/2 and applyCurtainShuffle tracks hidden 
     return seed / 233280;
   };
 
-  const single = createMissingGame(list, rng, ['circle'], 1, 'memorize');
-  assert.equal(single.phase, 'memorize');
-  assert.equal(single.hiddenItems.length, 1);
-  assert.notEqual(single.hiddenItems[0], 'circle');
-  assert.equal(single.items[single.hiddenIndices[0]], single.hiddenItems[0]);
-
-  const double = createMissingGame(list, rng, [], 2, 'memorize');
-  assert.equal(double.hiddenItems.length, 2);
-  assert.equal(double.hiddenIndices.length, 2);
-
-  const afterCurtain = applyCurtainShuffle(double, true, rng);
-  assert.equal(afterCurtain.phase, 'curtain');
-  assert.equal(afterCurtain.hiddenIndices.length, 2);
-  afterCurtain.hiddenIndices.forEach((idx, i) => {
-    assert.equal(afterCurtain.items[idx], afterCurtain.hiddenItems[i]);
-  });
+  const round = createMissingRound(list, rng, 'circle');
+  assert.equal(round.revealed, false);
+  assert.notEqual(round.hiddenItem, 'circle');
+  assert.equal(round.items[round.hiddenIndex], round.hiddenItem);
+  assert.equal(round.items.length, list.length);
 });
 
-test('generateLayerChallenge supports 1-5, 1-10, 1-20 and generates 4 unique options', () => {
+test('generateRandomCombo respects color toggle and avoids immediate phrase repeat', () => {
   let seed = 0.17;
-  const deterministicRng = () => {
+  const rng = () => {
     seed = (seed * 9301 + 49297) % 233280;
     return seed / 233280;
   };
-  for (const max of [5, 10, 20] as const) {
-    const challenge = generateLayerChallenge('count-color-shape', max, deterministicRng);
-    assert.ok(challenge.count >= 1 && challenge.count <= max);
-    assert.equal(challenge.options.length, 4);
-    assert.ok(challenge.options.includes(challenge.phrase));
-    assert.equal(new Set(challenge.options).size, 4);
-  }
+
+  const noColor = generateRandomCombo(false, 10, rng);
+  assert.ok(noColor.count >= 1 && noColor.count <= 10);
+  assert.equal(noColor.phrase, formatShapePhrase(noColor.count, noColor.shape));
+
+  const withColor = generateRandomCombo(true, 10, rng);
+  assert.ok(withColor.count >= 1 && withColor.count <= 10);
+  assert.equal(withColor.phrase, formatComboPhrase(withColor.count, withColor.color, withColor.shape));
+
+  const nonRepeat = generateRandomCombo(true, 10, () => 0, 'one red circle');
+  assert.notEqual(nonRepeat.phrase, 'one red circle');
 });
 
 test('grid columns adapt neatly from 1 to 20 items', () => {

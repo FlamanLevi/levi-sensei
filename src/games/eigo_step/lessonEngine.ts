@@ -22,8 +22,7 @@ export type ShapeId =
   | 'star'
   | 'heart';
 
-export type LessonStageId = 'review' | 'numbers' | 'count-shape' | 'full-combo';
-export type CountRange = 5 | 10 | 20;
+export type EigoStepTab = 'colors' | 'shapes' | 'numbers' | 'combo';
 
 export interface ColorMeta {
   id: ColorId;
@@ -123,28 +122,19 @@ export function formatComboPhrase(count: number, color: ColorId, shape: ShapeId)
   return `${getNumberWord(clamped)} ${color} ${noun}`;
 }
 
-export function formatMissingReveal(
-  hiddenItems: readonly string[],
-  pool: 'shapes' | 'colors'
-): string {
-  const formatOne = (item: string) => {
-    if (pool === 'shapes') {
-      const meta = getShapeMeta(item as ShapeId);
-      return `${meta.article} ${meta.singular}`;
-    }
-    return item;
-  };
-  if (hiddenItems.length <= 1) {
-    return `It's ${formatOne(hiddenItems[0] ?? '')}!`;
+export function formatMissingReveal(item: string, pool: 'shapes' | 'colors'): string {
+  if (pool === 'shapes') {
+    const meta = getShapeMeta(item as ShapeId);
+    return `It's ${meta.article} ${meta.singular}!`;
   }
-  return `It's ${formatOne(hiddenItems[0])} and ${formatOne(hiddenItems[1])}!`;
+  return `It's ${item}!`;
 }
 
-export interface MissingGameState<T extends string> {
+export interface MissingRound<T extends string> {
   items: T[];
-  hiddenIndices: number[];
-  hiddenItems: T[];
-  phase: 'memorize' | 'curtain' | 'guess' | 'revealed';
+  hiddenIndex: number;
+  hiddenItem: T;
+  revealed: boolean;
 }
 
 export function shuffleList<T>(items: readonly T[], rng: () => number = Math.random): T[] {
@@ -158,154 +148,67 @@ export function shuffleList<T>(items: readonly T[], rng: () => number = Math.ran
   return copy;
 }
 
-export function createMissingGame<T extends string>(
+export function createMissingRound<T extends string>(
   items: readonly T[],
   rng: () => number = Math.random,
-  previousHidden: readonly T[] = [],
-  hideCount: 1 | 2 = 1,
-  initialPhase: MissingGameState<T>['phase'] = 'memorize'
-): MissingGameState<T> {
+  previousHidden?: T
+): MissingRound<T> {
   if (items.length === 0) {
-    throw new Error('Cannot create missing game with zero items');
+    throw new Error('Cannot create missing round with zero items');
   }
-  const ordered = [...items];
-  const targetCount = Math.min(hideCount, ordered.length);
+  const shuffled = shuffleList(items, rng);
+  const candidateIndices = shuffled
+    .map((it, idx) => (it !== previousHidden || shuffled.length === 1 ? idx : -1))
+    .filter((idx) => idx >= 0);
 
-  // Pick hidden items first (avoiding exact repeat of previous single hidden item)
-  const candidatePool =
-    ordered.length > targetCount && previousHidden.length === 1
-      ? ordered.filter((it) => it !== previousHidden[0])
-      : ordered;
-
-  const pickedItems = shuffleList(candidatePool, rng).slice(0, targetCount);
-  const hiddenSet = new Set(pickedItems);
-  const hiddenIndices: number[] = [];
-  const hiddenItems: T[] = [];
-
-  ordered.forEach((it, idx) => {
-    if (hiddenSet.has(it)) {
-      hiddenIndices.push(idx);
-      hiddenItems.push(it);
-    }
-  });
+  const hiddenIndex =
+    candidateIndices[Math.min(candidateIndices.length - 1, Math.floor(rng() * candidateIndices.length))] ?? 0;
 
   return {
-    items: ordered,
-    hiddenIndices,
-    hiddenItems,
-    phase: initialPhase,
+    items: shuffled,
+    hiddenIndex,
+    hiddenItem: shuffled[hiddenIndex],
+    revealed: false,
   };
 }
 
-/**
- * Transitions the game behind the curtain: optionally shuffles card positions
- * AFTER students close their eyes, recomputing hiddenIndices to track hiddenItems.
- */
-export function applyCurtainShuffle<T extends string>(
-  state: MissingGameState<T>,
-  shouldShuffle: boolean,
-  rng: () => number = Math.random
-): MissingGameState<T> {
-  const nextItems = shouldShuffle ? shuffleList(state.items, rng) : [...state.items];
-  const hiddenSet = new Set(state.hiddenItems);
-  const nextIndices: number[] = [];
-  const nextHiddenOrdered: T[] = [];
-
-  nextItems.forEach((it, idx) => {
-    if (hiddenSet.has(it)) {
-      nextIndices.push(idx);
-      nextHiddenOrdered.push(it);
-    }
-  });
-
-  return {
-    items: nextItems,
-    hiddenIndices: nextIndices,
-    hiddenItems: nextHiddenOrdered,
-    phase: 'curtain',
-  };
-}
-
-export interface LayerChallenge {
-  mode: 'count-shape' | 'count-color-shape';
+export interface ComboCard {
   count: number;
   color: ColorId;
   shape: ShapeId;
   phrase: string;
-  options: string[];
 }
 
-export function generateLayerChallenge(
-  mode: 'count-shape' | 'count-color-shape',
-  maxCount: CountRange,
+export function generateRandomCombo(
+  includeColor: boolean,
+  maxCount = 10,
   rng: () => number = Math.random,
   previousPhrase?: string
-): LayerChallenge {
-  const pick = <T,>(arr: readonly T[]): T => {
-    const idx = Math.min(arr.length - 1, Math.floor(rng() * arr.length));
-    return arr[idx];
-  };
+): ComboCard {
+  const safeMax = clampCount(maxCount, 20);
+  const pick = <T,>(arr: readonly T[]): T =>
+    arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
 
-  // Weight singular (1) slightly higher (~18%) so students actively practice dropping -s
+  // Weight singular (1) slightly higher (~18%) so students practice dropping plural -s
   const pickCount = (): number => {
-    if (maxCount > 1 && rng() < 0.18) {
-      return 1;
-    }
-    return Math.max(1, Math.min(maxCount, Math.floor(rng() * maxCount) + 1));
+    if (safeMax > 1 && rng() < 0.18) return 1;
+    return Math.max(1, Math.min(safeMax, Math.floor(rng() * safeMax) + 1));
   };
 
   let count = pickCount();
-  let shape = pick(SHAPES).id;
-  let color = pick(COLORS).id;
+  const shape = pick(SHAPES).id;
+  const color = pick(COLORS).id;
 
-  const buildPhrase = (c: number, col: ColorId, sh: ShapeId) =>
-    mode === 'count-shape' ? formatShapePhrase(c, sh) : formatComboPhrase(c, col, sh);
+  const buildPhrase = (c: number) =>
+    includeColor ? formatComboPhrase(c, color, shape) : formatShapePhrase(c, shape);
 
-  let phrase = buildPhrase(count, color, shape);
-
+  let phrase = buildPhrase(count);
   if (previousPhrase && phrase === previousPhrase) {
-    count = count < maxCount ? count + 1 : 1;
-    phrase = buildPhrase(count, color, shape);
+    count = count < safeMax ? count + 1 : 1;
+    phrase = buildPhrase(count);
   }
 
-  // Targeted near-miss distractors: wrong number, wrong shape, wrong color
-  const distractors = new Set<string>([phrase]);
-
-  const altCount = count < maxCount ? count + 1 : Math.max(1, count - 1);
-  distractors.add(buildPhrase(altCount, color, shape));
-
-  const otherShapes = SHAPES.filter((s) => s.id !== shape);
-  const altShape = pick(otherShapes).id;
-  distractors.add(buildPhrase(count, color, altShape));
-
-  if (mode === 'count-color-shape') {
-    const otherColors = COLORS.filter((c) => c.id !== color);
-    const altColor = pick(otherColors).id;
-    distractors.add(buildPhrase(count, altColor, shape));
-  } else {
-    const altCount2 = count > 2 ? count - 1 : Math.min(maxCount, count + 2);
-    distractors.add(buildPhrase(altCount2, color, shape));
-  }
-
-  let guard = 0;
-  while (distractors.size < 4 && guard < 40) {
-    guard += 1;
-    const rc = Math.max(1, Math.min(maxCount, Math.floor(rng() * maxCount) + 1));
-    const rs = pick(SHAPES).id;
-    const rcol = pick(COLORS).id;
-    distractors.add(buildPhrase(rc, rcol, rs));
-  }
-
-  const options = shuffleList(Array.from(distractors), rng);
-
-  return {
-    mode,
-    count,
-    color,
-    shape,
-    phrase,
-    options,
-  };
+  return { count, color, shape, phrase };
 }
 
 export function getRecommendedGridColumns(count: number): number {
@@ -318,17 +221,3 @@ export function getRecommendedGridColumns(count: number): number {
   if (safe <= 8) return 4;
   return 5;
 }
-
-export const STAGE3_PRESETS: readonly { count: number; shape: ShapeId }[] = [
-  { count: 1, shape: 'square' },
-  { count: 2, shape: 'star' },
-  { count: 3, shape: 'heart' },
-  { count: 4, shape: 'triangle' },
-];
-
-export const STAGE4_PRESETS: readonly { count: number; color: ColorId; shape: ShapeId }[] = [
-  { count: 1, color: 'red', shape: 'circle' },
-  { count: 2, color: 'blue', shape: 'triangle' },
-  { count: 3, color: 'yellow', shape: 'star' },
-  { count: 4, color: 'pink', shape: 'heart' },
-];

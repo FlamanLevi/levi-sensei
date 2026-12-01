@@ -21,7 +21,14 @@ import {
   buildHeroEnvironments,
   type HeroEnvironmentHandle,
 } from './heroEnvironments';
+import {
+  loadRapier,
+  PizzaPhysicsWorld,
+  type PizzaDropMode,
+  type RapierModule,
+} from './pizzaPhysics';
 
+export type { PizzaDropMode } from './pizzaPhysics';
 export type StageMode = 'select' | 'customize' | 'finalized';
 export type CameraPreset = 'hero' | 'top';
 
@@ -33,6 +40,7 @@ export interface StageState {
   cameraPreset: CameraPreset;
   hoverDish: DishType | null;
   studentName?: string;
+  pizzaDropMode?: PizzaDropMode;
 }
 
 export interface CulinaryStageOptions {
@@ -40,6 +48,7 @@ export interface CulinaryStageOptions {
   heroMode?: boolean;
   isDarkTheme?: boolean;
   hidePennantFlag?: boolean;
+  onPizzaJostled?: () => void;
 }
 
 const STUDIO_BG_LIGHT = 0xe8e2d8;
@@ -50,6 +59,8 @@ const STUDIO_BG_DARK = 0x121622;
 // Pre-allocated scratch vectors outside render loop (zero GC churn)
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
+const _raycaster = new THREE.Raycaster();
+const _pointerNdc = new THREE.Vector2();
 
 export class CulinaryStage {
   private container: HTMLElement;
@@ -62,6 +73,7 @@ export class CulinaryStage {
   private textures: StudioTextureLibrary;
   private parfaitRig: ParfaitRig;
   private pizzaRig: PizzaRig;
+  private pizzaPhysics: PizzaPhysicsWorld | null = null;
   private parfaitTurntable: THREE.Group;
   private pizzaTurntable: THREE.Group;
   private heroFlourish: HeroFlourishController | null = null;
@@ -71,6 +83,7 @@ export class CulinaryStage {
   private extraMats: THREE.Material[] = [];
 
   private heroMode: boolean;
+  private onPizzaJostled?: () => void;
   private state: StageState;
   private frameId = 0;
   private isDisposed = false;
@@ -79,6 +92,12 @@ export class CulinaryStage {
   private hasCameraGoal = false;
   private userDragging = false;
   private projectileThrowCount = 0;
+
+  // Playful chef peel toss recoil when jostling pizza toppings
+  private peelJostleTimer = 0;
+  private pointerDownPos = { x: 0, y: 0, time: 0 };
+  private onPointerDownBound: (e: PointerEvent) => void;
+  private onPointerUpBound: (e: PointerEvent) => void;
 
   // Dramatic oven slide-out progress for Hero Pizza reveal (0 = inside glowing oven, 1 = pulled halfway out!)
   private pizzaOvenSlideProgress = 1;
@@ -95,6 +114,9 @@ export class CulinaryStage {
     this.container = container;
     this.state = { ...initialState };
     this.heroMode = Boolean(options.heroMode);
+    this.onPizzaJostled = options.onPizzaJostled;
+    this.onPointerDownBound = (e) => this.handleCanvasPointerDown(e);
+    this.onPointerUpBound = (e) => this.handleCanvasPointerUp(e);
 
     const bgHex = this.heroMode
       ? initialState.dish === 'parfait'
@@ -244,6 +266,14 @@ export class CulinaryStage {
 
     // 8. Sync initial layout & camera
     this.syncStageState(initialState, true);
+
+    // 9. Attach tap-pizza-to-jostle interaction & lazily initialize Rapier 3D physics
+    this.renderer.domElement.addEventListener('pointerdown', this.onPointerDownBound);
+    this.renderer.domElement.addEventListener('pointerup', this.onPointerUpBound);
+    void loadRapier().then((rapier) => {
+      if (this.isDisposed || !rapier) return;
+      this.initPizzaPhysics(rapier);
+    });
 
     if (!this.ctx3d.gpuProfile.isSoftware) {
       this.renderer.compile(this.scene, this.camera);
@@ -407,14 +437,96 @@ export class CulinaryStage {
   public pulseTopping(toppingId: ToppingId): void {
     this.pulsedToppingId = toppingId;
     this.pulseTimer = 1.15;
+
+    // In Rapier physics mode, physically pop all matching pizza toppings into the air!
+    if (this.pizzaPhysics && this.state.dish === 'pizza') {
+      for (const slot of this.pizzaRig.slots) {
+        if (slot.visible && slot.toppingId === toppingId) {
+          this.pizzaPhysics.pulseSlot(slot.slotIndex);
+        }
+      }
+    }
   }
 
-  private launchPizzaSlotFromOffscreen(slot: PizzaSlotHandle): void {
+  /**
+   * Playful Chef Toss / Shake: hops all toppings on the pizza into the air with a brief
+   * wooden-peel toss recoil so they collide and re-settle organically on the melted cheese!
+   */
+  public jostlePizza(): void {
+    if (!this.pizzaTurntable.visible) return;
+    this.peelJostleTimer = 0.28;
+    if (this.pizzaPhysics) {
+      this.pizzaPhysics.jostleAll(1.0);
+    }
+    this.onPizzaJostled?.();
+  }
+
+  private handleCanvasPointerDown(e: PointerEvent): void {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now() };
+  }
+
+  private handleCanvasPointerUp(e: PointerEvent): void {
+    if (!this.pizzaTurntable.visible || this.state.stageMode === 'select') return;
+    const dx = e.clientX - this.pointerDownPos.x;
+    const dy = e.clientY - this.pointerDownPos.y;
+    const elapsed = performance.now() - this.pointerDownPos.time;
+    // Only trigger on a quick tap/click (< 7px drag & < 320ms), never after OrbitControls drag
+    if (dx * dx + dy * dy > 49 || elapsed > 320) return;
+
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    _pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    _pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    _raycaster.setFromCamera(_pointerNdc, this.camera);
+
+    const hits = _raycaster.intersectObject(this.pizzaRig.cheeseMesh, false);
+    if (hits.length > 0) {
+      this.jostlePizza();
+    }
+  }
+
+  private initPizzaPhysics(rapier: RapierModule): void {
+    const physics = new PizzaPhysicsWorld(rapier);
+    this.pizzaPhysics = physics;
+
+    // Hydrate any currently visible pizza slots into Rapier & fast-forward to a crisp settled pile
+    let hasAny = false;
+    for (const slot of this.pizzaRig.slots) {
+      if (slot.visible && slot.toppingId) {
+        slot.progress = 1;
+        slot.group.visible = true;
+        physics.spawnSlot(slot.slotIndex, slot.toppingId, slot.spots, 'settle', 0);
+        hasAny = true;
+      }
+    }
+    if (hasAny) {
+      physics.fastForward(100);
+      this.syncPhysicsToPizzaMeshes();
+    }
+  }
+
+  private syncPhysicsToPizzaMeshes(): void {
+    if (!this.pizzaPhysics) return;
+    for (const slot of this.pizzaRig.slots) {
+      if (slot.visible && slot.toppingId) {
+        slot.group.visible = true;
+        slot.group.position.y = 0;
+        this.pizzaPhysics.syncSlotToGroup(slot.slotIndex, slot.group);
+      } else {
+        slot.group.visible = false;
+      }
+    }
+  }
+
+  private nextLocalThrowAngle(): number {
     const worldAngles = [-2.55, -0.58, 2.72, 0.42];
     const worldAngle = worldAngles[this.projectileThrowCount % worldAngles.length];
     this.projectileThrowCount += 1;
+    return worldAngle + this.pizzaTurntable.rotation.y;
+  }
 
-    const localThrowAngle = worldAngle + this.pizzaTurntable.rotation.y;
+  private launchPizzaSlotFromOffscreen(slot: PizzaSlotHandle): void {
+    const localThrowAngle = this.nextLocalThrowAngle();
     slot.launchFromOffscreen(localThrowAngle);
     slot.visible = true;
     slot.isEntering = true;
@@ -450,6 +562,51 @@ export class CulinaryStage {
   }
 
   private syncPizzaSlots(toppingIds: readonly ToppingId[], snap: boolean): void {
+    if (this.pizzaPhysics) {
+      const dropMode: PizzaDropMode = this.state.pizzaDropMode || 'toss';
+      let spawnedForSnap = false;
+
+      for (let i = 0; i < this.pizzaRig.slots.length; i++) {
+        const slot = this.pizzaRig.slots[i];
+        const nextTopping = (toppingIds[i] as PizzaToppingId | undefined) ?? null;
+
+        if (nextTopping) {
+          const changed =
+            slot.toppingId !== nextTopping ||
+            !slot.visible ||
+            !this.pizzaPhysics.hasSlot(i);
+          this.pizzaRig.setSlotTopping(i, nextTopping);
+          slot.visible = true;
+          slot.progress = 1;
+          slot.group.visible = true;
+
+          if (snap || changed) {
+            const throwAngle = this.nextLocalThrowAngle();
+            this.pizzaPhysics.spawnSlot(
+              i,
+              nextTopping,
+              slot.spots,
+              snap ? 'settle' : dropMode,
+              throwAngle
+            );
+            if (snap) spawnedForSnap = true;
+          }
+        } else {
+          slot.visible = false;
+          slot.progress = 0;
+          this.pizzaPhysics.removeSlot(i);
+          this.pizzaRig.setSlotTopping(i, null);
+        }
+      }
+
+      if (snap && spawnedForSnap) {
+        this.pizzaPhysics.fastForward(100);
+      }
+      this.syncPhysicsToPizzaMeshes();
+      return;
+    }
+
+    // Fallback kinematic Bezier scatter while Rapier WASM loads (or if WASM is unavailable)
     for (let i = 0; i < this.pizzaRig.slots.length; i++) {
       const slot = this.pizzaRig.slots[i];
       const nextTopping = (toppingIds[i] as PizzaToppingId | undefined) ?? null;
@@ -686,6 +843,18 @@ export class CulinaryStage {
       }
     }
 
+    // Playful wooden-peel toss recoil when jostling pizza toppings
+    if (this.peelJostleTimer > 0) {
+      this.peelJostleTimer = Math.max(0, this.peelJostleTimer - dt);
+      const t = 1 - this.peelJostleTimer / 0.28;
+      const flick = Math.sin(t * Math.PI);
+      this.pizzaTurntable.position.y = flick * 0.13;
+      this.pizzaTurntable.rotation.x = -flick * 0.085;
+    } else if (this.pizzaTurntable.position.y !== 0 || this.pizzaTurntable.rotation.x !== 0) {
+      this.pizzaTurntable.position.y = 0;
+      this.pizzaTurntable.rotation.x = 0;
+    }
+
     // Hero Pizza Oven Slide-Out Animation: glides piping hot out of the brick oven on its wooden peel!
     if (this.heroMode && this.state.dish === 'pizza') {
       if (this.pizzaOvenSlideProgress < 1) {
@@ -723,7 +892,12 @@ export class CulinaryStage {
     }
 
     this.animateParfaitSlots(dt);
-    this.animatePizzaToppings(dt);
+    if (this.pizzaPhysics && this.pizzaTurntable.visible) {
+      this.pizzaPhysics.step(dt);
+      this.syncPhysicsToPizzaMeshes();
+    } else {
+      this.animatePizzaToppings(dt);
+    }
     this.heroEnv?.update(this.elapsedSec, this.state.dish);
     this.heroFlourish?.update(dt, this.elapsedSec, this.state.dish);
 
@@ -758,6 +932,10 @@ export class CulinaryStage {
   public dispose(): void {
     this.isDisposed = true;
     this.stopLoop();
+    this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
+    this.renderer.domElement.removeEventListener('pointerup', this.onPointerUpBound);
+    this.pizzaPhysics?.dispose();
+    this.pizzaPhysics = null;
     this.controls.dispose();
     this.parfaitRig.dispose();
     this.pizzaRig.dispose();

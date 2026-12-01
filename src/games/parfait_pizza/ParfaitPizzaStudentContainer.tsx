@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownToLine,
   ArrowRight,
   CheckCircle2,
   Edit3,
@@ -15,6 +16,7 @@ import {
   Send,
   Sparkles,
   Volume2,
+  Wind,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
@@ -48,6 +50,7 @@ import {
 import {
   CulinaryStage,
   type CameraPreset,
+  type PizzaDropMode,
   type StageMode,
   type StageState,
 } from './scene/CulinaryStage';
@@ -107,6 +110,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   const [pizzaToppings, setPizzaToppings] = useState<ToppingId[]>([]);
   const [isRotating, setIsRotating] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
+  const [pizzaDropMode, setPizzaDropMode] = useState<PizzaDropMode>('toss');
   const [hoverDish, setHoverDish] = useState<DishType | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -177,8 +181,9 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
       cameraPreset,
       hoverDish,
       studentName,
+      pizzaDropMode,
     }),
-    [stageMode, dish, selectedToppings, isRotating, cameraPreset, hoverDish, studentName]
+    [stageMode, dish, selectedToppings, isRotating, cameraPreset, hoverDish, studentName, pizzaDropMode]
   );
 
   useEffect(() => {
@@ -189,6 +194,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
       isStudentView: true,
       heroMode: false,
       isDarkTheme: isDark,
+      onPizzaJostled: () => soundEffects.playPopcornPop(),
     });
     stageRef.current = stage;
 
@@ -704,9 +710,9 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
         >
           <div ref={canvasHostRef} className="w-full h-full" />
 
-          {/* Floating Camera Controls over 3D canvas */}
+          {/* Floating Camera & Pizza Physics Controls over 3D canvas */}
           {stageMode !== 'select' && (
-            <div className="absolute bottom-3 left-3 flex items-center gap-1.5 z-10">
+            <div className="absolute bottom-3 left-3 flex items-center gap-1.5 z-10 flex-wrap">
               <button
                 type="button"
                 onClick={() => setIsRotating((r) => !r)}
@@ -733,6 +739,37 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                     : 'Top View'}
                 </span>
               </button>
+              {dish === 'pizza' && stageMode === 'customize' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setPizzaDropMode((m) => (m === 'toss' ? 'sprinkle' : 'toss'));
+                  }}
+                  className="h-9 px-3 rounded-xl bg-emerald-50/95 dark:bg-emerald-950/90 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs font-black flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                >
+                  {pizzaDropMode === 'toss' ? <Wind size={14} /> : <ArrowDownToLine size={14} />}
+                  <span>
+                    {pizzaDropMode === 'toss'
+                      ? isJa
+                        ? 'よこから'
+                        : 'Toss'
+                      : isJa
+                      ? 'うえから'
+                      : 'Drop'}
+                  </span>
+                </button>
+              )}
+              {dish === 'pizza' && selectedToppings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => stageRef.current?.jostlePizza()}
+                  className="h-9 px-3 rounded-xl bg-amber-400/95 hover:bg-amber-300 border border-amber-500 text-slate-950 text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 transition-transform whitespace-nowrap"
+                >
+                  <span>🍕</span>
+                  <span>{isJa ? 'シェイク！' : 'Shake!'}</span>
+                </button>
+              )}
             </div>
           )}
 

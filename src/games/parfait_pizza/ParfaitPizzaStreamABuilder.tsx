@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownToLine,
   Edit3,
   Eye,
   Minus,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Wind,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
@@ -30,6 +32,7 @@ import {
 import {
   CulinaryStage,
   type CameraPreset,
+  type PizzaDropMode,
   type StageState,
 } from './scene/CulinaryStage';
 
@@ -56,6 +59,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isRotating, setIsRotating] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
+  const [pizzaDropMode, setPizzaDropMode] = useState<PizzaDropMode>('toss');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Reset submitted state cleanly if teacher switches Parlor <-> Pizzeria
@@ -89,8 +93,9 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       isRotating,
       cameraPreset,
       hoverDish: null,
+      pizzaDropMode,
     }),
-    [isSubmitted, dish, selectedToppings, isRotating, cameraPreset]
+    [isSubmitted, dish, selectedToppings, isRotating, cameraPreset, pizzaDropMode]
   );
 
   // Mount clean Builder stage while customizing, and full Gourmet Hero stage (Parlor Counter / Brick-Oven Kitchen) when submitted!
@@ -106,6 +111,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       heroMode: isSubmitted,
       isDarkTheme: isDark,
       hidePennantFlag: true,
+      onPizzaJostled: () => soundEffects.playPopcornPop(),
     });
     stageRef.current = stage;
 
@@ -399,6 +405,50 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 </span>
               </button>
             </div>
+
+            {dish === 'pizza' && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setPizzaDropMode((m) => (m === 'toss' ? 'sprinkle' : 'toss'));
+                  }}
+                  className="h-9 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  title={
+                    isJa
+                      ? 'トッピングの投げ方を切りかえる'
+                      : 'Switch between Side Toss and Overhead Sprinkle'
+                  }
+                >
+                  {pizzaDropMode === 'toss' ? <Wind size={14} /> : <ArrowDownToLine size={14} />}
+                  <span>
+                    {pizzaDropMode === 'toss'
+                      ? isJa
+                        ? '横から投げる'
+                        : 'Side Toss'
+                      : isJa
+                      ? '上からパラパラ'
+                      : 'Overhead Drop'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedToppings.length === 0}
+                  onClick={() => stageRef.current?.jostlePizza()}
+                  className="h-9 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-40 text-amber-900 dark:text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
+                  title={
+                    isJa
+                      ? 'ピザをポンッとシェイク！（ピザをタップしてもOK）'
+                      : 'Give the pizza a chef toss! (You can also tap the pizza)'
+                  }
+                >
+                  <span>🍕</span>
+                  <span>{isJa ? 'シェイク！' : 'Toss Pie!'}</span>
+                </button>
+              </div>
+            )}
+
             {!validation.valid && (
               <p className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
                 {isJa
@@ -459,6 +509,17 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                   : 'Top View'}
               </span>
             </button>
+            {dish === 'pizza' && (
+              <button
+                type="button"
+                onClick={() => stageRef.current?.jostlePizza()}
+                className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 active:scale-95 transition-transform"
+                title={isJa ? 'ピザをシェイク！' : 'Toss Pizza!'}
+              >
+                <span>🍕</span>
+                <span className="hidden sm:inline">{isJa ? 'シェイク' : 'Toss'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

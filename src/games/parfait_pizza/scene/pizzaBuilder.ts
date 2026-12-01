@@ -9,10 +9,17 @@ import {
   type ScatterPieceSpec,
 } from './scatterMath';
 
+export interface FermatSpot {
+  x: number;
+  z: number;
+  angle: number;
+}
+
 export interface PizzaSlotHandle {
   slotIndex: number;
   toppingId: PizzaToppingId | null;
   group: THREE.Group;
+  spots: readonly [FermatSpot, FermatSpot, FermatSpot];
   visible: boolean;
   isEntering: boolean;
   progress: number;
@@ -22,6 +29,7 @@ export interface PizzaSlotHandle {
 
 export interface PizzaRig {
   root: THREE.Group;
+  cheeseMesh: THREE.Mesh;
   slots: PizzaSlotHandle[];
   setSlotTopping: (slotIndex: number, toppingId: PizzaToppingId | null) => void;
   dispose: () => void;
@@ -35,12 +43,6 @@ const PIZZA_SURFACE_Y = 0.275;
 const GOLDEN_ANGLE = 2.399963229728653;
 const SPOTS_PER_SLOT = 3;
 const TOTAL_FERMAT_SPOTS = MAX_PIZZA_TOPPINGS * SPOTS_PER_SLOT; // 30 non-overlapping spots
-
-interface FermatSpot {
-  x: number;
-  z: number;
-  angle: number;
-}
 
 // 30-spot Golden-Angle Fermat Spiral across the melted mozzarella disc (r = 0.31..1.23).
 // Minimum neighbor distance is ~0.41 units -> strictly larger than every topping piece (0.27..0.36),
@@ -257,6 +259,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       slotIndex: i,
       toppingId: null,
       group,
+      spots: getSpotsForSlot(i),
       visible: false,
       isEntering: true,
       progress: 0,
@@ -305,6 +308,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
 
   return {
     root,
+    cheeseMesh,
     slots,
     setSlotTopping,
     dispose: () => {
@@ -363,6 +367,7 @@ function createSharedPizzaSlotFactory(
       bevelSegments: 2,
     }),
   );
+  mushGeo.center();
   mushGeo.rotateX(-Math.PI / 2);
 
   // 3. Green peppers
@@ -492,6 +497,7 @@ function createSharedPizzaSlotFactory(
       bevelSegments: 2,
     }),
   );
+  potGeo.center();
   potGeo.rotateX(-Math.PI / 2);
 
   // 10. Sausage

@@ -11,6 +11,7 @@ import {
   ColorMeta,
   EigoStepTab,
   MissingRound,
+  NUMBERS,
   SHAPES,
   ShapeId,
   clampCount,
@@ -31,18 +32,17 @@ import {
   Eye,
   EyeOff,
   HelpCircle,
-  Minus,
   Palette,
-  Plus,
   RotateCcw,
   Shuffle,
-  Star,
   Volume2,
 } from 'lucide-react';
 
 interface EigoStepGameProps {
   onExit?: () => void;
 }
+
+type VocabTab = 'colors' | 'shapes' | 'numbers';
 
 const GOLD_GRADIENT =
   'linear-gradient(135deg, #FDE68A 0%, #F59E0B 45%, #D97706 75%, #92400E 100%)';
@@ -59,13 +59,11 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
   // Flat 4-tab navigation
   const [activeTab, setActiveTab] = useState<EigoStepTab>('colors');
 
-  // Colors & Shapes spotlight + 1-click What's Missing?
+  // Shared Spotlight + 1-click What's Missing? across Colors, Shapes & Numbers
   const [selectedColor, setSelectedColor] = useState<ColorId | null>(null);
   const [selectedShape, setSelectedShape] = useState<ShapeId | null>(null);
+  const [selectedNumber, setSelectedNumber] = useState<number | null>(null);
   const [missingRound, setMissingRound] = useState<MissingRound<string> | null>(null);
-
-  // Numbers (1-20)
-  const [numCount, setNumCount] = useState<number>(1);
 
   // Combo (unified Number + [Color] + Shape)
   const [includeColor, setIncludeColor] = useState<boolean>(true);
@@ -98,14 +96,22 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
     }
   }, []);
 
-  const switchTab = useCallback((nextTab: EigoStepTab) => {
-    setActiveTab(nextTab);
+  const clearVocabFocus = useCallback(() => {
     setSelectedColor(null);
     setSelectedShape(null);
+    setSelectedNumber(null);
     setMissingRound(null);
   }, []);
 
-  // --- Colors & Shapes Handlers ---
+  const switchTab = useCallback(
+    (nextTab: EigoStepTab) => {
+      setActiveTab(nextTab);
+      clearVocabFocus();
+    },
+    [clearVocabFocus]
+  );
+
+  // --- Spotlight Handlers ---
   const stepSpotlightColor = useCallback(
     (delta: number) => {
       if (!selectedColor) return;
@@ -128,42 +134,44 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
     [selectedShape, speakWord]
   );
 
+  const stepSpotlightNumber = useCallback(
+    (delta: number) => {
+      if (selectedNumber === null) return;
+      const idx = NUMBERS.indexOf(selectedNumber);
+      const next = NUMBERS[(idx + delta + NUMBERS.length) % NUMBERS.length];
+      setSelectedNumber(next);
+      speakWord(getNumberWord(next));
+    },
+    [selectedNumber, speakWord]
+  );
+
+  // --- What's Missing? Handlers (Colors, Shapes, Numbers) ---
   const startMissing = useCallback(
-    (pool: 'colors' | 'shapes', previousHidden?: string) => {
-      const items = pool === 'colors' ? COLORS.map((c) => c.id) : SHAPES.map((s) => s.id);
+    (pool: VocabTab, previousHidden?: string) => {
+      const items =
+        pool === 'colors'
+          ? COLORS.map((c) => c.id)
+          : pool === 'shapes'
+            ? SHAPES.map((s) => s.id)
+            : NUMBERS.map(String);
+
       setSelectedColor(null);
       setSelectedShape(null);
+      setSelectedNumber(null);
       if (!isMuted) soundEffects.playCardFlip();
-      setMissingRound(createMissingRound(items, Math.random, previousHidden));
+      // Keep 1-20 in natural order so Grade 1-2 students can count up and shout the missing English word
+      setMissingRound(createMissingRound(items, Math.random, previousHidden, pool !== 'numbers'));
     },
     [isMuted]
   );
 
   const revealMissing = useCallback(() => {
-    if (!missingRound || missingRound.revealed) return;
-    const pool = activeTab === 'colors' ? 'colors' : 'shapes';
+    if (!missingRound || missingRound.revealed || activeTab === 'combo') return;
     if (!isMuted) soundEffects.playReveal();
     fireCelebration(false);
-    speakWord(formatMissingReveal(missingRound.hiddenItem, pool));
+    speakWord(formatMissingReveal(missingRound.hiddenItem, activeTab));
     setMissingRound((prev) => (prev ? { ...prev, revealed: true } : prev));
   }, [activeTab, fireCelebration, isMuted, missingRound, speakWord]);
-
-  // --- Numbers Handlers ---
-  const selectNumber = useCallback(
-    (n: number) => {
-      const next = clampCount(n, 20);
-      setNumCount(next);
-      if (!isMuted) {
-        if (next % 5 === 0) soundEffects.playChime();
-        else soundEffects.playTick();
-      }
-      if (next === 10 || next === 20) {
-        fireCelebration(true);
-      }
-      speakWord(getNumberWord(next));
-    },
-    [fireCelebration, isMuted, speakWord]
-  );
 
   // --- Combo Handlers ---
   const updateCombo = useCallback(
@@ -203,33 +211,24 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       if (e.key === 'Escape') {
-        if (selectedColor || selectedShape || missingRound) {
+        if (selectedColor || selectedShape || selectedNumber !== null || missingRound) {
           e.preventDefault();
-          setSelectedColor(null);
-          setSelectedShape(null);
-          setMissingRound(null);
+          clearVocabFocus();
         }
         return;
       }
 
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
-        if (activeTab === 'colors') {
-          if (missingRound) {
-            if (!missingRound.revealed) revealMissing();
-            else startMissing('colors', missingRound.hiddenItem);
-          } else if (selectedColor) {
-            speakWord(selectedColor);
-          }
-        } else if (activeTab === 'shapes') {
-          if (missingRound) {
-            if (!missingRound.revealed) revealMissing();
-            else startMissing('shapes', missingRound.hiddenItem);
-          } else if (selectedShape) {
-            speakWord(selectedShape);
-          }
-        } else if (activeTab === 'numbers') {
-          speakWord(getNumberWord(numCount));
+        if (activeTab !== 'combo' && missingRound) {
+          if (!missingRound.revealed) revealMissing();
+          else startMissing(activeTab, missingRound.hiddenItem);
+        } else if (activeTab === 'colors' && selectedColor) {
+          speakWord(selectedColor);
+        } else if (activeTab === 'shapes' && selectedShape) {
+          speakWord(selectedShape);
+        } else if (activeTab === 'numbers' && selectedNumber !== null) {
+          speakWord(getNumberWord(selectedNumber));
         } else if (activeTab === 'combo') {
           if (comboHidden) revealCombo();
           else speakWord(activeComboPhrase);
@@ -239,14 +238,14 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
 
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault();
-        if (activeTab === 'colors') {
-          if (missingRound) startMissing('colors', missingRound.hiddenItem);
-          else if (selectedColor) stepSpotlightColor(1);
-        } else if (activeTab === 'shapes') {
-          if (missingRound) startMissing('shapes', missingRound.hiddenItem);
-          else if (selectedShape) stepSpotlightShape(1);
-        } else if (activeTab === 'numbers' && numCount < 20) {
-          selectNumber(numCount + 1);
+        if (activeTab !== 'combo' && missingRound) {
+          startMissing(activeTab, missingRound.hiddenItem);
+        } else if (activeTab === 'colors' && selectedColor) {
+          stepSpotlightColor(1);
+        } else if (activeTab === 'shapes' && selectedShape) {
+          stepSpotlightShape(1);
+        } else if (activeTab === 'numbers' && selectedNumber !== null) {
+          stepSpotlightNumber(1);
         } else if (activeTab === 'combo') {
           randomizeCombo();
         }
@@ -257,7 +256,7 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
         e.preventDefault();
         if (activeTab === 'colors' && selectedColor) stepSpotlightColor(-1);
         else if (activeTab === 'shapes' && selectedShape) stepSpotlightShape(-1);
-        else if (activeTab === 'numbers' && numCount > 1) selectNumber(numCount - 1);
+        else if (activeTab === 'numbers' && selectedNumber !== null) stepSpotlightNumber(-1);
       }
     };
 
@@ -266,33 +265,30 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
   }, [
     activeComboPhrase,
     activeTab,
+    clearVocabFocus,
     comboHidden,
     missingRound,
-    numCount,
     randomizeCombo,
     revealCombo,
     revealMissing,
-    selectNumber,
     selectedColor,
+    selectedNumber,
     selectedShape,
     speakWord,
     startMissing,
     stepSpotlightColor,
+    stepSpotlightNumber,
     stepSpotlightShape,
   ]);
 
   // --- Left Sidebar (Minimal, Context-Only) ---
   const sidebarContent = (
     <div className="flex flex-col gap-3 flex-1 min-h-0">
-      {(activeTab === 'colors' || activeTab === 'shapes') && (
+      {activeTab !== 'combo' && (
         <div className="space-y-2">
           <button
             type="button"
-            onClick={() => {
-              setMissingRound(null);
-              setSelectedColor(null);
-              setSelectedShape(null);
-            }}
+            onClick={clearVocabFocus}
             aria-pressed={!missingRound}
             className={`w-full h-11 px-3 rounded-xl text-xs font-black border transition cursor-pointer text-left truncate ${
               !missingRound
@@ -302,7 +298,9 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
           >
             {activeTab === 'colors'
               ? t('All 12 Colors', <><ruby>色<rt>いろ</rt></ruby> (12)</>)
-              : t('All 8 Shapes', <><ruby>形<rt>かたち</rt></ruby> (8)</>)}
+              : activeTab === 'shapes'
+                ? t('All 8 Shapes', <><ruby>形<rt>かたち</rt></ruby> (8)</>)
+                : t('Numbers 1–20', <><ruby>数<rt>かず</rt></ruby> (1–20)</>)}
           </button>
 
           <button
@@ -323,35 +321,9 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
         </div>
       )}
 
-      {activeTab === 'numbers' && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1">
-            {t('Pick a Number (1–20)', <><ruby>数<rt>かず</rt></ruby>をえらぶ (1–20)</>)}
-          </p>
-          <div className="grid grid-cols-5 gap-1.5">
-            {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => selectNumber(n)}
-                className={`h-9 rounded-lg text-xs font-black tabular-nums cursor-pointer transition ${
-                  numCount === n
-                    ? 'bg-blue-600 text-white shadow'
-                    : n % 5 === 0
-                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {activeTab === 'combo' && (
         <div className="space-y-3">
-          {/* Color ON/OFF toggle (replaces separate Stage 3 vs Stage 4) */}
+          {/* Color ON/OFF toggle */}
           <button
             type="button"
             onClick={() => {
@@ -454,9 +426,51 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
     </div>
   );
 
+  // --- Shared Spotlight Action Bar ---
+  const renderSpotlightActions = (
+    onPrev: () => void,
+    onSpeak: () => void,
+    onNext: () => void,
+    onClose: () => void
+  ) => (
+    <div className="flex items-center gap-2.5">
+      <button
+        type="button"
+        onClick={onPrev}
+        aria-label={t('Previous', '前へ')}
+        className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
+      >
+        <ChevronLeft size={22} />
+      </button>
+      <button
+        type="button"
+        onClick={onSpeak}
+        className="h-13 px-7 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-base flex items-center gap-2 cursor-pointer shadow-lg"
+      >
+        <Volume2 size={20} />
+        <span>{t('Speak', '発音する')}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onNext}
+        aria-label={t('Next', '次へ')}
+        className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
+      >
+        <ChevronRight size={22} />
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="h-13 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm cursor-pointer"
+      >
+        {t('Show All', 'すべて表示')}
+      </button>
+    </div>
+  );
+
   // --- Bottom Action Bar ---
   const renderStageAction = () => {
-    if ((activeTab === 'colors' || activeTab === 'shapes') && missingRound) {
+    if (activeTab !== 'combo' && missingRound) {
       return (
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {!missingRound.revealed ? (
@@ -490,111 +504,29 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
     }
 
     if (activeTab === 'colors' && selectedColor) {
-      return (
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => stepSpotlightColor(-1)}
-            aria-label={t('Previous color', '前の色')}
-            className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
-          >
-            <ChevronLeft size={22} />
-          </button>
-          <button
-            type="button"
-            onClick={() => speakWord(selectedColor)}
-            className="h-13 px-7 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-base flex items-center gap-2 cursor-pointer shadow-lg"
-          >
-            <Volume2 size={20} />
-            <span>{t('Speak', '発音する')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => stepSpotlightColor(1)}
-            aria-label={t('Next color', '次の色')}
-            className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
-          >
-            <ChevronRight size={22} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedColor(null)}
-            className="h-13 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm cursor-pointer"
-          >
-            {t('Show All', 'すべて表示')}
-          </button>
-        </div>
+      return renderSpotlightActions(
+        () => stepSpotlightColor(-1),
+        () => speakWord(selectedColor),
+        () => stepSpotlightColor(1),
+        () => setSelectedColor(null)
       );
     }
 
     if (activeTab === 'shapes' && selectedShape) {
-      return (
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => stepSpotlightShape(-1)}
-            aria-label={t('Previous shape', '前の形')}
-            className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
-          >
-            <ChevronLeft size={22} />
-          </button>
-          <button
-            type="button"
-            onClick={() => speakWord(selectedShape)}
-            className="h-13 px-7 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-base flex items-center gap-2 cursor-pointer shadow-lg"
-          >
-            <Volume2 size={20} />
-            <span>{t('Speak', '発音する')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => stepSpotlightShape(1)}
-            aria-label={t('Next shape', '次の形')}
-            className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
-          >
-            <ChevronRight size={22} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedShape(null)}
-            className="h-13 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm cursor-pointer"
-          >
-            {t('Show All', 'すべて表示')}
-          </button>
-        </div>
+      return renderSpotlightActions(
+        () => stepSpotlightShape(-1),
+        () => speakWord(selectedShape),
+        () => stepSpotlightShape(1),
+        () => setSelectedShape(null)
       );
     }
 
-    if (activeTab === 'numbers') {
-      return (
-        <div className="flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => selectNumber(numCount - 1)}
-            disabled={numCount <= 1}
-            aria-label={t('Count down', 'へらす')}
-            className="h-13 w-13 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
-          >
-            <Minus size={22} />
-          </button>
-          <button
-            type="button"
-            onClick={() => speakWord(getNumberWord(numCount))}
-            className="h-13 px-7 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-black text-base flex items-center gap-2 cursor-pointer border border-slate-700"
-          >
-            <Volume2 size={20} className="text-sky-400" />
-            <span>{t('Speak', '発音する')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => selectNumber(numCount + 1)}
-            disabled={numCount >= 20}
-            className="h-13 px-7 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-base flex items-center gap-2 disabled:opacity-40 cursor-pointer shadow-lg"
-          >
-            <Plus size={20} />
-            <span>{t('Count Up (+1)', 'つぎ (+1)')}</span>
-          </button>
-        </div>
+    if (activeTab === 'numbers' && selectedNumber !== null) {
+      return renderSpotlightActions(
+        () => stepSpotlightNumber(-1),
+        () => speakWord(getNumberWord(selectedNumber)),
+        () => stepSpotlightNumber(1),
+        () => setSelectedNumber(null)
       );
     }
 
@@ -647,8 +579,15 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
 
   // --- Main Stage Content ---
   const renderStageBody = () => {
-    // WHAT'S MISSING? (for Colors or Shapes)
-    if ((activeTab === 'colors' || activeTab === 'shapes') && missingRound) {
+    // WHAT'S MISSING? (for Colors, Shapes, or Numbers)
+    if (activeTab !== 'combo' && missingRound) {
+      const gridClass =
+        activeTab === 'numbers'
+          ? 'grid-cols-4 sm:grid-cols-5 gap-2.5 sm:gap-3'
+          : activeTab === 'colors'
+            ? 'grid-cols-3 sm:grid-cols-4 gap-3 sm:gap-4'
+            : 'grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4';
+
       return (
         <div className="flex-1 w-full flex flex-col justify-center gap-3 min-h-0">
           <h2 className="text-center text-2xl sm:text-3xl font-black text-white">
@@ -661,11 +600,7 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
             )}
           </h2>
 
-          <div
-            className={`flex-1 grid gap-3 sm:gap-4 max-w-5xl w-full mx-auto ${
-              activeTab === 'colors' ? 'grid-cols-3 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'
-            }`}
-          >
+          <div className={`flex-1 grid ${gridClass} max-w-5xl w-full mx-auto`}>
             {missingRound.items.map((item, idx) => {
               const isMissing = idx === missingRound.hiddenIndex;
               if (isMissing && !missingRound.revealed) {
@@ -674,10 +609,16 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
                     key={`hidden-${idx}`}
                     type="button"
                     onClick={revealMissing}
-                    className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl border-4 border-dashed border-amber-400 bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer transition"
+                    className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl border-4 border-dashed border-amber-400 bg-amber-500/15 hover:bg-amber-500/25 cursor-pointer transition"
                   >
-                    <HelpCircle className="w-16 h-16 sm:w-20 sm:h-20 text-amber-400" />
-                    <span className="text-xl sm:text-2xl font-black text-amber-300">
+                    <HelpCircle
+                      className={
+                        activeTab === 'numbers'
+                          ? 'w-11 h-11 sm:w-14 sm:h-14 text-amber-400'
+                          : 'w-16 h-16 sm:w-20 sm:h-20 text-amber-400'
+                      }
+                    />
+                    <span className="text-lg sm:text-xl font-black text-amber-300">
                       {t('Missing!', 'どれ？')}
                     </span>
                   </button>
@@ -685,6 +626,27 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
               }
 
               const justRevealed = isMissing && missingRound.revealed;
+
+              if (activeTab === 'numbers') {
+                const n = Number(item);
+                return (
+                  <div
+                    key={n}
+                    className={`flex flex-col items-center justify-center gap-0.5 p-2 rounded-2xl border-4 ${
+                      justRevealed
+                        ? 'border-emerald-400 bg-emerald-50 shadow-xl scale-[1.03]'
+                        : 'border-slate-300 bg-slate-100'
+                    }`}
+                  >
+                    <span className="text-3xl sm:text-5xl font-black text-blue-600 tabular-nums leading-none">
+                      {n}
+                    </span>
+                    <span className="text-sm sm:text-lg font-black text-slate-900">
+                      {getNumberWord(n)}
+                    </span>
+                  </div>
+                );
+              }
 
               if (activeTab === 'shapes') {
                 const sId = item as ShapeId;
@@ -831,57 +793,47 @@ export const EigoStepGame: React.FC<EigoStepGameProps> = ({ onExit }) => {
       );
     }
 
-    // TAB 3: NUMBERS (1-20)
+    // TAB 3: NUMBERS (1-20 Grid + Spotlight)
     if (activeTab === 'numbers') {
-      const firstTen = Math.min(numCount, 10);
-      const secondTen = Math.max(0, numCount - 10);
-
-      const renderDot = (num: number) => {
-        const isMilestone = num % 5 === 0;
+      if (selectedNumber !== null) {
         return (
-          <div
-            key={num}
-            className={`relative w-12 h-12 sm:w-15 sm:h-15 xl:w-16 xl:h-16 rounded-full flex items-center justify-center font-black text-xl sm:text-2xl tabular-nums ${
-              isMilestone
-                ? 'bg-amber-400 border-4 border-amber-200 text-slate-950 shadow-lg scale-105'
-                : 'bg-blue-600 border-4 border-blue-400 text-white'
-            }`}
-          >
-            {num}
-            {isMilestone && (
-              <Star
-                size={14}
-                className="absolute -top-2 -right-2 text-amber-300 fill-amber-300 drop-shadow"
-              />
-            )}
+          <div className="flex-1 w-full flex flex-col items-center justify-center gap-6">
+            <button
+              type="button"
+              onClick={() => speakWord(getNumberWord(selectedNumber))}
+              className="w-64 h-64 sm:w-76 sm:h-76 rounded-3xl bg-slate-100 border-4 border-slate-300 shadow-2xl flex items-center justify-center cursor-pointer transition hover:scale-105"
+            >
+              <span className="text-[8.5rem] sm:text-[10.5rem] font-black text-blue-600 tabular-nums leading-none">
+                {selectedNumber}
+              </span>
+            </button>
+            <p className="font-black text-6xl sm:text-8xl text-white tracking-tight">
+              {getNumberWord(selectedNumber)}
+            </p>
           </div>
         );
-      };
+      }
 
       return (
-        <div
-          className="flex-1 w-full flex flex-col items-center justify-center gap-4 min-h-0 cursor-pointer"
-          onClick={() => speakWord(getNumberWord(numCount))}
-        >
-          <div className="flex flex-wrap items-baseline justify-center gap-5 sm:gap-8">
-            <span className="text-7xl sm:text-8xl xl:text-9xl font-black text-sky-400 tabular-nums leading-none">
-              {numCount}
-            </span>
-            <span className="text-4xl sm:text-6xl xl:text-7xl font-black text-white">
-              {getNumberWord(numCount)}
-            </span>
-          </div>
-
-          <div className="w-full max-w-3xl p-4 sm:p-6 rounded-3xl bg-slate-900/90 border-2 border-slate-700 space-y-3">
-            <div className="grid grid-cols-5 gap-3 sm:gap-4 justify-items-center">
-              {Array.from({ length: firstTen }, (_, i) => renderDot(i + 1))}
-            </div>
-            {secondTen > 0 && (
-              <div className="pt-3 border-t border-slate-700/80 grid grid-cols-5 gap-3 sm:gap-4 justify-items-center">
-                {Array.from({ length: secondTen }, (_, i) => renderDot(i + 11))}
-              </div>
-            )}
-          </div>
+        <div className="flex-1 w-full grid grid-cols-4 sm:grid-cols-5 gap-2.5 sm:gap-3 max-w-5xl mx-auto py-1">
+          {NUMBERS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => {
+                setSelectedNumber(n);
+                speakWord(getNumberWord(n));
+              }}
+              className="group flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-slate-100 border-2 border-slate-300 hover:border-blue-500 transition cursor-pointer"
+            >
+              <span className="text-4xl sm:text-5xl font-black text-blue-600 tabular-nums leading-none transition-transform group-hover:scale-105">
+                {n}
+              </span>
+              <span className="text-sm sm:text-lg font-black text-slate-900">
+                {getNumberWord(n)}
+              </span>
+            </button>
+          ))}
         </div>
       );
     }

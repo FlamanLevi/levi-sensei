@@ -52,6 +52,7 @@ test('formats singular, plural, and missing reveal phrases with proper articles'
   assert.equal(formatMissingReveal('oval', 'shapes'), "It's an oval!");
   assert.equal(formatMissingReveal('star', 'shapes'), "It's a star!");
   assert.equal(formatMissingReveal('red', 'colors'), "It's red!");
+  assert.equal(formatMissingReveal('14', 'numbers'), "It's fourteen!");
 });
 
 test('clamps numbers cleanly between 1 and 20', () => {
@@ -62,7 +63,7 @@ test('clamps numbers cleanly between 1 and 20', () => {
   assert.equal(getNumberWord(25), 'twenty');
 });
 
-test('createMissingRound shuffles items and avoids repeating the previous hidden item', () => {
+test('createMissingRound supports shuffled and ordered pools without immediate repeat', () => {
   const list = ['circle', 'oval', 'square', 'star'] as const;
   let seed = 0.42;
   const rng = () => {
@@ -75,6 +76,12 @@ test('createMissingRound shuffles items and avoids repeating the previous hidden
   assert.notEqual(round.hiddenItem, 'circle');
   assert.equal(round.items[round.hiddenIndex], round.hiddenItem);
   assert.equal(round.items.length, list.length);
+
+  const orderedNumbers = ['1', '2', '3', '4', '5'];
+  const numRound = createMissingRound(orderedNumbers, rng, '2', false);
+  assert.deepEqual(numRound.items, orderedNumbers);
+  assert.notEqual(numRound.hiddenItem, '2');
+  assert.equal(numRound.items[numRound.hiddenIndex], numRound.hiddenItem);
 });
 
 test('generateRandomCombo respects color toggle and avoids immediate phrase repeat', () => {

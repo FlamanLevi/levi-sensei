@@ -90,6 +90,8 @@ export const NUMBER_WORDS: Record<number, string> = {
   20: 'twenty',
 };
 
+export const NUMBERS: readonly number[] = Array.from({ length: 20 }, (_, i) => i + 1);
+
 export function getColorMeta(id: ColorId): ColorMeta {
   return COLORS.find((c) => c.id === id) ?? COLORS[0];
 }
@@ -122,10 +124,16 @@ export function formatComboPhrase(count: number, color: ColorId, shape: ShapeId)
   return `${getNumberWord(clamped)} ${color} ${noun}`;
 }
 
-export function formatMissingReveal(item: string, pool: 'shapes' | 'colors'): string {
+export function formatMissingReveal(
+  item: string,
+  pool: 'colors' | 'shapes' | 'numbers'
+): string {
   if (pool === 'shapes') {
     const meta = getShapeMeta(item as ShapeId);
     return `It's ${meta.article} ${meta.singular}!`;
+  }
+  if (pool === 'numbers') {
+    return `It's ${getNumberWord(Number(item))}!`;
   }
   return `It's ${item}!`;
 }
@@ -151,23 +159,24 @@ export function shuffleList<T>(items: readonly T[], rng: () => number = Math.ran
 export function createMissingRound<T extends string>(
   items: readonly T[],
   rng: () => number = Math.random,
-  previousHidden?: T
+  previousHidden?: T,
+  shuffle = true
 ): MissingRound<T> {
   if (items.length === 0) {
     throw new Error('Cannot create missing round with zero items');
   }
-  const shuffled = shuffleList(items, rng);
-  const candidateIndices = shuffled
-    .map((it, idx) => (it !== previousHidden || shuffled.length === 1 ? idx : -1))
+  const boardItems = shuffle ? shuffleList(items, rng) : [...items];
+  const candidateIndices = boardItems
+    .map((it, idx) => (it !== previousHidden || boardItems.length === 1 ? idx : -1))
     .filter((idx) => idx >= 0);
 
   const hiddenIndex =
     candidateIndices[Math.min(candidateIndices.length - 1, Math.floor(rng() * candidateIndices.length))] ?? 0;
 
   return {
-    items: shuffled,
+    items: boardItems,
     hiddenIndex,
-    hiddenItem: shuffled[hiddenIndex],
+    hiddenItem: boardItems[hiddenIndex],
     revealed: false,
   };
 }

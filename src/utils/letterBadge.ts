@@ -1,4 +1,8 @@
-import { MEXT_LETTER_GLYPHS, MEXT_LETTER_METRICS } from './mextGlyphPaths';
+import {
+  getLetterViewBox,
+  MEXT_LETTER_GLYPHS,
+  MEXT_LETTER_METRICS,
+} from './mextGlyphPaths';
 import { getLetterGuideMode, LetterGuideMode } from './glyphPreferences';
 
 /**
@@ -17,6 +21,7 @@ export function getLetterValue(text?: string | null): string | null {
 export interface LetterSvgOptions {
   guideMode?: LetterGuideMode;
   inkColor?: string;
+  uniformScale?: boolean;
 }
 
 /**
@@ -31,11 +36,8 @@ export function buildLetterSvg(
 
   const guideMode = options.guideMode ?? getLetterGuideMode();
   const inkColor = options.inkColor ?? '#111827';
+  const viewBox = getLetterViewBox(letter, guideMode, options.uniformScale ?? false);
   const {
-    viewBoxX,
-    viewBoxY,
-    viewBoxWidth,
-    viewBoxHeight,
     strokeWidth,
     line1Cap,
     line2Mid,
@@ -65,7 +67,7 @@ export function buildLetterSvg(
     )
     .join('');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}">${guidesMarkup}<g fill="none" stroke="${inkColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${pathsMarkup}</g>${dotsMarkup}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${guidesMarkup}<g fill="none" stroke="${inkColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${pathsMarkup}</g>${dotsMarkup}</svg>`;
 }
 
 /**

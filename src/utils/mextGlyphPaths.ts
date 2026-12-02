@@ -6,38 +6,67 @@
  * textbook letterforms inside both inline React SVGs and <img src="data:image/svg+xml,...">
  * across iPads, Windows Dynabooks, Android tablets, and 16:9 classroom projectors.
  *
- * Enlarged Classroom MEXT 4-Line Coordinate System (Letters: viewBox 0 3 100 92):
- *   - Line 1 (Cap / Ascender Line):  y = 8
- *   - Line 2 (Midline / x-height):   y = 33  (ascender band = 25)
- *   - Line 3 (Signature Baseline):   y = 68  (x-height band = 35 -> authentic 58% MEXT ratio!)
- *   - Line 4 (Descender Line):       y = 91  (descender band = 23)
+ * Enlarged Classroom MEXT 4-Line Coordinate System (Letters):
+ *   - Line 1 (Cap / Ascender Line):  y = 6
+ *   - Line 2 (Midline / x-height):   y = 28  (ascender band = 22)
+ *   - Line 3 (Signature Baseline):   y = 70  (x-height band = 42 -> generous 66% classroom ratio!)
+ *   - Line 4 (Descender Line):       y = 92  (descender band = 22)
  *
- * Stroke width = 6.4 (radius = 3.2):
- *   - Flat cap centers sit at CAP = 11.2   -> outer ink edge at 8.0 (Line 1)
- *   - Flat x-height centers at MID = 36.2  -> outer ink edge at 33.0 (Line 2)
- *   - Flat baseline centers at BASE = 64.8 -> outer ink edge flush on 68.0 (Line 3)
- *   - Descender centers at DESC = 87.8     -> outer ink edge at 91.0 (Line 4)
+ * Stroke width = 7.0 (radius = 3.5):
+ *   - Flat cap centers sit at CAP = 9.5    -> outer ink edge at 6.0 (Line 1)
+ *   - Flat x-height centers at MID = 31.5  -> outer ink edge at 28.0 (Line 2)
+ *   - Flat baseline centers at BASE = 66.5 -> outer ink edge flush on 70.0 (Line 3)
+ *   - Descender centers at DESC = 88.5     -> outer ink edge at 92.0 (Line 4)
  *
- * Pedagogical Hallmarks:
- *   - Authentic circular single-story lowercase 'a' and 'g'
- *   - Clear top & bottom bars on uppercase 'I' (distinct from lowercase 'l' and digit '1')
- *   - Clean straight lowercase 'l', curved-foot 't', textbook hooked 'f', 'j', 'q', diagonal 'y'
- *   - Bold borderless schoolbook digits '0'-'9' filling 91% of vertical viewBox height
+ * Smart Mode Framing (getLetterViewBox):
+ *   - In 4-line mode (or uniformScale comparison), uses full 4-line frame `2 2 96 94`
+ *     so all 52 letters lock to an identical shared baseline.
+ *   - In `none` / `baseline` modes (where no 4th descender line is drawn), trims unused
+ *     empty descender air below the baseline on non-descenders (`2 2 96 73`) so uppercase
+ *     letters fill ~87% of the card (matching numbers!) and lowercase x-height letters fill
+ *     ~58% while staying unambiguously shorter than uppercase. Descenders (`g, j, p, q, y`)
+ *     trim only unused upper air (`2 12 96 84`) so their bodies and tails stay bold & clear.
  */
 
+import type { LetterGuideMode } from './glyphPreferences';
+
 export const MEXT_LETTER_METRICS = {
-  viewBoxX: 0,
-  viewBoxY: 3,
-  viewBoxWidth: 100,
-  viewBoxHeight: 92,
-  strokeWidth: 6.4,
-  line1Cap: 8,
-  line2Mid: 33,
-  line3Base: 68,
-  line4Desc: 91,
-  guideX1: 4,
-  guideX2: 96,
+  viewBoxX: 2,
+  viewBoxY: 2,
+  viewBoxWidth: 96,
+  viewBoxHeight: 94,
+  strokeWidth: 7.0,
+  line1Cap: 6,
+  line2Mid: 28,
+  line3Base: 70,
+  line4Desc: 92,
+  guideX1: 5,
+  guideX2: 95,
 } as const;
+
+const DESCENDER_LETTERS = new Set(['g', 'j', 'p', 'q', 'y']);
+
+/**
+ * Returns the optimal SVG viewBox for a letter + guide mode.
+ * Set `uniformScale = true` (e.g., side-by-side Uppercase vs Lowercase comparison)
+ * to lock every letter to the exact same vertical scale and baseline elevation.
+ */
+export function getLetterViewBox(
+  letter: string,
+  guideMode: LetterGuideMode,
+  uniformScale = false
+): string {
+  if (uniformScale || guideMode === 'four_line') {
+    return `${MEXT_LETTER_METRICS.viewBoxX} ${MEXT_LETTER_METRICS.viewBoxY} ${MEXT_LETTER_METRICS.viewBoxWidth} ${MEXT_LETTER_METRICS.viewBoxHeight}`;
+  }
+  if (DESCENDER_LETTERS.has(letter)) {
+    // Descenders (g, j, p, q, y) have no cap-height ascender (j dot sits at y=16.5)
+    return '2 11 96 85';
+  }
+  // Uppercase A-Z and non-descender lowercase: trim unused space below the baseline
+  // so A-Z fills ~87% of card height (matching numbers) and a/z fills ~57% (clearly lowercase).
+  return '2 2 96 73';
+}
 
 export interface LetterGlyphDef {
   /** Stroke paths drawn with fill="none" stroke-linecap="round" stroke-linejoin="round" */
@@ -63,317 +92,317 @@ export const MEXT_DIGIT_METRICS = {
 } as const;
 
 // Helper coordinates (documented for maintainability):
-// Stroke = 6.4 (R = 3.2):
-// CAP = 11.2, MID = 36.2, BASE = 64.8, DESC = 87.8
-// Center X = 50, Uppercase center Y = 38.0 (height 53.6)
-// Lowercase bowl center Y = 50.5 (height 28.6 -> ~28.6 diameter circular bowls!)
+// Stroke = 7.0 (R = 3.5):
+// CAP = 9.5, MID = 31.5, BASE = 66.5, DESC = 88.5
+// Center X = 50, Uppercase center Y = 38.0 (height 57.0)
+// Lowercase bowl center Y = 49.0 (height 35.0 -> ~34.5 diameter circular bowls!)
 
 export const MEXT_LETTER_GLYPHS: Record<string, LetterGlyphDef> = {
   // =========================================================================
-  // UPPERCASE A - Z (Cap Line 8 -> Baseline 68, tall bold classroom scale)
+  // UPPERCASE A - Z (Cap Line 6 -> Baseline 70, bold full-card presence)
   // =========================================================================
   A: {
     paths: [
-      'M 25.5 64.8 L 50 11.2 L 74.5 64.8',
-      'M 33.5 49 L 66.5 49',
+      'M 23.5 66.5 L 50 9.5 L 76.5 66.5',
+      'M 32 49.5 L 68 49.5',
     ],
   },
   B: {
     paths: [
-      'M 30 11.2 L 30 64.8',
-      'M 30 11.2 L 52.5 11.2 C 63.5 11.2 68.5 16.5 68.5 23.8 C 68.5 31 63 36.5 52 36.5 L 30 36.5',
-      'M 30 36.5 L 55 36.5 C 66.8 36.5 72.5 42.2 72.5 50.8 C 72.5 59.4 66.5 64.8 54.5 64.8 L 30 64.8',
+      'M 28.5 9.5 L 28.5 66.5',
+      'M 28.5 9.5 L 52.5 9.5 C 64.5 9.5 69.8 15 69.8 22.8 C 69.8 30.6 64 36.2 52 36.2 L 28.5 36.2',
+      'M 28.5 36.2 L 55.5 36.2 C 68 36.2 74 42.2 74 51.4 C 74 60.6 67.5 66.5 55 66.5 L 28.5 66.5',
     ],
   },
   C: {
     paths: [
-      'M 72 20 C 67.5 13.5 60 10.6 51 10.6 C 34.8 10.6 25 22 25 38 C 25 54 34.8 65.4 51 65.4 C 60.2 65.4 67.8 62 72.2 55.2',
+      'M 73.5 19 C 68.8 12 60.8 8.8 51.2 8.8 C 33.8 8.8 23.5 20.8 23.5 38 C 23.5 55.2 33.8 67.2 51.2 67.2 C 61 67.2 69 63.6 73.8 56.5',
     ],
   },
   D: {
     paths: [
-      'M 29 11.2 L 29 64.8',
-      'M 29 11.2 L 47 11.2 C 64.2 11.2 73.5 21.5 73.5 38 C 73.5 54.5 64.2 64.8 47 64.8 L 29 64.8',
+      'M 27.5 9.5 L 27.5 66.5',
+      'M 27.5 9.5 L 47 9.5 C 65.2 9.5 75 20.4 75 38 C 75 55.6 65.2 66.5 47 66.5 L 27.5 66.5',
     ],
   },
   E: {
     paths: [
-      'M 69.5 11.2 L 31 11.2 L 31 64.8 L 70.5 64.8',
-      'M 31 37 L 64 37',
+      'M 71 9.5 L 29.5 9.5 L 29.5 66.5 L 72 66.5',
+      'M 29.5 37 L 65 37',
     ],
   },
   F: {
     paths: [
-      'M 70 11.2 L 32 11.2 L 32 64.8',
-      'M 32 37.5 L 64 37.5',
+      'M 71.5 9.5 L 30.5 9.5 L 30.5 66.5',
+      'M 30.5 37.5 L 65 37.5',
     ],
   },
   G: {
     paths: [
-      'M 72 19.5 C 67.5 13.2 60.2 10.6 51.2 10.6 C 34.8 10.6 25 22 25 38 C 25 54 34.8 65.4 51.5 65.4 C 62.5 65.4 70.5 60.5 74 53 L 74 40 L 54.5 40',
+      'M 73.5 18.5 C 68.8 11.8 61 8.8 51.2 8.8 C 33.8 8.8 23.5 20.8 23.5 38 C 23.5 55.2 33.8 67.2 51.8 67.2 C 63.5 67.2 71.8 62 75.5 54 L 75.5 40 L 54.5 40',
     ],
   },
   H: {
     paths: [
-      'M 28.5 11.2 L 28.5 64.8',
-      'M 71.5 11.2 L 71.5 64.8',
-      'M 28.5 37.5 L 71.5 37.5',
+      'M 27 9.5 L 27 66.5',
+      'M 73 9.5 L 73 66.5',
+      'M 27 37.5 L 73 37.5',
     ],
   },
   // Classic MEXT serif-barred uppercase I (unmistakable from l and 1)
   I: {
     paths: [
-      'M 36 11.2 L 64 11.2',
-      'M 50 11.2 L 50 64.8',
-      'M 36 64.8 L 64 64.8',
+      'M 35 9.5 L 65 9.5',
+      'M 50 9.5 L 50 66.5',
+      'M 35 66.5 L 65 66.5',
     ],
   },
   J: {
     paths: [
-      'M 63 11.2 L 63 48 C 63 59 56.2 65.4 46 65.4 C 37.8 65.4 32.5 61 30 54.5',
+      'M 64 9.5 L 64 48.5 C 64 60.2 56.8 67.2 46 67.2 C 37.2 67.2 31.5 62.5 28.8 55.5',
     ],
   },
   K: {
     paths: [
-      'M 30.5 11.2 L 30.5 64.8',
-      'M 70 11.2 L 32 41.8',
-      'M 43 33.8 L 71.5 64.8',
+      'M 29 9.5 L 29 66.5',
+      'M 71.5 9.5 L 30.8 42',
+      'M 42.5 33.5 L 73 66.5',
     ],
   },
   L: {
     paths: [
-      'M 32 11.2 L 32 64.8 L 70 64.8',
+      'M 30.5 9.5 L 30.5 66.5 L 71.5 66.5',
     ],
   },
   M: {
     paths: [
-      'M 21 64.8 L 21 11.2 L 50 56.5 L 79 11.2 L 79 64.8',
+      'M 19.5 66.5 L 19.5 9.5 L 50 57.5 L 80.5 9.5 L 80.5 66.5',
     ],
   },
   N: {
     paths: [
-      'M 28 64.8 L 28 11.2 L 72 64.8 L 72 11.2',
+      'M 26.5 66.5 L 26.5 9.5 L 73.5 66.5 L 73.5 9.5',
     ],
   },
   O: {
     paths: [
-      'M 50 10.6 C 65.5 10.6 75 21.8 75 38 C 75 54.2 65.5 65.4 50 65.4 C 34.5 65.4 25 54.2 25 38 C 25 21.8 34.5 10.6 50 10.6 Z',
+      'M 50 8.8 C 66.5 8.8 76.5 20.6 76.5 38 C 76.5 55.4 66.5 67.2 50 67.2 C 33.5 67.2 23.5 55.4 23.5 38 C 23.5 20.6 33.5 8.8 50 8.8 Z',
     ],
   },
   P: {
     paths: [
-      'M 31.5 64.8 L 31.5 11.2 L 54 11.2 C 65.5 11.2 71.8 17.2 71.8 26.2 C 71.8 35.2 65.5 41 54 41 L 31.5 41',
+      'M 30 66.5 L 30 9.5 L 54.5 9.5 C 66.8 9.5 73.5 16 73.5 25.5 C 73.5 35 66.8 41.2 54.5 41.2 L 30 41.2',
     ],
   },
   Q: {
     paths: [
-      'M 50 10.6 C 65.2 10.6 74.5 21.8 74.5 38 C 74.5 54.2 65.2 65.4 50 65.4 C 34.8 65.4 25.5 54.2 25.5 38 C 25.5 21.8 34.8 10.6 50 10.6 Z',
-      'M 56.5 51.5 L 75 67.5',
+      'M 50 8.8 C 66.2 8.8 76 20.6 76 38 C 76 55.4 66.2 67.2 50 67.2 C 33.8 67.2 24 55.4 24 38 C 24 20.6 33.8 8.8 50 8.8 Z',
+      'M 57 52.5 L 76.5 68.5',
     ],
   },
   R: {
     paths: [
-      'M 31 64.8 L 31 11.2 L 53.5 11.2 C 65 11.2 70.8 17 70.8 25.8 C 70.8 34.5 65 40 53.5 40 L 31 40',
-      'M 51.5 40 L 72 64.8',
+      'M 29.5 66.5 L 29.5 9.5 L 54 9.5 C 66.2 9.5 72.5 15.8 72.5 25 C 72.5 34.2 66.2 40.2 54 40.2 L 29.5 40.2',
+      'M 51.5 40.2 L 73.5 66.5',
     ],
   },
   S: {
     paths: [
-      'M 69 19 C 65 13 58.2 10.6 50 10.6 C 37.5 10.6 30.2 16.2 30.2 24.4 C 30.2 32.4 36.8 35.8 49.5 38.2 C 63.5 40.8 71.2 44.8 71.2 53.4 C 71.2 61.2 63.2 65.4 50.5 65.4 C 40 65.4 32.5 62 28.5 55.2',
+      'M 70.5 18 C 66.2 11.5 59 8.8 50 8.8 C 36.8 8.8 29 14.8 29 23.5 C 29 32 36 35.6 49.5 38.2 C 64.5 41 72.8 45.2 72.8 54.4 C 72.8 62.8 64.2 67.2 50.5 67.2 C 39.2 67.2 31.2 63.6 27 56.2',
     ],
   },
   T: {
     paths: [
-      'M 24.5 11.2 L 75.5 11.2',
-      'M 50 11.2 L 50 64.8',
+      'M 23 9.5 L 77 9.5',
+      'M 50 9.5 L 50 66.5',
     ],
   },
   U: {
     paths: [
-      'M 29 11.2 L 29 45.8 C 29 58.5 37.5 65.4 50 65.4 C 62.5 65.4 71 58.5 71 45.8 L 71 11.2',
+      'M 27.5 9.5 L 27.5 46.2 C 27.5 59.8 36.8 67.2 50 67.2 C 63.2 67.2 72.5 59.8 72.5 46.2 L 72.5 9.5',
     ],
   },
   V: {
     paths: [
-      'M 25.5 11.2 L 50 64.8 L 74.5 11.2',
+      'M 24 9.5 L 50 66.5 L 76 9.5',
     ],
   },
   W: {
     paths: [
-      'M 18 11.2 L 32.5 64.8 L 50 19 L 67.5 64.8 L 82 11.2',
+      'M 16 9.5 L 31.5 66.5 L 50 18 L 68.5 66.5 L 84 9.5',
     ],
   },
   X: {
     paths: [
-      'M 28 11.2 L 72 64.8',
-      'M 72 11.2 L 28 64.8',
+      'M 26.5 9.5 L 73.5 66.5',
+      'M 73.5 9.5 L 26.5 66.5',
     ],
   },
   Y: {
     paths: [
-      'M 26 11.2 L 50 40 L 74 11.2',
-      'M 50 40 L 50 64.8',
+      'M 24.5 9.5 L 50 40 L 75.5 9.5',
+      'M 50 40 L 50 66.5',
     ],
   },
   Z: {
     paths: [
-      'M 28 11.2 L 72 11.2 L 28 64.8 L 72 64.8',
+      'M 26.5 9.5 L 73.5 9.5 L 26.5 66.5 L 73.5 66.5',
     ],
   },
 
   // =========================================================================
-  // LOWERCASE a - z (Authentic MEXT Single-Story Manuscript — Large 58% x-height!)
-  // Circular bowls: width ~29.2 vs height ~29.4 (center Y = 50.5, MID = 36.2, BASE = 64.8)
-  // Ascenders -> Line 1 = 8 (CAP 11.2), Descenders -> Line 4 = 91 (DESC 87.8)
+  // LOWERCASE a - z (Authentic MEXT Single-Story Manuscript — Bold 66% x-height!)
+  // Circular bowls: width ~35 vs height ~35.8 (center Y = 49.0, MID = 31.5, BASE = 66.5)
+  // Ascenders -> Line 1 = 6 (CAP 9.5), Descenders -> Line 4 = 92 (DESC 88.5)
   // =========================================================================
   a: {
     paths: [
-      'M 64.5 50.5 C 64.5 59.5 58.4 65.3 49.8 65.3 C 41.2 65.3 35.3 59.3 35.3 50.5 C 35.3 41.7 41.2 35.7 49.8 35.7 C 58.4 35.7 64.5 41.5 64.5 50.5 Z',
-      'M 64.5 36.2 L 64.5 64.8',
+      'M 67.5 49 C 67.5 60 60.2 67.1 49.8 67.1 C 39.4 67.1 32.5 59.8 32.5 49 C 32.5 38.2 39.4 30.9 49.8 30.9 C 60.2 30.9 67.5 38 67.5 49 Z',
+      'M 67.5 31.5 L 67.5 66.5',
     ],
   },
   b: {
     paths: [
-      'M 35.5 11.2 L 35.5 64.8',
-      'M 35.5 50.5 C 35.5 41.5 41.6 35.7 50.2 35.7 C 58.8 35.7 64.7 41.7 64.7 50.5 C 64.7 59.3 58.8 65.3 50.2 65.3 C 41.6 65.3 35.5 59.5 35.5 50.5',
+      'M 32.5 9.5 L 32.5 66.5',
+      'M 32.5 49 C 32.5 38 39.8 30.9 50.2 30.9 C 60.6 30.9 67.5 38.2 67.5 49 C 67.5 59.8 60.6 67.1 50.2 67.1 C 39.8 67.1 32.5 60 32.5 49',
     ],
   },
   c: {
     paths: [
-      'M 63.8 41.6 C 60.8 37.5 56 35.7 50.6 35.7 C 41.5 35.7 35.5 41.7 35.5 50.5 C 35.5 59.3 41.5 65.3 50.6 65.3 C 56.2 65.3 61 63.4 64.2 59',
+      'M 66.5 38.2 C 63 33.2 57.2 30.9 50.8 30.9 C 39.8 30.9 32.8 38.2 32.8 49 C 32.8 59.8 39.8 67.1 50.8 67.1 C 57.5 67.1 63.2 64.8 67 59.5',
     ],
   },
   d: {
     paths: [
-      'M 64.5 11.2 L 64.5 64.8',
-      'M 64.5 50.5 C 64.5 59.5 58.4 65.3 49.8 65.3 C 41.2 65.3 35.3 59.3 35.3 50.5 C 35.3 41.7 41.2 35.7 49.8 35.7 C 58.4 35.7 64.5 41.5 64.5 50.5',
+      'M 67.5 9.5 L 67.5 66.5',
+      'M 67.5 49 C 67.5 60 60.2 67.1 49.8 67.1 C 39.4 67.1 32.5 59.8 32.5 49 C 32.5 38.2 39.4 30.9 49.8 30.9 C 60.2 30.9 67.5 38 67.5 49',
     ],
   },
   e: {
     paths: [
-      'M 35.8 49.5 L 64.5 49.5 C 64.5 41.2 58.6 35.7 50.2 35.7 C 41.5 35.7 35.5 41.7 35.5 50.5 C 35.5 59.4 41.5 65.3 50.8 65.3 C 56.5 65.3 60.8 63.4 63.6 60',
+      'M 33.2 47.8 L 67.2 47.8 C 67.2 37.8 60.2 30.9 50.2 30.9 C 39.8 30.9 32.8 38.2 32.8 49 C 32.8 59.8 39.8 67.1 51 67.1 C 57.8 67.1 62.8 64.8 66.2 60.8',
     ],
   },
   f: {
     paths: [
-      'M 62.5 12.8 C 60 11 57 10.6 54.2 11.4 C 49.6 12.8 47.5 17 47.5 23 L 47.5 64.8',
-      'M 37 36.2 L 61 36.2',
+      'M 64 11.2 C 61.2 9.2 57.8 8.8 54.5 9.8 C 49.4 11.4 47 16.2 47 23 L 47 66.5',
+      'M 35 31.5 L 62.5 31.5',
     ],
   },
   g: {
     paths: [
-      'M 64.5 50.5 C 64.5 59.5 58.4 65.3 49.8 65.3 C 41.2 65.3 35.3 59.3 35.3 50.5 C 35.3 41.7 41.2 35.7 49.8 35.7 C 58.4 35.7 64.5 41.5 64.5 50.5 Z',
-      'M 64.5 36.2 L 64.5 75.5 C 64.5 84.2 58.2 88.2 49.8 88.2 C 42.8 88.2 38.2 85.6 36 81.8',
+      'M 67.5 49 C 67.5 60 60.2 67.1 49.8 67.1 C 39.4 67.1 32.5 59.8 32.5 49 C 32.5 38.2 39.4 30.9 49.8 30.9 C 60.2 30.9 67.5 38 67.5 49 Z',
+      'M 67.5 31.5 L 67.5 76.2 C 67.5 84.8 60.5 88.8 50.5 88.8 C 42.5 88.8 37.2 86.2 34.5 82.2',
     ],
   },
   h: {
     paths: [
-      'M 36 11.2 L 36 64.8',
-      'M 36 47.5 C 36.8 39.8 42.5 35.7 50.2 35.7 C 59 35.7 64 41 64 49.5 L 64 64.8',
+      'M 33.5 9.5 L 33.5 66.5',
+      'M 33.5 45.2 C 34.5 36 41.2 30.9 50.2 30.9 C 60.5 30.9 66.5 37.2 66.5 47.2 L 66.5 66.5',
     ],
   },
   i: {
     paths: [
-      'M 50 36.2 L 50 64.8',
+      'M 50 31.5 L 50 66.5',
     ],
-    dots: [{ cx: 50, cy: 21, r: 4.0 }],
+    dots: [{ cx: 50, cy: 17, r: 4.4 }],
   },
   j: {
     paths: [
-      'M 55.5 36.2 L 55.5 76 C 55.5 84.4 50.8 88.2 43.2 88.2 C 39.5 88.2 36.8 87.2 35 85.6',
+      'M 56.5 31.5 L 56.5 76.5 C 56.5 85 51.2 88.8 42.8 88.8 C 38.5 88.8 35.5 87.6 33.5 85.8',
     ],
-    dots: [{ cx: 55.5, cy: 21, r: 4.0 }],
+    dots: [{ cx: 56.5, cy: 17, r: 4.4 }],
   },
   k: {
     paths: [
-      'M 36.5 11.2 L 36.5 64.8',
-      'M 63.5 36.2 L 37.8 53',
-      'M 46.2 47.8 L 65 64.8',
+      'M 34 9.5 L 34 66.5',
+      'M 66 31.5 L 35.5 51.8',
+      'M 45.5 45.5 L 67.5 66.5',
     ],
   },
   l: {
     paths: [
-      'M 50 11.2 L 50 64.8',
+      'M 50 9.5 L 50 66.5',
     ],
   },
   m: {
     paths: [
-      'M 23.5 36.2 L 23.5 64.8',
-      'M 23.5 46.8 C 24.2 39.6 29.2 35.7 36.8 35.7 C 44.8 35.7 50 40.4 50 48.4 L 50 64.8',
-      'M 50 46.8 C 50.7 39.6 55.7 35.7 63.2 35.7 C 71.2 35.7 76.5 40.4 76.5 48.4 L 76.5 64.8',
+      'M 20.5 31.5 L 20.5 66.5',
+      'M 20.5 44.5 C 21.2 35.8 27 30.9 35.5 30.9 C 44.5 30.9 50 36.8 50 46.5 L 50 66.5',
+      'M 50 44.5 C 50.7 35.8 56.5 30.9 65 30.9 C 74 30.9 79.5 36.8 79.5 46.5 L 79.5 66.5',
     ],
   },
   n: {
     paths: [
-      'M 36 36.2 L 36 64.8',
-      'M 36 47.5 C 36.8 39.8 42.5 35.7 50.2 35.7 C 59 35.7 64 41 64 49.5 L 64 64.8',
+      'M 33.5 31.5 L 33.5 66.5',
+      'M 33.5 45.2 C 34.5 36 41.2 30.9 50.2 30.9 C 60.5 30.9 66.5 37.2 66.5 47.2 L 66.5 66.5',
     ],
   },
   o: {
     paths: [
-      'M 50 35.7 C 58.6 35.7 64.7 41.7 64.7 50.5 C 64.7 59.3 58.6 65.3 50 65.3 C 41.4 65.3 35.3 59.3 35.3 50.5 C 35.3 41.7 41.4 35.7 50 35.7 Z',
+      'M 50 30.9 C 60.5 30.9 67.5 38.2 67.5 49 C 67.5 59.8 60.5 67.1 50 67.1 C 39.5 67.1 32.5 59.8 32.5 49 C 32.5 38.2 39.5 30.9 50 30.9 Z',
     ],
   },
   p: {
     paths: [
-      'M 35.5 36.2 L 35.5 87.8',
-      'M 35.5 50.5 C 35.5 41.5 41.6 35.7 50.2 35.7 C 58.8 35.7 64.7 41.7 64.7 50.5 C 64.7 59.3 58.8 65.3 50.2 65.3 C 41.6 65.3 35.5 59.5 35.5 50.5',
+      'M 32.5 31.5 L 32.5 88.5',
+      'M 32.5 49 C 32.5 38 39.8 30.9 50.2 30.9 C 60.6 30.9 67.5 38.2 67.5 49 C 67.5 59.8 60.6 67.1 50.2 67.1 C 39.8 67.1 32.5 60 32.5 49',
     ],
   },
   q: {
     paths: [
-      'M 64.5 50.5 C 64.5 59.5 58.4 65.3 49.8 65.3 C 41.2 65.3 35.3 59.3 35.3 50.5 C 35.3 41.7 41.2 35.7 49.8 35.7 C 58.4 35.7 64.5 41.5 64.5 50.5 Z',
-      'M 64.5 36.2 L 64.5 87.8 L 71.5 81.2',
+      'M 67.5 49 C 67.5 60 60.2 67.1 49.8 67.1 C 39.4 67.1 32.5 59.8 32.5 49 C 32.5 38.2 39.4 30.9 49.8 30.9 C 60.2 30.9 67.5 38 67.5 49 Z',
+      'M 67.5 31.5 L 67.5 88.5 L 75.5 81.2',
     ],
   },
   r: {
     paths: [
-      'M 40.5 36.2 L 40.5 64.8',
-      'M 40.5 47.8 C 41.8 39.8 47.2 35.7 54.8 35.7 C 58.2 35.7 60.8 36.8 62.5 38.6',
+      'M 38.5 31.5 L 38.5 66.5',
+      'M 38.5 45.8 C 40 36 46.5 30.9 55.5 30.9 C 59.5 30.9 62.5 32.2 64.5 34.4',
     ],
   },
   s: {
     paths: [
-      'M 62.2 40.5 C 59.6 37.2 55.2 35.7 50 35.7 C 42.2 35.7 37.2 39.2 37.2 44 C 37.2 48.6 41.8 50 50.2 51.2 C 58.8 52.4 63.5 54.4 63.5 59.2 C 63.5 63.2 58 65.3 50.2 65.3 C 43.8 65.3 39 63.4 36.2 59.6',
+      'M 64.5 36.8 C 61.5 32.8 56.2 30.9 50 30.9 C 40.8 30.9 35 35.2 35 41 C 35 46.6 40.5 48.2 50.2 49.8 C 60.5 51.4 66 53.8 66 59.8 C 66 64.8 59.5 67.1 50.2 67.1 C 42.5 67.1 36.8 64.8 33.5 60.2',
     ],
   },
   t: {
     paths: [
-      'M 48 19.5 L 48 56 C 48 62 51.4 65.2 56.8 65.2 C 59.4 65.2 61.5 64.6 63 63.6',
-      'M 38 36.2 L 61 36.2',
+      'M 47.5 16.5 L 47.5 56 C 47.5 63.2 51.5 67 57.8 67 C 60.8 67 63.2 66.2 65 65',
+      'M 36 31.5 L 62.5 31.5',
     ],
   },
   u: {
     paths: [
-      'M 36 36.2 L 36 52.8 C 36 61.2 41.4 65.3 49.8 65.3 C 57.6 65.3 63.2 61 64 53.2',
-      'M 64 36.2 L 64 64.8',
+      'M 33.5 31.5 L 33.5 51.8 C 33.5 62 39.8 67.1 49.8 67.1 C 59 67.1 65.5 61.8 66.5 52.2',
+      'M 66.5 31.5 L 66.5 66.5',
     ],
   },
   v: {
     paths: [
-      'M 35.5 36.2 L 50 64.8 L 64.5 36.2',
+      'M 32.5 31.5 L 50 66.5 L 67.5 31.5',
     ],
   },
   w: {
     paths: [
-      'M 24 36.2 L 36.8 64.8 L 50 39.5 L 63.2 64.8 L 76 36.2',
+      'M 20.5 31.5 L 35 66.5 L 50 35.5 L 65 66.5 L 79.5 31.5',
     ],
   },
   x: {
     paths: [
-      'M 36.5 36.2 L 63.5 64.8',
-      'M 63.5 36.2 L 36.5 64.8',
+      'M 34 31.5 L 66 66.5',
+      'M 66 31.5 L 34 66.5',
     ],
   },
   y: {
     paths: [
-      'M 35.5 36.2 L 50 64.8',
-      'M 64.5 36.2 L 40.5 87.8',
+      'M 32.5 31.5 L 50 66.5',
+      'M 67.5 31.5 L 39.5 88.5',
     ],
   },
   z: {
     paths: [
-      'M 36.5 36.2 L 63.5 36.2 L 36.5 64.8 L 63.5 64.8',
+      'M 34 31.5 L 66 31.5 L 34 66.5 L 66 66.5',
     ],
   },
 };

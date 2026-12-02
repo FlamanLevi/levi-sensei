@@ -437,6 +437,7 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
                 <Letter
                   letter={currentPair.char}
                   adaptiveDark
+                  uniformScale
                   className="w-full h-full max-w-[min(46vw,620px)] max-h-[75dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
                 />
               </div>
@@ -471,6 +472,7 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
                 <Letter
                   letter={currentPair.charLower}
                   adaptiveDark
+                  uniformScale
                   className="w-full h-full max-w-[min(46vw,620px)] max-h-[75dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
                 />
               </div>

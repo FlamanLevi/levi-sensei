@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  getLetterViewBox,
   MEXT_LETTER_GLYPHS,
   MEXT_LETTER_METRICS,
 } from '@/utils/mextGlyphPaths';
@@ -21,6 +22,8 @@ export interface LetterProps {
   guideMode?: LetterGuideMode;
   /** When true, adapts black ink to white on dark-mode surfaces (bg-white dark:bg-slate-900). */
   adaptiveDark?: boolean;
+  /** When true, locks all 52 letters to the full 4-line vertical scale (ideal for side-by-side comparison). */
+  uniformScale?: boolean;
   className?: string;
 }
 
@@ -28,6 +31,7 @@ export const Letter: React.FC<LetterProps> = ({
   letter,
   guideMode: guideModeProp,
   adaptiveDark = false,
+  uniformScale = false,
   className = 'w-24 h-24',
 }) => {
   const { letterGuideMode } = useGlyphPreferences();
@@ -37,11 +41,8 @@ export const Letter: React.FC<LetterProps> = ({
 
   if (!valid || !glyph) return null;
 
+  const viewBox = getLetterViewBox(valid, guideMode, uniformScale);
   const {
-    viewBoxX,
-    viewBoxY,
-    viewBoxWidth,
-    viewBoxHeight,
     strokeWidth,
     line1Cap,
     line2Mid,
@@ -69,7 +70,7 @@ export const Letter: React.FC<LetterProps> = ({
 
   return (
     <svg
-      viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`}
+      viewBox={viewBox}
       className={`${inkClass} ${className}`.trim()}
       role="img"
       aria-label={`Letter ${valid}`}

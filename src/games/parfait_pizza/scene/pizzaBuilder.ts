@@ -43,6 +43,7 @@ export interface PizzaRig {
   slots: PizzaSlotHandle[];
   setSlotTopping: (slotIndex: number, toppingId: PizzaToppingId | null) => void;
   setBaked: (baked: boolean) => void;
+  setCheeseOpacity: (opacity: number) => void;
   drapeBakedCheese: (samples: readonly BakedToppingSample[]) => void;
   beginInstanceFrame: () => void;
   pushInstanceQuat: (
@@ -266,7 +267,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   bakedCheeseGroup.visible = false;
   root.add(bakedCheeseGroup);
 
-  const CHEESE_RADIUS = 1.5;
+  const CHEESE_RADIUS = 1.56;
   const CHEESE_RINGS = 36;
   const CHEESE_SEGMENTS = 72;
   const {
@@ -316,7 +317,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   // Organic baked mozzarella bubble dome centers sculpted directly into the draped blanket (0 extra draw calls!)
   const domeAnchors: [number, number, number, number][] = Array.from({ length: 18 }, (_, i) => {
     const a = i * GOLDEN_ANGLE + 0.72;
-    const r = 0.18 + Math.sqrt((i + 0.5) / 18) * 1.04;
+    const r = 0.18 + Math.sqrt((i + 0.5) / 18) * 1.12;
     const height = 0.015 + (i % 3) * 0.005;
     const invSigmaSq = 1 / (0.022 + (i % 4) * 0.005);
     return [Math.cos(a) * r, Math.sin(a) * r, height, invSigmaSq];
@@ -339,12 +340,12 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
     alphaCtx.fillRect(0, 0, size, size);
 
     alphaCtx.save();
-    // Clip to wavy hand-stretched mozzarella perimeter (leaves thin crimson tomato sauce ring at crust)
+    // Clip to wavy hand-stretched mozzarella perimeter reaching right up near the golden cornicione crust
     alphaCtx.beginPath();
     const rimSteps = 64;
     for (let i = 0; i <= rimSteps; i++) {
       const a = (i / rimSteps) * Math.PI * 2;
-      const rad = 118 + Math.sin(a * 6) * 4.2 + Math.cos(a * 11) * 2.8;
+      const rad = 123.5 + Math.sin(a * 6) * 2.4 + Math.cos(a * 11) * 1.6;
       const px = half + Math.cos(a) * rad;
       const py = half + Math.sin(a) * rad;
       if (i === 0) alphaCtx.moveTo(px, py);
@@ -357,10 +358,10 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
     alphaCtx.fillStyle = '#ececec';
     alphaCtx.fillRect(0, 0, size, size);
 
-    // Organic thick cheese pools across the pie
-    for (let i = 0; i < 36; i++) {
+    // Organic thick cheese pools across the pie right out toward the crust rim
+    for (let i = 0; i < 40; i++) {
       const a = i * GOLDEN_ANGLE + 0.4;
-      const r = Math.sqrt((i + 0.5) / 36) * 108;
+      const r = Math.sqrt((i + 0.5) / 40) * 116;
       const cx = half + Math.cos(a) * r;
       const cy = half + Math.sin(a) * r;
       const rad = 12 + (i % 4) * 5;
@@ -463,8 +464,8 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
 
     alphaCtx.restore();
 
-    // 4. Soft perimeter feather so the outer cheese edge melts naturally into the crimson tomato sauce
-    const edgeGrad = alphaCtx.createRadialGradient(half, half, 108, half, half, 125);
+    // 4. Tight soft perimeter feather right at the crust seam (leaves just a crisp artisanal sliver of sauce!)
+    const edgeGrad = alphaCtx.createRadialGradient(half, half, 119, half, half, 127);
     edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
     edgeGrad.addColorStop(1, 'rgba(0,0,0,1)');
     alphaCtx.globalCompositeOperation = 'source-over';
@@ -534,9 +535,9 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       }
     }
 
-    // Tuck cleanly inside the raised cornicione crust perimeter (never clipping toppings)
-    if (vr > 1.32) {
-      const edgeFade = Math.min(1, (vr - 1.32) / 0.18);
+    // Tuck cleanly into the inner cornicione crust seam (extended further out so cheese hugs the crust)
+    if (vr > 1.44) {
+      const edgeFade = Math.min(1, (vr - 1.44) / 0.12);
       const smoothEdge = edgeFade * edgeFade * (3 - 2 * edgeFade);
       rawY = THREE.MathUtils.lerp(rawY, PIZZA_SURFACE_Y + 0.01, smoothEdge);
       minClearY = THREE.MathUtils.lerp(minClearY, PIZZA_SURFACE_Y + 0.01, smoothEdge);
@@ -631,6 +632,13 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
 
   // Initialize default drape (even with 0 toppings, looks cleanly rippled)
   drapeBakedCheese([]);
+
+  const setCheeseOpacity = (opacity: number) => {
+    const clamped = THREE.MathUtils.clamp(opacity, 0, 1);
+    bakedCheeseMat.opacity = clamped * 0.99;
+    drapedCheeseMesh.visible = clamped > 0.005;
+  };
+  setCheeseOpacity(1);
 
   const setBaked = (baked: boolean) => {
     bakedCheeseGroup.visible = baked;
@@ -822,6 +830,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
     slots,
     setSlotTopping,
     setBaked,
+    setCheeseOpacity,
     drapeBakedCheese,
     beginInstanceFrame,
     pushInstanceQuat,

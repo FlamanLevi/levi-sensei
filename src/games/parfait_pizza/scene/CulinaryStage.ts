@@ -41,6 +41,8 @@ export interface StageState {
   hoverDish: DishType | null;
   studentName?: string;
   pizzaDropMode?: PizzaDropMode;
+  /** Optional baked mozzarella visibility multiplier (0..1, defaults to 1.0). */
+  bakedCheeseOpacity?: number;
 }
 
 export const PIZZA_TOSS_COOLDOWN_SEC = 2.6;
@@ -724,6 +726,7 @@ export class CulinaryStage {
     const isSelect = next.stageMode === 'select';
     const shouldSnapToppings = snapImmediately || snapToppings;
     this.pizzaRig.setBaked(this.isPizzaBaked(next.stageMode));
+    this.pizzaRig.setCheeseOpacity(next.bakedCheeseOpacity ?? 1);
 
     if (isSelect) {
       this.parfaitTurntable.visible = true;

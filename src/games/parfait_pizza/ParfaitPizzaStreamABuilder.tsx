@@ -63,6 +63,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
   const [pizzaDropMode, setPizzaDropMode] = useState<PizzaDropMode>('toss');
   const [isTossCoolingDown, setIsTossCoolingDown] = useState(false);
+  const [cheeseOpacityPct, setCheeseOpacityPct] = useState<number>(100);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Reset submitted state cleanly if teacher switches Parlor <-> Pizzeria
@@ -74,6 +75,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       setCameraPreset('hero');
       setValidationError(null);
       setIsTossCoolingDown(false);
+      setCheeseOpacityPct(100);
     }
   }, [dish]);
 
@@ -98,8 +100,9 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       cameraPreset,
       hoverDish: null,
       pizzaDropMode,
+      bakedCheeseOpacity: isSubmitted && dish === 'pizza' ? cheeseOpacityPct / 100 : 1,
     }),
-    [isSubmitted, dish, selectedToppings, isRotating, cameraPreset, pizzaDropMode]
+    [isSubmitted, dish, selectedToppings, isRotating, cameraPreset, pizzaDropMode, cheeseOpacityPct]
   );
 
   // Mount clean Builder stage while customizing, and full Gourmet Hero stage (Parlor Counter / Brick-Oven Kitchen) when submitted!
@@ -262,6 +265,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     setValidationError(null);
     setCameraPreset('hero');
     setIsRotating(true);
+    setCheeseOpacityPct(100);
     setIsSubmitted(true);
     soundEffects.playFanfare();
   }, [dish, selectedToppings, maxToppings, isJa, cancelDeluxeCascade]);
@@ -279,6 +283,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     else setPizzaToppings([]);
     setValidationError(null);
     setCameraPreset('hero');
+    setCheeseOpacityPct(100);
     setIsSubmitted(false);
   }, [dish, cancelDeluxeCascade]);
 
@@ -606,6 +611,28 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                   : 'Top View'}
               </span>
             </button>
+            {dish === 'pizza' && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playTick();
+                  setCheeseOpacityPct((p) => (p <= 0 ? 100 : p - 25));
+                }}
+                className={`h-10 px-3 rounded-xl font-black text-xs flex items-center gap-1.5 tabular-nums transition-colors ${
+                  cheeseOpacityPct === 0
+                    ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 border border-slate-700'
+                    : 'bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40'
+                }`}
+                title={
+                  isJa
+                    ? 'チーズの透明度を切り替え (100% → 75% → 50% → 25% → 0%)'
+                    : 'Cycle melted cheese opacity (100% → 75% → 50% → 25% → 0%)'
+                }
+              >
+                <span aria-hidden="true">🧀</span>
+                <span className="min-w-[34px] text-center">{cheeseOpacityPct}%</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

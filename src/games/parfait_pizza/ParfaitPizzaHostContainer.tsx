@@ -121,9 +121,10 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
   const [rouletteHighlightId, setRouletteHighlightId] = useState<string | null>(null);
   const rouletteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Hero Spotlight camera/spin controls
+  // Hero Spotlight camera/spin/cheese controls
   const [heroRotating, setHeroRotating] = useState(true);
   const [heroCameraPreset, setHeroCameraPreset] = useState<CameraPreset>('hero');
+  const [heroCheeseOpacityPct, setHeroCheeseOpacityPct] = useState<number>(100);
 
   // Launch chosen venue in either Stream A (Front TV Builder) or Stream B (Live Multi-iPad Room)
   const handleOpenVenue = useCallback(
@@ -328,6 +329,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     const el = heroHostRef.current;
     if (!el || !spotlightOrder || deliveryMode === 'STREAM_A') return;
 
+    setHeroCheeseOpacityPct(100);
     const flagLabel = formatSeatFlagLabel(spotlightOrder);
     const stage = new CulinaryStage(
       el,
@@ -339,6 +341,7 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         cameraPreset: heroCameraPreset,
         hoverDish: null,
         studentName: flagLabel,
+        bakedCheeseOpacity: 1,
       },
       {
         isStudentView: false,
@@ -370,8 +373,9 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       cameraPreset: heroCameraPreset,
       hoverDish: null,
       studentName: formatSeatFlagLabel(spotlightOrder),
+      bakedCheeseOpacity: spotlightOrder.dish === 'pizza' ? heroCheeseOpacityPct / 100 : 1,
     });
-  }, [spotlightOrder, heroRotating, heroCameraPreset]);
+  }, [spotlightOrder, heroRotating, heroCameraPreset, heroCheeseOpacityPct]);
 
   // =========================================================================
   // FAIR RANDOM PICKER ROULETTE (Skips already-presented students!)
@@ -1372,6 +1376,45 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                     <ChevronRight size={15} />
                   </button>
                 </div>
+
+                {/* Hero-only Baked Cheese Opacity Toggle (100% -> 75% -> 50% -> 25% -> 0%) for Pizzas */}
+                {spotlightOrder.dish === 'pizza' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEffects.playTick();
+                      setHeroCheeseOpacityPct((p) => (p <= 0 ? 100 : p - 25));
+                    }}
+                    className={`h-9 w-full px-3 rounded-xl font-black text-xs flex items-center justify-between transition-colors ${
+                      heroCheeseOpacityPct === 0
+                        ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 border border-slate-700'
+                        : 'bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40'
+                    }`}
+                    title={
+                      isJa
+                        ? 'チーズの透明度を切り替え (100% → 75% → 50% → 25% → 0%)'
+                        : 'Cycle melted cheese opacity (100% → 75% → 50% → 25% → 0%)'
+                    }
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span aria-hidden="true">🧀</span>
+                      <span>{isJa ? 'チーズ透明度' : 'Cheese Layer'}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 tabular-nums">
+                      <span className="flex items-center gap-1" aria-hidden="true">
+                        {[25, 50, 75, 100].map((step) => (
+                          <span
+                            key={step}
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              heroCheeseOpacityPct >= step ? 'bg-amber-300' : 'bg-slate-600'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                      <span className="min-w-[36px] text-right">{heroCheeseOpacityPct}%</span>
+                    </span>
+                  </button>
+                )}
 
                 {/* Moved Stage Controls Row cleanly underneath Prev / Next Random / Next */}
                 <div className="grid grid-cols-4 gap-1.5">

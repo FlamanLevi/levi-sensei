@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Dices,
@@ -24,22 +25,31 @@ import { useClassroom } from '@/context/ClassroomContext';
 import { soundEffects } from '@/services/soundEffects';
 import type { QuizPlayer, QuizRoomState } from '@/games/quiz/types';
 import {
+  DEFAULT_PARFAIT_SCOOPS,
   DISH_BASE_INFO,
+  MAX_PARFAIT_SCOOPS,
   PARFAIT_FRUITS,
+  PARFAIT_ICE_CREAM_FLAVORS,
   PIZZA_EXTRAS,
   PIZZA_VEGETABLES,
+  addIceCreamScoop,
   addTopping,
   buildIntroScriptLines,
   buildPresentationScript,
   buildQaScriptLines,
   generateDeluxePizzaToppings,
   getGroupedToppings,
+  getIceCreamCounts,
   getMaxToppingsForDish,
   getToppingCounts,
+  removeOneIceCreamScoop,
   removeOneTopping,
+  validateIceCreamScoops,
   validateOrder,
   type DishAllowMode,
   type DishType,
+  type IceCreamFlavorDefinition,
+  type IceCreamFlavorId,
   type ScriptStyle,
   type ToppingDefinition,
   type ToppingId,
@@ -108,6 +118,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   const [dish, setDish] = useState<DishType>(() =>
     dishAllowMode === 'pizza' ? 'pizza' : 'parfait'
   );
+  const [parfaitScoops, setParfaitScoops] = useState<IceCreamFlavorId[]>([]);
+  const [parfaitStep, setParfaitStep] = useState<'ice_cream' | 'fruits'>('ice_cream');
   const [parfaitToppings, setParfaitToppings] = useState<ToppingId[]>([]);
   const [pizzaToppings, setPizzaToppings] = useState<ToppingId[]>([]);
   const [isRotating, setIsRotating] = useState(true);
@@ -127,7 +139,13 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
       hydratedRef.current = true;
       setDish(activeSubmittedOrder.dish);
       if (activeSubmittedOrder.dish === 'parfait') {
+        const restoredScoops =
+          activeSubmittedOrder.iceCreamFlavors && activeSubmittedOrder.iceCreamFlavors.length > 0
+            ? activeSubmittedOrder.iceCreamFlavors
+            : [...DEFAULT_PARFAIT_SCOOPS];
+        setParfaitScoops(restoredScoops);
         setParfaitToppings(activeSubmittedOrder.toppings);
+        setParfaitStep('fruits');
       } else {
         setPizzaToppings(activeSubmittedOrder.toppings);
       }
@@ -165,6 +183,11 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     prevSpotlitRef.current = isSpotlit;
   }, [isSpotlit]);
 
+  const isParfaitIceCreamStep = dish === 'parfait' && parfaitStep === 'ice_cream';
+  const scoopCounts = useMemo(() => getIceCreamCounts(parfaitScoops), [parfaitScoops]);
+  const scoopValidation = useMemo(() => validateIceCreamScoops(parfaitScoops), [parfaitScoops]);
+  const isAtMaxScoops = parfaitScoops.length >= MAX_PARFAIT_SCOOPS;
+
   const selectedToppings = dish === 'parfait' ? parfaitToppings : pizzaToppings;
   const validation = useMemo(
     () => validateOrder(dish, selectedToppings),
@@ -180,13 +203,24 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
       stageMode,
       dish,
       selectedToppings,
+      selectedIceCream: dish === 'parfait' ? parfaitScoops : undefined,
       isRotating,
       cameraPreset,
       hoverDish,
       studentName,
       pizzaDropMode,
     }),
-    [stageMode, dish, selectedToppings, isRotating, cameraPreset, hoverDish, studentName, pizzaDropMode]
+    [
+      stageMode,
+      dish,
+      selectedToppings,
+      parfaitScoops,
+      isRotating,
+      cameraPreset,
+      hoverDish,
+      studentName,
+      pizzaDropMode,
+    ]
   );
 
   useEffect(() => {
@@ -323,15 +357,69 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     [dish, kitchenLocked, activeSubmittedOrder, cancelDeluxeCascade]
   );
 
+  const handleAddScoop = useCallback(
+    (flavor: IceCreamFlavorId) => {
+      if (kitchenLocked && activeSubmittedOrder) return;
+      setValidationError(null);
+      setParfaitScoops((prev) => {
+        if (prev.length >= MAX_PARFAIT_SCOOPS) {
+          soundEffects.playTick();
+          return prev;
+        }
+        soundEffects.playPopcornPop();
+        return addIceCreamScoop(prev, flavor);
+      });
+    },
+    [kitchenLocked, activeSubmittedOrder]
+  );
+
+  const handleRemoveOneScoop = useCallback(
+    (flavor: IceCreamFlavorId) => {
+      if (kitchenLocked && activeSubmittedOrder) return;
+      setValidationError(null);
+      soundEffects.playTick();
+      setParfaitScoops((prev) => removeOneIceCreamScoop(prev, flavor));
+    },
+    [kitchenLocked, activeSubmittedOrder]
+  );
+
+  const handleConfirmScoops = useCallback(() => {
+    const check = validateIceCreamScoops(parfaitScoops);
+    if (!check.valid) {
+      setValidationError(isJa ? check.jaReason || null : check.reason || null);
+      soundEffects.playIncorrect();
+      return;
+    }
+    setValidationError(null);
+    soundEffects.playChime();
+    setParfaitStep('fruits');
+  }, [parfaitScoops, isJa]);
+
   const handleClearToppings = useCallback(() => {
     cancelDeluxeCascade();
     setValidationError(null);
     soundEffects.playTick();
-    if (dish === 'parfait') setParfaitToppings([]);
-    else setPizzaToppings([]);
-  }, [dish, cancelDeluxeCascade]);
+    if (dish === 'parfait') {
+      if (parfaitStep === 'ice_cream') {
+        setParfaitScoops([]);
+      } else {
+        setParfaitToppings([]);
+      }
+    } else {
+      setPizzaToppings([]);
+    }
+  }, [dish, parfaitStep, cancelDeluxeCascade]);
 
   const handleSubmitOrder = useCallback(async () => {
+    if (dish === 'parfait') {
+      const scoopCheck = validateIceCreamScoops(parfaitScoops);
+      if (!scoopCheck.valid) {
+        setParfaitStep('ice_cream');
+        setValidationError(isJa ? scoopCheck.jaReason || null : scoopCheck.reason || null);
+        soundEffects.playIncorrect();
+        return;
+      }
+    }
     let finalToppings = selectedToppings;
     if (dish === 'pizza' && deluxeRemainingRef.current.length > 0) {
       finalToppings = [...selectedToppings, ...deluxeRemainingRef.current].slice(0, maxToppings);
@@ -347,11 +435,16 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     setValidationError(null);
 
     if (isMultiplayer) {
-      const ok = await submitOrder(dish, finalToppings, {
-        nickname: studentName,
-        attendanceNumber: player?.attendanceNumber,
-        avatar: player?.avatar,
-      });
+      const ok = await submitOrder(
+        dish,
+        finalToppings,
+        {
+          nickname: studentName,
+          attendanceNumber: player?.attendanceNumber,
+          avatar: player?.avatar,
+        },
+        dish === 'parfait' ? parfaitScoops : undefined
+      );
       if (!ok) {
         setValidationError(
           isJa
@@ -367,6 +460,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
         nickname: studentName,
         dish,
         toppings: [...finalToppings],
+        ...(dish === 'parfait' ? { iceCreamFlavors: [...parfaitScoops] } : {}),
         submittedAt: now,
         updatedAt: now,
       });
@@ -377,6 +471,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     setStageMode('finalized');
   }, [
     dish,
+    parfaitScoops,
     selectedToppings,
     maxToppings,
     isJa,
@@ -395,19 +490,23 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
 
   const displayDish = activeSubmittedOrder?.dish || dish;
   const displayToppings = activeSubmittedOrder?.toppings || selectedToppings;
+  const displayIceCream =
+    displayDish === 'parfait'
+      ? activeSubmittedOrder?.iceCreamFlavors || parfaitScoops
+      : undefined;
 
   const introLines = useMemo(
-    () => buildIntroScriptLines(displayDish, displayToppings),
-    [displayDish, displayToppings]
+    () => buildIntroScriptLines(displayDish, displayToppings, undefined, displayIceCream),
+    [displayDish, displayToppings, displayIceCream]
   );
   const qaLines = useMemo(
-    () => buildQaScriptLines(displayDish, displayToppings),
-    [displayDish, displayToppings]
+    () => buildQaScriptLines(displayDish, displayToppings, displayIceCream),
+    [displayDish, displayToppings, displayIceCream]
   );
   const activeScriptLines = scriptStyle === 'qa' ? qaLines : introLines;
   const fullSpokenScript = useMemo(
-    () => buildPresentationScript(displayDish, displayToppings),
-    [displayDish, displayToppings]
+    () => buildPresentationScript(displayDish, displayToppings, undefined, displayIceCream),
+    [displayDish, displayToppings, displayIceCream]
   );
 
   const canUseSpeech =
@@ -699,6 +798,75 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     );
   };
 
+  const renderIceCreamButton = (flavor: IceCreamFlavorDefinition) => {
+    const count = scoopCounts[flavor.id] || 0;
+    const active = count > 0;
+    const locked = kitchenLocked && Boolean(activeSubmittedOrder);
+    const canAdd = !isAtMaxScoops && !locked;
+
+    return (
+      <div
+        key={flavor.id}
+        className={`flex min-h-[48px] items-stretch rounded-xl border-2 overflow-hidden transition-all ${
+          active
+            ? 'border-rose-500 bg-rose-600 text-white shadow-md'
+            : canAdd
+            ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:border-slate-400'
+            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-400 dark:text-slate-500 opacity-60'
+        }`}
+      >
+        <button
+          type="button"
+          disabled={!canAdd}
+          onClick={() => handleAddScoop(flavor.id)}
+          className="flex-1 min-w-0 flex items-center justify-between gap-1 px-2 py-1 text-left active:scale-[0.98] disabled:cursor-not-allowed"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+              style={{
+                background: `linear-gradient(135deg, ${flavor.swatch} 58%, ${flavor.accentSwatch} 58%)`,
+              }}
+            />
+            <span className="min-w-0">
+              <span className="block text-xs sm:text-[13px] font-black leading-tight truncate">
+                {flavor.label}
+              </span>
+              {isJa && (
+                <span
+                  className={`block text-[10px] font-bold leading-tight truncate ${
+                    active ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {flavor.jaLabel}
+                </span>
+              )}
+            </span>
+          </span>
+          {active ? (
+            <span className="shrink-0 inline-flex items-center px-1 py-0.5 rounded bg-white/25 text-white font-black text-[11px] tabular-nums">
+              ×{count}
+            </span>
+          ) : (
+            canAdd && <Plus size={13} className="shrink-0 opacity-45" />
+          )}
+        </button>
+
+        {active && !locked && (
+          <button
+            type="button"
+            onClick={() => handleRemoveOneScoop(flavor.id)}
+            aria-label={isJa ? `${flavor.jaLabel}を1つへらす` : `Remove one ${flavor.label}`}
+            className="w-8 shrink-0 flex items-center justify-center border-l border-white/25 bg-black/15 hover:bg-black/25 active:bg-black/35 text-white transition-colors"
+          >
+            <Minus size={14} />
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-[#E8E2D8] dark:bg-slate-950 flex flex-col select-none">
       {/* Compact Zero-Shift Header */}
@@ -893,8 +1061,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   </div>
                   <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
                     {isJa
-                      ? 'バニラアイス＋すきなくだものを1〜9こ！'
-                      : 'Vanilla ice cream base + choose 1 to 9 fresh fruits!'}
+                      ? 'すきなアイス1〜3こ＋くだもの1〜9こ！'
+                      : 'Choose 1–3 ice cream scoops + 1–9 fresh fruits!'}
                   </p>
                 </button>
 
@@ -931,26 +1099,64 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
             {/* Panel Title & Counter */}
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div className="min-w-0">
+                {dish === 'parfait' && (
+                  <div className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    {isParfaitIceCreamStep
+                      ? isJa
+                        ? 'ステップ 1 / 2 · アイスをえらぶ'
+                        : 'STEP 1 / 2 · CHOOSE ICE CREAM'
+                      : isJa
+                      ? 'ステップ 2 / 2 · フルーツをえらぶ'
+                      : 'STEP 2 / 2 · CHOOSE FRUITS'}
+                  </div>
+                )}
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-                  {isJa ? DISH_BASE_INFO[dish].jaTitle : DISH_BASE_INFO[dish].title}
+                  {isParfaitIceCreamStep
+                    ? isJa
+                      ? 'アイスを1〜3こえらぼう'
+                      : 'Pick Ice Cream Scoops'
+                    : isJa
+                    ? DISH_BASE_INFO[dish].jaTitle
+                    : DISH_BASE_INFO[dish].title}
                 </h2>
                 <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                   <span
                     className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black tabular-nums ${
-                      isAtMax
+                      (isParfaitIceCreamStep ? isAtMaxScoops : isAtMax)
                         ? 'bg-amber-500 text-slate-950'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
                     }`}
                   >
-                    {selectedToppings.length} / {maxToppings}
-                    {isAtMax ? ' MAX' : ''}
+                    {isParfaitIceCreamStep
+                      ? `${parfaitScoops.length} / ${MAX_PARFAIT_SCOOPS}${isAtMaxScoops ? ' MAX' : ''}`
+                      : `${selectedToppings.length} / ${maxToppings}${isAtMax ? ' MAX' : ''}`}
                   </span>
                   <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                    {isJa ? 'タップで＋1（おなじ具材もOK）' : 'Tap to add (+1, multiples OK)'}
+                    {isParfaitIceCreamStep
+                      ? isJa
+                        ? 'タップで＋1（おなじ味もOK）'
+                        : 'Tap to drop (+1, multiples OK)'
+                      : isJa
+                      ? 'タップで＋1（おなじ具材もOK）'
+                      : 'Tap to add (+1, multiples OK)'}
                   </span>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                {dish === 'parfait' && !isParfaitIceCreamStep && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEffects.playTick();
+                      setValidationError(null);
+                      setParfaitStep('ice_cream');
+                    }}
+                    className="h-9 px-2.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 text-xs font-black flex items-center gap-1 shrink-0 whitespace-nowrap"
+                  >
+                    <ArrowLeft size={13} />
+                    <span>{isJa ? 'アイス' : 'Scoops'}</span>
+                  </button>
+                )}
                 {dish === 'pizza' && (
                   <button
                     type="button"
@@ -964,7 +1170,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                 )}
                 <button
                   type="button"
-                  disabled={selectedToppings.length === 0}
+                  disabled={isParfaitIceCreamStep ? parfaitScoops.length === 0 : selectedToppings.length === 0}
                   onClick={handleClearToppings}
                   className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1 shrink-0"
                 >
@@ -974,10 +1180,12 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
               </div>
             </div>
 
-            {/* Topping Buttons Grid */}
+            {/* Buttons Grid (Step 1: 10 Ice Cream Flavors | Step 2: 9 Fruits / 10 Pizza Toppings) */}
             <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
               <div className="grid grid-cols-2 gap-2">
-                {dish === 'parfait'
+                {isParfaitIceCreamStep
+                  ? PARFAIT_ICE_CREAM_FLAVORS.map((flavor) => renderIceCreamButton(flavor))
+                  : dish === 'parfait'
                   ? PARFAIT_FRUITS.map((f) => renderToppingButton(f))
                   : [
                       ...PIZZA_VEGETABLES.map((v) => renderToppingButton(v)),
@@ -986,41 +1194,60 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
               </div>
             </div>
 
-            {/* Validation + Submit CTA */}
+            {/* Validation + Step CTA */}
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2">
               {validationError && (
                 <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 px-3 py-2 text-xs font-black text-rose-700 dark:text-rose-200">
                   {validationError}
                 </div>
               )}
-              <button
-                type="button"
-                disabled={submitting || (kitchenLocked && Boolean(activeSubmittedOrder))}
-                onClick={handleSubmitOrder}
-                className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${accentBg}`}
-              >
-                <Send size={20} />
-                <span>
-                  {submitting
-                    ? isJa
-                      ? 'そうしん中...'
-                      : 'Submitting...'
-                    : activeSubmittedOrder
-                    ? isJa
-                      ? 'ちゅうもんをこうしん！'
-                      : 'Update My Order!'
-                    : isJa
-                    ? 'ちゅうもんをだす！'
-                    : 'Submit Order!'}
-                </span>
-              </button>
-              {!validation.valid && (
-                <p className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  {isJa
-                    ? DISH_BASE_INFO[dish].jaRequirementHint
-                    : DISH_BASE_INFO[dish].requirementHint}
-                </p>
+              {isParfaitIceCreamStep ? (
+                <button
+                  type="button"
+                  onClick={handleConfirmScoops}
+                  className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 ${accentBg}`}
+                >
+                  <span>{isJa ? 'つぎへ：フルーツをえらぶ' : 'Next: Fruit Toppings'}</span>
+                  <ArrowRight size={20} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={submitting || (kitchenLocked && Boolean(activeSubmittedOrder))}
+                  onClick={handleSubmitOrder}
+                  className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${accentBg}`}
+                >
+                  <Send size={20} />
+                  <span>
+                    {submitting
+                      ? isJa
+                        ? 'そうしん中...'
+                        : 'Submitting...'
+                      : activeSubmittedOrder
+                      ? isJa
+                        ? 'ちゅうもんをこうしん！'
+                        : 'Update My Order!'
+                      : isJa
+                      ? 'ちゅうもんをだす！'
+                      : 'Submit Order!'}
+                  </span>
+                </button>
               )}
+              {isParfaitIceCreamStep
+                ? !scoopValidation.valid && (
+                    <p className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      {isJa
+                        ? 'アイスを 1〜3こ えらぼう（おなじ味もOK！）'
+                        : 'Choose 1 to 3 ice cream scoops (multiples allowed!)'}
+                    </p>
+                  )
+                : !validation.valid && (
+                    <p className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      {isJa
+                        ? DISH_BASE_INFO[dish].jaRequirementHint
+                        : DISH_BASE_INFO[dish].requirementHint}
+                    </p>
+                  )}
             </div>
           </aside>
         )}

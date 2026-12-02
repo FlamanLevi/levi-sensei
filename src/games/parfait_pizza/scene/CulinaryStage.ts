@@ -7,9 +7,21 @@ import {
   type Classroom3DContext,
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
-import type { DishType, ParfaitFruitId, PizzaToppingId, ToppingId } from '../orderRules';
+import {
+  DEFAULT_PARFAIT_SCOOPS,
+  type DishType,
+  type IceCreamFlavorId,
+  type ParfaitFruitId,
+  type PizzaToppingId,
+  type ToppingId,
+} from '../orderRules';
 import { createStudioTextures, type StudioTextureLibrary } from './textures';
-import { buildParfaitRig, type ParfaitRig, type ParfaitSlotHandle } from './parfaitBuilder';
+import {
+  buildParfaitRig,
+  type ParfaitRig,
+  type ParfaitScoopHandle,
+  type ParfaitSlotHandle,
+} from './parfaitBuilder';
 import { buildPizzaRig, type PizzaRig, type PizzaSlotHandle } from './pizzaBuilder';
 import {
   buildParfaitHeroGarnishes,
@@ -36,6 +48,8 @@ export interface StageState {
   stageMode: StageMode;
   dish: DishType;
   selectedToppings: readonly ToppingId[];
+  /** Student/teacher chosen 1-3 parfait ice cream scoop flavors (defaults to ['vanilla'] if omitted). */
+  selectedIceCream?: readonly IceCreamFlavorId[];
   isRotating: boolean;
   cameraPreset: CameraPreset;
   hoverDish: DishType | null;
@@ -114,6 +128,8 @@ export class CulinaryStage {
   // Topping highlight pulse (Hero Spotlight interactive teaching tool)
   private pulsedToppingId: ToppingId | null = null;
   private pulseTimer = 0;
+  private whippedPeakProgress = 1;
+  private activeScoopCount = 1;
 
   constructor(
     container: HTMLElement,
@@ -611,6 +627,53 @@ export class CulinaryStage {
     slot.progress = 0;
   }
 
+  private syncParfaitScoops(
+    flavors: readonly IceCreamFlavorId[],
+    snap: boolean
+  ): void {
+    const activeCount = Math.min(this.parfaitRig.scoopSlots.length, flavors.length);
+    this.activeScoopCount = activeCount;
+    this.parfaitRig.updateScoopLayout(Math.max(1, activeCount));
+
+    for (let i = 0; i < this.parfaitRig.scoopSlots.length; i++) {
+      const slot = this.parfaitRig.scoopSlots[i];
+      const nextFlavor = flavors[i] ?? null;
+
+      if (nextFlavor) {
+        const wasHidden = !slot.visible;
+        const changedFlavor = slot.flavorId !== nextFlavor;
+        this.parfaitRig.setScoopFlavor(i, nextFlavor);
+        slot.visible = true;
+        slot.mesh.visible = true;
+
+        if (snap) {
+          slot.dropProgress = 1;
+          slot.currentPos.copy(slot.targetPos);
+          slot.currentScale = slot.targetScale;
+          this.applyParfaitScoopTransform(slot);
+        } else if (wasHidden || changedFlavor) {
+          // Drop freshly chosen scoop straight down from above into the bowl!
+          slot.dropProgress = 0;
+          slot.currentPos.copy(slot.targetPos);
+          slot.currentScale = slot.targetScale;
+          this.applyParfaitScoopTransform(slot);
+        }
+      } else {
+        slot.visible = false;
+        slot.flavorId = null;
+        slot.dropProgress = 0;
+        slot.mesh.visible = false;
+      }
+    }
+
+    if (snap) {
+      this.whippedPeakProgress = activeCount > 0 ? 1 : 0;
+      const peakYOff = activeCount === 3 ? 0.16 : 0;
+      const peakZOff = activeCount === 3 ? -0.06 : 0;
+      this.parfaitRig.setWhippedPeakProgress(this.whippedPeakProgress, peakYOff, peakZOff);
+    }
+  }
+
   private syncParfaitSlots(fruitIds: readonly ToppingId[], snap: boolean): void {
     for (let i = 0; i < this.parfaitRig.slots.length; i++) {
       const slot = this.parfaitRig.slots[i];
@@ -745,6 +808,8 @@ export class CulinaryStage {
         'pineapples',
         'cherries',
       ];
+      const showcaseScoops: IceCreamFlavorId[] = ['strawberry', 'vanilla', 'matcha'];
+      this.syncParfaitScoops(showcaseScoops, shouldSnapToppings);
       this.syncParfaitSlots(showcaseFruits, shouldSnapToppings);
 
       const showcasePizza: PizzaToppingId[] = [
@@ -768,6 +833,9 @@ export class CulinaryStage {
       this.pizzaTurntable.position.set(0, 0, 0);
 
       if (showParfait) {
+        const scoops =
+          next.selectedIceCream !== undefined ? next.selectedIceCream : DEFAULT_PARFAIT_SCOOPS;
+        this.syncParfaitScoops(scoops, shouldSnapToppings);
         this.syncParfaitSlots(next.selectedToppings, shouldSnapToppings);
       } else {
         this.syncPizzaSlots(next.selectedToppings, shouldSnapToppings);
@@ -840,6 +908,80 @@ export class CulinaryStage {
     }
   }
 
+  private applyParfaitScoopTransform(slot: ParfaitScoopHandle): void {
+    const p = THREE.MathUtils.clamp(slot.dropProgress, 0, 1);
+    const fallPhase = 0.56;
+
+    let dropLift = 0;
+    let squish = 0;
+    if (p < fallPhase) {
+      const t = p / fallPhase;
+      // Accelerated gravity fall straight down into the glass!
+      dropLift = (1 - t * t) * 2.55;
+      // Subtle vertical elongation as it falls fast
+      squish = -0.08 * t;
+    } else {
+      const u = (p - fallPhase) / (1 - fallPhase);
+      // Juicy damped elastic squish upon landing in the parfait glass
+      squish = Math.sin(u * Math.PI * 2.5) * Math.exp(-u * 4.2) * 0.22;
+    }
+
+    const baseScale = slot.currentScale;
+    const scaleY = baseScale * (1 - squish);
+    const scaleXZ = baseScale * (1 + squish * 0.58);
+    const settleDip = squish > 0 ? squish * 0.14 : 0;
+
+    slot.mesh.scale.set(scaleXZ, scaleY, scaleXZ);
+    slot.mesh.position.set(
+      slot.currentPos.x,
+      slot.currentPos.y + dropLift - settleDip,
+      slot.currentPos.z
+    );
+  }
+
+  private animateParfaitScoops(dt: number): void {
+    const dropDuration = 0.56;
+    for (const slot of this.parfaitRig.scoopSlots) {
+      if (!slot.visible) continue;
+
+      let dirty = false;
+      if (slot.dropProgress < 1) {
+        slot.dropProgress = Math.min(1, slot.dropProgress + dt / dropDuration);
+        dirty = true;
+      }
+
+      if (slot.currentPos.distanceToSquared(slot.targetPos) > 0.00005) {
+        const alpha = 1 - Math.exp(-10 * dt);
+        slot.currentPos.lerp(slot.targetPos, alpha);
+        dirty = true;
+      }
+
+      if (Math.abs(slot.currentScale - slot.targetScale) > 0.001) {
+        slot.currentScale = THREE.MathUtils.damp(slot.currentScale, slot.targetScale, 10, dt);
+        dirty = true;
+      }
+
+      if (dirty) {
+        this.applyParfaitScoopTransform(slot);
+      }
+    }
+
+    const peakTarget = this.activeScoopCount > 0 ? 1 : 0;
+    if (Math.abs(this.whippedPeakProgress - peakTarget) > 0.002) {
+      this.whippedPeakProgress = THREE.MathUtils.damp(
+        this.whippedPeakProgress,
+        peakTarget,
+        8.5,
+        dt
+      );
+    } else {
+      this.whippedPeakProgress = peakTarget;
+    }
+    const peakYOff = this.activeScoopCount === 3 ? 0.16 : 0;
+    const peakZOff = this.activeScoopCount === 3 ? -0.06 : 0;
+    this.parfaitRig.setWhippedPeakProgress(this.whippedPeakProgress, peakYOff, peakZOff);
+  }
+
   private applyParfaitSlotTransform(slot: ParfaitSlotHandle, extraPulse = 0): void {
     const p = slot.progress;
     if (p <= 0.005) {
@@ -851,11 +993,13 @@ export class CulinaryStage {
     const eased = 1 - Math.pow(1 - p, 3);
     const bounce = Math.sin(p * Math.PI) * 0.08;
     const scale = Math.min(1.24, eased + bounce + extraPulse * 0.18);
+    const peakLift = slot.slotIndex === 8 && this.activeScoopCount === 3 ? 0.16 : 0;
+    const peakZ = slot.slotIndex === 8 && this.activeScoopCount === 3 ? -0.06 : 0;
     slot.group.scale.setScalar(Math.max(0.01, scale));
     slot.group.position.set(
       slot.targetPos.x,
-      slot.targetPos.y + (1 - eased) * 0.65 + extraPulse * 0.24,
-      slot.targetPos.z
+      slot.targetPos.y + peakLift + (1 - eased) * 0.65 + extraPulse * 0.24,
+      slot.targetPos.z + peakZ
     );
   }
 
@@ -984,6 +1128,7 @@ export class CulinaryStage {
       this.pizzaTurntable.scale.setScalar(1);
     }
 
+    this.animateParfaitScoops(dt);
     this.animateParfaitSlots(dt);
     if (this.pizzaPhysics && this.pizzaTurntable.visible) {
       this.pizzaPhysics.step(dt);

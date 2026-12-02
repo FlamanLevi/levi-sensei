@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { IceCreamFlavorId } from '../orderRules';
 
 function createRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -41,6 +42,7 @@ export interface StudioTextureLibrary {
   contactShadow: THREE.CanvasTexture;
   vanillaAlbedo: THREE.CanvasTexture;
   vanillaBump: THREE.CanvasTexture;
+  iceCreamAlbedos: Record<IceCreamFlavorId, THREE.CanvasTexture>;
   granolaAlbedo: THREE.CanvasTexture;
   granolaBump: THREE.CanvasTexture;
   strawberryAlbedo: THREE.CanvasTexture;
@@ -93,9 +95,21 @@ export function createStudioTextures(maxAnisotropy: number): StudioTextureLibrar
   // 3. Soft radial contact shadow
   const contactShadow = track(buildContactShadowTexture(aniso));
 
-  // 4. Vanilla bean ice cream
+  // 4. Ice cream flavor textures (vanilla + 9 artisanal Japanese parlor flavors)
   const vanillaAlbedo = track(buildVanillaIceCreamTexture(aniso, false));
   const vanillaBump = track(buildVanillaIceCreamTexture(aniso, true));
+  const iceCreamAlbedos: Record<IceCreamFlavorId, THREE.CanvasTexture> = {
+    vanilla: vanillaAlbedo,
+    chocolate: track(buildIceCreamFlavorTexture('chocolate', aniso)),
+    strawberry: track(buildIceCreamFlavorTexture('strawberry', aniso)),
+    matcha: track(buildIceCreamFlavorTexture('matcha', aniso)),
+    choco_mint: track(buildIceCreamFlavorTexture('choco_mint', aniso)),
+    mango: track(buildIceCreamFlavorTexture('mango', aniso)),
+    blueberry: track(buildIceCreamFlavorTexture('blueberry', aniso)),
+    cookies_cream: track(buildIceCreamFlavorTexture('cookies_cream', aniso)),
+    caramel: track(buildIceCreamFlavorTexture('caramel', aniso)),
+    soda: track(buildIceCreamFlavorTexture('soda', aniso)),
+  };
 
   // 5. Granola / crispy cornflake base
   const granolaAlbedo = track(buildGranolaTexture(aniso, false));
@@ -142,6 +156,7 @@ export function createStudioTextures(maxAnisotropy: number): StudioTextureLibrar
     contactShadow,
     vanillaAlbedo,
     vanillaBump,
+    iceCreamAlbedos,
     granolaAlbedo,
     granolaBump,
     strawberryAlbedo,
@@ -327,6 +342,176 @@ function buildVanillaIceCreamTexture(aniso: number, isBump: boolean): THREE.Canv
     }
   }
   return finalizeTexture(canvas, !isBump, aniso, 2, 2);
+}
+
+function buildIceCreamFlavorTexture(
+  flavor: Exclude<IceCreamFlavorId, 'vanilla'>,
+  aniso: number,
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+
+  const configs: Record<
+    Exclude<IceCreamFlavorId, 'vanilla'>,
+    {
+      seed: number;
+      base: string;
+      light: string;
+      mid: string;
+      speck?: string;
+      chip?: string;
+      swirl?: string;
+    }
+  > = {
+    chocolate: {
+      seed: 4101,
+      base: '#61341D',
+      light: '126,76,46',
+      mid: '74,38,18',
+      speck: 'rgba(40,18,8,0.6)',
+      swirl: 'rgba(46,20,8,0.45)',
+    },
+    strawberry: {
+      seed: 4102,
+      base: '#F9A9BA',
+      light: '255,212,222',
+      mid: '239,134,158',
+      speck: 'rgba(196,42,74,0.68)',
+      swirl: 'rgba(222,68,104,0.36)',
+    },
+    matcha: {
+      seed: 4103,
+      base: '#75A34E',
+      light: '154,196,108',
+      mid: '96,142,60',
+      speck: 'rgba(42,74,24,0.58)',
+    },
+    choco_mint: {
+      seed: 4104,
+      base: '#8BE3C7',
+      light: '176,245,222',
+      mid: '108,208,176',
+      chip: '#331A0D',
+    },
+    mango: {
+      seed: 4105,
+      base: '#FFB836',
+      light: '255,218,118',
+      mid: '240,148,28',
+      swirl: 'rgba(228,108,18,0.38)',
+    },
+    blueberry: {
+      seed: 4106,
+      base: '#9D82DE',
+      light: '196,178,244',
+      mid: '128,96,200',
+      speck: 'rgba(66,34,132,0.72)',
+      swirl: 'rgba(84,48,158,0.42)',
+    },
+    cookies_cream: {
+      seed: 4107,
+      base: '#F5F1E9',
+      light: '255,255,252',
+      mid: '234,228,218',
+      chip: '#28211E',
+    },
+    caramel: {
+      seed: 4108,
+      base: '#DC9142',
+      light: '244,186,112',
+      mid: '194,114,40',
+      swirl: 'rgba(136,64,14,0.52)',
+    },
+    soda: {
+      seed: 4109,
+      base: '#82D9F4',
+      light: '196,242,255',
+      mid: '92,194,232',
+      speck: 'rgba(255,255,255,0.68)',
+    },
+  };
+
+  const cfg = configs[flavor];
+  const rand = createRng(cfg.seed);
+  ctx.fillStyle = cfg.base;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Soft creamy churn marbling
+  for (let i = 0; i < 65; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const r = 10 + rand() * 28;
+    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const tone = rand() > 0.5 ? cfg.light : cfg.mid;
+    grad.addColorStop(0, `rgba(${tone},0.42)`);
+    grad.addColorStop(1, `rgba(${tone},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Optional rich swirl ribbons (strawberry, mango, blueberry, caramel, chocolate)
+  if (cfg.swirl) {
+    ctx.strokeStyle = cfg.swirl;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      const x0 = rand() * 256;
+      const y0 = rand() * 256;
+      const a = rand() * Math.PI * 2;
+      const len = 34 + rand() * 52;
+      ctx.lineWidth = 3 + rand() * 6;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(
+        x0 + Math.cos(a + 0.7) * len * 0.5,
+        y0 + Math.sin(a + 0.7) * len * 0.5,
+        x0 + Math.cos(a) * len,
+        y0 + Math.sin(a) * len,
+      );
+      ctx.stroke();
+    }
+  }
+
+  // Frosty micro-dimples for real ice cream texture
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const s = 1 + rand() * 1.8;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(x, y, s, s);
+  }
+
+  // Optional natural flecks (berry bits, matcha powder, soda sparkle)
+  if (cfg.speck) {
+    ctx.fillStyle = cfg.speck;
+    for (let i = 0; i < 140; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const r = 0.8 + rand() * 1.8;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Optional crunchy dark chocolate chips / Oreo cookie chunks!
+  if (cfg.chip) {
+    ctx.fillStyle = cfg.chip;
+    const chipCount = flavor === 'cookies_cream' ? 95 : 75;
+    for (let i = 0; i < chipCount; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const w = 2.5 + rand() * (flavor === 'cookies_cream' ? 5.5 : 4.2);
+      const h = 2.0 + rand() * (flavor === 'cookies_cream' ? 4.8 : 3.2);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rand() * Math.PI);
+      ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.restore();
+    }
+  }
+
+  return finalizeTexture(canvas, true, aniso, 2, 2);
 }
 
 function buildGranolaTexture(aniso: number, isBump: boolean): THREE.CanvasTexture {

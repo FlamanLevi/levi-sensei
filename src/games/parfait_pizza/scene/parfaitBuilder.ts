@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { MAX_PARFAIT_TOPPINGS, type ParfaitFruitId } from '../orderRules';
+import {
+  MAX_PARFAIT_SCOOPS,
+  MAX_PARFAIT_TOPPINGS,
+  PARFAIT_ICE_CREAM_FLAVORS,
+  type IceCreamFlavorId,
+  type ParfaitFruitId,
+} from '../orderRules';
 import type { StudioTextureLibrary } from './textures';
 
 export interface ParfaitSlotHandle {
@@ -12,10 +18,27 @@ export interface ParfaitSlotHandle {
   progress: number; // 0 = hidden, 1 = settled
 }
 
+export interface ParfaitScoopHandle {
+  slotIndex: number;
+  flavorId: IceCreamFlavorId | null;
+  mesh: THREE.Mesh;
+  targetPos: THREE.Vector3;
+  targetScale: number;
+  currentPos: THREE.Vector3;
+  currentScale: number;
+  visible: boolean;
+  /** 0 = high above glass ready to drop, 1 = landed & settled in bowl. */
+  dropProgress: number;
+}
+
 export interface ParfaitRig {
   root: THREE.Group;
   slots: ParfaitSlotHandle[];
+  scoopSlots: ParfaitScoopHandle[];
   setSlotFruit: (slotIndex: number, fruitId: ParfaitFruitId | null) => void;
+  setScoopFlavor: (slotIndex: number, flavorId: IceCreamFlavorId | null) => void;
+  updateScoopLayout: (activeCount: number) => void;
+  setWhippedPeakProgress: (progress: number, yOffset: number, zOffset: number) => void;
   dispose: () => void;
 }
 
@@ -165,29 +188,85 @@ export function buildParfaitRig(
   innerCream.position.y = 1.77;
   root.add(innerCream);
 
-  // --- 3. Sculpted Artisanal Vanilla Ice Cream Base Scoops (always present) ---
+  // --- 3. Dynamic Artisanal Ice Cream Scoops (1 to 3 custom flavor balls dropping into the glass!) ---
   const iceCreamGroup = new THREE.Group();
-  const mainScoopGeo = trackGeo(createSculptedScoopGeometry(0.62, 28, 22));
-  const mainScoop = new THREE.Mesh(mainScoopGeo, vanillaMat);
-  mainScoop.position.set(0, 2.28, 0);
-  mainScoop.castShadow = true;
-  mainScoop.receiveShadow = true;
-  iceCreamGroup.add(mainScoop);
+  const scoopGeo = trackGeo(createSculptedScoopGeometry(0.56, 28, 22));
 
-  const subScoopGeo = trackGeo(createSculptedScoopGeometry(0.41, 22, 18));
-  const scoopOffsets: [number, number, number, number][] = [
-    [-0.36, 2.12, 0.24, 0.4],
-    [0.36, 2.13, 0.22, 1.8],
-    [0.02, 2.14, -0.38, 3.1],
-  ];
-  for (const [sx, sy, sz, rot] of scoopOffsets) {
-    const scoop = new THREE.Mesh(subScoopGeo, vanillaMat);
-    scoop.position.set(sx, sy, sz);
-    scoop.rotation.y = rot;
-    scoop.castShadow = true;
-    scoop.receiveShadow = true;
-    iceCreamGroup.add(scoop);
+  // Pre-build 1 shared material per flavor (10 materials total, zero runtime churn!)
+  const flavorMaterials = {} as Record<IceCreamFlavorId, THREE.MeshStandardMaterial>;
+  for (const def of PARFAIT_ICE_CREAM_FLAVORS) {
+    flavorMaterials[def.id] = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: textures.iceCreamAlbedos[def.id],
+        bumpMap: textures.vanillaBump,
+        bumpScale: 0.042,
+        roughness: def.id === 'chocolate' || def.id === 'caramel' ? 0.56 : 0.62,
+        metalness: 0.0,
+      }),
+    );
   }
+
+  const scoopLayouts: Record<
+    1 | 2 | 3,
+    readonly { pos: [number, number, number]; scale: number; rotY: number }[]
+  > = {
+    1: [{ pos: [0, 2.28, 0], scale: 1.05, rotY: 0.25 }],
+    2: [
+      { pos: [-0.29, 2.22, 0.14], scale: 0.86, rotY: 0.5 },
+      { pos: [0.29, 2.28, -0.1], scale: 0.88, rotY: 2.1 },
+    ],
+    3: [
+      { pos: [-0.3, 2.18, 0.21], scale: 0.78, rotY: 0.4 },
+      { pos: [0.3, 2.19, 0.19], scale: 0.78, rotY: 2.0 },
+      { pos: [0.0, 2.52, -0.11], scale: 0.82, rotY: 3.4 },
+    ],
+  };
+
+  const scoopSlots: ParfaitScoopHandle[] = [];
+  for (let i = 0; i < MAX_PARFAIT_SCOOPS; i++) {
+    const initLayout = scoopLayouts[3][i];
+    const mesh = new THREE.Mesh(scoopGeo, flavorMaterials.vanilla);
+    mesh.position.set(...initLayout.pos);
+    mesh.rotation.y = initLayout.rotY;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    iceCreamGroup.add(mesh);
+
+    scoopSlots.push({
+      slotIndex: i,
+      flavorId: null,
+      mesh,
+      targetPos: new THREE.Vector3(...initLayout.pos),
+      targetScale: initLayout.scale,
+      currentPos: new THREE.Vector3(...initLayout.pos),
+      currentScale: initLayout.scale,
+      visible: false,
+      dropProgress: 0,
+    });
+  }
+
+  const setScoopFlavor = (slotIndex: number, flavorId: IceCreamFlavorId | null) => {
+    const slot = scoopSlots[slotIndex];
+    if (!slot) return;
+    slot.flavorId = flavorId;
+    if (flavorId) {
+      slot.mesh.material = flavorMaterials[flavorId];
+    }
+  };
+
+  const updateScoopLayout = (activeCount: number) => {
+    const clampedCount = Math.min(3, Math.max(1, activeCount)) as 1 | 2 | 3;
+    const layout = scoopLayouts[clampedCount];
+    for (let i = 0; i < MAX_PARFAIT_SCOOPS; i++) {
+      const slot = scoopSlots[i];
+      const spec = layout[i] || scoopLayouts[3][i];
+      slot.targetPos.set(...spec.pos);
+      slot.targetScale = spec.scale;
+      slot.mesh.rotation.y = spec.rotY;
+    }
+  };
 
   // Piped whipped cream rosette collar around rim (single InstancedMesh to keep draw calls low)
   const whipMat = trackMat(
@@ -212,7 +291,7 @@ export function buildParfaitRig(
   rosetteInst.instanceMatrix.needsUpdate = true;
   iceCreamGroup.add(rosetteInst);
 
-  // Top piped whipped cream peak
+  // Top piped whipped cream peak (elevates gently for 3-scoop pyramids, hidden when 0 scoops)
   const peakCurvePoints: THREE.Vector3[] = [];
   for (let i = 0; i <= 28; i++) {
     const t = i / 28;
@@ -226,8 +305,17 @@ export function buildParfaitRig(
     whipMat,
   );
   peakMesh.castShadow = true;
-  iceCreamGroup.add(peakMesh);
+  const peakGroup = new THREE.Group();
+  peakGroup.add(peakMesh);
+  iceCreamGroup.add(peakGroup);
   root.add(iceCreamGroup);
+
+  const setWhippedPeakProgress = (progress: number, yOffset: number, zOffset: number) => {
+    const p = THREE.MathUtils.clamp(progress, 0, 1);
+    peakGroup.visible = p > 0.02;
+    peakGroup.position.set(0, yOffset, zOffset);
+    peakGroup.scale.setScalar(Math.max(0.01, p));
+  };
 
   // --- 4. Fluted Crystal Parfait Tulip Glass (LatheGeometry, outer transparent layer) ---
   const glassProfile = [
@@ -332,7 +420,11 @@ export function buildParfaitRig(
   return {
     root,
     slots,
+    scoopSlots,
     setSlotFruit,
+    setScoopFlavor,
+    updateScoopLayout,
+    setWhippedPeakProgress,
     dispose: () => {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();

@@ -12,7 +12,13 @@ import {
 import { clearClassRoomPointers, sweepStaleRooms } from '@/services/roomSweeper';
 import type { QuizRoomState } from '@/games/quiz/types';
 import type { SchoolId } from '@/types/roster';
-import { generateDeluxePizzaToppings, type DishType, type ToppingId } from './orderRules';
+import {
+  generateDeluxePizzaToppings,
+  PARFAIT_ICE_CREAM_FLAVORS,
+  type DishType,
+  type IceCreamFlavorId,
+  type ToppingId,
+} from './orderRules';
 import {
   DEFAULT_PARFAIT_PIZZA_STATE,
   type ParfaitPizzaOrder,
@@ -370,6 +376,16 @@ export function useParfaitPizzaHostRoom() {
           }
         }
 
+        const flavorPool = PARFAIT_ICE_CREAM_FLAVORS.map((f) => f.id);
+        let iceCreamFlavors: IceCreamFlavorId[] | undefined;
+        if (dish === 'parfait') {
+          const scoopCount = 1 + (seat % 3); // 1, 2, or 3 scoops
+          iceCreamFlavors = [];
+          for (let s = 0; s < scoopCount; s++) {
+            iceCreamFlavors.push(flavorPool[(seat * 3 + s * 2) % flavorPool.length]);
+          }
+        }
+
         const order: ParfaitPizzaOrder = {
           playerId: id,
           nickname: `#${seat}`,
@@ -377,6 +393,7 @@ export function useParfaitPizzaHostRoom() {
           avatar: avatars[i % avatars.length],
           dish,
           toppings,
+          ...(iceCreamFlavors ? { iceCreamFlavors } : {}),
           submittedAt: now + i * 25,
           updatedAt: now + i * 25,
         };
@@ -504,7 +521,8 @@ export function useParfaitPizzaStudentOrder(
     async (
       dish: DishType,
       toppings: ToppingId[],
-      meta: { nickname: string; attendanceNumber?: number; avatar?: string }
+      meta: { nickname: string; attendanceNumber?: number; avatar?: string },
+      iceCreamFlavors?: IceCreamFlavorId[]
     ): Promise<boolean> => {
       if (!roomCode || !playerId) return false;
       setSubmitting(true);
@@ -519,6 +537,9 @@ export function useParfaitPizzaStudentOrder(
           ...(meta.avatar ? { avatar: meta.avatar } : {}),
           dish,
           toppings: [...toppings],
+          ...(dish === 'parfait' && iceCreamFlavors && iceCreamFlavors.length > 0
+            ? { iceCreamFlavors: [...iceCreamFlavors] }
+            : {}),
           submittedAt: submittedOrder?.submittedAt || now,
           updatedAt: now,
         };

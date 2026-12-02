@@ -7,14 +7,23 @@ import {
   type Classroom3DContext,
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
-import { MAX_PARFAIT_TOPPINGS, PARFAIT_FRUITS, type ParfaitFruitId } from '../orderRules';
+import {
+  DEFAULT_PARFAIT_SCOOPS,
+  getIceCreamFlavorDefinition,
+  MAX_PARFAIT_SCOOPS,
+  MAX_PARFAIT_TOPPINGS,
+  PARFAIT_FRUITS,
+  type ParfaitFruitId,
+} from '../orderRules';
 import type { ParfaitPizzaOrder } from '../types';
 import type { BistroShowcaseCallbacks, ProjectedDishSlot } from './BistroShowcaseStage';
 import { createParlorAwningTexture, createWhiteTileTexture } from './venueTextures';
 
 const MAX_ORDERS = 40;
+const MAX_SCOOP_INSTANCES = MAX_ORDERS * MAX_PARFAIT_SCOOPS;
 const MAX_FRUIT_INSTANCES = MAX_ORDERS * MAX_PARFAIT_TOPPINGS;
 const _dummy = new THREE.Object3D();
+const _scoopColor = new THREE.Color();
 const _projVec = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 const _pointer = new THREE.Vector2();
@@ -190,13 +199,12 @@ export class IceCreamParlorStage {
     this.parfaitCoreInst.count = 0;
     this.scene.add(this.parfaitCoreInst);
 
-    const scoopGeo = new THREE.SphereGeometry(0.26, 14, 12);
-    scoopGeo.scale(1.05, 0.92, 1.05);
-    scoopGeo.translate(0, 0.78, 0);
-    const scoopMat = new THREE.MeshStandardMaterial({ color: 0xfff9eb, roughness: 0.52 });
+    const scoopGeo = new THREE.SphereGeometry(0.24, 14, 12);
+    scoopGeo.scale(1.04, 0.92, 1.04);
+    const scoopMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52 });
     this.extraGeos.push(scoopGeo);
     this.extraMats.push(scoopMat);
-    this.parfaitScoopInst = new THREE.InstancedMesh(scoopGeo, scoopMat, MAX_ORDERS);
+    this.parfaitScoopInst = new THREE.InstancedMesh(scoopGeo, scoopMat, MAX_SCOOP_INSTANCES);
     this.parfaitScoopInst.count = 0;
     this.scene.add(this.parfaitScoopInst);
 
@@ -671,6 +679,7 @@ export class IceCreamParlorStage {
 
   private syncInstances(nowMs: number): void {
     let starIdx = 0;
+    let scoopIdx = 0;
     const fruitCounts: Record<ParfaitFruitId, number> = {
       melons: 0,
       peaches: 0,
@@ -733,11 +742,44 @@ export class IceCreamParlorStage {
       _dummy.updateMatrix();
       this.parfaitGlassInst.setMatrixAt(i, _dummy.matrix);
       this.parfaitCoreInst.setMatrixAt(i, _dummy.matrix);
-      this.parfaitScoopInst.setMatrixAt(i, _dummy.matrix);
 
-      // Parfait fruits placed across 9 non-overlapping mini-slots (supports multiples!)
+      // Parfait 1-3 custom colored ice cream scoops!
       const cosR = Math.cos(rotY);
       const sinR = Math.sin(rotY);
+      const flavors =
+        order.iceCreamFlavors && order.iceCreamFlavors.length > 0
+          ? order.iceCreamFlavors
+          : DEFAULT_PARFAIT_SCOOPS;
+      const scoopCount = Math.min(MAX_PARFAIT_SCOOPS, flavors.length);
+      const miniScoopLayout: readonly [number, number, number, number][] =
+        scoopCount === 1
+          ? [[0, 0.77, 0, 1.08]]
+          : scoopCount === 2
+          ? [
+              [-0.11, 0.75, 0.05, 0.88],
+              [0.11, 0.78, -0.04, 0.9],
+            ]
+          : [
+              [-0.12, 0.73, 0.08, 0.82],
+              [0.12, 0.74, 0.07, 0.82],
+              [0.0, 0.89, -0.05, 0.86],
+            ];
+      for (let sc = 0; sc < scoopCount; sc++) {
+        if (scoopIdx >= MAX_SCOOP_INSTANCES) break;
+        const [sx, sy, sz, scScale] = miniScoopLayout[sc];
+        const rx = (sx * cosR + sz * sinR) * s;
+        const rz = (-sx * sinR + sz * cosR) * s;
+        _dummy.position.set(slot.x + rx, slot.y + activeLift + sy * s, slot.z + rz);
+        _dummy.rotation.set(0, rotY, 0);
+        _dummy.scale.setScalar(s * scScale);
+        _dummy.updateMatrix();
+        this.parfaitScoopInst.setMatrixAt(scoopIdx, _dummy.matrix);
+        _scoopColor.setHex(getIceCreamFlavorDefinition(flavors[sc]).colorHex);
+        this.parfaitScoopInst.setColorAt(scoopIdx, _scoopColor);
+        scoopIdx++;
+      }
+
+      // Parfait fruits placed across 9 non-overlapping mini-slots (supports multiples!)
       const maxSlots = Math.min(order.toppings.length, MINI_PARFAIT_SLOTS.length);
       for (let slotIdx = 0; slotIdx < maxSlots; slotIdx++) {
         const tId = order.toppings[slotIdx] as ParfaitFruitId;
@@ -766,10 +808,13 @@ export class IceCreamParlorStage {
 
     this.parfaitGlassInst.count = this.orders.length;
     this.parfaitCoreInst.count = this.orders.length;
-    this.parfaitScoopInst.count = this.orders.length;
+    this.parfaitScoopInst.count = scoopIdx;
     this.parfaitGlassInst.instanceMatrix.needsUpdate = true;
     this.parfaitCoreInst.instanceMatrix.needsUpdate = true;
     this.parfaitScoopInst.instanceMatrix.needsUpdate = true;
+    if (this.parfaitScoopInst.instanceColor) {
+      this.parfaitScoopInst.instanceColor.needsUpdate = true;
+    }
 
     for (const f of PARFAIT_FRUITS) {
       const fId = f.id as ParfaitFruitId;

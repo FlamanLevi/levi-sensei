@@ -31,12 +31,15 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import { soundEffects } from '@/services/soundEffects';
 import {
+  DEFAULT_PARFAIT_SCOOPS,
   buildIntroScriptLines,
   buildQaScriptLines,
   formatSpokenToppingPhrase,
+  getGroupedIceCreamFlavors,
   getGroupedToppings,
   type DishType,
   type GroupedToppingCount,
+  type IceCreamFlavorDefinition,
   type ScriptStyle,
   type ToppingDefinition,
 } from './orderRules';
@@ -337,6 +340,10 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         stageMode: 'finalized',
         dish: spotlightOrder.dish,
         selectedToppings: spotlightOrder.toppings,
+        selectedIceCream:
+          spotlightOrder.dish === 'parfait'
+            ? spotlightOrder.iceCreamFlavors || DEFAULT_PARFAIT_SCOOPS
+            : undefined,
         isRotating: heroRotating,
         cameraPreset: heroCameraPreset,
         hoverDish: null,
@@ -369,6 +376,10 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
       stageMode: 'finalized',
       dish: spotlightOrder.dish,
       selectedToppings: spotlightOrder.toppings,
+      selectedIceCream:
+        spotlightOrder.dish === 'parfait'
+          ? spotlightOrder.iceCreamFlavors || DEFAULT_PARFAIT_SCOOPS
+          : undefined,
       isRotating: heroRotating,
       cameraPreset: heroCameraPreset,
       hoverDish: null,
@@ -479,6 +490,26 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     [pulseTopping, isMuted]
   );
 
+  const handleSpeakIceCreamFlavor = useCallback(
+    (flavor: IceCreamFlavorDefinition, count: number) => {
+      soundEffects.playTick();
+      if (!isMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const phrase =
+            count > 1
+              ? `${count} scoops of ${flavor.spokenName} ice cream`
+              : `${flavor.spokenName} ice cream`;
+          const u = new SpeechSynthesisUtterance(phrase);
+          u.lang = 'en-US';
+          u.rate = 0.92;
+          window.speechSynthesis.speak(u);
+        } catch {}
+      }
+    },
+    [isMuted]
+  );
+
   const handleToggleMute = () => {
     const next = !isMuted;
     soundEffects.setMuted(next);
@@ -490,11 +521,29 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     return getGroupedToppings(spotlightOrder.dish, spotlightOrder.toppings);
   }, [spotlightOrder]);
 
+  const spotlightIceCream = useMemo(() => {
+    if (!spotlightOrder || spotlightOrder.dish !== 'parfait') return [];
+    const flavors =
+      spotlightOrder.iceCreamFlavors && spotlightOrder.iceCreamFlavors.length > 0
+        ? spotlightOrder.iceCreamFlavors
+        : DEFAULT_PARFAIT_SCOOPS;
+    return getGroupedIceCreamFlavors(flavors);
+  }, [spotlightOrder]);
+
   const spotlightScriptLines = useMemo(() => {
     if (!spotlightOrder) return [];
     return studioState.scriptStyle === 'qa'
-      ? buildQaScriptLines(spotlightOrder.dish, spotlightOrder.toppings)
-      : buildIntroScriptLines(spotlightOrder.dish, spotlightOrder.toppings);
+      ? buildQaScriptLines(
+          spotlightOrder.dish,
+          spotlightOrder.toppings,
+          spotlightOrder.iceCreamFlavors
+        )
+      : buildIntroScriptLines(
+          spotlightOrder.dish,
+          spotlightOrder.toppings,
+          undefined,
+          spotlightOrder.iceCreamFlavors
+        );
   }, [spotlightOrder, studioState.scriptStyle]);
 
   // =========================================================================
@@ -1253,6 +1302,46 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
                     </span>
                   )}
                 </div>
+
+                {/* Parfait Ice Cream Scoops (Click to Speak Flavor!) */}
+                {spotlightOrder.dish === 'parfait' && spotlightIceCream.length > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-rose-300">
+                        {isJa
+                          ? 'アイスクリーム（タップで発音）'
+                          : 'Ice Cream Scoops (Tap to Speak)'}
+                      </span>
+                      <span className="text-xs font-bold text-slate-400 tabular-nums">
+                        {spotlightOrder.iceCreamFlavors?.length || 1}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {spotlightIceCream.map(({ definition: flavor, count }) => (
+                        <button
+                          key={flavor.id}
+                          type="button"
+                          onClick={() => handleSpeakIceCreamFlavor(flavor, count)}
+                          className="px-2.5 py-1.5 rounded-xl border-2 border-rose-500/40 bg-slate-900 hover:border-rose-400 text-white text-xs sm:text-sm font-black transition-all active:scale-95 flex items-center gap-1.5"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/25"
+                            style={{
+                              background: `linear-gradient(135deg, ${flavor.swatch} 58%, ${flavor.accentSwatch} 58%)`,
+                            }}
+                          />
+                          <span>{flavor.label}</span>
+                          {count > 1 && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[11px] font-black tabular-nums bg-rose-500/25 text-rose-200">
+                              ×{count}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Interactive Toppings (Click to Pulse in 3D + Speak!) */}
                 <div>

@@ -2,11 +2,211 @@ export type DishType = 'parfait' | 'pizza';
 export type DishAllowMode = 'both' | 'parfait' | 'pizza';
 export type ScriptStyle = 'intro' | 'qa';
 
+export const MIN_PARFAIT_SCOOPS = 1;
+export const MAX_PARFAIT_SCOOPS = 3;
 export const MAX_PARFAIT_TOPPINGS = 9;
 export const MAX_PIZZA_TOPPINGS = 20;
 
 export function getMaxToppingsForDish(dish: DishType): number {
   return dish === 'parfait' ? MAX_PARFAIT_TOPPINGS : MAX_PIZZA_TOPPINGS;
+}
+
+export type IceCreamFlavorId =
+  | 'vanilla'
+  | 'chocolate'
+  | 'strawberry'
+  | 'matcha'
+  | 'choco_mint'
+  | 'mango'
+  | 'blueberry'
+  | 'cookies_cream'
+  | 'caramel'
+  | 'soda';
+
+export interface IceCreamFlavorDefinition {
+  id: IceCreamFlavorId;
+  label: string;
+  jaLabel: string;
+  spokenName: string;
+  emoji: string;
+  swatch: string;
+  accentSwatch: string;
+  colorHex: number;
+}
+
+export const PARFAIT_ICE_CREAM_FLAVORS: readonly IceCreamFlavorDefinition[] = [
+  {
+    id: 'vanilla',
+    label: 'Vanilla',
+    jaLabel: 'バニラ',
+    spokenName: 'vanilla',
+    emoji: '🍦',
+    swatch: '#FFF5DA',
+    accentSwatch: '#D7B983',
+    colorHex: 0xfff5da,
+  },
+  {
+    id: 'chocolate',
+    label: 'Chocolate',
+    jaLabel: 'チョコ',
+    spokenName: 'chocolate',
+    emoji: '🍫',
+    swatch: '#633720',
+    accentSwatch: '#3A1D0E',
+    colorHex: 0x6b3d24,
+  },
+  {
+    id: 'strawberry',
+    label: 'Strawberry',
+    jaLabel: 'いちご',
+    spokenName: 'strawberry',
+    emoji: '🍓',
+    swatch: '#F9A5B7',
+    accentSwatch: '#DC4C6B',
+    colorHex: 0xf9a5b7,
+  },
+  {
+    id: 'matcha',
+    label: 'Matcha',
+    jaLabel: 'まっちゃ',
+    spokenName: 'matcha',
+    emoji: '🍵',
+    swatch: '#75A34E',
+    accentSwatch: '#476E2B',
+    colorHex: 0x7aa854,
+  },
+  {
+    id: 'choco_mint',
+    label: 'Choco Mint',
+    jaLabel: 'チョコミント',
+    spokenName: 'chocolate mint',
+    emoji: '🌿',
+    swatch: '#8BE2C6',
+    accentSwatch: '#3B2314',
+    colorHex: 0x8be2c6,
+  },
+  {
+    id: 'mango',
+    label: 'Mango',
+    jaLabel: 'マンゴー',
+    spokenName: 'mango',
+    emoji: '🥭',
+    swatch: '#FFB836',
+    accentSwatch: '#E47B1B',
+    colorHex: 0xffbc42,
+  },
+  {
+    id: 'blueberry',
+    label: 'Blueberry',
+    jaLabel: 'ブルーベリー',
+    spokenName: 'blueberry',
+    emoji: '🫐',
+    swatch: '#9B80DC',
+    accentSwatch: '#583A9E',
+    colorHex: 0xa187e0,
+  },
+  {
+    id: 'cookies_cream',
+    label: 'Cookies & Cream',
+    jaLabel: 'クッキー',
+    spokenName: 'cookies and cream',
+    emoji: '🍪',
+    swatch: '#F4F1EA',
+    accentSwatch: '#2D2622',
+    colorHex: 0xf0ece3,
+  },
+  {
+    id: 'caramel',
+    label: 'Caramel',
+    jaLabel: 'キャラメル',
+    spokenName: 'caramel',
+    emoji: '🍮',
+    swatch: '#DC9142',
+    accentSwatch: '#8C4B12',
+    colorHex: 0xdc9347,
+  },
+  {
+    id: 'soda',
+    label: 'Soda',
+    jaLabel: 'ソーダ',
+    spokenName: 'soda',
+    emoji: '🫧',
+    swatch: '#7ED7F2',
+    accentSwatch: '#2B9EC8',
+    colorHex: 0x84dbf5,
+  },
+] as const;
+
+export const DEFAULT_PARFAIT_SCOOPS: readonly IceCreamFlavorId[] = ['vanilla'];
+
+export function getIceCreamFlavorDefinition(
+  id: IceCreamFlavorId
+): IceCreamFlavorDefinition {
+  return (
+    PARFAIT_ICE_CREAM_FLAVORS.find((f) => f.id === id) ||
+    PARFAIT_ICE_CREAM_FLAVORS[0]
+  );
+}
+
+export function addIceCreamScoop(
+  current: readonly IceCreamFlavorId[],
+  flavor: IceCreamFlavorId
+): IceCreamFlavorId[] {
+  if (current.length >= MAX_PARFAIT_SCOOPS) return [...current];
+  return [...current, flavor];
+}
+
+export function removeOneIceCreamScoop(
+  current: readonly IceCreamFlavorId[],
+  flavor: IceCreamFlavorId
+): IceCreamFlavorId[] {
+  const idx = current.lastIndexOf(flavor);
+  if (idx === -1) return [...current];
+  return [...current.slice(0, idx), ...current.slice(idx + 1)];
+}
+
+export function getIceCreamCounts(
+  selected: readonly IceCreamFlavorId[]
+): Partial<Record<IceCreamFlavorId, number>> {
+  const counts: Partial<Record<IceCreamFlavorId, number>> = {};
+  for (const id of selected) {
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  return counts;
+}
+
+export function getGroupedIceCreamFlavors(
+  selected: readonly IceCreamFlavorId[]
+): Array<{ definition: IceCreamFlavorDefinition; count: number }> {
+  const counts = getIceCreamCounts(selected);
+  const out: Array<{ definition: IceCreamFlavorDefinition; count: number }> = [];
+  for (const def of PARFAIT_ICE_CREAM_FLAVORS) {
+    const c = counts[def.id] || 0;
+    if (c > 0) out.push({ definition: def, count: c });
+  }
+  return out;
+}
+
+export function validateIceCreamScoops(selected: readonly IceCreamFlavorId[]): {
+  valid: boolean;
+  reason?: string;
+  jaReason?: string;
+} {
+  if (selected.length < MIN_PARFAIT_SCOOPS) {
+    return {
+      valid: false,
+      reason: 'Choose 1 to 3 ice cream scoops first!',
+      jaReason: 'まずアイスを 1〜3こ えらんでね！',
+    };
+  }
+  if (selected.length > MAX_PARFAIT_SCOOPS) {
+    return {
+      valid: false,
+      reason: `You can choose up to ${MAX_PARFAIT_SCOOPS} scoops!`,
+      jaReason: `アイスは ${MAX_PARFAIT_SCOOPS}こ までだよ！`,
+    };
+  }
+  return { valid: true };
 }
 
 export type ParfaitFruitId =
@@ -292,9 +492,9 @@ export const DISH_BASE_INFO: Record<
   parfait: {
     title: 'Original Parfait',
     jaTitle: 'オリジナル・パフェ',
-    baseLabel: 'Vanilla ice cream base',
-    jaBaseLabel: 'バニラアイス入り',
-    baseItems: ['Vanilla ice cream'],
+    baseLabel: '1–3 custom ice cream scoops',
+    jaBaseLabel: 'えらべるアイス1〜3こ',
+    baseItems: ['Custom ice cream scoops'],
     requirementHint: 'Choose 1 to 9 fruits (multiples allowed!)',
     jaRequirementHint: 'くだものを 1〜9こ えらぼう（おなじ果物もOK！）',
   },
@@ -545,20 +745,35 @@ function buildSpokenGroupedList(dish: DishType, selected: readonly ToppingId[]):
   );
 }
 
+export function formatSpokenIceCreamList(
+  flavors?: readonly IceCreamFlavorId[]
+): string[] {
+  const effective = flavors && flavors.length > 0 ? flavors : DEFAULT_PARFAIT_SCOOPS;
+  const grouped = getGroupedIceCreamFlavors(effective);
+  if (grouped.length === 0) return ['vanilla ice cream'];
+  return grouped.map(({ definition, count }) => {
+    if (count <= 1) return `${definition.spokenName} ice cream`;
+    const numWord = NUMBER_WORDS[count] || String(count);
+    return `${numWord} scoops of ${definition.spokenName} ice cream`;
+  });
+}
+
 /**
  * Generates a Solo Intro English classroom presentation script modeled on Let's Try! 2 Unit 7.
  */
 export function buildPresentationScript(
   dish: DishType,
   selected: readonly ToppingId[],
-  studentName?: string
+  studentName?: string,
+  iceCreamFlavors?: readonly IceCreamFlavorId[]
 ): string {
   const names = buildSpokenGroupedList(dish, selected);
   const trimmedName = studentName?.trim();
   const greeting = trimmedName ? `Hi, I'm ${trimmedName}. ` : 'Hello! ';
 
   if (dish === 'parfait') {
-    const allItems = [...names, 'vanilla ice cream'];
+    const iceCreamPhrases = formatSpokenIceCreamList(iceCreamFlavors);
+    const allItems = [...names, ...iceCreamPhrases];
     return `${greeting}Here is my original parfait! I want ${formatEnglishList(allItems)}, please. I like my parfait!`;
   }
 
@@ -572,14 +787,16 @@ export function buildPresentationScript(
 export function buildIntroScriptLines(
   dish: DishType,
   selected: readonly ToppingId[],
-  studentName?: string
+  studentName?: string,
+  iceCreamFlavors?: readonly IceCreamFlavorId[]
 ): ScriptSegment[] {
   const names = buildSpokenGroupedList(dish, selected);
   const trimmedName = studentName?.trim();
   const greeting = trimmedName ? `Hi, I'm ${trimmedName}.` : 'Hello!';
 
   if (dish === 'parfait') {
-    const allItems = [...names, 'vanilla ice cream'];
+    const iceCreamPhrases = formatSpokenIceCreamList(iceCreamFlavors);
+    const allItems = [...names, ...iceCreamPhrases];
     return [
       {
         speaker: 'STUDENT',
@@ -631,13 +848,15 @@ export function buildIntroScriptLines(
  */
 export function buildQaScriptLines(
   dish: DishType,
-  selected: readonly ToppingId[]
+  selected: readonly ToppingId[],
+  iceCreamFlavors?: readonly IceCreamFlavorId[]
 ): ScriptSegment[] {
   const names = buildSpokenGroupedList(dish, selected);
   const dishWord = dish === 'parfait' ? 'parfait' : 'pizza';
+  const iceCreamPhrases = dish === 'parfait' ? formatSpokenIceCreamList(iceCreamFlavors) : [];
   const itemPhrase =
     dish === 'parfait'
-      ? formatEnglishList([...names, 'vanilla ice cream'])
+      ? formatEnglishList([...names, ...iceCreamPhrases])
       : formatEnglishList(names);
 
   return [
@@ -652,7 +871,7 @@ export function buildQaScriptLines(
       speakerLabelEn: 'You',
       speakerLabelJa: 'あなた',
       text: `${itemPhrase.charAt(0).toUpperCase() + itemPhrase.slice(1)}, please!`,
-      highlightWords: dish === 'parfait' ? [...names, 'vanilla ice cream'] : names,
+      highlightWords: dish === 'parfait' ? [...names, ...iceCreamPhrases] : names,
     },
     {
       speaker: 'CLASS',

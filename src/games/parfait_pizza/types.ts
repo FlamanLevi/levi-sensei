@@ -1,4 +1,10 @@
-import type { DishAllowMode, DishType, ScriptStyle, ToppingId } from './orderRules';
+import type {
+  DishAllowMode,
+  DishType,
+  IceCreamFlavorId,
+  ScriptStyle,
+  ToppingId,
+} from './orderRules';
 
 export interface ParfaitPizzaOrder {
   playerId: string;
@@ -7,6 +13,8 @@ export interface ParfaitPizzaOrder {
   avatar?: string;
   dish: DishType;
   toppings: ToppingId[];
+  /** Student's chosen 1-3 parfait ice cream scoop flavors (defaults to ['vanilla'] if omitted). */
+  iceCreamFlavors?: IceCreamFlavorId[];
   submittedAt: number;
   updatedAt: number;
 }

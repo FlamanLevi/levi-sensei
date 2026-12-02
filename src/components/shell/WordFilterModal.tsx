@@ -956,13 +956,13 @@ export const WordFilterModal: React.FC = () => {
                           <NumberGlyph
                             value={numVal}
                             adaptiveDark
-                            className="w-[82%] h-[78%] pointer-events-none group-hover:scale-105 transition-transform"
+                            className="w-[94%] h-[90%] pointer-events-none group-hover:scale-105 transition-transform"
                           />
                         ) : letterVal ? (
                           <Letter
                             letter={letterVal}
                             adaptiveDark
-                            className="w-[88%] h-[88%] pointer-events-none group-hover:scale-105 transition-transform"
+                            className="w-full h-full pointer-events-none group-hover:scale-105 transition-transform"
                           />
                         ) : useColorSwatch && colorKey ? (
                           <Shape

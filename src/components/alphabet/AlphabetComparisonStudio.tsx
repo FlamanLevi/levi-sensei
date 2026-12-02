@@ -433,11 +433,11 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
               </div>
 
               {/* Center Giant Vector Letter */}
-              <div className="flex-1 w-full flex items-center justify-center min-h-0 py-2">
+              <div className="flex-1 w-full flex items-center justify-center min-h-0 py-1">
                 <Letter
                   letter={currentPair.char}
                   adaptiveDark
-                  className="w-full h-full max-w-[min(42vw,520px)] max-h-[68dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
+                  className="w-full h-full max-w-[min(46vw,620px)] max-h-[75dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
                 />
               </div>
 
@@ -467,11 +467,11 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
               </div>
 
               {/* Center Giant Vector Letter */}
-              <div className="flex-1 w-full flex items-center justify-center min-h-0 py-2">
+              <div className="flex-1 w-full flex items-center justify-center min-h-0 py-1">
                 <Letter
                   letter={currentPair.charLower}
                   adaptiveDark
-                  className="w-full h-full max-w-[min(42vw,520px)] max-h-[68dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
+                  className="w-full h-full max-w-[min(46vw,620px)] max-h-[75dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
                 />
               </div>
 
@@ -532,7 +532,7 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
               </div>
 
               {/* Giant Centered Vector Letter */}
-              <div className="flex-1 w-full flex items-center justify-center min-h-0 py-2">
+              <div className="flex-1 w-full flex items-center justify-center min-h-0 py-1">
                 <Letter
                   letter={
                     caseSelection === 'UPPER' || (caseSelection === 'BOTH' && singleFlipCase === 'UPPER')
@@ -540,7 +540,7 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
                       : currentPair.charLower
                   }
                   adaptiveDark
-                  className="w-full h-full max-w-[min(64vw,560px)] max-h-[70dvh] filter drop-shadow-sm group-hover:scale-[1.01] transition-transform select-none"
+                  className="w-full h-full max-w-[min(74vw,680px)] max-h-[78dvh] filter drop-shadow-sm group-hover:scale-[1.01] transition-transform select-none"
                 />
               </div>
 

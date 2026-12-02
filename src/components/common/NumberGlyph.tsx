@@ -49,7 +49,7 @@ export const NumberGlyph: React.FC<NumberGlyphProps> = ({
 
   return (
     <svg
-      viewBox={`0 0 ${layout.viewBoxWidth} ${layout.viewBoxHeight}`}
+      viewBox={`0 ${layout.viewBoxY} ${layout.viewBoxWidth} ${layout.viewBoxHeight}`}
       className={`${colorClass} ${className}`.trim()}
       role="img"
       aria-label={`Number ${numStr}`}

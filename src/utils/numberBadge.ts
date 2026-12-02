@@ -203,7 +203,7 @@ export function generateNumberSvg(
     })
     .join('');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.viewBoxWidth} ${layout.viewBoxHeight}"><g fill="none" stroke="${strokeColor}" stroke-width="${MEXT_DIGIT_METRICS.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${groupsMarkup}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${layout.viewBoxY} ${layout.viewBoxWidth} ${layout.viewBoxHeight}"><g fill="none" stroke="${strokeColor}" stroke-width="${MEXT_DIGIT_METRICS.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${groupsMarkup}</g></svg>`;
 }
 
 export function getNumberSvgDataUri(

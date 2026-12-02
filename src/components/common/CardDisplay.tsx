@@ -48,11 +48,11 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
   const renderNumberVector = (adaptive = adaptiveDark) => {
     if (!numberStr) return null;
     return (
-      <div className="w-full h-full flex items-center justify-center p-2 select-none">
+      <div className="w-full h-full flex items-center justify-center p-1 select-none">
         <NumberGlyph
           value={numberStr}
           adaptiveDark={adaptive}
-          className="w-full h-full max-w-[92%] max-h-[88%]"
+          className="w-full h-full"
         />
       </div>
     );
@@ -61,11 +61,11 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
   const renderLetterVector = (adaptive = adaptiveDark) => {
     if (!letterStr) return null;
     return (
-      <div className="w-full h-full flex items-center justify-center p-1 select-none">
+      <div className="w-full h-full flex items-center justify-center p-0.5 select-none">
         <Letter
           letter={letterStr}
           adaptiveDark={adaptive}
-          className="w-full h-full max-w-[94%] max-h-[94%]"
+          className="w-full h-full"
         />
       </div>
     );

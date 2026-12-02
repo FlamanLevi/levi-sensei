@@ -788,7 +788,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 </button>
 
                 {/* Giant Mounted Physical Flashcard Canvas */}
-                <div className="w-full h-full max-w-4xl max-h-[80dvh] rounded-3xl bg-white dark:bg-slate-900 border-2 sm:border-4 border-slate-200 dark:border-slate-700/80 shadow-2xl p-4 sm:p-6 lg:p-8 flex items-center justify-center overflow-hidden transition-all">
+                <div className="w-full h-full max-w-4xl max-h-[82dvh] rounded-3xl bg-white dark:bg-slate-900 border-2 sm:border-4 border-slate-200 dark:border-slate-700/80 shadow-2xl p-2 sm:p-4 lg:p-5 flex items-center justify-center overflow-hidden transition-all">
                   <CardDisplay
                     word={selectedWord}
                     grade={activeGrade}

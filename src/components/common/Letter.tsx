@@ -38,6 +38,8 @@ export const Letter: React.FC<LetterProps> = ({
   if (!valid || !glyph) return null;
 
   const {
+    viewBoxX,
+    viewBoxY,
     viewBoxWidth,
     viewBoxHeight,
     strokeWidth,
@@ -67,7 +69,7 @@ export const Letter: React.FC<LetterProps> = ({
 
   return (
     <svg
-      viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}
+      viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`}
       className={`${inkClass} ${className}`.trim()}
       role="img"
       aria-label={`Letter ${valid}`}
@@ -80,7 +82,7 @@ export const Letter: React.FC<LetterProps> = ({
           x2={guideX2}
           y2={line3Base}
           className={singleBaselineClass}
-          strokeWidth={2.2}
+          strokeWidth={2.4}
           strokeLinecap="round"
         />
       )}
@@ -93,7 +95,7 @@ export const Letter: React.FC<LetterProps> = ({
             x2={guideX2}
             y2={line1Cap}
             className={secondaryLineClass}
-            strokeWidth={1.5}
+            strokeWidth={1.6}
             strokeLinecap="round"
           />
           <line
@@ -102,7 +104,7 @@ export const Letter: React.FC<LetterProps> = ({
             x2={guideX2}
             y2={line2Mid}
             className={secondaryLineClass}
-            strokeWidth={1.35}
+            strokeWidth={1.4}
             strokeDasharray="3.5,3.5"
             strokeLinecap="round"
           />
@@ -112,7 +114,7 @@ export const Letter: React.FC<LetterProps> = ({
             x2={guideX2}
             y2={line3Base}
             className={redBaselineClass}
-            strokeWidth={2.2}
+            strokeWidth={2.4}
             strokeLinecap="round"
           />
           <line
@@ -121,7 +123,7 @@ export const Letter: React.FC<LetterProps> = ({
             x2={guideX2}
             y2={line4Desc}
             className={secondaryLineClass}
-            strokeWidth={1.5}
+            strokeWidth={1.6}
             strokeLinecap="round"
           />
         </>

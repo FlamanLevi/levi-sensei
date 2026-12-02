@@ -32,6 +32,8 @@ export function buildLetterSvg(
   const guideMode = options.guideMode ?? getLetterGuideMode();
   const inkColor = options.inkColor ?? '#111827';
   const {
+    viewBoxX,
+    viewBoxY,
     viewBoxWidth,
     viewBoxHeight,
     strokeWidth,
@@ -45,13 +47,13 @@ export function buildLetterSvg(
 
   let guidesMarkup = '';
   if (guideMode === 'baseline') {
-    guidesMarkup = `<line x1="${guideX1}" y1="${line3Base}" x2="${guideX2}" y2="${line3Base}" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" />`;
+    guidesMarkup = `<line x1="${guideX1}" y1="${line3Base}" x2="${guideX2}" y2="${line3Base}" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round" />`;
   } else if (guideMode === 'four_line') {
     guidesMarkup = [
-      `<line x1="${guideX1}" y1="${line1Cap}" x2="${guideX2}" y2="${line1Cap}" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="1.5" stroke-linecap="round" />`,
-      `<line x1="${guideX1}" y1="${line2Mid}" x2="${guideX2}" y2="${line2Mid}" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="1.35" stroke-dasharray="3.5,3.5" stroke-linecap="round" />`,
-      `<line x1="${guideX1}" y1="${line3Base}" x2="${guideX2}" y2="${line3Base}" stroke="#F43F5E" stroke-width="2.2" stroke-linecap="round" />`,
-      `<line x1="${guideX1}" y1="${line4Desc}" x2="${guideX2}" y2="${line4Desc}" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="1.5" stroke-linecap="round" />`,
+      `<line x1="${guideX1}" y1="${line1Cap}" x2="${guideX2}" y2="${line1Cap}" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="1.6" stroke-linecap="round" />`,
+      `<line x1="${guideX1}" y1="${line2Mid}" x2="${guideX2}" y2="${line2Mid}" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="1.4" stroke-dasharray="3.5,3.5" stroke-linecap="round" />`,
+      `<line x1="${guideX1}" y1="${line3Base}" x2="${guideX2}" y2="${line3Base}" stroke="#F43F5E" stroke-width="2.4" stroke-linecap="round" />`,
+      `<line x1="${guideX1}" y1="${line4Desc}" x2="${guideX2}" y2="${line4Desc}" stroke="#94A3B8" stroke-opacity="0.72" stroke-width="1.6" stroke-linecap="round" />`,
     ].join('');
   }
 
@@ -63,7 +65,7 @@ export function buildLetterSvg(
     )
     .join('');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxWidth} ${viewBoxHeight}">${guidesMarkup}<g fill="none" stroke="${inkColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${pathsMarkup}</g>${dotsMarkup}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}">${guidesMarkup}<g fill="none" stroke="${inkColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${pathsMarkup}</g>${dotsMarkup}</svg>`;
 }
 
 /**

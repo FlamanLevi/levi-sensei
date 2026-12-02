@@ -612,14 +612,27 @@ export class PizzaPhysicsWorld {
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
         const t = e.body.translation();
-        // Only drape over pieces resting near the pizza surface (not mid-air)
-        if (t.y < 0.72) {
+        // Include all settled / stacked pieces resting on the pizza (ignore high mid-air bodies)
+        if (t.y < 0.95) {
+          const q = e.body.rotation();
+          // Rotate local +Y axis (0, 1, 0) by quaternion q to get exact 3D tilt normal
+          let nx = 2 * (q.x * q.y - q.w * q.z);
+          let ny = 1 - 2 * (q.x * q.x + q.z * q.z);
+          let nz = 2 * (q.y * q.z + q.w * q.x);
+          if (ny < 0) {
+            nx = -nx;
+            ny = -ny;
+            nz = -nz;
+          }
           out.push({
             x: t.x,
             y: t.y,
             z: t.z,
             radius: e.radius,
             halfHeight: e.halfHeight,
+            nx,
+            ny,
+            nz,
           });
         }
       }

@@ -31,6 +31,10 @@ export interface BakedToppingSample {
   z: number;
   radius: number;
   halfHeight: number;
+  /** Optional world-space upward normal of tilted topping (defaults to 0, 1, 0). */
+  nx?: number;
+  ny?: number;
+  nz?: number;
 }
 
 export interface PizzaRig {
@@ -257,33 +261,48 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   sauceMesh.receiveShadow = true;
   root.add(sauceMesh);
 
-  // --- 4. Oven-Baked Melted Golden-Brown Cheese Layer (hidden while building, draped OVER toppings after Submit!) ---
+  // --- 4. Oven-Baked Melted Golden-Brown Cheese Layer (hidden while building, draped STRICTLY OVER toppings after Submit!) ---
   const bakedCheeseGroup = new THREE.Group();
   bakedCheeseGroup.visible = false;
   root.add(bakedCheeseGroup);
 
-  const CHEESE_RINGS = 26;
-  const CHEESE_SEGMENTS = 60;
+  const CHEESE_RADIUS = 1.5;
+  const CHEESE_RINGS = 36;
+  const CHEESE_SEGMENTS = 72;
   const {
     geometry: drapedCheeseGeo,
     baseXZ: drapedBaseXZ,
-  } = createPolarCheeseBlanketGeometry(1.49, CHEESE_RINGS, CHEESE_SEGMENTS);
+  } = createPolarCheeseBlanketGeometry(CHEESE_RADIUS, CHEESE_RINGS, CHEESE_SEGMENTS);
   trackGeo(drapedCheeseGeo);
+
+  // Dynamic 256x256 melted mozzarella alpha map (flipY=false -> exact 1:1 world XZ to canvas XY mapping).
+  // Paints thick golden melted mozzarella blankets + gooey melted strands RIGHT OVER each topping
+  // while leaving organic translucent melt-glaze windows so every ingredient underneath is unmistakable!
+  const alphaCanvas = document.createElement('canvas');
+  alphaCanvas.width = 256;
+  alphaCanvas.height = 256;
+  const alphaCtx = alphaCanvas.getContext('2d');
+  const dynamicCheeseAlphaTex = new THREE.CanvasTexture(alphaCanvas);
+  dynamicCheeseAlphaTex.flipY = false;
+  dynamicCheeseAlphaTex.wrapS = THREE.ClampToEdgeWrapping;
+  dynamicCheeseAlphaTex.wrapT = THREE.ClampToEdgeWrapping;
+  dynamicCheeseAlphaTex.minFilter = THREE.LinearFilter;
+  dynamicCheeseAlphaTex.magFilter = THREE.LinearFilter;
 
   const bakedCheeseMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.bakedCheeseAlbedo,
-      alphaMap: textures.bakedCheeseAlpha,
+      alphaMap: dynamicCheeseAlphaTex,
       bumpMap: textures.cheeseBump,
-      bumpScale: 0.045,
-      roughness: 0.32,
+      bumpScale: 0.048,
+      roughness: 0.3,
       metalness: 0.0,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.22,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.2,
       vertexColors: true,
       transparent: true,
-      opacity: 0.98,
+      opacity: 0.99,
       depthWrite: false,
       side: THREE.FrontSide,
     }),
@@ -298,26 +317,174 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   const domeAnchors: [number, number, number, number][] = Array.from({ length: 18 }, (_, i) => {
     const a = i * GOLDEN_ANGLE + 0.72;
     const r = 0.18 + Math.sqrt((i + 0.5) / 18) * 1.04;
-    const height = 0.014 + (i % 3) * 0.0045;
+    const height = 0.015 + (i % 3) * 0.005;
     const invSigmaSq = 1 / (0.022 + (i % 4) * 0.005);
     return [Math.cos(a) * r, Math.sin(a) * r, height, invSigmaSq];
   });
 
   const cheeseVertexCount = 1 + CHEESE_RINGS * CHEESE_SEGMENTS;
+  const cheeseMinClearance = new Float32Array(cheeseVertexCount);
   const cheeseHeightsA = new Float32Array(cheeseVertexCount);
   const cheeseHeightsB = new Float32Array(cheeseVertexCount);
 
-  const evaluateRawDrapeHeight = (
+  const paintDynamicCheeseAlpha = (samples: readonly BakedToppingSample[]) => {
+    if (!alphaCtx) return;
+    const size = 256;
+    const half = size * 0.5;
+    const pxPerUnit = size / (CHEESE_RADIUS * 2);
+
+    // 1. Clear outside crust perimeter
+    alphaCtx.globalCompositeOperation = 'source-over';
+    alphaCtx.fillStyle = '#000000';
+    alphaCtx.fillRect(0, 0, size, size);
+
+    alphaCtx.save();
+    // Clip to wavy hand-stretched mozzarella perimeter (leaves thin crimson tomato sauce ring at crust)
+    alphaCtx.beginPath();
+    const rimSteps = 64;
+    for (let i = 0; i <= rimSteps; i++) {
+      const a = (i / rimSteps) * Math.PI * 2;
+      const rad = 118 + Math.sin(a * 6) * 4.2 + Math.cos(a * 11) * 2.8;
+      const px = half + Math.cos(a) * rad;
+      const py = half + Math.sin(a) * rad;
+      if (i === 0) alphaCtx.moveTo(px, py);
+      else alphaCtx.lineTo(px, py);
+    }
+    alphaCtx.closePath();
+    alphaCtx.clip();
+
+    // Rich melted mozzarella base covering the sauce valleys (~93% opaque)
+    alphaCtx.fillStyle = '#ececec';
+    alphaCtx.fillRect(0, 0, size, size);
+
+    // Organic thick cheese pools across the pie
+    for (let i = 0; i < 36; i++) {
+      const a = i * GOLDEN_ANGLE + 0.4;
+      const r = Math.sqrt((i + 0.5) / 36) * 108;
+      const cx = half + Math.cos(a) * r;
+      const cy = half + Math.sin(a) * r;
+      const rad = 12 + (i % 4) * 5;
+      const g = alphaCtx.createRadialGradient(cx, cy, 1, cx, cy, rad);
+      g.addColorStop(0, 'rgba(255,255,255,0.92)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      alphaCtx.fillStyle = g;
+      alphaCtx.beginPath();
+      alphaCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+      alphaCtx.fill();
+    }
+
+    // 2. PASS A — Offset translucent melted-glaze windows over each topping so every ingredient
+    //    shines clearly through a warm glossy melted-cheese sheen (100% identifiable underneath!)
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const cx = half + s.x * pxPerUnit;
+      const cy = half + s.z * pxPerUnit;
+      const rPx = Math.max(5.5, s.radius * pxPerUnit);
+      const hash = Math.abs(Math.sin(s.x * 19.3 + s.z * 31.7 + i * 2.13));
+      const ang = hash * Math.PI * 2;
+      const isTiny = s.radius < 0.085;
+
+      // Offset melt window slightly toward one side so the opposite side stays under thick cheese
+      const wx = cx + Math.cos(ang) * rPx * (isTiny ? 0.1 : 0.24);
+      const wy = cy + Math.sin(ang) * rPx * (isTiny ? 0.1 : 0.24);
+      const wRad = rPx * (isTiny ? 0.92 : 0.88);
+
+      const g = alphaCtx.createRadialGradient(wx, wy, wRad * 0.12, wx, wy, wRad);
+      // Center thins down to ~18-24% warm glossy glaze so topping color/detail reads crisply underneath!
+      g.addColorStop(0, isTiny ? 'rgba(54,54,54,0.82)' : 'rgba(42,42,42,0.88)');
+      g.addColorStop(0.56, 'rgba(92,92,92,0.52)');
+      g.addColorStop(1, 'rgba(236,236,236,0)');
+      alphaCtx.fillStyle = g;
+      alphaCtx.beginPath();
+      alphaCtx.arc(wx, wy, wRad, 0, Math.PI * 2);
+      alphaCtx.fill();
+    }
+
+    // 3. PASS B — Thick OPAQUE gooey melted mozzarella lobes & stretched ribbons draping
+    //    RIGHT OVERTOP of every topping's edges and top face!
+    alphaCtx.lineCap = 'round';
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      if (s.radius < 0.085) continue; // Keep corn kernels clearly visible in their melted cheese pockets
+      const cx = half + s.x * pxPerUnit;
+      const cy = half + s.z * pxPerUnit;
+      const rPx = s.radius * pxPerUnit;
+      const hash = Math.abs(Math.sin(s.x * 19.3 + s.z * 31.7 + i * 2.13));
+      const ang = hash * Math.PI * 2;
+
+      // (a) Thick melted mozzarella lobe hugging the opposite shoulder/rim OVER the topping
+      const lx = cx - Math.cos(ang) * rPx * 0.56;
+      const ly = cy - Math.sin(ang) * rPx * 0.56;
+      const lRad = rPx * 0.68;
+      const lg = alphaCtx.createRadialGradient(lx, ly, lRad * 0.15, lx, ly, lRad);
+      lg.addColorStop(0, 'rgba(255,255,255,0.97)');
+      lg.addColorStop(0.65, 'rgba(250,250,250,0.78)');
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      alphaCtx.fillStyle = lg;
+      alphaCtx.beginPath();
+      alphaCtx.arc(lx, ly, lRad, 0, Math.PI * 2);
+      alphaCtx.fill();
+
+      // (b) Primary gooey melted cheese ribbon draping right across the topping's face!
+      const sAng = ang + 1.18 + (hash - 0.5) * 0.45;
+      const span = rPx * 1.48;
+      const x0 = cx - Math.cos(sAng) * span;
+      const y0 = cy - Math.sin(sAng) * span;
+      const x1 = cx + Math.cos(sAng) * span;
+      const y1 = cy + Math.sin(sAng) * span;
+      const bend = (hash > 0.5 ? 1 : -1) * rPx * 0.42;
+      const qx = cx - Math.sin(sAng) * bend;
+      const qy = cy + Math.cos(sAng) * bend;
+
+      alphaCtx.strokeStyle = 'rgba(255,255,255,0.95)';
+      alphaCtx.lineWidth = Math.max(2.6, rPx * 0.34);
+      alphaCtx.beginPath();
+      alphaCtx.moveTo(x0, y0);
+      alphaCtx.quadraticCurveTo(qx, qy, x1, y1);
+      alphaCtx.stroke();
+
+      // (c) Secondary thinner stretched mozzarella strand crisscrossing near the edge
+      const sAng2 = ang - 0.85;
+      const span2 = rPx * 1.32;
+      const offX = -Math.cos(ang) * rPx * 0.25;
+      const offY = -Math.sin(ang) * rPx * 0.25;
+      alphaCtx.strokeStyle = 'rgba(252,252,252,0.88)';
+      alphaCtx.lineWidth = Math.max(1.8, rPx * 0.21);
+      alphaCtx.beginPath();
+      alphaCtx.moveTo(cx + offX - Math.cos(sAng2) * span2, cy + offY - Math.sin(sAng2) * span2);
+      alphaCtx.quadraticCurveTo(
+        cx + offX + Math.sin(sAng2) * rPx * 0.28,
+        cy + offY - Math.cos(sAng2) * rPx * 0.28,
+        cx + offX + Math.cos(sAng2) * span2,
+        cy + offY + Math.sin(sAng2) * span2,
+      );
+      alphaCtx.stroke();
+    }
+
+    alphaCtx.restore();
+
+    // 4. Soft perimeter feather so the outer cheese edge melts naturally into the crimson tomato sauce
+    const edgeGrad = alphaCtx.createRadialGradient(half, half, 108, half, half, 125);
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(1, 'rgba(0,0,0,1)');
+    alphaCtx.globalCompositeOperation = 'source-over';
+    alphaCtx.fillStyle = edgeGrad;
+    alphaCtx.fillRect(0, 0, size, size);
+
+    dynamicCheeseAlphaTex.needsUpdate = true;
+  };
+
+  const evaluateDrapeEnvelope = (
     vx: number,
     vz: number,
     samples: readonly BakedToppingSample[],
-  ): number => {
+  ): [number, number] => {
     const vr = Math.hypot(vx, vz);
     // Warm undulating molten mozzarella bed in the crimson sauce valleys
     let baseY =
       PIZZA_SURFACE_Y +
-      0.015 +
-      Math.sin(vx * 4.4 + 0.5) * Math.cos(vz * 4.4 - 0.35) * 0.006;
+      0.016 +
+      Math.sin(vx * 4.4 + 0.5) * Math.cos(vz * 4.4 - 0.35) * 0.005;
 
     // Sculpt soft organic oven-baked mozzarella domes directly into the blanket
     for (let b = 0; b < domeAnchors.length; b++) {
@@ -330,7 +497,8 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       }
     }
 
-    let y = baseY;
+    let minClearY = baseY;
+    let rawY = baseY;
 
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i];
@@ -340,58 +508,78 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       const dSq = dx * dx + dz * dz;
       if (dSq >= maxReach * maxReach) continue;
 
-      const norm = Math.sqrt(dSq) / Math.max(0.055, s.radius);
-      // Smooth C-infinity viscous melt profile:
-      // Rises gracefully over each topping's shoulders & bridges gaps between neighboring pieces,
-      // while dipping gently at the very crown so colorful topping faces peek through cleanly!
-      const outerSkirt = Math.exp(-0.5 * (norm / 0.86) * (norm / 0.86));
-      const crownDip = 1 - 0.34 * Math.exp(-0.5 * (norm / 0.44) * (norm / 0.44));
-      const shoulderPeak = s.y + s.halfHeight * 0.84 + 0.014;
-      const drapeH = baseY + Math.max(0, shoulderPeak - baseY) * outerSkirt * crownDip;
+      const d = Math.sqrt(dSq);
+      const norm = d / Math.max(0.055, s.radius);
 
-      if (drapeH > y) y = drapeH;
+      // Compute exact 3D upper surface height of this topping (accounting for Rapier 3D tilt!)
+      const nx = s.nx ?? 0;
+      const ny = Math.max(0.32, s.ny ?? 1);
+      const nz = s.nz ?? 0;
+      const tiltSin = Math.sqrt(Math.max(0, 1 - ny * ny));
+      const maxPieceTopY = s.y + s.halfHeight * ny + s.radius * tiltSin;
+      const rawPlaneY = s.y + (s.halfHeight - nx * dx - nz * dz) / ny;
+      const pieceTopY = Math.min(maxPieceTopY + 0.006, Math.max(s.y + s.halfHeight * 0.7, rawPlaneY));
+
+      // Guaranteed clearance strictly ABOVE the topping's top face across its full footprint (norm <= 1.08),
+      // tapering smoothly down past the rim so cheese physically sits ON TOP of every tilted slice!
+      const overTopY = pieceTopY + 0.018;
+      if (norm <= 1.08) {
+        if (overTopY > minClearY) minClearY = overTopY;
+        if (overTopY > rawY) rawY = overTopY;
+      } else {
+        const t = Math.min(1, (norm - 1.08) / 0.67);
+        const skirt = Math.cos(t * Math.PI * 0.5);
+        const drapeH = baseY + Math.max(0, overTopY - baseY) * skirt * skirt;
+        if (drapeH > rawY) rawY = drapeH;
+      }
     }
 
-    // Tuck cleanly inside the raised cornicione crust perimeter
-    if (vr > 1.26) {
-      const edgeFade = Math.min(1, (vr - 1.26) / 0.22);
+    // Tuck cleanly inside the raised cornicione crust perimeter (never clipping toppings)
+    if (vr > 1.32) {
+      const edgeFade = Math.min(1, (vr - 1.32) / 0.18);
       const smoothEdge = edgeFade * edgeFade * (3 - 2 * edgeFade);
-      y = THREE.MathUtils.lerp(y, PIZZA_SURFACE_Y + 0.008, smoothEdge);
+      rawY = THREE.MathUtils.lerp(rawY, PIZZA_SURFACE_Y + 0.01, smoothEdge);
+      minClearY = THREE.MathUtils.lerp(minClearY, PIZZA_SURFACE_Y + 0.01, smoothEdge);
     }
-    return y;
+    return [rawY, minClearY];
   };
 
   const drapeBakedCheese = (samples: readonly BakedToppingSample[]) => {
     const pos = drapedCheeseGeo.attributes.position as THREE.BufferAttribute;
     const col = drapedCheeseGeo.attributes.color as THREE.BufferAttribute;
 
-    // 1. Evaluate raw molten height field across the polar blanket
+    // 1. Evaluate exact upper-envelope height field across the polar blanket
     for (let i = 0; i < cheeseVertexCount; i++) {
       const vx = drapedBaseXZ[i * 2];
       const vz = drapedBaseXZ[i * 2 + 1];
-      cheeseHeightsA[i] = evaluateRawDrapeHeight(vx, vz, samples);
+      const [rawY, minClearY] = evaluateDrapeEnvelope(vx, vz, samples);
+      cheeseHeightsA[i] = rawY;
+      cheeseMinClearance[i] = minClearY;
     }
 
-    // 2. Two Laplacian smoothing passes across the polar topology so cheese flows in viscous molten curves
+    // 2. Three lower-bound-clamped Laplacian smoothing passes:
+    //    - Between toppings, cheese drapes in silky molten catenary curves
+    //    - Directly over toppings, Math.max(smoothed, minClearance) guarantees cheese NEVER sinks underneath!
     let src = cheeseHeightsA;
     let dst = cheeseHeightsB;
-    for (let pass = 0; pass < 2; pass++) {
-      // Center vertex averages with inner ring
+    for (let pass = 0; pass < 3; pass++) {
       let ring1Sum = 0;
       for (let s = 0; s < CHEESE_SEGMENTS; s++) {
         ring1Sum += src[1 + s];
       }
-      dst[0] = src[0] * 0.5 + (ring1Sum / CHEESE_SEGMENTS) * 0.5;
+      dst[0] = Math.max(cheeseMinClearance[0], src[0] * 0.45 + (ring1Sum / CHEESE_SEGMENTS) * 0.55);
 
       for (let r = 1; r <= CHEESE_RINGS; r++) {
         const ringStart = 1 + (r - 1) * CHEESE_SEGMENTS;
         if (r === CHEESE_RINGS) {
-          // Keep outermost crust-seam ring softly tucked
           for (let s = 0; s < CHEESE_SEGMENTS; s++) {
             const idx = ringStart + s;
             const prevS = ringStart + ((s + CHEESE_SEGMENTS - 1) % CHEESE_SEGMENTS);
             const nextS = ringStart + ((s + 1) % CHEESE_SEGMENTS);
-            dst[idx] = src[idx] * 0.6 + (src[prevS] + src[nextS]) * 0.2;
+            dst[idx] = Math.max(
+              cheeseMinClearance[idx],
+              src[idx] * 0.55 + (src[prevS] + src[nextS]) * 0.225,
+            );
           }
           continue;
         }
@@ -405,7 +593,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
           const innerH = r === 1 ? src[0] : src[innerStart + s];
           const outerH = src[outerStart + s];
           const neighborAvg = (innerH + outerH + src[prevS] + src[nextS]) * 0.25;
-          dst[idx] = src[idx] * 0.56 + neighborAvg * 0.44;
+          dst[idx] = Math.max(cheeseMinClearance[idx], src[idx] * 0.46 + neighborAvg * 0.54);
         }
       }
 
@@ -414,29 +602,31 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       dst = tmp;
     }
 
-    // 3. Write smoothed heights + height-driven brick-oven caramelization vertex colors
+    // 3. Write draped heights + height-driven brick-oven golden caramelization vertex colors
     for (let i = 0; i < cheeseVertexCount; i++) {
       const h = src[i];
       pos.setY(i, h);
 
       const vx = drapedBaseXZ[i * 2];
       const vz = drapedBaseXZ[i * 2 + 1];
-      const relief = Math.max(0, h - (PIZZA_SURFACE_Y + 0.015));
+      const relief = Math.max(0, h - (PIZZA_SURFACE_Y + 0.016));
       const mottle =
         0.5 + 0.5 * Math.sin(vx * 5.6 + vz * 2.9 + 0.4) * Math.cos(vz * 6.2 - vx * 2.5);
-      // Higher cheese shoulders & baked domes closest to the oven roof caramelize to warm golden-brown
-      const toast = THREE.MathUtils.clamp((relief / 0.068) * 0.72 + mottle * 0.26 - 0.14, 0, 1);
+      // Raised cheese mounds directly over toppings & baked bubbles caramelize warmer golden-brown!
+      const toast = THREE.MathUtils.clamp((relief / 0.11) * 0.68 + mottle * 0.26 - 0.12, 0, 1);
 
-      // Creamy warm melted mozzarella (1.0, 0.96, 0.86) -> caramelized golden-brown (0.76, 0.46, 0.18)
-      const cr = THREE.MathUtils.lerp(1.0, 0.76, toast);
-      const cg = THREE.MathUtils.lerp(0.96, 0.46, toast);
-      const cb = THREE.MathUtils.lerp(0.86, 0.18, toast);
+      const cr = THREE.MathUtils.lerp(1.0, 0.78, toast);
+      const cg = THREE.MathUtils.lerp(0.96, 0.49, toast);
+      const cb = THREE.MathUtils.lerp(0.86, 0.2, toast);
       col.setXYZ(i, cr, cg, cb);
     }
 
     pos.needsUpdate = true;
     col.needsUpdate = true;
     drapedCheeseGeo.computeVertexNormals();
+
+    // 4. Paint dynamic gooey mozzarella strands + offset melt-glaze windows aligned to the exact toppings
+    paintDynamicCheeseAlpha(samples);
   };
 
   // Initialize default drape (even with 0 toppings, looks cleanly rippled)
@@ -638,6 +828,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
     emitKinematicSlot,
     commitInstanceFrame,
     dispose: () => {
+      dynamicCheeseAlphaTex.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },

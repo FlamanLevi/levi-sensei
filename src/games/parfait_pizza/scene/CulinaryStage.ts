@@ -675,6 +675,9 @@ export class CulinaryStage {
 
       if (snap && spawnedForSnap) {
         this.pizzaPhysics.fastForward(120);
+      } else if (this.isPizzaBaked() && !this.pizzaPhysics.areToppingsSettled()) {
+        // Settle any mid-air toppings before draping oven-baked cheese so every piece bakes cleanly underneath
+        this.pizzaPhysics.fastForward(90);
       }
       this.syncPhysicsToPizzaMeshes();
       this.refreshBakedCheeseDrape();

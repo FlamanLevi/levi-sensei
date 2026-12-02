@@ -1,5 +1,6 @@
 import { VocabularyItem, GradeLevel } from '@data/types';
 import { getNumberValue, getNumberSvgDataUri, getNumberTheme, NUMBER_WORD_MAP } from './numberBadge';
+import { getColorShapeSvgDataUri } from './colorShapeDeck';
 
 export { getNumberValue, getNumberSvgDataUri, getNumberTheme, NUMBER_WORD_MAP };
 
@@ -106,6 +107,12 @@ export function resolveCardImage(
   const numVal = getNumberValue(word.english);
   if (numVal) {
     return getNumberSvgDataUri(numVal);
+  }
+
+  // Universal dynamic vector Color + Shape combo cards (e.g. "red star", "gold oval")
+  const colorShapeSvg = getColorShapeSvgDataUri(word.english);
+  if (colorShapeSvg) {
+    return colorShapeSvg;
   }
 
   const gradeKey = grade

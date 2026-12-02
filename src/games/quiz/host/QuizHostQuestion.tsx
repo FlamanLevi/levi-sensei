@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { QuizQuestion, QuizResponse, QuizPlayer, RecallDelaySeconds, DistractorEliminationMode } from '../types';
 import { isEnglishPromptType } from '../core/quizEngine';
+import { resolveColorQuestionStyle } from '../colorOptionStyle';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
 import { useLanguage } from '@/context/LanguageContext';
@@ -646,6 +647,7 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
             {question.options.map((opt) => {
               const optStyle = optionStyleMap[opt.symbol] || { bg: 'bg-[#ef4444]', shadow: '#991b1b', border: 'border-[#f87171]', shape: '▲', toyoClass: 'card-toyo-red' };
               const isYellow = opt.symbol === 'circle';
+              const colorOverride = resolveColorQuestionStyle(question, opt);
 
               const isEliminated = eliminatedOptionIds.has(opt.id);
               const displayText = isEnPrompt
@@ -660,21 +662,29 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                 <div
                   key={opt.id}
                   style={{
-                    boxShadow: isEliminated ? undefined : (isFutako ? `0 6px 0 0 ${optStyle.shadow}, 0 10px 20px -2px rgba(0,0,0,0.4)` : undefined)
+                    boxShadow: isEliminated || colorOverride ? undefined : (isFutako ? `0 6px 0 0 ${optStyle.shadow}, 0 10px 20px -2px rgba(0,0,0,0.4)` : undefined)
                   }}
                   className={`relative p-3 sm:p-4 rounded-2xl sm:rounded-3xl flex items-center justify-center transition-all duration-150 h-full min-h-0 select-none overflow-hidden ${
-                    isFutako
-                      ? `${optStyle.bg} ${optStyle.border} border-3 sm:border-4 ${optStyle.text || 'text-white'}`
-                      : optStyle.toyoClass
+                    colorOverride
+                      ? `${colorOverride.bg} ${colorOverride.border} border-3 sm:border-4 ${colorOverride.textClass} shadow-lg`
+                      : isFutako
+                        ? `${optStyle.bg} ${optStyle.border} border-3 sm:border-4 ${optStyle.text || 'text-white'}`
+                        : optStyle.toyoClass
                   } ${
                     isEliminated ? 'opacity-15 grayscale line-through pointer-events-none scale-95' : ''
                   }`}
                 >
                   {/* CUD Shape-Matched Background Texture Layer */}
-                  <div className={`absolute inset-0 ${CUD_PATTERN_MAP[opt.symbol] || 'pattern-triangle'} pointer-events-none rounded-2xl sm:rounded-3xl`} />
+                  {!colorOverride && (
+                    <div className={`absolute inset-0 ${CUD_PATTERN_MAP[opt.symbol] || 'pattern-triangle'} pointer-events-none rounded-2xl sm:rounded-3xl`} />
+                  )}
 
                   {/* Pinned Macro Shape Glyph in Top-Left Corner */}
-                  <div className="absolute top-2 left-2.5 sm:top-3 sm:left-3.5 w-8 h-8 sm:w-11 sm:h-11 rounded-xl bg-black/35 border border-white/30 flex items-center justify-center text-lg sm:text-2xl font-black shrink-0 shadow-inner select-none text-white z-10">
+                  <div className={`absolute top-2 left-2.5 sm:top-3 sm:left-3.5 w-8 h-8 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-lg sm:text-2xl font-black shrink-0 shadow-inner select-none z-10 ${
+                    colorOverride
+                      ? `${colorOverride.badgeClass} border border-slate-400/40 dark:border-white/20`
+                      : 'bg-black/35 border border-white/30 text-white'
+                  }`}>
                     {optStyle.shape}
                   </div>
 
@@ -688,7 +698,7 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
 
                       {/* Right 60%: Large Centered Typography & Dynamic Katakana */}
                       <div className="flex-1 min-w-0 flex flex-col justify-center items-center text-center px-1">
-                        <span className={`${getFontSizeClass(displayText)} font-black tracking-wide block break-words whitespace-normal drop-shadow-md`}>
+                        <span className={`${getFontSizeClass(displayText)} font-black tracking-wide block break-words whitespace-normal ${colorOverride ? '' : 'drop-shadow-md'}`}>
                           {hasOptionRuby ? (
                             <RubyText ruby={opt.ruby} kanji={opt.ja_kanji} hiragana={opt.ja_hiragana} className="font-black text-inherit" />
                           ) : (
@@ -697,8 +707,10 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                         </span>
                         {subText && (
                           <span className={`${getKatakanaSizeClass(subText, true)} ${
-                            isYellow ? 'text-amber-950 font-black' : 'text-amber-200'
-                          } drop-shadow-sm mt-1 block break-words`}>
+                            colorOverride
+                              ? `${colorOverride.subTextClass} font-bold`
+                              : isYellow ? 'text-amber-950 font-black drop-shadow-sm' : 'text-amber-200 drop-shadow-sm'
+                          } mt-1 block break-words`}>
                             {subText}
                           </span>
                         )}
@@ -707,7 +719,7 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                   ) : (
                     /* Centered Layout when No Thumbnail: Full-Width Typography */
                     <div className="w-full text-center px-4 sm:px-8 z-10">
-                      <span className={`${getFontSizeClass(displayText)} font-black tracking-wide block break-words whitespace-normal drop-shadow-md`}>
+                      <span className={`${getFontSizeClass(displayText)} font-black tracking-wide block break-words whitespace-normal ${colorOverride ? '' : 'drop-shadow-md'}`}>
                         {hasOptionRuby ? (
                           <RubyText ruby={opt.ruby} kanji={opt.ja_kanji} hiragana={opt.ja_hiragana} className="font-black text-inherit" />
                         ) : (
@@ -716,8 +728,10 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                       </span>
                       {subText && (
                         <span className={`${getKatakanaSizeClass(subText, false)} ${
-                          isYellow ? 'text-amber-950 font-black' : 'text-amber-200'
-                        } drop-shadow-sm mt-1.5 block break-words`}>
+                          colorOverride
+                            ? `${colorOverride.subTextClass} font-bold`
+                            : isYellow ? 'text-amber-950 font-black drop-shadow-sm' : 'text-amber-200 drop-shadow-sm'
+                        } mt-1.5 block break-words`}>
                           {subText}
                         </span>
                       )}

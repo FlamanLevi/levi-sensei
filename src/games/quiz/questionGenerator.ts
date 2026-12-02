@@ -5,6 +5,12 @@ import { arrangeOptions } from './optionOrder';
 
 import { resolveCardImage } from '@/utils/cardUtils';
 import { getWordSemanticMeta } from '@/data/vocabMetadata';
+import {
+  analyzeColorShapePool,
+  buildColorShapeComboQuestion,
+  buildColorShapeTargetPairs,
+  ColorShapePair,
+} from './colorShapeGenerator';
 
 // Helper to shuffle arrays
 function shuffle<T>(array: T[]): T[] {
@@ -278,11 +284,40 @@ export function generateQuizQuestions(
   pool: VocabularyItem[],
   settings: QuizHostSettings,
   grade?: GradeLevel,
-  fallbackPool: VocabularyItem[] = []
+  fallbackPool: VocabularyItem[] = [],
+  combineColorShapes = true
 ): QuizQuestion[] {
   const hostLayoutSeed = `host-${Math.random().toString(36).slice(2)}`;
   if (!pool || pool.length === 0) {
     return [];
+  }
+
+  // Automatically combine Colors & Shapes (unless explicitly disabled in Lesson Deck Studio)
+  const colorShapeAnalysis = combineColorShapes
+    ? analyzeColorShapePool(pool, fallbackPool)
+    : null;
+  if (colorShapeAnalysis?.isPureColorShapePool) {
+    const explicitPairs = colorShapeAnalysis.hasPreSynthesizedCombos
+      ? Array.from(colorShapeAnalysis.preSynthesizedPairs.values())
+      : undefined;
+    const targetPairs = buildColorShapeTargetPairs(
+      colorShapeAnalysis.colors,
+      colorShapeAnalysis.shapes,
+      settings.questionCount,
+      Math.random,
+      explicitPairs
+    );
+    return targetPairs.map((pair, idx) =>
+      buildColorShapeComboQuestion({
+        target: pair,
+        colors: colorShapeAnalysis.colors,
+        shapes: colorShapeAnalysis.shapes,
+        settings,
+        questionIndex: idx,
+        totalQuestions: targetPairs.length,
+        hostLayoutSeed,
+      })
+    );
   }
 
   // Build target questions list (loops and re-shuffles if requested laps exceed pool size)
@@ -299,9 +334,61 @@ export function generateQuizQuestions(
     }
   }
   const questions: QuizQuestion[] = [];
+  const usedColorShapePairs = new Set<string>();
 
   for (let i = 0; i < selectedTargets.length; i++) {
     const target = selectedTargets[i];
+
+    // Mixed unit selection containing both Colors & Shapes (or pre-synthesized combo items):
+    // upgrade color/shape targets into composite Color + Shape questions while leaving other unit words intact.
+    if (
+      colorShapeAnalysis?.shouldAutoCombine &&
+      (colorShapeAnalysis.preSynthesizedPairs.has(target.id) ||
+        colorShapeAnalysis.colorWordIds.has(target.id) ||
+        colorShapeAnalysis.shapeWordIds.has(target.id))
+    ) {
+      let chosenPair: ColorShapePair | null =
+        colorShapeAnalysis.preSynthesizedPairs.get(target.id) ?? null;
+
+      if (!chosenPair) {
+        const anchoredColor = colorShapeAnalysis.colors.find((c) => c.word.id === target.id);
+        const anchoredShape = colorShapeAnalysis.shapes.find((s) => s.word.id === target.id);
+
+        if (anchoredColor) {
+          const candidateShapes = shuffle(colorShapeAnalysis.shapes);
+          const freshShape =
+            candidateShapes.find((s) => !usedColorShapePairs.has(`${anchoredColor.key}_${s.key}`)) ??
+            candidateShapes[0];
+          if (freshShape) {
+            chosenPair = { color: anchoredColor, shape: freshShape };
+          }
+        } else if (anchoredShape) {
+          const candidateColors = shuffle(colorShapeAnalysis.colors);
+          const freshColor =
+            candidateColors.find((c) => !usedColorShapePairs.has(`${c.key}_${anchoredShape.key}`)) ??
+            candidateColors[0];
+          if (freshColor) {
+            chosenPair = { color: freshColor, shape: anchoredShape };
+          }
+        }
+      }
+
+      if (chosenPair) {
+        usedColorShapePairs.add(`${chosenPair.color.key}_${chosenPair.shape.key}`);
+        questions.push(
+          buildColorShapeComboQuestion({
+            target: chosenPair,
+            colors: colorShapeAnalysis.colors,
+            shapes: colorShapeAnalysis.shapes,
+            settings,
+            questionIndex: questions.length,
+            totalQuestions: selectedTargets.length,
+            hostLayoutSeed,
+          })
+        );
+        continue;
+      }
+    }
 
     // Pick prompt type from allowed types
     let availablePromptTypes = [...settings.promptTypes];

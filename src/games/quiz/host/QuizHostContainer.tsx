@@ -68,7 +68,7 @@ const computeTroubleWordIds = (
 
 export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, onRegisterExit, onStepChange, isStudentHost = false }) => {
   const { activeGrade, activeUnit } = useClassroom();
-  const { filteredWords, gradeWords, ensureCluesLoaded } = useVocabulary();
+  const { filteredWords, gradeWords, ensureCluesLoaded, combineColorShapes } = useVocabulary();
   const { t } = useLanguage();
 
   const [step, setStep] = useState<HostStep>('SETUP');
@@ -254,7 +254,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
       const poolToUse = newSettings.customWordPool && newSettings.customWordPool.length > 0
         ? newSettings.customWordPool
         : (filteredWords.length > 0 ? filteredWords : gradeWords);
-      generated = generateQuizQuestions(poolToUse, newSettings, activeGrade, gradeWords);
+      generated = generateQuizQuestions(poolToUse, newSettings, activeGrade, gradeWords, combineColorShapes);
     }
     
     if (generated.length === 0) {
@@ -300,7 +300,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
     } else {
       alert(t('Failed to create room. Please check your connection.', 'ルームの作成に失敗しました。接続を確認してください。') as string);
     }
-  }, [filteredWords, gradeWords, activeGrade, activeUnit, createRoom, isEditingLobby, roomCode, resetRoomForNewRound, room?.sprintSettings?.trackTheme, settings?.sprintSettings?.trackTheme, settings?.sprintSettings?.trackThemeSelection, resolveSettingsForRound, isStudentHost, t]);
+  }, [filteredWords, gradeWords, combineColorShapes, activeGrade, activeUnit, createRoom, isEditingLobby, roomCode, resetRoomForNewRound, room?.sprintSettings?.trackTheme, settings?.sprintSettings?.trackTheme, settings?.sprintSettings?.trackThemeSelection, resolveSettingsForRound, isStudentHost, t]);
 
   // Trigger in-lobby settings edit
   const handleEditSettingsFromLobby = useCallback(() => {
@@ -412,7 +412,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
       const poolToUse = nextRoundSettings.customWordPool && nextRoundSettings.customWordPool.length > 0
         ? nextRoundSettings.customWordPool
         : wordPool;
-      generated = generateQuizQuestions(poolToUse, nextRoundSettings, activeGrade, gradeWords);
+      generated = generateQuizQuestions(poolToUse, nextRoundSettings, activeGrade, gradeWords, combineColorShapes);
     }
 
     if (generated.length === 0) {
@@ -434,7 +434,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
         alert(t('Failed to initialize replay.', '再戦の初期化に失敗しました。') as string);
       }
     }
-  }, [settings, room?.sprintSettings?.trackTheme, resolveSettingsForRound, wordPool, activeGrade, gradeWords, roomCode, resetRoomForNewRound, t]);
+  }, [settings, room?.sprintSettings?.trackTheme, resolveSettingsForRound, wordPool, activeGrade, gradeWords, combineColorShapes, roomCode, resetRoomForNewRound, t]);
 
   // Trouble Words Rematch
   const handleTroubleWordsRematch = useCallback(async () => {
@@ -548,7 +548,8 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
       troublePool,
       rematchSettings,
       activeGrade,
-      distractorFallbackPool
+      distractorFallbackPool,
+      combineColorShapes
     );
 
     if (generated.length === 0) {
@@ -575,7 +576,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
         alert(t('Failed to initialize rematch.', 'リマッチの初期化に失敗しました。') as string);
       }
     }
-  }, [settings, room?.troubleWords, room?.sprintSettings?.trackTheme, resolveSettingsForRound, questions, wordPool, gradeWords, activeGrade, roomCode, resetRoomForNewRound, t]);
+  }, [settings, room?.troubleWords, room?.sprintSettings?.trackTheme, resolveSettingsForRound, questions, wordPool, gradeWords, combineColorShapes, activeGrade, roomCode, resetRoomForNewRound, t]);
 
   // Change settings flow from Game Over
   const handlePlayAgainChange = useCallback(() => {

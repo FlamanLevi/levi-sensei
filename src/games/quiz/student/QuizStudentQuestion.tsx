@@ -405,7 +405,7 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
 
                     {/* MIRRORED Mode: Shape Symbol Pinned to Top-Left */}
                     {ipadDisplayMode === 'MIRRORED' && (
-                      <span className={`absolute top-2 left-2.5 sm:top-3 sm:left-3.5 text-lg sm:text-2xl font-black select-none ${isYellowCard ? 'text-slate-950' : 'text-white/95 drop-shadow'}`}>
+                      <span className={`absolute top-2 left-2.5 sm:top-3 sm:left-3.5 text-lg sm:text-2xl font-black select-none ${colorOverride ? primaryInk : (isYellowCard ? 'text-slate-950' : 'text-white/95 drop-shadow')}`}>
                         {style.shapeName}
                       </span>
                     )}

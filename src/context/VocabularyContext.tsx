@@ -1,8 +1,27 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { VocabularyItem, GradeLevel } from '@data/types';
 import { useClassroom } from './ClassroomContext';
+import type { ShapeColorName, ShapeType } from '@/components/common/Shape';
+import {
+  buildCombinedColorShapeDeck,
+  createSyntheticBonusWord,
+  inspectColorShapeDeck,
+  isColorVocabWord,
+  isShapeVocabWord,
+} from '@/utils/colorShapeDeck';
 
 export type VocabularyScope = 'CURRENT' | 'GRADE_ALL' | 'PRIOR_REVIEW' | 'ALL_ELEMENTARY';
+
+export interface ColorShapeDeckState {
+  hasColorsInRaw: boolean;
+  hasShapesInRaw: boolean;
+  canCombine: boolean;
+  isCombining: boolean;
+  colorKeys: ShapeColorName[];
+  shapeKeys: ShapeType[];
+  comboCount: number;
+  baseActiveCount: number;
+}
 
 export const PRIOR_GRADES_MAP: Record<GradeLevel, GradeLevel[]> = {
   'KD_3yo': [],
@@ -203,6 +222,15 @@ export interface VocabularyContextType {
   selectLowercaseOnly: () => void;
   selectLetterRange: (fromChar: string, toChar: string) => void;
   selectTextbookHalf: (half: 'FIRST_HALF' | 'SECOND_HALF') => void;
+  selectColorsOnly: () => void;
+  selectShapesOnly: () => void;
+  combineColorShapes: boolean;
+  setCombineColorShapes: (combine: boolean) => void;
+  includeBonusGold: boolean;
+  setIncludeBonusGold: (include: boolean) => void;
+  includeBonusOval: boolean;
+  setIncludeBonusOval: (include: boolean) => void;
+  colorShapeDeckState: ColorShapeDeckState;
   isWordExcluded: (id: string) => boolean;
   isWordFilterModalOpen: boolean;
   setIsWordFilterModalOpen: (open: boolean) => void;
@@ -221,6 +249,9 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [vocabularyScope, setVocabularyScope] = useState<VocabularyScope>('CURRENT');
   const [excludedWordIds, setExcludedWordIds] = useState<string[]>([]);
   const [isWordFilterModalOpen, setIsWordFilterModalOpen] = useState<boolean>(false);
+  const [combineColorShapes, setCombineColorShapes] = useState<boolean>(true);
+  const [includeBonusGold, setIncludeBonusGold] = useState<boolean>(true);
+  const [includeBonusOval, setIncludeBonusOval] = useState<boolean>(true);
 
   const ensureCluesLoaded = useCallback(async () => {
     const cluesMap = await loadVocabularyCluesMap();
@@ -424,12 +455,73 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setExcludedWordIds([]);
   }, [activeGrade, activeCategory, activeUnit, selectedUnits]);
 
-  // 5. Active Filtered Words (omitting any excluded cards in the lesson basket)
-  const filteredWords = useMemo(() => {
+  // 5. Base Active Filtered Words (checked ingredient cards before Color × Shape combination)
+  const baseFilteredWords = useMemo(() => {
     if (excludedWordIds.length === 0) return rawFilteredWords;
     const excludedSet = new Set(excludedWordIds);
     return rawFilteredWords.filter(w => !excludedSet.has(w.id));
   }, [rawFilteredWords, excludedWordIds]);
+
+  const rawColorShapeSummary = useMemo(
+    () => inspectColorShapeDeck(rawFilteredWords),
+    [rawFilteredWords]
+  );
+
+  const activeColorShapeSummary = useMemo(
+    () =>
+      inspectColorShapeDeck(baseFilteredWords, {
+        includeBonusGold,
+        includeBonusOval,
+      }),
+    [baseFilteredWords, includeBonusGold, includeBonusOval]
+  );
+
+  const colorShapeDeckState = useMemo<ColorShapeDeckState>(() => {
+    const isCombining = combineColorShapes && activeColorShapeSummary.canCombine;
+    return {
+      hasColorsInRaw: rawColorShapeSummary.hasColorsInPool,
+      hasShapesInRaw: rawColorShapeSummary.hasShapesInPool,
+      canCombine: activeColorShapeSummary.canCombine,
+      isCombining,
+      colorKeys: activeColorShapeSummary.colorKeys,
+      shapeKeys: activeColorShapeSummary.shapeKeys,
+      comboCount: activeColorShapeSummary.comboCount,
+      baseActiveCount: baseFilteredWords.length,
+    };
+  }, [rawColorShapeSummary, activeColorShapeSummary, combineColorShapes, baseFilteredWords.length]);
+
+  // Active Filtered Words consumed by all classroom games (synthesizes Color × Shape combos when active)
+  const filteredWords = useMemo(() => {
+    if (colorShapeDeckState.isCombining) {
+      return buildCombinedColorShapeDeck(baseFilteredWords, activeGrade, {
+        includeBonusGold,
+        includeBonusOval,
+      });
+    }
+    // When uncombined inside the Colors & Shapes thematic topic, optionally append enabled bonus words
+    if (activeCategory === '09_color_shape') {
+      const extras: VocabularyItem[] = [];
+      if (includeBonusGold && activeColorShapeSummary.hasColorsInPool && !baseFilteredWords.some(w => w.english.toLowerCase() === 'gold')) {
+        extras.push(createSyntheticBonusWord('gold', [activeGrade]));
+      }
+      if (includeBonusOval && activeColorShapeSummary.hasShapesInPool && !baseFilteredWords.some(w => w.english.toLowerCase() === 'oval')) {
+        extras.push(createSyntheticBonusWord('oval', [activeGrade]));
+      }
+      if (extras.length > 0) {
+        return [...baseFilteredWords, ...extras];
+      }
+    }
+    return baseFilteredWords;
+  }, [
+    colorShapeDeckState.isCombining,
+    baseFilteredWords,
+    activeGrade,
+    activeCategory,
+    includeBonusGold,
+    includeBonusOval,
+    activeColorShapeSummary.hasColorsInPool,
+    activeColorShapeSummary.hasShapesInPool,
+  ]);
 
   // 6. Word Curation Actions
   const toggleWordExcluded = useCallback((id: string) => {
@@ -513,6 +605,16 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, [selectLetterRange]);
 
+  const selectColorsOnly = useCallback(() => {
+    const toExclude = rawFilteredWords.filter(w => !isColorVocabWord(w)).map(w => w.id);
+    setExcludedWordIds(toExclude);
+  }, [rawFilteredWords]);
+
+  const selectShapesOnly = useCallback(() => {
+    const toExclude = rawFilteredWords.filter(w => !isShapeVocabWord(w)).map(w => w.id);
+    setExcludedWordIds(toExclude);
+  }, [rawFilteredWords]);
+
   const isWordExcluded = useCallback((id: string) => {
     return excludedWordIds.includes(id);
   }, [excludedWordIds]);
@@ -590,6 +692,15 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       selectLowercaseOnly,
       selectLetterRange,
       selectTextbookHalf,
+      selectColorsOnly,
+      selectShapesOnly,
+      combineColorShapes,
+      setCombineColorShapes,
+      includeBonusGold,
+      setIncludeBonusGold,
+      includeBonusOval,
+      setIncludeBonusOval,
+      colorShapeDeckState,
       isWordExcluded,
       isWordFilterModalOpen,
       setIsWordFilterModalOpen,

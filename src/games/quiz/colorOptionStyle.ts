@@ -48,8 +48,42 @@ const NEUTRAL_STYLE: ResolvedOptionStyle = {
   isOverridden: true,
 };
 
+const SHAPE_WORDS = new Set([
+  'circle',
+  'triangle',
+  'cross',
+  'heart',
+  'square',
+  'rectangle',
+  'star',
+  'diamond',
+  'oval',
+]);
+
 function normalizeColorKey(raw?: string): string {
   return (raw || '').trim().toLowerCase().replace(/[.!?]/g, '');
+}
+
+/**
+ * Returns true when at least 2 options are composite "<color> <shape>" phrases
+ * (e.g. "red star", "blue triangle"), which require neutral anti-Stroop cards
+ * on every prompt type so colored SVG shapes never clash with Kahoot card colors.
+ */
+export function isColorShapeComboQuestion(question: Pick<QuizQuestion, 'options'>): boolean {
+  if (!question?.options || question.options.length < 2) return false;
+  let comboMatches = 0;
+  for (const opt of question.options) {
+    const parts = normalizeColorKey(opt.english).split(/\s+/);
+    if (parts.length >= 2) {
+      const shapePart = parts[parts.length - 1];
+      const colorPart = parts.slice(0, -1).join(' ');
+      if (SHAPE_WORDS.has(shapePart) && COLOR_PALETTE[colorPart]) {
+        comboMatches++;
+        if (comboMatches >= 2) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -69,15 +103,20 @@ export function isColorQuestion(question: Pick<QuizQuestion, 'options'>): boolea
 }
 
 /**
- * Hybrid anti-Stroop styling for color questions:
- * - AUDIO_ONLY: color-matched button backgrounds so pre-readers can match by ear.
- * - Visual/text prompts: neutral slate/white cards so button colors never clash with the prompt.
+ * Hybrid anti-Stroop styling for color & color+shape questions:
+ * - Color+Shape combos: ALWAYS neutral cards (prevents double Stroop clash with Red ▲ / Blue ◆ / Yellow ● / Green ■).
+ * - Pure color AUDIO_ONLY: color-matched button backgrounds so pre-readers can match by ear.
+ * - Pure color visual/text prompts: neutral slate/white cards so button colors never clash with the prompt.
  * - Non-color questions: returns null (caller uses standard OPTION_STYLES).
  */
 export function resolveColorQuestionStyle(
   question: Pick<QuizQuestion, 'promptType' | 'options'>,
   option: Pick<QuizOption, 'english'>
 ): ResolvedOptionStyle | null {
+  if (isColorShapeComboQuestion(question)) {
+    return NEUTRAL_STYLE;
+  }
+
   if (!isColorQuestion(question)) return null;
 
   if (question.promptType === 'AUDIO_ONLY') {
@@ -97,3 +136,4 @@ export function resolveColorQuestionStyle(
 
   return NEUTRAL_STYLE;
 }
+

@@ -8,3 +8,4 @@ export * from './FourLineNotebookGuide';
 export * from './AudioButton';
 export * from './BgmSelectorModal';
 export * from './BgmControlPill';
+export * from './Shape';

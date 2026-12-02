@@ -21,6 +21,7 @@ interface PieceBodyEntry {
   yBias: number;
   radius: number;
   halfHeight: number;
+  damping: number;
   hasEnteredPie: boolean;
 }
 
@@ -345,12 +346,13 @@ export class PizzaPhysicsWorld {
 
       quat.setFromEuler(euler);
 
+      const linearDamping = toppingId === 'corn' ? 0.65 : 0.92;
       const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(sx, sy, sz)
         .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
         .setLinvel(vx, vy, vz)
         .setAngvel({ x: ax, y: ay, z: az })
-        .setLinearDamping(toppingId === 'corn' ? 0.65 : 0.92)
+        .setLinearDamping(linearDamping)
         .setAngularDamping(toppingId === 'corn' ? 0.8 : 1.35)
         .setCcdEnabled(true)
         .setCanSleep(true);
@@ -367,6 +369,7 @@ export class PizzaPhysicsWorld {
         yBias: 0,
         radius,
         halfHeight,
+        damping: linearDamping,
         hasEnteredPie: spawnKind !== 'toss',
       });
     }
@@ -392,41 +395,93 @@ export class PizzaPhysicsWorld {
   }
 
   /**
-   * Forceful Chef Toss / Shake: launches all toppings dramatically high into frame (~4-5x higher apex)
-   * with lively end-over-end spin and centripetal pan-flick pull so everything tumbles and rains back
-   * onto the tomato sauce cleanly inside the crust!
+   * Ballistic Uniform-Area Chef Toss:
+   * Launches every topping high into frame while assigning each piece a shuffled landing target
+   * from a jittered Golden-Angle Fermat disc (r = sqrt((k + 0.5) / N) * 1.15).
+   * - Center piles burst UP & OUTWARD into open outer space
+   * - Outer pieces arc UP & INWARD to fill the center (zero hollow "donut" ring!)
+   * - Damping-compensated ballistic velocities + mid-air Rapier collisions yield natural, even pie coverage!
    */
   public jostleAll(intensity = 1.0): void {
     if (this.disposed) return;
-    let counter = 0;
-    const seedNow = Math.floor(performance.now());
+
+    const allEntries: PieceBodyEntry[] = [];
     for (const entries of this.slotBodies.values()) {
-      for (const entry of entries) {
-        counter++;
-        const pos = entry.body.translation();
-        const h1 = hash01(counter * 131 + seedNow);
-        const h2 = hash01(counter * 257 + 19 + seedNow);
-        const h3 = hash01(counter * 389 + 7 + seedNow);
-
-        entry.hasEnteredPie = true;
-        entry.body.wakeUp();
-
-        // Strong centripetal pull toward pie center + playful lateral shuffle so pieces arc up & remix
-        const inwardX = -pos.x * 0.78 + (h1 - 0.5) * 1.45;
-        const inwardZ = -pos.z * 0.78 + (h2 - 0.5) * 1.45;
-        // Apex ~1.45 to 1.95 units above the pizza (4-5x higher than the gentle hop, cleanly in frame!)
-        const upVy = (6.65 + h3 * 1.45) * intensity;
-
-        entry.body.setLinvel({ x: inwardX, y: upVy, z: inwardZ }, true);
-        entry.body.setAngvel(
-          {
-            x: (h1 - 0.5) * 15.0 * intensity,
-            y: (h2 - 0.5) * 11.0 * intensity,
-            z: (h3 - 0.5) * 15.0 * intensity,
-          },
-          true,
-        );
+      for (let i = 0; i < entries.length; i++) {
+        allEntries.push(entries[i]);
       }
+    }
+    const n = allEntries.length;
+    if (n === 0) return;
+
+    const seedNow = Math.floor(performance.now());
+    const GOLDEN_ANGLE = 2.399963229728653;
+    const baseAngle = (seedNow % 6283) * 0.001;
+    const maxTargetR = 1.15;
+
+    // 1. Generate N uniform-area disc targets (constant density from center r~0.08 to crust r~1.15)
+    const targets: [number, number][] = new Array(n);
+    for (let k = 0; k < n; k++) {
+      const hR = hash01(k * 173 + seedNow + 11);
+      const hA = hash01(k * 293 + seedNow + 29);
+      const baseR = Math.sqrt((k + 0.5) / n) * maxTargetR;
+      const r = THREE.MathUtils.clamp(baseR + (hR - 0.5) * 0.09, 0.04, maxTargetR + 0.03);
+      const angle = baseAngle + k * GOLDEN_ANGLE + (hA - 0.5) * 0.38;
+      targets[k] = [Math.cos(angle) * r, Math.sin(angle) * r];
+    }
+
+    // 2. Fisher-Yates shuffle so every toss remixes center and outer toppings cleanly
+    for (let k = n - 1; k > 0; k--) {
+      const j = Math.floor(hash01(k * 409 + seedNow + 53) * (k + 1));
+      const tmp = targets[k];
+      targets[k] = targets[j];
+      targets[j] = tmp;
+    }
+
+    // 3. Compute damping-compensated ballistic arcs to each piece's assigned landing spot
+    const absG = Math.abs(GRAVITY_Y);
+    const maxHorizSpeed = 3.6 * Math.max(0.85, intensity);
+
+    for (let i = 0; i < n; i++) {
+      const entry = allEntries[i];
+      const [tx, tz] = targets[i];
+      const pos = entry.body.translation();
+      const h1 = hash01(i * 131 + seedNow + 3);
+      const h2 = hash01(i * 257 + seedNow + 19);
+      const h3 = hash01(i * 389 + seedNow + 7);
+
+      entry.hasEnteredPie = true;
+      entry.body.wakeUp();
+
+      // Dramatic 4-5x chef toss launch (~1.4–1.85 units apex above the sauce, cleanly inside frame)
+      const upVy = (6.45 + h3 * 1.35) * intensity;
+      const startLift = Math.max(0, pos.y - PIZZA_SURFACE_Y);
+      const rawFlightT = (upVy + Math.sqrt(upVy * upVy + 2 * absG * startLift)) / absG;
+      // Vertical linear damping slightly shortens actual airborne duration (~0.88x vacuum flight time)
+      const flightT = Math.max(0.28, rawFlightT * 0.88);
+
+      // Analytical horizontal damping compensation: dx = v0 * (1 - e^(-c*T)) / c
+      const c = entry.damping;
+      const dampFactor = c > 0.001 ? c / Math.max(0.15, 1 - Math.exp(-c * flightT)) : 1 / flightT;
+
+      let vx = (tx - pos.x) * dampFactor;
+      let vz = (tz - pos.z) * dampFactor;
+      const horizSpeed = Math.hypot(vx, vz);
+      if (horizSpeed > maxHorizSpeed) {
+        const s = maxHorizSpeed / horizSpeed;
+        vx *= s;
+        vz *= s;
+      }
+
+      entry.body.setLinvel({ x: vx, y: upVy, z: vz }, true);
+      entry.body.setAngvel(
+        {
+          x: (h1 - 0.5) * 14.5 * intensity,
+          y: (h2 - 0.5) * 11.0 * intensity,
+          z: (h3 - 0.5) * 14.5 * intensity,
+        },
+        true,
+      );
     }
   }
 

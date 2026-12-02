@@ -262,10 +262,12 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   bakedCheeseGroup.visible = false;
   root.add(bakedCheeseGroup);
 
+  const CHEESE_RINGS = 26;
+  const CHEESE_SEGMENTS = 60;
   const {
     geometry: drapedCheeseGeo,
     baseXZ: drapedBaseXZ,
-  } = createPolarCheeseBlanketGeometry(1.48, 20, 52);
+  } = createPolarCheeseBlanketGeometry(1.49, CHEESE_RINGS, CHEESE_SEGMENTS);
   trackGeo(drapedCheeseGeo);
 
   const bakedCheeseMat = trackMat(
@@ -274,15 +276,16 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       map: textures.bakedCheeseAlbedo,
       alphaMap: textures.bakedCheeseAlpha,
       bumpMap: textures.cheeseBump,
-      bumpScale: 0.038,
-      roughness: 0.24,
+      bumpScale: 0.045,
+      roughness: 0.32,
       metalness: 0.0,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.14,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.22,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.97,
+      opacity: 0.98,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     }),
   );
 
@@ -291,100 +294,149 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   drapedCheeseMesh.receiveShadow = true;
   bakedCheeseGroup.add(drapedCheeseMesh);
 
-  // 16 Glossy Golden-Brown Broiled Cheese Bubbles catching brick-oven highlights
-  const bubbleGeo = trackGeo(new THREE.SphereGeometry(0.145, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58));
-  bubbleGeo.scale(1.22, 0.28, 0.96);
-  const bubbleMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xf4c56a,
-      map: textures.bakedCheeseAlbedo,
-      bumpMap: textures.cheeseBump,
-      bumpScale: 0.025,
-      roughness: 0.22,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.12,
-      transparent: true,
-      opacity: 0.96,
-      depthWrite: false,
-    }),
-  );
-  const bubbleCount = 16;
-  const bubbleInst = new THREE.InstancedMesh(bubbleGeo, bubbleMat, bubbleCount);
-  bubbleInst.renderOrder = 5;
-  const bubbleAnchors: [number, number, number][] = Array.from({ length: bubbleCount }, (_, i) => {
-    const a = i * GOLDEN_ANGLE + 0.85;
-    const r = 0.22 + Math.sqrt((i + 0.5) / bubbleCount) * 1.02;
-    return [Math.cos(a) * r, Math.sin(a) * r, a];
+  // Organic baked mozzarella bubble dome centers sculpted directly into the draped blanket (0 extra draw calls!)
+  const domeAnchors: [number, number, number, number][] = Array.from({ length: 18 }, (_, i) => {
+    const a = i * GOLDEN_ANGLE + 0.72;
+    const r = 0.18 + Math.sqrt((i + 0.5) / 18) * 1.04;
+    const height = 0.014 + (i % 3) * 0.0045;
+    const invSigmaSq = 1 / (0.022 + (i % 4) * 0.005);
+    return [Math.cos(a) * r, Math.sin(a) * r, height, invSigmaSq];
   });
-  bakedCheeseGroup.add(bubbleInst);
 
-  const evaluateDrapeHeight = (
+  const cheeseVertexCount = 1 + CHEESE_RINGS * CHEESE_SEGMENTS;
+  const cheeseHeightsA = new Float32Array(cheeseVertexCount);
+  const cheeseHeightsB = new Float32Array(cheeseVertexCount);
+
+  const evaluateRawDrapeHeight = (
     vx: number,
     vz: number,
     samples: readonly BakedToppingSample[],
   ): number => {
     const vr = Math.hypot(vx, vz);
-    // Gentle organic melted cheese wave in the crimson sauce valleys
-    let y =
+    // Warm undulating molten mozzarella bed in the crimson sauce valleys
+    let baseY =
       PIZZA_SURFACE_Y +
-      0.012 +
-      Math.sin(vx * 5.4 + 0.4) * Math.cos(vz * 5.4 - 0.3) * 0.006;
+      0.015 +
+      Math.sin(vx * 4.4 + 0.5) * Math.cos(vz * 4.4 - 0.35) * 0.006;
+
+    // Sculpt soft organic oven-baked mozzarella domes directly into the blanket
+    for (let b = 0; b < domeAnchors.length; b++) {
+      const [bx, bz, bh, invSigSq] = domeAnchors[b];
+      const ddx = vx - bx;
+      const ddz = vz - bz;
+      const dSq = ddx * ddx + ddz * ddz;
+      if (dSq < 0.14) {
+        baseY += bh * Math.exp(-dSq * invSigSq);
+      }
+    }
+
+    let y = baseY;
 
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i];
       const dx = vx - s.x;
       const dz = vz - s.z;
-      const maxReach = s.radius * 1.55;
+      const maxReach = s.radius * 1.75;
       const dSq = dx * dx + dz * dz;
       if (dSq >= maxReach * maxReach) continue;
 
-      const d = Math.sqrt(dSq);
-      const norm = d / Math.max(0.05, s.radius);
-      // Drape smoothly UP over the topping's shoulders/edges so rich golden cheese visibly blankets & bridges pieces,
-      // while dipping cleanly at the exact crown so vibrant topping faces poke through unmistakably!
-      let drapeH: number;
-      if (norm < 0.62) {
-        const crownFactor = 1 - (0.62 - norm) * 0.55;
-        drapeH = s.y + s.halfHeight * crownFactor - 0.008;
-      } else {
-        const edgeT = (norm - 0.62) / 0.93; // 0 at shoulder -> 1 at outer melt skirt
-        const skirt = Math.cos(Math.min(1, edgeT) * Math.PI * 0.5);
-        const shoulderPeak = s.y + s.halfHeight * 1.02 + 0.015;
-        drapeH = THREE.MathUtils.lerp(PIZZA_SURFACE_Y + 0.012, shoulderPeak, skirt * skirt);
-      }
+      const norm = Math.sqrt(dSq) / Math.max(0.055, s.radius);
+      // Smooth C-infinity viscous melt profile:
+      // Rises gracefully over each topping's shoulders & bridges gaps between neighboring pieces,
+      // while dipping gently at the very crown so colorful topping faces peek through cleanly!
+      const outerSkirt = Math.exp(-0.5 * (norm / 0.86) * (norm / 0.86));
+      const crownDip = 1 - 0.34 * Math.exp(-0.5 * (norm / 0.44) * (norm / 0.44));
+      const shoulderPeak = s.y + s.halfHeight * 0.84 + 0.014;
+      const drapeH = baseY + Math.max(0, shoulderPeak - baseY) * outerSkirt * crownDip;
+
       if (drapeH > y) y = drapeH;
     }
 
-    // Tuck smoothly inside the raised cornicione crust perimeter
-    if (vr > 1.28) {
-      const edgeFade = Math.min(1, (vr - 1.28) / 0.2);
-      y = THREE.MathUtils.lerp(y, PIZZA_SURFACE_Y + 0.008, edgeFade);
+    // Tuck cleanly inside the raised cornicione crust perimeter
+    if (vr > 1.26) {
+      const edgeFade = Math.min(1, (vr - 1.26) / 0.22);
+      const smoothEdge = edgeFade * edgeFade * (3 - 2 * edgeFade);
+      y = THREE.MathUtils.lerp(y, PIZZA_SURFACE_Y + 0.008, smoothEdge);
     }
     return y;
   };
 
   const drapeBakedCheese = (samples: readonly BakedToppingSample[]) => {
-    const pos = drapedCheeseGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
+    const pos = drapedCheeseGeo.attributes.position as THREE.BufferAttribute;
+    const col = drapedCheeseGeo.attributes.color as THREE.BufferAttribute;
+
+    // 1. Evaluate raw molten height field across the polar blanket
+    for (let i = 0; i < cheeseVertexCount; i++) {
       const vx = drapedBaseXZ[i * 2];
       const vz = drapedBaseXZ[i * 2 + 1];
-      pos.setY(i, evaluateDrapeHeight(vx, vz, samples));
+      cheeseHeightsA[i] = evaluateRawDrapeHeight(vx, vz, samples);
     }
-    pos.needsUpdate = true;
-    drapedCheeseGeo.computeVertexNormals();
 
-    // Seat the 16 golden broiled mozzarella bubble domes right atop the draped blanket
-    for (let i = 0; i < bubbleAnchors.length; i++) {
-      const [bx, bz, ba] = bubbleAnchors[i];
-      const by = evaluateDrapeHeight(bx, bz, samples) - 0.006;
-      const sc = 0.72 + (i % 4) * 0.16;
-      _instanceDummy.position.set(bx, by, bz);
-      _instanceDummy.rotation.set(0, ba * 1.7, 0);
-      _instanceDummy.scale.setScalar(sc);
-      _instanceDummy.updateMatrix();
-      bubbleInst.setMatrixAt(i, _instanceDummy.matrix);
+    // 2. Two Laplacian smoothing passes across the polar topology so cheese flows in viscous molten curves
+    let src = cheeseHeightsA;
+    let dst = cheeseHeightsB;
+    for (let pass = 0; pass < 2; pass++) {
+      // Center vertex averages with inner ring
+      let ring1Sum = 0;
+      for (let s = 0; s < CHEESE_SEGMENTS; s++) {
+        ring1Sum += src[1 + s];
+      }
+      dst[0] = src[0] * 0.5 + (ring1Sum / CHEESE_SEGMENTS) * 0.5;
+
+      for (let r = 1; r <= CHEESE_RINGS; r++) {
+        const ringStart = 1 + (r - 1) * CHEESE_SEGMENTS;
+        if (r === CHEESE_RINGS) {
+          // Keep outermost crust-seam ring softly tucked
+          for (let s = 0; s < CHEESE_SEGMENTS; s++) {
+            const idx = ringStart + s;
+            const prevS = ringStart + ((s + CHEESE_SEGMENTS - 1) % CHEESE_SEGMENTS);
+            const nextS = ringStart + ((s + 1) % CHEESE_SEGMENTS);
+            dst[idx] = src[idx] * 0.6 + (src[prevS] + src[nextS]) * 0.2;
+          }
+          continue;
+        }
+
+        const innerStart = r === 1 ? 0 : 1 + (r - 2) * CHEESE_SEGMENTS;
+        const outerStart = 1 + r * CHEESE_SEGMENTS;
+        for (let s = 0; s < CHEESE_SEGMENTS; s++) {
+          const idx = ringStart + s;
+          const prevS = ringStart + ((s + CHEESE_SEGMENTS - 1) % CHEESE_SEGMENTS);
+          const nextS = ringStart + ((s + 1) % CHEESE_SEGMENTS);
+          const innerH = r === 1 ? src[0] : src[innerStart + s];
+          const outerH = src[outerStart + s];
+          const neighborAvg = (innerH + outerH + src[prevS] + src[nextS]) * 0.25;
+          dst[idx] = src[idx] * 0.56 + neighborAvg * 0.44;
+        }
+      }
+
+      const tmp = src;
+      src = dst;
+      dst = tmp;
     }
-    bubbleInst.instanceMatrix.needsUpdate = true;
+
+    // 3. Write smoothed heights + height-driven brick-oven caramelization vertex colors
+    for (let i = 0; i < cheeseVertexCount; i++) {
+      const h = src[i];
+      pos.setY(i, h);
+
+      const vx = drapedBaseXZ[i * 2];
+      const vz = drapedBaseXZ[i * 2 + 1];
+      const relief = Math.max(0, h - (PIZZA_SURFACE_Y + 0.015));
+      const mottle =
+        0.5 + 0.5 * Math.sin(vx * 5.6 + vz * 2.9 + 0.4) * Math.cos(vz * 6.2 - vx * 2.5);
+      // Higher cheese shoulders & baked domes closest to the oven roof caramelize to warm golden-brown
+      const toast = THREE.MathUtils.clamp((relief / 0.068) * 0.72 + mottle * 0.26 - 0.14, 0, 1);
+
+      // Creamy warm melted mozzarella (1.0, 0.96, 0.86) -> caramelized golden-brown (0.76, 0.46, 0.18)
+      const cr = THREE.MathUtils.lerp(1.0, 0.76, toast);
+      const cg = THREE.MathUtils.lerp(0.96, 0.46, toast);
+      const cb = THREE.MathUtils.lerp(0.86, 0.18, toast);
+      col.setXYZ(i, cr, cg, cb);
+    }
+
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    drapedCheeseGeo.computeVertexNormals();
   };
 
   // Initialize default drape (even with 0 toppings, looks cleanly rippled)
@@ -603,13 +655,17 @@ function createPolarCheeseBlanketGeometry(
 ): { geometry: THREE.BufferGeometry; baseXZ: Float32Array } {
   const vertexCount = 1 + rings * segments;
   const positions = new Float32Array(vertexCount * 3);
+  const colors = new Float32Array(vertexCount * 3);
   const uvs = new Float32Array(vertexCount * 2);
   const baseXZ = new Float32Array(vertexCount * 2);
   const indices: number[] = [];
 
+  // Initialize vertex colors to warm neutral white (updated on drape)
+  colors.fill(1);
+
   // Center vertex (index 0)
   positions[0] = 0;
-  positions[1] = PIZZA_SURFACE_Y + 0.012;
+  positions[1] = PIZZA_SURFACE_Y + 0.015;
   positions[2] = 0;
   uvs[0] = 0.5;
   uvs[1] = 0.5;
@@ -625,7 +681,7 @@ function createPolarCheeseBlanketGeometry(
       const x = Math.cos(a) * rad;
       const z = Math.sin(a) * rad;
       positions[vIdx * 3] = x;
-      positions[vIdx * 3 + 1] = PIZZA_SURFACE_Y + 0.012;
+      positions[vIdx * 3 + 1] = PIZZA_SURFACE_Y + 0.015;
       positions[vIdx * 3 + 2] = z;
       uvs[vIdx * 2] = x / (radius * 2) + 0.5;
       uvs[vIdx * 2 + 1] = z / (radius * 2) + 0.5;
@@ -658,6 +714,7 @@ function createPolarCheeseBlanketGeometry(
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();

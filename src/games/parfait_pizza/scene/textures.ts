@@ -835,53 +835,54 @@ function buildCheeseTexture(aniso: number, isBump: boolean): THREE.CanvasTexture
 
 /**
  * Oven-broiled golden-brown melted mozzarella albedo for the baked pizza reveal.
- * Features creamy melted pools, caramelized golden-brown blisters, and warm wood-fired edges.
+ * Saturated warm melted butter-gold base so it stays rich and appetizing (never bleached white)
+ * under bright studio/oven lighting, accented with deep caramelized broiled blisters.
  */
 function buildBakedCheeseAlbedo(aniso: number): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(512, 512);
   const rand = createRng(1047);
 
-  // Warm melted mozzarella base gradient (creamy center -> slightly deeper golden near oven heat rim)
-  const baseGrad = ctx.createRadialGradient(256, 256, 30, 256, 256, 252);
-  baseGrad.addColorStop(0, '#fae8b4');
-  baseGrad.addColorStop(0.65, '#f2d488');
-  baseGrad.addColorStop(1, '#dfa854');
+  // Rich melted mozzarella gold base (warm butter-gold center -> deeper toasted gold near crust)
+  const baseGrad = ctx.createRadialGradient(256, 256, 28, 256, 256, 254);
+  baseGrad.addColorStop(0, '#f3d27d');
+  baseGrad.addColorStop(0.62, '#e6b852');
+  baseGrad.addColorStop(1, '#ce8e32');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Creamy stretched melted mozzarella pools & gooey ribbons
-  for (let i = 0; i < 240; i++) {
+  // Creamy stretched melted mozzarella pools & gooey marbling
+  for (let i = 0; i < 250; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
     const r = 12 + rand() * 34;
     const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    const tone = rand() > 0.42 ? '255,247,218' : '244,212,132';
-    grad.addColorStop(0, `rgba(${tone},0.56)`);
-    grad.addColorStop(1, 'rgba(244,216,142,0)');
+    const tone = rand() > 0.45 ? '252,228,154' : '226,174,78';
+    grad.addColorStop(0, `rgba(${tone},0.52)`);
+    grad.addColorStop(1, 'rgba(235,192,102,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Caramelized golden-brown broiled bubbles & leopard-spot blisters
-  for (let i = 0; i < 145; i++) {
+  // Deep caramelized golden-brown oven blisters & broiled leopard spots
+  for (let i = 0; i < 185; i++) {
     const a = rand() * Math.PI * 2;
-    const dist = Math.sqrt(rand()) * 232;
+    const dist = Math.sqrt(rand()) * 236;
     const x = 256 + Math.cos(a) * dist;
     const y = 256 + Math.sin(a) * dist;
-    const r = 5 + rand() * 14;
+    const r = 6 + rand() * 16;
     const grad = ctx.createRadialGradient(x, y, 0.8, x, y, r);
-    const isDarkBlister = rand() > 0.58;
+    const isDarkBlister = rand() > 0.48;
     if (isDarkBlister) {
-      grad.addColorStop(0, 'rgba(148,72,18,0.78)');
-      grad.addColorStop(0.45, 'rgba(196,118,34,0.58)');
-      grad.addColorStop(0.8, 'rgba(226,166,68,0.25)');
-      grad.addColorStop(1, 'rgba(244,212,132,0)');
+      grad.addColorStop(0, 'rgba(132,56,10,0.86)');
+      grad.addColorStop(0.42, 'rgba(178,92,22,0.66)');
+      grad.addColorStop(0.78, 'rgba(214,142,46,0.3)');
+      grad.addColorStop(1, 'rgba(232,184,88,0)');
     } else {
-      grad.addColorStop(0, 'rgba(202,126,38,0.68)');
-      grad.addColorStop(0.6, 'rgba(232,174,76,0.38)');
-      grad.addColorStop(1, 'rgba(244,212,132,0)');
+      grad.addColorStop(0, 'rgba(186,104,24,0.72)');
+      grad.addColorStop(0.58, 'rgba(218,152,54,0.42)');
+      grad.addColorStop(1, 'rgba(232,184,88,0)');
     }
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -889,11 +890,11 @@ function buildBakedCheeseAlbedo(aniso: number): THREE.CanvasTexture {
     ctx.fill();
   }
 
-  // Subtle baked herb flecks
-  for (let i = 0; i < 95; i++) {
+  // Subtle baked oregano & basil herb flecks
+  for (let i = 0; i < 110; i++) {
     const x = rand() * 512;
     const y = rand() * 512;
-    ctx.fillStyle = 'rgba(54,84,32,0.48)';
+    ctx.fillStyle = 'rgba(46,74,24,0.52)';
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rand() * Math.PI);
@@ -911,8 +912,8 @@ function buildBakedCheeseAlbedo(aniso: number): THREE.CanvasTexture {
 }
 
 /**
- * Organic melted-mozzarella opacity mask so cheese drapes in gooey webs & bubbling sheets
- * over the toppings while letting every topping remain vividly discernible beneath and through it!
+ * Organic melted-mozzarella opacity mask so thick golden cheese blankets the pie
+ * with a natural wavy edge leaving just a thin peek of crimson sauce near the crust.
  */
 function buildBakedCheeseAlpha(aniso: number): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 256);
@@ -922,60 +923,60 @@ function buildBakedCheeseAlpha(aniso: number): THREE.CanvasTexture {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Soft wavy hand-scattered mozzarella coverage disc (leaves crimson sauce peeking at crust edge)
+  // Wavy hand-scattered mozzarella coverage disc (narrow crimson sauce peek along crust rim)
   ctx.save();
   ctx.translate(128, 128);
   ctx.beginPath();
   const steps = 64;
   for (let i = 0; i <= steps; i++) {
     const a = (i / steps) * Math.PI * 2;
-    const rad = 114 + Math.sin(a * 6) * 5.5 + Math.cos(a * 11) * 3.5;
+    const rad = 119 + Math.sin(a * 6) * 4.5 + Math.cos(a * 11) * 3.0;
     const px = Math.cos(a) * rad;
     const py = Math.sin(a) * rad;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
-  // Base rich creamy melted mozzarella (~90% opacity)
-  ctx.fillStyle = '#e6e6e6';
+  // Rich creamy melted mozzarella (~92% opacity)
+  ctx.fillStyle = '#ebebeb';
   ctx.fill();
   ctx.restore();
 
   // Softly feathered perimeter edge
   ctx.save();
   ctx.globalCompositeOperation = 'destination-in';
-  const maskGrad = ctx.createRadialGradient(128, 128, 96, 128, 128, 124);
+  const maskGrad = ctx.createRadialGradient(128, 128, 102, 128, 128, 126);
   maskGrad.addColorStop(0, 'rgba(255,255,255,1)');
-  maskGrad.addColorStop(0.76, 'rgba(255,255,255,0.96)');
+  maskGrad.addColorStop(0.78, 'rgba(255,255,255,0.97)');
   maskGrad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = maskGrad;
   ctx.fillRect(0, 0, 256, 256);
   ctx.restore();
 
-  // Thick creamy melted cheese pools & bubbling bridges (~97% solid)
+  // Thick creamy melted cheese pools & bubbling bridges (~98% solid)
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 105; i++) {
-    const x = 18 + rand() * 220;
-    const y = 18 + rand() * 220;
+  for (let i = 0; i < 110; i++) {
+    const x = 16 + rand() * 224;
+    const y = 16 + rand() * 224;
     const r = 9 + rand() * 22;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, 'rgba(252,252,252,0.92)');
-    g.addColorStop(1, 'rgba(252,252,252,0)');
+    g.addColorStop(0, 'rgba(253,253,253,0.94)');
+    g.addColorStop(1, 'rgba(253,253,253,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Subtle thinner melted cheese pockets (~68% opacity) so underlying edges still hint through naturally
-  for (let i = 0; i < 50; i++) {
-    const x = 26 + rand() * 204;
-    const y = 26 + rand() * 204;
-    const r = 6 + rand() * 13;
+  // Subtle melted cheese thin spots (~76% opacity) for natural organic texture
+  for (let i = 0; i < 42; i++) {
+    const x = 24 + rand() * 208;
+    const y = 24 + rand() * 208;
+    const r = 6 + rand() * 12;
     const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-    g.addColorStop(0, 'rgba(170,170,170,0.68)');
-    g.addColorStop(1, 'rgba(170,170,170,0)');
+    g.addColorStop(0, 'rgba(192,192,192,0.65)');
+    g.addColorStop(1, 'rgba(192,192,192,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);

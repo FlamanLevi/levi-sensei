@@ -96,15 +96,15 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
         onClick={() => onRerollSlot(speaker, idx)}
         className={`group relative bg-slate-50 dark:bg-slate-800/90 border-2 border-slate-200 dark:border-slate-700 ${
           isBlue ? 'hover:border-blue-400 dark:hover:border-blue-500' : 'hover:border-emerald-400 dark:hover:border-emerald-500'
-        } cursor-pointer transition-all hover:scale-[1.01] shadow-xs hover:shadow-md flex flex-col justify-between ${
+        } cursor-pointer transition-all hover:scale-[1.01] shadow-xs hover:shadow-md flex flex-col justify-between h-full max-h-full overflow-hidden ${
           feelingsLevel === 'LEVEL_1'
-            ? 'w-full max-w-[300px] sm:max-w-[330px] rounded-3xl p-3 sm:p-3.5'
+            ? 'w-full max-w-[300px] sm:max-w-[330px] rounded-3xl p-2.5 sm:p-3'
             : 'w-full rounded-2xl p-2 sm:p-2.5 min-w-0'
         }`}
         title={textLang === 'ja' ? 'クリックで別のきもちにチェンジ' : 'Click to spin a new word'}
       >
         {/* Top Header: Word Badge, Conjunction & Quick Controls */}
-        <div className="flex items-center justify-between w-full mb-1 gap-1">
+        <div className="flex items-center justify-between w-full mb-1 gap-1 shrink-0">
           <div className="flex items-center gap-1 min-w-0">
             <span
               className={`text-[11px] sm:text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded-md shrink-0 ${
@@ -170,12 +170,10 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
           </div>
         </div>
 
-        {/* Picture on Top */}
+        {/* Picture on Top (flex-1 min-h-0 so it always fits inside viewport) */}
         <div
-          className={`w-full bg-white dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-inner my-1 ${
-            feelingsLevel === 'LEVEL_1'
-              ? 'h-36 sm:h-44 md:h-48 p-2.5'
-              : 'flex-1 min-h-[96px] max-h-[150px] sm:min-h-[115px] sm:max-h-[165px] p-1.5'
+          className={`w-full flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-inner my-1 ${
+            feelingsLevel === 'LEVEL_1' ? 'p-2' : 'p-1.5'
           }`}
         >
           {hasImage ? (
@@ -183,27 +181,27 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
               src={imgUrl}
               alt={word.en}
               onError={() => setFailedImages((prev) => ({ ...prev, [imgKey]: true }))}
-              className="w-full h-full object-contain"
+              className="max-w-full max-h-full w-auto h-auto object-contain"
             />
           ) : (
-            <span className={feelingsLevel === 'LEVEL_1' ? 'text-6xl' : 'text-4xl sm:text-5xl'}>
+            <span className={feelingsLevel === 'LEVEL_1' ? 'text-5xl sm:text-6xl' : 'text-3xl sm:text-4xl'}>
               {word.emoji}
             </span>
           )}
         </div>
 
         {/* Text Underneath */}
-        <div className="w-full text-center mt-0.5 min-w-0">
+        <div className="w-full text-center mt-0.5 min-w-0 shrink-0">
           <div
             className={`font-black text-slate-900 dark:text-white capitalize truncate leading-tight ${
-              feelingsLevel === 'LEVEL_1' ? 'text-2xl sm:text-3xl' : 'text-base sm:text-lg md:text-xl'
+              feelingsLevel === 'LEVEL_1' ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'
             }`}
           >
             {word.en}
           </div>
           <div
             className={`text-slate-600 dark:text-slate-300 font-bold truncate mt-0.5 leading-snug ${
-              feelingsLevel === 'LEVEL_1' ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
+              feelingsLevel === 'LEVEL_1' ? 'text-xs sm:text-sm' : 'text-xs'
             }`}
           >
             {word.jaRuby}
@@ -314,8 +312,8 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
       {/* Dialogue Cards: Speaker A vs Speaker B */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 flex-1 items-stretch min-h-0">
         {/* Speaker A Box (Teacher / Leader) */}
-        <div className="bg-white dark:bg-slate-900 border-3 border-blue-400 dark:border-blue-500/80 rounded-3xl p-3 sm:p-4 shadow-lg flex flex-col gap-2.5 sm:gap-3 min-h-0">
-          <div className="flex items-center justify-between gap-2">
+        <div className="bg-white dark:bg-slate-900 border-3 border-blue-400 dark:border-blue-500/80 rounded-3xl p-3 sm:p-4 shadow-lg flex flex-col gap-2 sm:gap-2.5 min-h-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-2xl shrink-0">{activeTeacherProfile.avatar || '👨‍🏫'}</span>
               <span className="text-sm font-black text-blue-700 dark:text-blue-400 uppercase tracking-wide truncate">
@@ -338,7 +336,7 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
           </div>
 
           {/* Speech Bubble (Turn 1 & Turn 3) */}
-          <div className="bg-blue-50 dark:bg-slate-800/90 border border-blue-200 dark:border-blue-700/60 rounded-2xl py-2 px-3 sm:px-4 text-center shadow-inner">
+          <div className="bg-blue-50 dark:bg-slate-800/90 border border-blue-200 dark:border-blue-700/60 rounded-2xl py-2 px-3 sm:px-4 text-center shadow-inner shrink-0">
             <div className="flex flex-col gap-1.5 font-sans">
               {/* Turn 1 */}
               <div
@@ -478,7 +476,7 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
           {/* Illustrated Word Cards */}
           <div
             className={`flex-1 flex min-h-0 ${
-              feelingsLevel === 'LEVEL_1' ? 'items-center justify-center' : 'grid grid-cols-2 gap-2 sm:gap-2.5 items-stretch'
+              feelingsLevel === 'LEVEL_1' ? 'items-stretch justify-center' : 'grid grid-cols-2 gap-2 sm:gap-2.5 items-stretch'
             }`}
           >
             {speakerAWords.map((word, idx) => renderCardSlot('A', word, idx))}
@@ -486,8 +484,8 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
         </div>
 
         {/* Speaker B Box (Student / Class) */}
-        <div className="bg-white dark:bg-slate-900 border-3 border-emerald-400 dark:border-emerald-500/80 rounded-3xl p-3 sm:p-4 shadow-lg flex flex-col gap-2.5 sm:gap-3 min-h-0">
-          <div className="flex items-center justify-between gap-2">
+        <div className="bg-white dark:bg-slate-900 border-3 border-emerald-400 dark:border-emerald-500/80 rounded-3xl p-3 sm:p-4 shadow-lg flex flex-col gap-2 sm:gap-2.5 min-h-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-2xl shrink-0">🎒</span>
               <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 uppercase tracking-wide truncate">
@@ -511,7 +509,7 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
 
           {/* Speech Bubble (Turn 2) */}
           <div
-            className={`border rounded-2xl py-2 px-3 sm:px-4 text-center shadow-inner transition-all ${
+            className={`border rounded-2xl py-2 px-3 sm:px-4 text-center shadow-inner transition-all shrink-0 ${
               activeDialogueTurn === 2
                 ? 'bg-emerald-600 border-emerald-500 text-white shadow-md scale-[1.01]'
                 : 'bg-emerald-50 dark:bg-slate-800/90 border-emerald-200 dark:border-emerald-700/60'
@@ -637,7 +635,7 @@ export const FeelingsTab: React.FC<FeelingsTabProps> = ({
           {/* Illustrated Word Cards */}
           <div
             className={`flex-1 flex min-h-0 ${
-              feelingsLevel === 'LEVEL_1' ? 'items-center justify-center' : 'grid grid-cols-2 gap-2 sm:gap-2.5 items-stretch'
+              feelingsLevel === 'LEVEL_1' ? 'items-stretch justify-center' : 'grid grid-cols-2 gap-2 sm:gap-2.5 items-stretch'
             }`}
           >
             {speakerBWords.map((word, idx) => renderCardSlot('B', word, idx))}

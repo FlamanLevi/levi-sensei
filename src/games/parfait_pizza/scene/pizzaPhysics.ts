@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import type { PizzaToppingId } from '../orderRules';
+import { CORN_KERNELS_PER_SPOT } from './pizzaBuilder';
 import { hash01 } from './scatterMath';
 
 export type PizzaDropMode = 'toss' | 'sprinkle';
@@ -24,9 +25,6 @@ const PIZZA_SURFACE_Y = 0.275;
 const CRUST_INNER_RADIUS = 1.43;
 const GRAVITY_Y = -15.5;
 const FIXED_DT = 1 / 60;
-
-// Pre-allocated scratch helpers for zero per-frame GC allocations
-const _dummy = new THREE.Object3D();
 
 // Cached singleton Rapier WASM module loader (lazy-loaded -> 0 KB in main bundle)
 let rapierPromise: Promise<RapierModule | null> | null = null;
@@ -79,7 +77,7 @@ function buildToppingColliderDesc(
         .setRestitution(0.14)
         .setDensity(0.75);
     case 'corn':
-      return RAPIER.ColliderDesc.ball(0.044 * s)
+      return RAPIER.ColliderDesc.ball(0.048 * s)
         .setFriction(0.78)
         .setRestitution(0.24)
         .setDensity(1.05);
@@ -110,8 +108,8 @@ function buildToppingColliderDesc(
 /**
  * Local-space Rapier 3D rigid-body physics world for the artisan pizza.
  * Models the melted mozzarella surface + raised cornicione crust bowl so
- * tossed/sprinkled toppings collide, lean, stack, and settle naturally—then go to sleep
- * for ~0 ms idle CPU cost on classroom iPads and school laptops.
+ * up to 20 tossed/sprinkled toppings (80-240 pieces) collide, lean, stack, and settle naturally—
+ * then go to sleep for ~0 ms idle CPU cost on classroom iPads and school laptops.
  */
 export class PizzaPhysicsWorld {
   private RAPIER: RapierModule;
@@ -139,13 +137,13 @@ export class PizzaPhysicsWorld {
       .setRestitution(0.12);
     this.world.createCollider(floorDesc, floorBody);
 
-    // 2. Invisible cornicione crust containment ring (18 segments forming a gentle bowl rim)
-    // Top of rim sits at y ~ 0.92 so side-tossed toppings arc cleanly over it, while settled/jostled
-    // toppings glance off the raised crust and stay safely on the pizza!
+    // 2. Invisible cornicione crust containment ring (18 segments forming a generous bowl rim)
+    // Top of rim sits at y ~ 1.07 so side-tossed volleys arc cleanly over it, while even a full
+    // 20-topping (80-piece) Deluxe pizza pile stays snugly on the cheese during a Chef Toss!
     const segCount = 18;
     const rimRadius = CRUST_INNER_RADIUS + 0.09;
     const rimHalfW = (Math.PI * rimRadius) / segCount + 0.04;
-    const rimHalfH = 0.34;
+    const rimHalfH = 0.42;
     const rimHalfD = 0.08;
     const rimCenterY = PIZZA_SURFACE_Y + rimHalfH - 0.04;
 
@@ -222,17 +220,16 @@ export class PizzaPhysicsWorld {
     const quat = new THREE.Quaternion();
     const euler = new THREE.Euler();
 
-    // Expand corn spots into 5 kernels per spot (15 total kernels per portion)
+    // Expand corn spots into CORN_KERNELS_PER_SPOT kernels per spot (4 spots × 3 = 12 kernels per portion)
     const expandedTargets: { x: number; z: number; angle: number; scale: number }[] = [];
     if (toppingId === 'corn') {
-      const kernelsPerSpot = 5;
       let idx = 0;
       for (let sIdx = 0; sIdx < spots.length; sIdx++) {
         const sp = spots[sIdx];
-        for (let k = 0; k < kernelsPerSpot; k++) {
-          const ka = (k / kernelsPerSpot) * Math.PI * 2 + sp.angle;
-          const kr = k === 0 ? 0.015 : 0.095 + (k % 2) * 0.028;
-          const sc = pieceScales?.[idx] ?? 0.9 + (idx % 3) * 0.09;
+        for (let k = 0; k < CORN_KERNELS_PER_SPOT; k++) {
+          const ka = (k / CORN_KERNELS_PER_SPOT) * Math.PI * 2 + sp.angle;
+          const kr = k === 0 ? 0.02 : 0.092;
+          const sc = pieceScales?.[idx] ?? 0.92 + (idx % 3) * 0.08;
           expandedTargets.push({
             x: sp.x + Math.cos(ka) * kr,
             z: sp.z + Math.sin(ka) * kr,
@@ -271,43 +268,42 @@ export class PizzaPhysicsWorld {
       let az = 0;
 
       if (spawnKind === 'settle') {
-        // Staggered low drop for fast-forward pre-settling (instant Brick-Oven Hero Reveal)
+        // Compact staggered drop so even 20 slots (80+ pieces) settle cleanly in 120 fast-forward ticks
         sx = t.x + (h1 - 0.5) * 0.08;
         sz = t.z + (h2 - 0.5) * 0.08;
-        sy = PIZZA_SURFACE_Y + 0.14 + slotIndex * 0.07 + i * 0.032 + h3 * 0.04;
-        vy = -0.35;
+        const layer = Math.floor(slotIndex / 7);
+        sy = PIZZA_SURFACE_Y + 0.14 + (slotIndex % 7) * 0.06 + layer * 0.2 + i * 0.025 + h3 * 0.03;
+        vy = -0.45;
         euler.set((h1 - 0.5) * 0.18, t.angle * 1.7 + h2 * 2.0, (h3 - 0.5) * 0.18);
       } else if (spawnKind === 'sprinkle') {
         // Overhead Chef Sprinkle: rains straight down from above the pie with light flutter!
         sx = t.x + (h1 - 0.5) * 0.22;
         sz = t.z + (h2 - 0.5) * 0.22;
-        // Clamp start radius cleanly inside crust
         const sr = Math.hypot(sx, sz);
-        if (sr > 1.18) {
-          sx *= 1.18 / sr;
-          sz *= 1.18 / sr;
+        if (sr > 1.16) {
+          sx *= 1.16 / sr;
+          sz *= 1.16 / sr;
         }
-        sy = 1.65 + i * (toppingId === 'corn' ? 0.09 : 0.28) + h3 * 0.35;
+        sy = 1.75 + i * (toppingId === 'corn' ? 0.085 : 0.22) + h3 * 0.3;
         vx = (t.x - sx) * 0.9;
         vz = (t.z - sz) * 0.9;
-        vy = -0.8 - h4 * 0.7;
+        vy = -0.9 - h4 * 0.7;
         ax = (h1 - 0.5) * 7.5;
         ay = (h2 - 0.5) * 6.0;
         az = (h3 - 0.5) * 7.5;
         euler.set((h1 - 0.5) * 0.7, t.angle * 1.6, (h3 - 0.5) * 0.7);
       } else {
-        // Standard Side Toss-In: ballistic parabola sailing cleanly over the crust rim onto the cheese!
-        const fanAngle = throwAngle + (h1 - 0.5) * 0.42;
-        const launchR = 2.35 + h2 * 0.55;
+        // Standard Side Toss-In: ballistic parabola sailing cleanly over the tall crust bowl rim!
+        const fanAngle = throwAngle + (h1 - 0.5) * 0.44;
+        const launchR = 2.38 + h2 * 0.52;
         sx = Math.cos(fanAngle) * launchR;
         sz = Math.sin(fanAngle) * launchR;
-        sy = 1.72 + i * (toppingId === 'corn' ? 0.055 : 0.18) + h3 * 0.32;
+        sy = 1.92 + i * (toppingId === 'corn' ? 0.055 : 0.16) + h3 * 0.3;
 
-        // Ballistic flight time so piece clears the crust rim (y=0.92 at r=1.48) and hits near (t.x, t.z)
-        const flightT = 0.42 + h4 * 0.08 + (toppingId === 'corn' ? i * 0.012 : i * 0.035);
+        const flightT = 0.44 + h4 * 0.08 + (toppingId === 'corn' ? i * 0.012 : i * 0.03);
         const aimX = t.x * 0.85;
         const aimZ = t.z * 0.85;
-        const aimY = PIZZA_SURFACE_Y + 0.14;
+        const aimY = PIZZA_SURFACE_Y + 0.18;
         vx = (aimX - sx) / flightT;
         vz = (aimZ - sz) / flightT;
         vy = (aimY - sy - 0.5 * GRAVITY_Y * flightT * flightT) / flightT;
@@ -455,41 +451,31 @@ export class PizzaPhysicsWorld {
     }
   }
 
-  public syncSlotToGroup(slotIndex: number, group: THREE.Group): boolean {
-    if (this.disposed) return false;
+  public emitSlotInstances(
+    slotIndex: number,
+    toppingId: PizzaToppingId,
+    emit: (
+      toppingId: PizzaToppingId,
+      x: number,
+      y: number,
+      z: number,
+      qx: number,
+      qy: number,
+      qz: number,
+      qw: number,
+      scale: number,
+    ) => void,
+  ): void {
+    if (this.disposed) return;
     const entries = this.slotBodies.get(slotIndex);
-    if (!entries || entries.length === 0) return false;
+    if (!entries || entries.length === 0) return;
 
-    const firstChild = group.children[0];
-    if (firstChild && (firstChild as THREE.InstancedMesh).isInstancedMesh) {
-      const inst = firstChild as THREE.InstancedMesh;
-      const count = Math.min(entries.length, inst.count);
-      for (let i = 0; i < count; i++) {
-        const e = entries[i];
-        const t = e.body.translation();
-        const q = e.body.rotation();
-        _dummy.position.set(t.x, t.y + e.yBias, t.z);
-        _dummy.quaternion.set(q.x, q.y, q.z, q.w);
-        _dummy.scale.setScalar(e.baseScale);
-        _dummy.updateMatrix();
-        inst.setMatrixAt(i, _dummy.matrix);
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      return true;
-    }
-
-    const count = Math.min(entries.length, group.children.length);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      const obj = group.children[i];
       const t = e.body.translation();
       const q = e.body.rotation();
-      obj.visible = true;
-      obj.position.set(t.x, t.y + e.yBias, t.z);
-      obj.quaternion.set(q.x, q.y, q.z, q.w);
-      obj.scale.setScalar(e.baseScale);
+      emit(toppingId, t.x, t.y + e.yBias, t.z, q.x, q.y, q.z, q.w, e.baseScale);
     }
-    return true;
   }
 
   public dispose(): void {

@@ -494,28 +494,43 @@ export class CulinaryStage {
     for (const slot of this.pizzaRig.slots) {
       if (slot.visible && slot.toppingId) {
         slot.progress = 1;
-        slot.group.visible = true;
         physics.spawnSlot(slot.slotIndex, slot.toppingId, slot.spots, 'settle', 0);
         hasAny = true;
       }
     }
     if (hasAny) {
-      physics.fastForward(100);
+      physics.fastForward(120);
       this.syncPhysicsToPizzaMeshes();
     }
   }
 
   private syncPhysicsToPizzaMeshes(): void {
     if (!this.pizzaPhysics) return;
+    this.pizzaRig.beginInstanceFrame();
     for (const slot of this.pizzaRig.slots) {
       if (slot.visible && slot.toppingId) {
-        slot.group.visible = true;
-        slot.group.position.y = 0;
-        this.pizzaPhysics.syncSlotToGroup(slot.slotIndex, slot.group);
-      } else {
-        slot.group.visible = false;
+        this.pizzaPhysics.emitSlotInstances(
+          slot.slotIndex,
+          slot.toppingId,
+          this.pizzaRig.pushInstanceQuat
+        );
       }
     }
+    this.pizzaRig.commitInstanceFrame();
+  }
+
+  private renderKinematicPizzaFrame(): void {
+    this.pizzaRig.beginInstanceFrame();
+    for (const slot of this.pizzaRig.slots) {
+      if (slot.toppingId && slot.progress > 0.001) {
+        const lift =
+          this.pulseTimer > 0 && slot.visible && slot.toppingId === this.pulsedToppingId
+            ? Math.sin((this.pulseTimer / 1.15) * Math.PI) * 0.28
+            : 0;
+        this.pizzaRig.emitKinematicSlot(slot.slotIndex, slot.progress, slot.isEntering, lift);
+      }
+    }
+    this.pizzaRig.commitInstanceFrame();
   }
 
   private nextLocalThrowAngle(): number {
@@ -531,7 +546,6 @@ export class CulinaryStage {
     slot.visible = true;
     slot.isEntering = true;
     slot.progress = 0;
-    slot.applyProgress(0, true);
   }
 
   private syncParfaitSlots(fruitIds: readonly ToppingId[], snap: boolean): void {
@@ -578,7 +592,6 @@ export class CulinaryStage {
           this.pizzaRig.setSlotTopping(i, nextTopping);
           slot.visible = true;
           slot.progress = 1;
-          slot.group.visible = true;
 
           if (snap || changed) {
             const throwAngle = this.nextLocalThrowAngle();
@@ -600,7 +613,7 @@ export class CulinaryStage {
       }
 
       if (snap && spawnedForSnap) {
-        this.pizzaPhysics.fastForward(100);
+        this.pizzaPhysics.fastForward(120);
       }
       this.syncPhysicsToPizzaMeshes();
       return;
@@ -618,7 +631,6 @@ export class CulinaryStage {
         if (snap) {
           slot.isEntering = true;
           slot.progress = 1;
-          slot.applyProgress(1, true);
         } else if (changed) {
           this.launchPizzaSlotFromOffscreen(slot);
         }
@@ -628,13 +640,13 @@ export class CulinaryStage {
         if (snap) {
           slot.isEntering = true;
           slot.progress = 0;
-          slot.applyProgress(0, true);
           this.pizzaRig.setSlotTopping(i, null);
         } else if (wasVisible) {
           slot.isEntering = false;
         }
       }
     }
+    this.renderKinematicPizzaFrame();
   }
 
   private syncStageState(
@@ -673,6 +685,9 @@ export class CulinaryStage {
         'corn',
         'sausage',
         'tomatoes',
+        'mushrooms',
+        'sausage',
+        'green_peppers',
       ];
       this.syncPizzaSlots(showcasePizza, shouldSnapToppings);
     } else {
@@ -802,6 +817,7 @@ export class CulinaryStage {
   private animatePizzaToppings(dt: number): void {
     const enterDuration = 0.82;
     const exitDuration = 0.22;
+    let needsRender = this.pulseTimer > 0;
     for (const slot of this.pizzaRig.slots) {
       const target = slot.visible ? 1 : 0;
       if (slot.progress !== target) {
@@ -813,15 +829,11 @@ export class CulinaryStage {
             this.pizzaRig.setSlotTopping(slot.slotIndex, null);
           }
         }
-        slot.applyProgress(slot.progress, slot.isEntering);
+        needsRender = true;
       }
-
-      if (this.pulseTimer > 0 && slot.visible && slot.toppingId === this.pulsedToppingId) {
-        const lift = Math.sin((this.pulseTimer / 1.15) * Math.PI) * 0.28;
-        slot.group.position.y = lift;
-      } else if (slot.group.position.y !== 0) {
-        slot.group.position.y = 0;
-      }
+    }
+    if (needsRender) {
+      this.renderKinematicPizzaFrame();
     }
   }
 

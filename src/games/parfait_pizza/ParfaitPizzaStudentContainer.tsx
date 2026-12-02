@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   ArrowRight,
   CheckCircle2,
+  Dices,
   Edit3,
   Eye,
   Lock,
@@ -31,6 +32,7 @@ import {
   buildIntroScriptLines,
   buildPresentationScript,
   buildQaScriptLines,
+  generateDeluxePizzaToppings,
   getGroupedToppings,
   getMaxToppingsForDish,
   getToppingCounts,
@@ -224,10 +226,61 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   }, []);
 
   const maxToppings = getMaxToppingsForDish(dish);
+  const deluxeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const deluxeRemainingRef = useRef<ToppingId[]>([]);
+
+  const cancelDeluxeCascade = useCallback(() => {
+    if (deluxeTimerRef.current) {
+      clearInterval(deluxeTimerRef.current);
+      deluxeTimerRef.current = null;
+    }
+    deluxeRemainingRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    cancelDeluxeCascade();
+  }, [dish, stageMode, cancelDeluxeCascade]);
+
+  useEffect(() => {
+    return () => cancelDeluxeCascade();
+  }, [cancelDeluxeCascade]);
+
+  const handleDeluxePizza = useCallback(() => {
+    if (dish !== 'pizza' || (kitchenLocked && activeSubmittedOrder)) return;
+    cancelDeluxeCascade();
+    setValidationError(null);
+    const queue = generateDeluxePizzaToppings();
+    deluxeRemainingRef.current = [...queue];
+    setPizzaToppings([]);
+
+    const first = deluxeRemainingRef.current.shift();
+    if (first) {
+      soundEffects.playPopcornPop();
+      setPizzaToppings([first]);
+    }
+
+    let tickCount = 1;
+    deluxeTimerRef.current = setInterval(() => {
+      const next = deluxeRemainingRef.current.shift();
+      if (!next) {
+        if (deluxeTimerRef.current) {
+          clearInterval(deluxeTimerRef.current);
+          deluxeTimerRef.current = null;
+        }
+        return;
+      }
+      tickCount += 1;
+      if (tickCount % 2 === 1) {
+        soundEffects.playPopcornPop();
+      }
+      setPizzaToppings((prev) => addTopping('pizza', prev, next));
+    }, 80);
+  }, [dish, kitchenLocked, activeSubmittedOrder, cancelDeluxeCascade]);
 
   const handleAddTopping = useCallback(
     (id: ToppingId) => {
       if (kitchenLocked && activeSubmittedOrder) return;
+      cancelDeluxeCascade();
       setValidationError(null);
       if (dish === 'parfait') {
         setParfaitToppings((prev) => {
@@ -249,12 +302,13 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
         });
       }
     },
-    [dish, maxToppings, kitchenLocked, activeSubmittedOrder]
+    [dish, maxToppings, kitchenLocked, activeSubmittedOrder, cancelDeluxeCascade]
   );
 
   const handleRemoveOneTopping = useCallback(
     (id: ToppingId) => {
       if (kitchenLocked && activeSubmittedOrder) return;
+      cancelDeluxeCascade();
       setValidationError(null);
       soundEffects.playTick();
       if (dish === 'parfait') {
@@ -263,18 +317,25 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
         setPizzaToppings((prev) => removeOneTopping(prev, id));
       }
     },
-    [dish, kitchenLocked, activeSubmittedOrder]
+    [dish, kitchenLocked, activeSubmittedOrder, cancelDeluxeCascade]
   );
 
   const handleClearToppings = useCallback(() => {
+    cancelDeluxeCascade();
     setValidationError(null);
     soundEffects.playTick();
     if (dish === 'parfait') setParfaitToppings([]);
     else setPizzaToppings([]);
-  }, [dish]);
+  }, [dish, cancelDeluxeCascade]);
 
   const handleSubmitOrder = useCallback(async () => {
-    const check = validateOrder(dish, selectedToppings);
+    let finalToppings = selectedToppings;
+    if (dish === 'pizza' && deluxeRemainingRef.current.length > 0) {
+      finalToppings = [...selectedToppings, ...deluxeRemainingRef.current].slice(0, maxToppings);
+      cancelDeluxeCascade();
+      setPizzaToppings(finalToppings);
+    }
+    const check = validateOrder(dish, finalToppings);
     if (!check.valid) {
       setValidationError(isJa ? check.jaReason : check.reason);
       soundEffects.playIncorrect();
@@ -283,7 +344,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     setValidationError(null);
 
     if (isMultiplayer) {
-      const ok = await submitOrder(dish, selectedToppings, {
+      const ok = await submitOrder(dish, finalToppings, {
         nickname: studentName,
         attendanceNumber: player?.attendanceNumber,
         avatar: player?.avatar,
@@ -302,7 +363,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
         playerId: 'solo',
         nickname: studentName,
         dish,
-        toppings: [...selectedToppings],
+        toppings: [...finalToppings],
         submittedAt: now,
         updatedAt: now,
       });
@@ -311,7 +372,17 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     soundEffects.playChime();
     setCameraPreset('hero');
     setStageMode('finalized');
-  }, [dish, selectedToppings, isJa, isMultiplayer, submitOrder, studentName, player]);
+  }, [
+    dish,
+    selectedToppings,
+    maxToppings,
+    isJa,
+    isMultiplayer,
+    submitOrder,
+    studentName,
+    player,
+    cancelDeluxeCascade,
+  ]);
 
   const handleEditOrder = useCallback(() => {
     if (kitchenLocked) return;
@@ -833,8 +904,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   </div>
                   <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
                     {isJa
-                      ? 'トマト＆チーズ＋すきなトッピングを1〜10こ（同じ具材もOK）！'
-                      : 'Tomato & mozzarella base + 1 to 10 toppings (multiples allowed)!'}
+                      ? 'トマト＆チーズ＋すきなトッピングを1〜20こ（同じ具材もOK）！'
+                      : 'Tomato & mozzarella base + 1 to 20 toppings (multiples allowed)!'}
                   </p>
                 </button>
               </div>
@@ -867,15 +938,28 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={selectedToppings.length === 0}
-                onClick={handleClearToppings}
-                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1.5 shrink-0"
-              >
-                <RotateCcw size={14} />
-                <span>{isJa ? 'リセット' : 'Clear'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {dish === 'pizza' && (
+                  <button
+                    type="button"
+                    disabled={kitchenLocked && Boolean(activeSubmittedOrder)}
+                    onClick={handleDeluxePizza}
+                    className="h-9 px-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-black disabled:opacity-40 flex items-center gap-1 shadow-sm active:scale-95 transition-transform whitespace-nowrap"
+                  >
+                    <Dices size={14} />
+                    <span>{isJa ? 'デラックス' : 'Deluxe'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={selectedToppings.length === 0}
+                  onClick={handleClearToppings}
+                  className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1 shrink-0"
+                >
+                  <RotateCcw size={14} />
+                  <span>{isJa ? 'リセット' : 'Clear'}</span>
+                </button>
+              </div>
             </div>
 
             {/* Topping Buttons Grid */}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
+  Dices,
   Edit3,
   Eye,
   Minus,
@@ -21,6 +22,7 @@ import {
   PIZZA_EXTRAS,
   PIZZA_VEGETABLES,
   addTopping,
+  generateDeluxePizzaToppings,
   getMaxToppingsForDish,
   getToppingCounts,
   removeOneTopping,
@@ -139,8 +141,61 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     stageRef.current?.setTheme(isDark);
   }, [isDark]);
 
+  const deluxeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const deluxeRemainingRef = useRef<ToppingId[]>([]);
+
+  const cancelDeluxeCascade = useCallback(() => {
+    if (deluxeTimerRef.current) {
+      clearInterval(deluxeTimerRef.current);
+      deluxeTimerRef.current = null;
+    }
+    deluxeRemainingRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    cancelDeluxeCascade();
+  }, [dish, cancelDeluxeCascade]);
+
+  useEffect(() => {
+    return () => cancelDeluxeCascade();
+  }, [cancelDeluxeCascade]);
+
+  const handleDeluxePizza = useCallback(() => {
+    if (dish !== 'pizza') return;
+    cancelDeluxeCascade();
+    setValidationError(null);
+    const queue = generateDeluxePizzaToppings();
+    deluxeRemainingRef.current = [...queue];
+    setPizzaToppings([]);
+
+    // Throw the first volley immediately, then cascade the remaining 19 every 80ms!
+    const first = deluxeRemainingRef.current.shift();
+    if (first) {
+      soundEffects.playPopcornPop();
+      setPizzaToppings([first]);
+    }
+
+    let tickCount = 1;
+    deluxeTimerRef.current = setInterval(() => {
+      const next = deluxeRemainingRef.current.shift();
+      if (!next) {
+        if (deluxeTimerRef.current) {
+          clearInterval(deluxeTimerRef.current);
+          deluxeTimerRef.current = null;
+        }
+        return;
+      }
+      tickCount += 1;
+      if (tickCount % 2 === 1) {
+        soundEffects.playPopcornPop();
+      }
+      setPizzaToppings((prev) => addTopping('pizza', prev, next));
+    }, 80);
+  }, [dish, cancelDeluxeCascade]);
+
   const handleAddTopping = useCallback(
     (id: ToppingId) => {
+      cancelDeluxeCascade();
       setValidationError(null);
       if (dish === 'parfait') {
         setParfaitToppings((prev) => {
@@ -162,11 +217,12 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
         });
       }
     },
-    [dish, maxToppings]
+    [dish, maxToppings, cancelDeluxeCascade]
   );
 
   const handleRemoveOneTopping = useCallback(
     (id: ToppingId) => {
+      cancelDeluxeCascade();
       setValidationError(null);
       soundEffects.playTick();
       if (dish === 'parfait') {
@@ -175,18 +231,25 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
         setPizzaToppings((prev) => removeOneTopping(prev, id));
       }
     },
-    [dish]
+    [dish, cancelDeluxeCascade]
   );
 
   const handleClear = useCallback(() => {
+    cancelDeluxeCascade();
     setValidationError(null);
     soundEffects.playTick();
     if (dish === 'parfait') setParfaitToppings([]);
     else setPizzaToppings([]);
-  }, [dish]);
+  }, [dish, cancelDeluxeCascade]);
 
   const handleSubmit = useCallback(() => {
-    const check = validateOrder(dish, selectedToppings);
+    let finalToppings = selectedToppings;
+    if (dish === 'pizza' && deluxeRemainingRef.current.length > 0) {
+      finalToppings = [...selectedToppings, ...deluxeRemainingRef.current].slice(0, maxToppings);
+      cancelDeluxeCascade();
+      setPizzaToppings(finalToppings);
+    }
+    const check = validateOrder(dish, finalToppings);
     if (!check.valid) {
       setValidationError(isJa ? check.jaReason : check.reason);
       soundEffects.playIncorrect();
@@ -197,7 +260,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     setIsRotating(true);
     setIsSubmitted(true);
     soundEffects.playFanfare();
-  }, [dish, selectedToppings, isJa]);
+  }, [dish, selectedToppings, maxToppings, isJa, cancelDeluxeCascade]);
 
   const handleEdit = useCallback(() => {
     soundEffects.playTick();
@@ -206,13 +269,14 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
   }, []);
 
   const handleNewOrder = useCallback(() => {
+    cancelDeluxeCascade();
     soundEffects.playTick();
     if (dish === 'parfait') setParfaitToppings([]);
     else setPizzaToppings([]);
     setValidationError(null);
     setCameraPreset('hero');
     setIsSubmitted(false);
-  }, [dish]);
+  }, [dish, cancelDeluxeCascade]);
 
   const accentBg =
     dish === 'parfait'
@@ -331,15 +395,32 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 </span>
               </div>
             </div>
-            <button
-              type="button"
-              disabled={selectedToppings.length === 0}
-              onClick={handleClear}
-              className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1.5 shrink-0"
-            >
-              <RotateCcw size={14} />
-              <span>{isJa ? 'クリア' : 'Clear'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {dish === 'pizza' && (
+                <button
+                  type="button"
+                  onClick={handleDeluxePizza}
+                  className="h-9 px-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 transition-transform whitespace-nowrap"
+                  title={
+                    isJa
+                      ? 'ランダム20トッピングのデラックスピザ！'
+                      : 'Random 20-topping Deluxe Pizza!'
+                  }
+                >
+                  <Dices size={14} />
+                  <span>{isJa ? 'デラックス' : 'Deluxe'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={selectedToppings.length === 0}
+                onClick={handleClear}
+                className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1 shrink-0"
+              >
+                <RotateCcw size={14} />
+                <span>{isJa ? 'クリア' : 'Clear'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Ingredient Buttons Grid */}

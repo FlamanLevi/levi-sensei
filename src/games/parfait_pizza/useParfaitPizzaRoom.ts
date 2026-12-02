@@ -12,7 +12,7 @@ import {
 import { clearClassRoomPointers, sweepStaleRooms } from '@/services/roomSweeper';
 import type { QuizRoomState } from '@/games/quiz/types';
 import type { SchoolId } from '@/types/roster';
-import type { DishType, ToppingId } from './orderRules';
+import { generateDeluxePizzaToppings, type DishType, type ToppingId } from './orderRules';
 import {
   DEFAULT_PARFAIT_PIZZA_STATE,
   type ParfaitPizzaOrder,
@@ -341,25 +341,32 @@ export function useParfaitPizzaHostRoom() {
         const id = `demo_${String(seat).padStart(2, '0')}`;
         const pool = dish === 'parfait' ? parfaitPool : pizzaVegPool;
         const toppings: ToppingId[] = [];
-        if (seat === 3) {
-          // Showcase a dramatic mono-topping order (6x strawberries or 7x mushrooms)
+        if (dish === 'pizza' && seat === 1) {
+          // Showcase a full 20-topping (80+ piece) Deluxe Pizza right on seat #1!
+          toppings.push(...generateDeluxePizzaToppings());
+        } else if (seat === 3) {
+          // Showcase a dramatic mono-topping order (6x strawberries or 12x mushrooms)
           const mono: ToppingId = dish === 'parfait' ? 'strawberries' : 'mushrooms';
-          const qty = dish === 'parfait' ? 6 : 7;
+          const qty = dish === 'parfait' ? 6 : 12;
           for (let k = 0; k < qty; k++) toppings.push(mono);
         } else if (seat % 4 === 0) {
           // Multiples mix (e.g., 3x favorite + 2x secondary + 1x accent)
           const fav = pool[(seat * 2) % pool.length];
           const sec = pool[(seat * 2 + 3) % pool.length];
           const acc = dish === 'pizza' ? 'sausage' : pool[(seat * 2 + 5) % pool.length];
-          toppings.push(fav, fav, fav, sec, sec, acc);
+          if (dish === 'pizza') {
+            toppings.push(fav, fav, fav, fav, sec, sec, sec, acc, acc, acc);
+          } else {
+            toppings.push(fav, fav, fav, sec, sec, acc);
+          }
         } else {
-          const pickCount = 3 + ((seat * 3) % 4); // 3 to 6 varied toppings
+          const pickCount = dish === 'pizza' ? 8 + ((seat * 3) % 7) : 3 + ((seat * 3) % 4);
           for (let k = 0; k < pickCount; k++) {
             const item = pool[(seat * 2 + k * 3) % pool.length];
             toppings.push(item);
           }
-          if (dish === 'pizza' && seat % 2 === 0 && toppings.length < 10) {
-            toppings.push('sausage');
+          if (dish === 'pizza' && seat % 2 === 0 && toppings.length < 19) {
+            toppings.push('sausage', 'sausage');
           }
         }
 

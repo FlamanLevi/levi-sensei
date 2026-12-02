@@ -3,7 +3,7 @@ export type DishAllowMode = 'both' | 'parfait' | 'pizza';
 export type ScriptStyle = 'intro' | 'qa';
 
 export const MAX_PARFAIT_TOPPINGS = 9;
-export const MAX_PIZZA_TOPPINGS = 10;
+export const MAX_PIZZA_TOPPINGS = 20;
 
 export function getMaxToppingsForDish(dish: DishType): number {
   return dish === 'parfait' ? MAX_PARFAIT_TOPPINGS : MAX_PIZZA_TOPPINGS;
@@ -304,10 +304,39 @@ export const DISH_BASE_INFO: Record<
     baseLabel: 'Tomato sauce & mozzarella base',
     jaBaseLabel: 'トマトソース＆チーズ入り',
     baseItems: ['Tomato sauce', 'Mozzarella cheese'],
-    requirementHint: 'Choose 1 to 10 toppings (multiples allowed!)',
-    jaRequirementHint: 'トッピングを 1〜10こ えらぼう（おなじ具材もOK！）',
+    requirementHint: 'Choose 1 to 20 toppings (multiples allowed!)',
+    jaRequirementHint: 'トッピングを 1〜20こ えらぼう（おなじ具材もOK！）',
   },
 };
+
+/**
+ * Generates a balanced, shuffled random 20-topping Deluxe Pizza order
+ * guaranteeing colorful variety (at least 6 distinct topping types) plus fun multiples.
+ */
+export function generateDeluxePizzaToppings(): ToppingId[] {
+  const allIds = ALL_PIZZA_TOPPINGS.map((t) => t.id);
+  const shuffledPool = [...allIds];
+  for (let i = shuffledPool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffledPool[i], shuffledPool[j]] = [shuffledPool[j], shuffledPool[i]];
+  }
+
+  // Seed with 6 distinct random toppings so every Deluxe pie has vibrant variety
+  const result: ToppingId[] = shuffledPool.slice(0, 6);
+
+  // Fill remaining slots up to MAX_PIZZA_TOPPINGS (20) uniformly at random
+  while (result.length < MAX_PIZZA_TOPPINGS) {
+    result.push(allIds[Math.floor(Math.random() * allIds.length)]);
+  }
+
+  // Fisher-Yates shuffle the cascade throw order so toppings rain in unpredictably
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
 
 export function getCatalogForDish(dish: DishType): readonly ToppingDefinition[] {
   return dish === 'parfait' ? PARFAIT_FRUITS : ALL_PIZZA_TOPPINGS;
@@ -476,6 +505,16 @@ const NUMBER_WORDS: Record<number, string> = {
   8: 'eight',
   9: 'nine',
   10: 'ten',
+  11: 'eleven',
+  12: 'twelve',
+  13: 'thirteen',
+  14: 'fourteen',
+  15: 'fifteen',
+  16: 'sixteen',
+  17: 'seventeen',
+  18: 'eighteen',
+  19: 'nineteen',
+  20: 'twenty',
 };
 
 export function formatSpokenToppingPhrase(def: ToppingDefinition, count: number): string {

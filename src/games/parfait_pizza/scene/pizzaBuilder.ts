@@ -18,12 +18,10 @@ export interface FermatSpot {
 export interface PizzaSlotHandle {
   slotIndex: number;
   toppingId: PizzaToppingId | null;
-  group: THREE.Group;
-  spots: readonly [FermatSpot, FermatSpot, FermatSpot];
+  spots: readonly [FermatSpot, FermatSpot, FermatSpot, FermatSpot];
   visible: boolean;
   isEntering: boolean;
   progress: number;
-  applyProgress: (progress: number, isEntering: boolean) => void;
   launchFromOffscreen: (localThrowAngle: number) => void;
 }
 
@@ -32,6 +30,25 @@ export interface PizzaRig {
   cheeseMesh: THREE.Mesh;
   slots: PizzaSlotHandle[];
   setSlotTopping: (slotIndex: number, toppingId: PizzaToppingId | null) => void;
+  beginInstanceFrame: () => void;
+  pushInstanceQuat: (
+    toppingId: PizzaToppingId,
+    x: number,
+    y: number,
+    z: number,
+    qx: number,
+    qy: number,
+    qz: number,
+    qw: number,
+    scale: number,
+  ) => void;
+  emitKinematicSlot: (
+    slotIndex: number,
+    progress: number,
+    isEntering: boolean,
+    liftY?: number,
+  ) => void;
+  commitInstanceFrame: () => void;
   dispose: () => void;
 }
 
@@ -41,15 +58,28 @@ const _instanceDummy = new THREE.Object3D();
 
 const PIZZA_SURFACE_Y = 0.275;
 const GOLDEN_ANGLE = 2.399963229728653;
-const SPOTS_PER_SLOT = 3;
-const TOTAL_FERMAT_SPOTS = MAX_PIZZA_TOPPINGS * SPOTS_PER_SLOT; // 30 non-overlapping spots
+export const SPOTS_PER_PIZZA_SLOT = 4;
+export const CORN_KERNELS_PER_SPOT = 3; // 4 spots × 3 kernels = 12 rolling kernels per corn portion
+const TOTAL_FERMAT_SPOTS = MAX_PIZZA_TOPPINGS * SPOTS_PER_PIZZA_SLOT; // 80 spots across the pie
 
-// 30-spot Golden-Angle Fermat Spiral across the melted mozzarella disc (r = 0.31..1.23).
-// Minimum neighbor distance is ~0.41 units -> strictly larger than every topping piece (0.27..0.36),
-// guaranteeing zero clipping/phasing even when a student orders 10 of the exact same topping!
+const ALL_PIZZA_TOPPING_IDS: readonly PizzaToppingId[] = [
+  'onions',
+  'mushrooms',
+  'green_peppers',
+  'tomatoes',
+  'cabbage',
+  'corn',
+  'carrots',
+  'cucumbers',
+  'potatoes',
+  'sausage',
+];
+
+// 80-spot Golden-Angle Fermat Spiral across the melted mozzarella disc (r = 0.16..1.25).
+// Each of the 20 slots claims 4 evenly spread spots (center, inner-mid, outer-mid, outer-rim).
 const FERMAT_SPOTS: readonly FermatSpot[] = Array.from({ length: TOTAL_FERMAT_SPOTS }, (_, k) => {
   const angle = k * GOLDEN_ANGLE + 0.42;
-  const r = 0.17 + Math.sqrt((k + 0.5) / TOTAL_FERMAT_SPOTS) * 1.07;
+  const r = 0.14 + Math.sqrt((k + 0.5) / TOTAL_FERMAT_SPOTS) * 1.11;
   return {
     x: Math.cos(angle) * r,
     z: Math.sin(angle) * r,
@@ -57,13 +87,41 @@ const FERMAT_SPOTS: readonly FermatSpot[] = Array.from({ length: TOTAL_FERMAT_SP
   };
 });
 
-function getSpotsForSlot(slotIndex: number): [FermatSpot, FermatSpot, FermatSpot] {
-  // Each slot s owns 1 inner (s), 1 mid (s+10), and 1 outer (s+20) spot for natural full-pie spread!
+function getSpotsForSlot(
+  slotIndex: number,
+): [FermatSpot, FermatSpot, FermatSpot, FermatSpot] {
   return [
     FERMAT_SPOTS[slotIndex],
     FERMAT_SPOTS[slotIndex + MAX_PIZZA_TOPPINGS],
     FERMAT_SPOTS[slotIndex + MAX_PIZZA_TOPPINGS * 2],
+    FERMAT_SPOTS[slotIndex + MAX_PIZZA_TOPPINGS * 3],
   ];
+}
+
+function getKinematicYOffset(toppingId: PizzaToppingId): number {
+  switch (toppingId) {
+    case 'onions':
+      return 0.042;
+    case 'mushrooms':
+      return 0.032;
+    case 'green_peppers':
+      return 0.046;
+    case 'tomatoes':
+      return 0.028;
+    case 'cabbage':
+      return 0.048;
+    case 'corn':
+      return 0.038;
+    case 'carrots':
+      return 0.032;
+    case 'cucumbers':
+      return 0.026;
+    case 'potatoes':
+      return 0.03;
+    case 'sausage':
+    default:
+      return 0.044;
+  }
 }
 
 export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
@@ -237,44 +295,49 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   poolInst.instanceMatrix.needsUpdate = true;
   root.add(poolInst);
 
-  // --- 5. Shared Topping Asset Library (Allocated Once, Reused Across All 10 Dynamic Slots) ---
-  const buildSlotPayload = createSharedPizzaSlotFactory(textures, trackGeo, trackMat);
+  // --- 5. InstancedMesh Pool per Topping Type (MAX 10 draw calls for ALL 20 toppings / 80-240 pieces!) ---
+  const pools = createToppingInstancePools(textures, trackGeo, trackMat);
+  const cursors: Record<PizzaToppingId, number> = {
+    onions: 0,
+    mushrooms: 0,
+    green_peppers: 0,
+    tomatoes: 0,
+    cabbage: 0,
+    corn: 0,
+    carrots: 0,
+    cucumbers: 0,
+    potatoes: 0,
+    sausage: 0,
+  };
 
-  // --- 6. Build 10 Dynamic Non-Overlapping Fermat Spiral Slots ---
-  interface InternalSlot extends PizzaSlotHandle {
-    payloadApply: (progress: number, isEntering: boolean) => void;
-    payloadLaunch: (localThrowAngle: number) => void;
+  for (const id of ALL_PIZZA_TOPPING_IDS) {
+    const inst = pools[id].mesh;
+    inst.count = 0;
+    inst.visible = false;
+    inst.castShadow = true;
+    inst.frustumCulled = false;
+    root.add(inst);
   }
 
-  const noopApply = () => {};
-  const noopLaunch = () => {};
+  // --- 6. Build 20 Dynamic Non-Overlapping Fermat Spiral Slots (with lightweight kinematic fallback specs) ---
+  interface InternalSlot extends PizzaSlotHandle {
+    specs: ScatterPieceSpec[];
+  }
 
   const slots: InternalSlot[] = [];
   for (let i = 0; i < MAX_PIZZA_TOPPINGS; i++) {
-    const group = new THREE.Group();
-    group.visible = false;
-    root.add(group);
-
     const slot: InternalSlot = {
       slotIndex: i,
       toppingId: null,
-      group,
       spots: getSpotsForSlot(i),
       visible: false,
       isEntering: true,
       progress: 0,
-      payloadApply: noopApply,
-      payloadLaunch: noopLaunch,
-      applyProgress(progress: number, isEntering: boolean) {
-        if (progress <= 0.001 || !slot.toppingId) {
-          group.visible = false;
-          return;
-        }
-        group.visible = true;
-        slot.payloadApply(progress, isEntering);
-      },
+      specs: [],
       launchFromOffscreen(localThrowAngle: number) {
-        slot.payloadLaunch(localThrowAngle);
+        for (let k = 0; k < slot.specs.length; k++) {
+          retargetScatterOrigin(slot.specs[k], localThrowAngle);
+        }
       },
     };
     slots.push(slot);
@@ -282,28 +345,125 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
 
   const setSlotTopping = (slotIndex: number, toppingId: PizzaToppingId | null) => {
     const slot = slots[slotIndex];
-    if (!slot) return;
-    if (slot.toppingId === toppingId) return;
-
-    while (slot.group.children.length > 0) {
-      slot.group.remove(slot.group.children[0]);
-    }
+    if (!slot || slot.toppingId === toppingId) return;
     slot.toppingId = toppingId;
 
     if (!toppingId) {
-      slot.payloadApply = noopApply;
-      slot.payloadLaunch = noopLaunch;
-      slot.group.visible = false;
+      slot.specs = [];
       return;
     }
 
-    const payload = buildSlotPayload(toppingId, slotIndex);
-    for (const child of payload.children) {
-      slot.group.add(child);
+    const seed = slotIndex * 31 + 7;
+    const yOffset = getKinematicYOffset(toppingId);
+    const nextSpecs: ScatterPieceSpec[] = [];
+
+    if (toppingId === 'corn') {
+      let idx = 0;
+      for (let sIdx = 0; sIdx < slot.spots.length; sIdx++) {
+        const spot = slot.spots[sIdx];
+        for (let k = 0; k < CORN_KERNELS_PER_SPOT; k++) {
+          const ka = (k / CORN_KERNELS_PER_SPOT) * Math.PI * 2 + spot.angle;
+          const kr = k === 0 ? 0.02 : 0.092;
+          const tx = spot.x + Math.cos(ka) * kr;
+          const tz = spot.z + Math.sin(ka) * kr;
+          const rx = 0.12 * Math.sin(idx + slotIndex);
+          const ry = ka * 1.4;
+          const rz = 0.1 * Math.cos(idx + slotIndex);
+          const sc = 0.92 + (idx % 3) * 0.08;
+          nextSpecs.push(
+            createScatterPieceSpec(idx, seed, tx, PIZZA_SURFACE_Y + yOffset, tz, rx, ry, rz, sc),
+          );
+          idx++;
+        }
+      }
+    } else {
+      for (let pIdx = 0; pIdx < slot.spots.length; pIdx++) {
+        const spot = slot.spots[pIdx];
+        const rotX = toppingId === 'cabbage' ? 0.08 : 0;
+        const rotY = spot.angle * 1.7 + pIdx * 0.9;
+        const rotZ = toppingId === 'cabbage' ? 0.06 : 0;
+        nextSpecs.push(
+          createScatterPieceSpec(
+            pIdx,
+            seed,
+            spot.x,
+            PIZZA_SURFACE_Y + yOffset,
+            spot.z,
+            rotX,
+            rotY,
+            rotZ,
+            1.0,
+          ),
+        );
+      }
     }
-    slot.payloadApply = payload.applyProgress;
-    slot.payloadLaunch = payload.launchFromOffscreen;
-    slot.applyProgress(slot.progress, slot.isEntering);
+    slot.specs = nextSpecs;
+  };
+
+  const beginInstanceFrame = () => {
+    for (const id of ALL_PIZZA_TOPPING_IDS) {
+      cursors[id] = 0;
+    }
+  };
+
+  const pushInstanceQuat = (
+    toppingId: PizzaToppingId,
+    x: number,
+    y: number,
+    z: number,
+    qx: number,
+    qy: number,
+    qz: number,
+    qw: number,
+    scale: number,
+  ) => {
+    const pool = pools[toppingId];
+    const idx = cursors[toppingId];
+    if (idx >= pool.capacity) return;
+    cursors[toppingId] = idx + 1;
+
+    _instanceDummy.position.set(x, y, z);
+    _instanceDummy.quaternion.set(qx, qy, qz, qw);
+    _instanceDummy.scale.setScalar(scale);
+    _instanceDummy.updateMatrix();
+    pool.mesh.setMatrixAt(idx, _instanceDummy.matrix);
+  };
+
+  const emitKinematicSlot = (
+    slotIndex: number,
+    progress: number,
+    isEntering: boolean,
+    liftY = 0,
+  ) => {
+    const slot = slots[slotIndex];
+    if (!slot || !slot.toppingId || progress <= 0.001) return;
+    const pool = pools[slot.toppingId];
+
+    for (let i = 0; i < slot.specs.length; i++) {
+      const show = evaluateScatterInto(slot.specs[i], progress, isEntering, _scatterPose);
+      if (!show) continue;
+      const idx = cursors[slot.toppingId];
+      if (idx >= pool.capacity) break;
+      cursors[slot.toppingId] = idx + 1;
+
+      _instanceDummy.position.set(_scatterPose.x, _scatterPose.y + liftY, _scatterPose.z);
+      _instanceDummy.rotation.set(_scatterPose.rotX, _scatterPose.rotY, _scatterPose.rotZ);
+      _instanceDummy.scale.set(_scatterPose.scaleX, _scatterPose.scaleY, _scatterPose.scaleZ);
+      _instanceDummy.updateMatrix();
+      pool.mesh.setMatrixAt(idx, _instanceDummy.matrix);
+    }
+  };
+
+  const commitInstanceFrame = () => {
+    for (const id of ALL_PIZZA_TOPPING_IDS) {
+      const count = cursors[id];
+      const mesh = pools[id].mesh;
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (count > 0) {
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
   };
 
   return {
@@ -311,6 +471,10 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
     cheeseMesh,
     slots,
     setSlotTopping,
+    beginInstanceFrame,
+    pushInstanceQuat,
+    emitKinematicSlot,
+    commitInstanceFrame,
     dispose: () => {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
@@ -318,17 +482,19 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   };
 }
 
-interface SlotPayload {
-  children: THREE.Object3D[];
-  applyProgress: (progress: number, isEntering: boolean) => void;
-  launchFromOffscreen: (localThrowAngle: number) => void;
+interface ToppingPoolEntry {
+  mesh: THREE.InstancedMesh;
+  capacity: number;
 }
 
-function createSharedPizzaSlotFactory(
+function createToppingInstancePools(
   textures: StudioTextureLibrary,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(m: T) => T,
-): (toppingId: PizzaToppingId, slotIndex: number) => SlotPayload {
+): Record<PizzaToppingId, ToppingPoolEntry> {
+  const regularCap = MAX_PIZZA_TOPPINGS * SPOTS_PER_PIZZA_SLOT; // 80 instances
+  const cornCap = MAX_PIZZA_TOPPINGS * SPOTS_PER_PIZZA_SLOT * CORN_KERNELS_PER_SPOT; // 240 instances
+
   // 1. Onions
   const onionMat = trackMat(
     new THREE.MeshPhysicalMaterial({
@@ -341,7 +507,7 @@ function createSharedPizzaSlotFactory(
   const onionGeo = trackGeo(new THREE.TorusGeometry(0.155, 0.025, 10, 22, Math.PI * 1.48));
   onionGeo.rotateX(Math.PI / 2);
 
-  // 2. Mushrooms
+  // 2. Mushrooms (centered to match Rapier rigid body origin)
   const mushMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -426,9 +592,9 @@ function createSharedPizzaSlotFactory(
   cabGeo.computeVertexNormals();
   cabGeo.rotateX(-Math.PI / 2);
 
-  // 6. Corn (buttered golden kernels — single InstancedMesh per slot of 15 kernels across 3 clusters)
-  const cornGeo = trackGeo(new THREE.SphereGeometry(0.048, 10, 8));
-  cornGeo.scale(1.0, 0.72, 1.28);
+  // 6. Corn (plump buttered golden kernels with pre-baked warm HSL tint variation)
+  const cornGeo = trackGeo(new THREE.SphereGeometry(0.052, 10, 8));
+  cornGeo.scale(1.0, 0.74, 1.28);
   const cornMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xf7c92a,
@@ -437,6 +603,13 @@ function createSharedPizzaSlotFactory(
       clearcoatRoughness: 0.16,
     }),
   );
+  const cornMesh = new THREE.InstancedMesh(cornGeo, cornMat, cornCap);
+  const tint = new THREE.Color();
+  for (let i = 0; i < cornCap; i++) {
+    tint.setHSL(0.12 + ((i % 5) - 2) * 0.008, 0.92, 0.56 + ((i % 3) - 1) * 0.04);
+    cornMesh.setColorAt(i, tint);
+  }
+  if (cornMesh.instanceColor) cornMesh.instanceColor.needsUpdate = true;
 
   // 7. Carrots
   const carrotFaceMat = trackMat(
@@ -471,7 +644,7 @@ function createSharedPizzaSlotFactory(
   );
   const cucGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.038, 22));
 
-  // 9. Potatoes (single-mesh beveled half-moon wedge)
+  // 9. Potatoes (centered half-moon wedge)
   const potMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -519,174 +692,46 @@ function createSharedPizzaSlotFactory(
   const sausageGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.165, 0.068, 22));
   sausageGeo.scale(1.15, 1.0, 0.88);
 
-  return (toppingId: PizzaToppingId, slotIndex: number): SlotPayload => {
-    const spots = getSpotsForSlot(slotIndex);
-    const seed = slotIndex * 31 + 7;
-
-    // Special instanced cluster builder for Corn (15 buttered kernels = 1 draw call per slot)
-    if (toppingId === 'corn') {
-      const kernelsPerSpot = 5;
-      const totalKernels = spots.length * kernelsPerSpot;
-      const inst = new THREE.InstancedMesh(cornGeo, cornMat, totalKernels);
-      inst.castShadow = true;
-      inst.frustumCulled = false;
-
-      const specs: ScatterPieceSpec[] = [];
-      const tint = new THREE.Color();
-      let idx = 0;
-
-      for (let sIdx = 0; sIdx < spots.length; sIdx++) {
-        const spot = spots[sIdx];
-        for (let k = 0; k < kernelsPerSpot; k++) {
-          const ka = (k / kernelsPerSpot) * Math.PI * 2 + spot.angle;
-          const kr = k === 0 ? 0.015 : 0.088 + (k % 2) * 0.025;
-          const tx = spot.x + Math.cos(ka) * kr;
-          const ty = PIZZA_SURFACE_Y + 0.036;
-          const tz = spot.z + Math.sin(ka) * kr;
-          const rx = 0.12 * Math.sin(idx + slotIndex);
-          const ry = ka * 1.4;
-          const rz = 0.1 * Math.cos(idx + slotIndex);
-          const sc = 0.9 + (idx % 3) * 0.09;
-
-          specs.push(createScatterPieceSpec(idx, seed, tx, ty, tz, rx, ry, rz, sc));
-          _instanceDummy.position.set(tx, ty, tz);
-          _instanceDummy.rotation.set(rx, ry, rz);
-          _instanceDummy.scale.setScalar(sc);
-          _instanceDummy.updateMatrix();
-          inst.setMatrixAt(idx, _instanceDummy.matrix);
-
-          tint.setHSL(0.12 + ((idx % 5) - 2) * 0.008, 0.92, 0.56 + ((idx % 3) - 1) * 0.04);
-          inst.setColorAt(idx, tint);
-          idx++;
-        }
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-      inst.computeBoundingSphere();
-
-      return {
-        children: [inst],
-        applyProgress(progress: number, isEntering: boolean) {
-          for (let i = 0; i < specs.length; i++) {
-            const show = evaluateScatterInto(specs[i], progress, isEntering, _scatterPose);
-            if (show) {
-              _instanceDummy.position.set(_scatterPose.x, _scatterPose.y, _scatterPose.z);
-              _instanceDummy.rotation.set(_scatterPose.rotX, _scatterPose.rotY, _scatterPose.rotZ);
-              _instanceDummy.scale.set(_scatterPose.scaleX, _scatterPose.scaleY, _scatterPose.scaleZ);
-            } else {
-              _instanceDummy.position.set(0, -10, 0);
-              _instanceDummy.scale.setScalar(0);
-            }
-            _instanceDummy.updateMatrix();
-            inst.setMatrixAt(i, _instanceDummy.matrix);
-          }
-          inst.instanceMatrix.needsUpdate = true;
-        },
-        launchFromOffscreen(localThrowAngle: number) {
-          for (let i = 0; i < specs.length; i++) {
-            retargetScatterOrigin(specs[i], localThrowAngle);
-          }
-        },
-      };
-    }
-
-    // Standard 3-piece non-overlapping Fermat Spiral meshes for all other 9 pizza toppings
-    const pieces: { obj: THREE.Object3D; spec: ScatterPieceSpec }[] = [];
-    const children: THREE.Object3D[] = [];
-
-    for (let pIdx = 0; pIdx < spots.length; pIdx++) {
-      const spot = spots[pIdx];
-      let mesh: THREE.Mesh;
-      let yOffset = 0.032;
-      let rotX = 0;
-      let rotY = spot.angle * 1.7 + pIdx * 0.9;
-      let rotZ = 0;
-
-      switch (toppingId) {
-        case 'onions':
-          mesh = new THREE.Mesh(onionGeo, onionMat);
-          yOffset = 0.042;
-          break;
-        case 'mushrooms':
-          mesh = new THREE.Mesh(mushGeo, mushMat);
-          yOffset = 0.022;
-          rotY = spot.angle + 0.8 + pIdx * 1.1;
-          break;
-        case 'green_peppers':
-          mesh = new THREE.Mesh(pepperGeo, pepperMat);
-          yOffset = 0.046;
-          rotY = spot.angle * 2.1;
-          break;
-        case 'tomatoes':
-          mesh = new THREE.Mesh(tomatoGeo, [tomatoRimMat, tomatoFaceMat, tomatoFaceMat]);
-          yOffset = 0.028;
-          break;
-        case 'cabbage':
-          mesh = new THREE.Mesh(cabGeo, cabMat);
-          yOffset = 0.05;
-          rotX = 0.08;
-          rotY = spot.angle * 2.3;
-          rotZ = 0.06;
-          break;
-        case 'carrots':
-          mesh = new THREE.Mesh(carrotGeo, [carrotRimMat, carrotFaceMat, carrotFaceMat]);
-          yOffset = 0.032;
-          break;
-        case 'cucumbers':
-          mesh = new THREE.Mesh(cucGeo, [cucSkinMat, cucFaceMat, cucFaceMat]);
-          yOffset = 0.026;
-          break;
-        case 'potatoes':
-          mesh = new THREE.Mesh(potGeo, [potMat, potSkinMat]);
-          yOffset = 0.024;
-          rotY = spot.angle + 0.5 + pIdx;
-          break;
-        case 'sausage':
-        default:
-          mesh = new THREE.Mesh(sausageGeo, [sausageCasingMat, sausageFaceMat, sausageFaceMat]);
-          yOffset = 0.044;
-          rotY = spot.angle + 0.4;
-          break;
-      }
-
-      mesh.position.set(spot.x, PIZZA_SURFACE_Y + yOffset, spot.z);
-      mesh.rotation.set(rotX, rotY, rotZ);
-      mesh.castShadow = true;
-
-      const spec = createScatterPieceSpec(
-        pIdx,
-        seed,
-        spot.x,
-        PIZZA_SURFACE_Y + yOffset,
-        spot.z,
-        rotX,
-        rotY,
-        rotZ,
-        1.0,
-      );
-      pieces.push({ obj: mesh, spec });
-      children.push(mesh);
-    }
-
-    return {
-      children,
-      applyProgress(progress: number, isEntering: boolean) {
-        for (let i = 0; i < pieces.length; i++) {
-          const item = pieces[i];
-          const show = evaluateScatterInto(item.spec, progress, isEntering, _scatterPose);
-          item.obj.visible = show;
-          if (show) {
-            item.obj.position.set(_scatterPose.x, _scatterPose.y, _scatterPose.z);
-            item.obj.rotation.set(_scatterPose.rotX, _scatterPose.rotY, _scatterPose.rotZ);
-            item.obj.scale.set(_scatterPose.scaleX, _scatterPose.scaleY, _scatterPose.scaleZ);
-          }
-        }
-      },
-      launchFromOffscreen(localThrowAngle: number) {
-        for (let i = 0; i < pieces.length; i++) {
-          retargetScatterOrigin(pieces[i].spec, localThrowAngle);
-        }
-      },
-    };
+  return {
+    onions: {
+      mesh: new THREE.InstancedMesh(onionGeo, onionMat, regularCap),
+      capacity: regularCap,
+    },
+    mushrooms: {
+      mesh: new THREE.InstancedMesh(mushGeo, mushMat, regularCap),
+      capacity: regularCap,
+    },
+    green_peppers: {
+      mesh: new THREE.InstancedMesh(pepperGeo, pepperMat, regularCap),
+      capacity: regularCap,
+    },
+    tomatoes: {
+      mesh: new THREE.InstancedMesh(tomatoGeo, [tomatoRimMat, tomatoFaceMat, tomatoFaceMat], regularCap),
+      capacity: regularCap,
+    },
+    cabbage: {
+      mesh: new THREE.InstancedMesh(cabGeo, cabMat, regularCap),
+      capacity: regularCap,
+    },
+    corn: {
+      mesh: cornMesh,
+      capacity: cornCap,
+    },
+    carrots: {
+      mesh: new THREE.InstancedMesh(carrotGeo, [carrotRimMat, carrotFaceMat, carrotFaceMat], regularCap),
+      capacity: regularCap,
+    },
+    cucumbers: {
+      mesh: new THREE.InstancedMesh(cucGeo, [cucSkinMat, cucFaceMat, cucFaceMat], regularCap),
+      capacity: regularCap,
+    },
+    potatoes: {
+      mesh: new THREE.InstancedMesh(potGeo, [potMat, potSkinMat], regularCap),
+      capacity: regularCap,
+    },
+    sausage: {
+      mesh: new THREE.InstancedMesh(sausageGeo, [sausageCasingMat, sausageFaceMat, sausageFaceMat], regularCap),
+      capacity: regularCap,
+    },
   };
 }

@@ -578,7 +578,7 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
 
               {/* Right Column: Card-Mounted Shrink-Wrap Artwork (Eliminates wide white wings!) */}
               <div className="flex-1 h-full min-h-0 flex items-center justify-center min-w-0">
-                <div className="h-44 sm:h-52 md:h-60 max-h-full aspect-[4/3] max-w-md sm:max-w-lg mx-auto flex items-center justify-center p-2 sm:p-2.5 rounded-3xl bg-[#faf8f5] dark:bg-slate-800 border-4 border-slate-900 dark:border-slate-700 shadow-2xl">
+                <div className={`h-44 sm:h-52 md:h-60 max-h-full aspect-[4/3] max-w-md sm:max-w-lg mx-auto flex items-center justify-center p-2 sm:p-2.5 rounded-3xl ${question.promptImage.startsWith('data:image/svg+xml') ? 'bg-white' : 'bg-[#faf8f5] dark:bg-slate-800'} border-4 border-slate-900 dark:border-slate-700 shadow-2xl`}>
                   <img
                     src={question.promptImage}
                     alt={question.promptText}

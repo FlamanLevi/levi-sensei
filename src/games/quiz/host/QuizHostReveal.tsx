@@ -243,7 +243,7 @@ export const QuizHostReveal: React.FC<QuizHostRevealProps> = ({
         {/* Card Artwork (Mounted tightly if present) */}
         {hasArtwork && (
           <div className="flex-1 w-full min-h-0 flex items-center justify-center p-1 sm:p-2 overflow-hidden my-1">
-            <div className="h-full aspect-[4/3] max-w-sm sm:max-w-md mx-auto flex items-center justify-center p-2 rounded-2xl bg-[#faf8f5] dark:bg-slate-800 border-2 border-slate-900/30 shadow-md">
+            <div className={`h-full aspect-[4/3] max-w-sm sm:max-w-md mx-auto flex items-center justify-center p-2 rounded-2xl ${(correctOption?.image || question.promptImage)?.startsWith('data:image/svg+xml') ? 'bg-white' : 'bg-[#faf8f5] dark:bg-slate-800'} border-2 border-slate-900/30 shadow-md`}>
               <img
                 src={correctOption?.image || question.promptImage}
                 alt={question.targetWordEnglish}

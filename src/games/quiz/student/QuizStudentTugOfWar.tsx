@@ -354,7 +354,7 @@ export const QuizStudentTugOfWar: React.FC<QuizStudentTugOfWarProps> = ({
 
         {/* Target Image if available */}
         {currentQuestion.promptImage && (
-          <div className="h-32 sm:h-44 md:h-52 max-h-[40dvh] w-auto aspect-square rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-800/50 p-2 mb-2 flex items-center justify-center">
+          <div className={`h-32 sm:h-44 md:h-52 max-h-[40dvh] w-auto aspect-square rounded-2xl overflow-hidden ${currentQuestion.promptImage.startsWith('data:image/svg+xml') ? 'bg-white' : 'bg-slate-50 dark:bg-slate-800/50'} p-2 mb-2 flex items-center justify-center`}>
             <img
               src={currentQuestion.promptImage}
               alt={currentQuestion.targetWordEnglish}

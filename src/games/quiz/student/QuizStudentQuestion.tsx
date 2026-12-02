@@ -248,7 +248,7 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
           ) : (
             <>
               {question.promptImage && (
-                <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-xl bg-slate-50 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 shadow-sm shrink-0 flex items-center justify-center">
+                <div className={`w-11 h-11 sm:w-13 sm:h-13 rounded-xl ${question.promptImage.startsWith('data:image/svg+xml') ? 'bg-white' : 'bg-slate-50 dark:bg-slate-800'} p-1 border border-slate-200 dark:border-slate-700 shadow-sm shrink-0 flex items-center justify-center`}>
                   <img
                     src={question.promptImage}
                     alt={question.promptText}

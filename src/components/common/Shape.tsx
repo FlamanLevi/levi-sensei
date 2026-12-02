@@ -93,33 +93,33 @@ export function buildShapeSvgDataUri(
       ? SHAPE_COLORS[normalized as ShapeColorName]
       : color;
 
-  const isLight = normalized === 'white' || normalized === 'yellow';
+  const isWhite = normalized === 'white';
   const isBlack = normalized === 'black';
   const isGold = normalized === 'gold';
 
   const fill = outlineOnly ? 'none' : isGold ? 'url(#goldGrad)' : hex;
   const stroke = outlineOnly
-    ? normalized === 'white'
+    ? isWhite
       ? '#111827'
       : isBlack
         ? '#334155'
         : hex
-    : isLight
+    : isWhite
       ? '#111827'
-      : isBlack
-        ? '#CBD5E1'
-        : isGold
-          ? '#92400E'
-          : 'rgba(15,23,42,0.18)';
+      : 'none';
 
-  const strokeWidth = outlineOnly ? 8 : isLight ? 4 : isBlack ? 3 : 2;
+  const strokeWidth = outlineOnly ? 6 : isWhite ? 2 : 0;
   const defs =
     isGold && !outlineOnly
       ? '<defs><linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FEF08A"/><stop offset="45%" stop-color="#EAB308"/><stop offset="100%" stop-color="#A16207"/></linearGradient></defs>'
       : '';
 
   const geometry = SHAPE_SVG_MARKUP[type] ?? SHAPE_SVG_MARKUP.circle;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round">${defs}${geometry}</svg>`;
+  const strokeAttrs =
+    stroke !== 'none' && strokeWidth > 0
+      ? ` stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round"`
+      : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="${fill}"${strokeAttrs}>${defs}${geometry}</svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -143,33 +143,25 @@ export function Shape({
       ? SHAPE_COLORS[normalizedColor as ShapeColorName]
       : color;
 
-  const isLight = normalizedColor === 'white' || normalizedColor === 'yellow';
+  const isWhite = normalizedColor === 'white';
   const isBlack = normalizedColor === 'black';
   const isGold = normalizedColor === 'gold';
 
   const fillValue = outlineOnly ? 'none' : isGold ? `url(#${gradId})` : hex;
   const strokeValue = outlineOnly
-    ? normalizedColor === 'white'
+    ? isWhite
       ? '#111827'
       : hex
-    : isLight
+    : isWhite
       ? '#111827'
-      : isGold
-        ? '#92400E'
-        : undefined;
+      : undefined;
 
-  const strokeWidth = outlineOnly
-    ? 8
-    : isLight || isBlack
-      ? 4
-      : isGold
-        ? 2
-        : 0;
+  const strokeWidth = outlineOnly ? 6 : isWhite ? 2 : isBlack ? 1.5 : 0;
 
   return (
     <svg
       viewBox="0 0 100 100"
-      className={`${className} ${isBlack ? 'dark:stroke-slate-300' : ''}`.trim()}
+      className={`${className} ${isBlack ? 'dark:stroke-slate-400' : ''}`.trim()}
       fill={fillValue}
       stroke={strokeValue}
       strokeWidth={strokeWidth}

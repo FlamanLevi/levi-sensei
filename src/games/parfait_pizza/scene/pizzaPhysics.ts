@@ -21,6 +21,7 @@ interface PieceBodyEntry {
   yBias: number;
   radius: number;
   halfHeight: number;
+  hasEnteredPie: boolean;
 }
 
 function getToppingFootprint(toppingId: PizzaToppingId, scale: number): [number, number] {
@@ -359,39 +360,69 @@ export class PizzaPhysicsWorld {
       const collider = this.world.createCollider(colliderDesc, body);
       const [radius, halfHeight] = getToppingFootprint(toppingId, t.scale);
 
-      entries.push({ body, collider, baseScale: t.scale, yBias: 0, radius, halfHeight });
+      entries.push({
+        body,
+        collider,
+        baseScale: t.scale,
+        yBias: 0,
+        radius,
+        halfHeight,
+        hasEnteredPie: spawnKind !== 'toss',
+      });
     }
 
     this.slotBodies.set(slotIndex, entries);
   }
 
   /**
-   * Playful Chef Toss / Shake: hops all toppings upward with subtle inward pull & spin
-   * so the entire pizza pops joyfully and re-settles organically on the cheese!
+   * Returns true when all toppings have settled back down onto the pizza (safe to toss again!).
+   */
+  public areToppingsSettled(): boolean {
+    if (this.disposed) return true;
+    for (const entries of this.slotBodies.values()) {
+      for (const entry of entries) {
+        if (entry.body.isSleeping()) continue;
+        const pos = entry.body.translation();
+        if (pos.y > PIZZA_SURFACE_Y + 0.55) return false;
+        const v = entry.body.linvel();
+        if (v.x * v.x + v.y * v.y + v.z * v.z > 0.36) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Forceful Chef Toss / Shake: launches all toppings dramatically high into frame (~4-5x higher apex)
+   * with lively end-over-end spin and centripetal pan-flick pull so everything tumbles and rains back
+   * onto the tomato sauce cleanly inside the crust!
    */
   public jostleAll(intensity = 1.0): void {
     if (this.disposed) return;
     let counter = 0;
+    const seedNow = Math.floor(performance.now());
     for (const entries of this.slotBodies.values()) {
       for (const entry of entries) {
         counter++;
         const pos = entry.body.translation();
-        const h1 = hash01(counter * 131 + Math.floor(performance.now()));
-        const h2 = hash01(counter * 257 + 19);
-        const h3 = hash01(counter * 389 + 7);
+        const h1 = hash01(counter * 131 + seedNow);
+        const h2 = hash01(counter * 257 + 19 + seedNow);
+        const h3 = hash01(counter * 389 + 7 + seedNow);
 
+        entry.hasEnteredPie = true;
         entry.body.wakeUp();
-        // Slight pull toward pie center so toppings stay nicely grouped on the mozzarella
-        const inwardX = -pos.x * 0.35 + (h1 - 0.5) * 0.55;
-        const inwardZ = -pos.z * 0.35 + (h2 - 0.5) * 0.55;
-        const upVy = (2.6 + h3 * 1.35) * intensity;
+
+        // Strong centripetal pull toward pie center + playful lateral shuffle so pieces arc up & remix
+        const inwardX = -pos.x * 0.78 + (h1 - 0.5) * 1.45;
+        const inwardZ = -pos.z * 0.78 + (h2 - 0.5) * 1.45;
+        // Apex ~1.45 to 1.95 units above the pizza (4-5x higher than the gentle hop, cleanly in frame!)
+        const upVy = (6.65 + h3 * 1.45) * intensity;
 
         entry.body.setLinvel({ x: inwardX, y: upVy, z: inwardZ }, true);
         entry.body.setAngvel(
           {
-            x: (h1 - 0.5) * 7.5 * intensity,
-            y: (h2 - 0.5) * 6.0 * intensity,
-            z: (h3 - 0.5) * 7.5 * intensity,
+            x: (h1 - 0.5) * 15.0 * intensity,
+            y: (h2 - 0.5) * 11.0 * intensity,
+            z: (h3 - 0.5) * 15.0 * intensity,
           },
           true,
         );
@@ -400,7 +431,7 @@ export class PizzaPhysicsWorld {
   }
 
   /**
-   * Hero Spotlight Interactive Pulse: physically pops all pieces in a slot straight up!
+   * Hero Spotlight Interactive Pulse: gentle crisp pop so students spot the vocabulary topping clearly!
    */
   public pulseSlot(slotIndex: number): void {
     if (this.disposed) return;
@@ -413,17 +444,17 @@ export class PizzaPhysicsWorld {
       entry.body.wakeUp();
       entry.body.setLinvel(
         {
-          x: -pos.x * 0.14 + (h - 0.5) * 0.25,
-          y: 2.85 + h * 0.75,
-          z: -pos.z * 0.14 + (0.5 - h) * 0.25,
+          x: -pos.x * 0.12 + (h - 0.5) * 0.18,
+          y: 2.15 + h * 0.55,
+          z: -pos.z * 0.12 + (0.5 - h) * 0.18,
         },
         true,
       );
       entry.body.setAngvel(
         {
-          x: (h - 0.5) * 5.2,
-          y: (0.5 - h) * 4.0,
-          z: (h - 0.5) * 5.2,
+          x: (h - 0.5) * 3.8,
+          y: (0.5 - h) * 3.0,
+          z: (h - 0.5) * 3.8,
         },
         true,
       );
@@ -455,25 +486,37 @@ export class PizzaPhysicsWorld {
   }
 
   private enforceSafetyBounds(): void {
-    // Lightweight safeguard: if a body ever somehow clips outside/below the crust, bring it gently back
+    // Full-altitude containment for pieces that have entered the pie so even huge 5x Chef Tosses
+    // never lose a single topping over the crust, while fresh incoming side-tosses fly in freely!
+    const maxSafeR = CRUST_INNER_RADIUS - 0.1;
     for (const entries of this.slotBodies.values()) {
       for (const entry of entries) {
         if (entry.body.isSleeping()) continue;
         const p = entry.body.translation();
         const r = Math.hypot(p.x, p.z);
+
+        if (!entry.hasEnteredPie && r < CRUST_INNER_RADIUS - 0.12) {
+          entry.hasEnteredPie = true;
+        }
+
         if (p.y < PIZZA_SURFACE_Y - 0.15) {
           const clampR = Math.min(r, 1.1);
           const scale = r > 0.001 ? clampR / r : 0;
           entry.body.setTranslation({ x: p.x * scale, y: PIZZA_SURFACE_Y + 0.18, z: p.z * scale }, true);
           entry.body.setLinvel({ x: 0, y: 0.4, z: 0 }, true);
-        } else if (p.y < 0.65 && r > CRUST_INNER_RADIUS + 0.15) {
-          // Only pull back if already low and moving outward (don't disturb high incoming arcs!)
+        } else if (entry.hasEnteredPie && r > maxSafeR) {
           const vel = entry.body.linvel();
-          const radialDot = p.x * vel.x + p.z * vel.z;
-          if (radialDot > 0) {
-            const scale = (CRUST_INNER_RADIUS - 0.08) / r;
-            entry.body.setTranslation({ x: p.x * scale, y: Math.max(p.y, PIZZA_SURFACE_Y + 0.1), z: p.z * scale }, true);
-            entry.body.setLinvel({ x: -vel.x * 0.35, y: Math.max(vel.y, 0.2), z: -vel.z * 0.35 }, true);
+          const nx = p.x / r;
+          const nz = p.z / r;
+          const radialVel = vel.x * nx + vel.z * nz;
+          entry.body.setTranslation({ x: nx * maxSafeR, y: p.y, z: nz * maxSafeR }, true);
+          if (radialVel > 0) {
+            // Reflect outward velocity gently inward so flying toppings stay cleanly over the pizza
+            const bounce = radialVel * 1.45;
+            entry.body.setLinvel(
+              { x: vel.x - nx * bounce, y: vel.y, z: vel.z - nz * bounce },
+              true,
+            );
           }
         }
       }

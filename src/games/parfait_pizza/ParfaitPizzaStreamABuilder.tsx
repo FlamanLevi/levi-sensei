@@ -62,6 +62,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
   const [isRotating, setIsRotating] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
   const [pizzaDropMode, setPizzaDropMode] = useState<PizzaDropMode>('toss');
+  const [isTossCoolingDown, setIsTossCoolingDown] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Reset submitted state cleanly if teacher switches Parlor <-> Pizzeria
@@ -72,6 +73,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       setIsSubmitted(false);
       setCameraPreset('hero');
       setValidationError(null);
+      setIsTossCoolingDown(false);
     }
   }, [dish]);
 
@@ -108,12 +110,14 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     const el = canvasHostRef.current;
     if (!el) return;
 
+    setIsTossCoolingDown(false);
     const stage = new CulinaryStage(el, stageState, {
       isStudentView: false,
       heroMode: isSubmitted,
       isDarkTheme: isDark,
       hidePennantFlag: true,
-      onPizzaJostled: () => soundEffects.playPopcornPop(),
+      onPizzaJostled: isSubmitted ? undefined : () => soundEffects.playPopcornPop(),
+      onPizzaTossStateChange: isSubmitted ? undefined : (cooling) => setIsTossCoolingDown(cooling),
     });
     stageRef.current = stage;
 
@@ -515,17 +519,29 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 </button>
                 <button
                   type="button"
-                  disabled={selectedToppings.length === 0}
+                  disabled={selectedToppings.length === 0 || isTossCoolingDown}
                   onClick={() => stageRef.current?.jostlePizza()}
-                  className="h-9 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-40 text-amber-900 dark:text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
+                  className="h-9 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-45 disabled:cursor-not-allowed text-amber-900 dark:text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
                   title={
-                    isJa
-                      ? 'ピザをポンッとシェイク！（ピザをタップしてもOK）'
-                      : 'Give the pizza a chef toss! (You can also tap the pizza)'
+                    isTossCoolingDown
+                      ? isJa
+                        ? 'トッピングが落ち着くまで待ってね！'
+                        : 'Wait for toppings to settle before tossing again'
+                      : isJa
+                      ? 'ピザを力強くトス！（ピザをタップしてもOK）'
+                      : 'Give the pizza a big chef toss! (Or tap the pizza)'
                   }
                 >
                   <span>🍕</span>
-                  <span>{isJa ? 'シェイク！' : 'Toss Pie!'}</span>
+                  <span>
+                    {isTossCoolingDown
+                      ? isJa
+                        ? 'まってね...'
+                        : 'Settling...'
+                      : isJa
+                      ? 'シェイク！'
+                      : 'Toss Pie!'}
+                  </span>
                 </button>
               </div>
             )}
@@ -590,17 +606,6 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                   : 'Top View'}
               </span>
             </button>
-            {dish === 'pizza' && (
-              <button
-                type="button"
-                onClick={() => stageRef.current?.jostlePizza()}
-                className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 active:scale-95 transition-transform"
-                title={isJa ? 'ピザをシェイク！' : 'Toss Pizza!'}
-              >
-                <span>🍕</span>
-                <span className="hidden sm:inline">{isJa ? 'シェイク' : 'Toss'}</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {

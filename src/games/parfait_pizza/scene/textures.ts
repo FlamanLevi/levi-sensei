@@ -936,46 +936,46 @@ function buildBakedCheeseAlpha(aniso: number): THREE.CanvasTexture {
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
-  // Base semi-translucent melted cheese glaze (~76% opacity)
-  ctx.fillStyle = '#c2c2c2';
+  // Base rich creamy melted mozzarella (~90% opacity)
+  ctx.fillStyle = '#e6e6e6';
   ctx.fill();
   ctx.restore();
 
   // Softly feathered perimeter edge
   ctx.save();
   ctx.globalCompositeOperation = 'destination-in';
-  const maskGrad = ctx.createRadialGradient(128, 128, 92, 128, 128, 124);
+  const maskGrad = ctx.createRadialGradient(128, 128, 96, 128, 128, 124);
   maskGrad.addColorStop(0, 'rgba(255,255,255,1)');
-  maskGrad.addColorStop(0.72, 'rgba(255,255,255,0.92)');
+  maskGrad.addColorStop(0.76, 'rgba(255,255,255,0.96)');
   maskGrad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = maskGrad;
   ctx.fillRect(0, 0, 256, 256);
   ctx.restore();
 
-  // Thick creamy melted cheese bridges & bubbling pockets (higher opacity 86-96%)
+  // Thick creamy melted cheese pools & bubbling bridges (~97% solid)
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 95; i++) {
+  for (let i = 0; i < 105; i++) {
     const x = 18 + rand() * 220;
     const y = 18 + rand() * 220;
-    const r = 8 + rand() * 20;
+    const r = 9 + rand() * 22;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, 'rgba(246,246,246,0.82)');
-    g.addColorStop(1, 'rgba(246,246,246,0)');
+    g.addColorStop(0, 'rgba(252,252,252,0.92)');
+    g.addColorStop(1, 'rgba(252,252,252,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Natural melted-thin translucent glaze windows (~38-55% opacity) so underlying toppings peek cleanly!
-  for (let i = 0; i < 65; i++) {
+  // Subtle thinner melted cheese pockets (~68% opacity) so underlying edges still hint through naturally
+  for (let i = 0; i < 50; i++) {
     const x = 26 + rand() * 204;
     const y = 26 + rand() * 204;
-    const r = 6 + rand() * 14;
+    const r = 6 + rand() * 13;
     const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-    g.addColorStop(0, 'rgba(92,92,92,0.72)');
-    g.addColorStop(1, 'rgba(92,92,92,0)');
+    g.addColorStop(0, 'rgba(170,170,170,0.68)');
+    g.addColorStop(1, 'rgba(170,170,170,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);

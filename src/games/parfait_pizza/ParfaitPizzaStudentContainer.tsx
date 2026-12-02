@@ -113,6 +113,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   const [isRotating, setIsRotating] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
   const [pizzaDropMode, setPizzaDropMode] = useState<PizzaDropMode>('toss');
+  const [isTossCoolingDown, setIsTossCoolingDown] = useState(false);
   const [hoverDish, setHoverDish] = useState<DishType | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -192,11 +193,13 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     const el = canvasHostRef.current;
     if (!el || isSpotlit) return;
 
+    setIsTossCoolingDown(false);
     const stage = new CulinaryStage(el, stageState, {
       isStudentView: true,
       heroMode: false,
       isDarkTheme: isDark,
       onPizzaJostled: () => soundEffects.playPopcornPop(),
+      onPizzaTossStateChange: (cooling) => setIsTossCoolingDown(cooling),
     });
     stageRef.current = stage;
 
@@ -831,14 +834,23 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   </span>
                 </button>
               )}
-              {dish === 'pizza' && selectedToppings.length > 0 && (
+              {dish === 'pizza' && stageMode === 'customize' && selectedToppings.length > 0 && (
                 <button
                   type="button"
+                  disabled={isTossCoolingDown}
                   onClick={() => stageRef.current?.jostlePizza()}
-                  className="h-9 px-3 rounded-xl bg-amber-400/95 hover:bg-amber-300 border border-amber-500 text-slate-950 text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 transition-transform whitespace-nowrap"
+                  className="h-9 px-3 rounded-xl bg-amber-400/95 hover:bg-amber-300 disabled:opacity-45 disabled:cursor-not-allowed border border-amber-500 text-slate-950 text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 transition-transform whitespace-nowrap"
                 >
                   <span>🍕</span>
-                  <span>{isJa ? 'シェイク！' : 'Shake!'}</span>
+                  <span>
+                    {isTossCoolingDown
+                      ? isJa
+                        ? 'まってね...'
+                        : 'Settling...'
+                      : isJa
+                      ? 'シェイク！'
+                      : 'Shake!'}
+                  </span>
                 </button>
               )}
             </div>

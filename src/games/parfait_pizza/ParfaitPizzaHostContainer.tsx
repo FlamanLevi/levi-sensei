@@ -344,7 +344,6 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
         isStudentView: false,
         heroMode: true,
         isDarkTheme: isDark,
-        onPizzaJostled: () => soundEffects.playPopcornPop(),
       }
     );
     heroStageRef.current = stage;

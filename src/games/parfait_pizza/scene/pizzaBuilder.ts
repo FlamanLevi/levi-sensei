@@ -280,7 +280,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       clearcoat: 0.72,
       clearcoatRoughness: 0.14,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.97,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
@@ -304,7 +304,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       clearcoat: 0.8,
       clearcoatRoughness: 0.12,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.96,
       depthWrite: false,
     }),
   );
@@ -340,17 +340,16 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
 
       const d = Math.sqrt(dSq);
       const norm = d / Math.max(0.05, s.radius);
-      // Drape smoothly UP over the topping's shoulders/edges so cheese visibly blankets and bridges pieces,
-      // while dipping subtly at the exact crown so vibrant topping faces poke cleanly through the melted cheese!
+      // Drape smoothly UP over the topping's shoulders/edges so rich golden cheese visibly blankets & bridges pieces,
+      // while dipping cleanly at the exact crown so vibrant topping faces poke through unmistakably!
       let drapeH: number;
-      if (norm < 0.6) {
-        // Slight dimple right at crown so red tomato / green pepper / sausage / mushroom center stays unmistakable
-        const crownFactor = 1 - (0.6 - norm) * 0.45;
-        drapeH = s.y + s.halfHeight * crownFactor - 0.006;
+      if (norm < 0.62) {
+        const crownFactor = 1 - (0.62 - norm) * 0.55;
+        drapeH = s.y + s.halfHeight * crownFactor - 0.008;
       } else {
-        const edgeT = (norm - 0.6) / 0.95; // 0 at shoulder -> 1 at outer melt skirt
+        const edgeT = (norm - 0.62) / 0.93; // 0 at shoulder -> 1 at outer melt skirt
         const skirt = Math.cos(Math.min(1, edgeT) * Math.PI * 0.5);
-        const shoulderPeak = s.y + s.halfHeight * 1.02 + 0.014;
+        const shoulderPeak = s.y + s.halfHeight * 1.02 + 0.015;
         drapeH = THREE.MathUtils.lerp(PIZZA_SURFACE_Y + 0.012, shoulderPeak, skirt * skirt);
       }
       if (drapeH > y) y = drapeH;

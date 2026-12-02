@@ -43,12 +43,15 @@ export interface StageState {
   pizzaDropMode?: PizzaDropMode;
 }
 
+export const PIZZA_TOSS_COOLDOWN_SEC = 2.6;
+
 export interface CulinaryStageOptions {
   isStudentView?: boolean;
   heroMode?: boolean;
   isDarkTheme?: boolean;
   hidePennantFlag?: boolean;
   onPizzaJostled?: () => void;
+  onPizzaTossStateChange?: (isCoolingDown: boolean) => void;
 }
 
 const STUDIO_BG_LIGHT = 0xe8e2d8;
@@ -84,6 +87,7 @@ export class CulinaryStage {
 
   private heroMode: boolean;
   private onPizzaJostled?: () => void;
+  private onPizzaTossStateChange?: (isCoolingDown: boolean) => void;
   private state: StageState;
   private frameId = 0;
   private isDisposed = false;
@@ -93,9 +97,11 @@ export class CulinaryStage {
   private userDragging = false;
   private projectileThrowCount = 0;
 
-  // Playful chef peel toss recoil when jostling pizza toppings
+  // Dramatic chef peel toss recoil & 2.6s settle-guarded cooldown (Builder mode only)
   private peelJostleTimer = 0;
-  private bakedRedrapeTimer = 0;
+  private tossCooldownTimer = 0;
+  private tossMaxLockTimer = 0;
+  private isTossLocked = false;
   private pointerDownPos = { x: 0, y: 0, time: 0 };
   private onPointerDownBound: (e: PointerEvent) => void;
   private onPointerUpBound: (e: PointerEvent) => void;
@@ -116,6 +122,7 @@ export class CulinaryStage {
     this.state = { ...initialState };
     this.heroMode = Boolean(options.heroMode);
     this.onPizzaJostled = options.onPizzaJostled;
+    this.onPizzaTossStateChange = options.onPizzaTossStateChange;
     this.onPointerDownBound = (e) => this.handleCanvasPointerDown(e);
     this.onPointerUpBound = (e) => this.handleCanvasPointerUp(e);
 
@@ -477,19 +484,32 @@ export class CulinaryStage {
   }
 
   /**
-   * Playful Chef Toss / Shake: hops all toppings on the pizza into the air with a brief
-   * wooden-peel toss recoil so they collide and re-settle organically on the pizza!
+   * Dramatic Chef Toss / Shake (unbaked Pizza Builder mode ONLY):
+   * Launches all toppings high into frame with a forceful wooden-peel whip recoil,
+   * then locks tossing for at least 2.6s AND until all toppings settle cleanly back onto the sauce!
    */
-  public jostlePizza(): void {
-    if (!this.pizzaTurntable.visible) return;
-    this.peelJostleTimer = 0.28;
+  public jostlePizza(): boolean {
+    if (
+      this.heroMode ||
+      this.state.stageMode !== 'customize' ||
+      this.state.dish !== 'pizza' ||
+      !this.pizzaTurntable.visible ||
+      this.isTossLocked
+    ) {
+      return false;
+    }
+
+    this.peelJostleTimer = 0.36;
+    this.tossCooldownTimer = PIZZA_TOSS_COOLDOWN_SEC;
+    this.tossMaxLockTimer = 3.2;
+    this.isTossLocked = true;
+    this.onPizzaTossStateChange?.(true);
+
     if (this.pizzaPhysics) {
       this.pizzaPhysics.jostleAll(1.0);
     }
-    if (this.isPizzaBaked()) {
-      this.bakedRedrapeTimer = 1.05;
-    }
     this.onPizzaJostled?.();
+    return true;
   }
 
   private handleCanvasPointerDown(e: PointerEvent): void {
@@ -497,7 +517,16 @@ export class CulinaryStage {
   }
 
   private handleCanvasPointerUp(e: PointerEvent): void {
-    if (!this.pizzaTurntable.visible || this.state.stageMode === 'select') return;
+    // Only allow tap-to-toss during active unbaked Pizza Builder mode (never on baked/hero pizzas!)
+    if (
+      this.heroMode ||
+      this.state.stageMode !== 'customize' ||
+      this.state.dish !== 'pizza' ||
+      !this.pizzaTurntable.visible ||
+      this.isTossLocked
+    ) {
+      return;
+    }
     const dx = e.clientX - this.pointerDownPos.x;
     const dy = e.clientY - this.pointerDownPos.y;
     const elapsed = performance.now() - this.pointerDownPos.time;
@@ -890,22 +919,26 @@ export class CulinaryStage {
       }
     }
 
-    // Playful wooden-peel toss recoil when jostling pizza toppings
+    // Dramatic wooden-peel whip recoil when tossing pizza toppings
     if (this.peelJostleTimer > 0) {
       this.peelJostleTimer = Math.max(0, this.peelJostleTimer - dt);
-      const t = 1 - this.peelJostleTimer / 0.28;
+      const t = 1 - this.peelJostleTimer / 0.36;
       const flick = Math.sin(t * Math.PI);
-      this.pizzaTurntable.position.y = flick * 0.13;
-      this.pizzaTurntable.rotation.x = -flick * 0.085;
+      this.pizzaTurntable.position.y = flick * 0.24;
+      this.pizzaTurntable.rotation.x = -flick * 0.16;
     } else if (this.pizzaTurntable.position.y !== 0 || this.pizzaTurntable.rotation.x !== 0) {
       this.pizzaTurntable.position.y = 0;
       this.pizzaTurntable.rotation.x = 0;
     }
 
-    if (this.bakedRedrapeTimer > 0) {
-      this.bakedRedrapeTimer = Math.max(0, this.bakedRedrapeTimer - dt);
-      if (this.bakedRedrapeTimer === 0) {
-        this.refreshBakedCheeseDrape();
+    // Release Builder Toss lock only after minimum 2.6s cooldown AND all toppings have settled
+    if (this.isTossLocked) {
+      this.tossCooldownTimer = Math.max(0, this.tossCooldownTimer - dt);
+      this.tossMaxLockTimer = Math.max(0, this.tossMaxLockTimer - dt);
+      const settled = !this.pizzaPhysics || this.pizzaPhysics.areToppingsSettled();
+      if ((this.tossCooldownTimer <= 0 && settled) || this.tossMaxLockTimer <= 0) {
+        this.isTossLocked = false;
+        this.onPizzaTossStateChange?.(false);
       }
     }
 

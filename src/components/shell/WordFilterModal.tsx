@@ -5,8 +5,9 @@ import { useVocabulary } from '../../context/VocabularyContext';
 import { useAudio } from '../../context/AudioContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { resolveCardImage, getNumberValue, getNumberTheme } from '../../utils/cardUtils';
-import { CategoryKey, GradeLevel } from '@data/types';
-import { Shape, normalizeShapeTypeKey, ShapeColorName, ShapeType } from '../common/Shape';
+import { CategoryKey, GradeLevel, VocabularyItem } from '@data/types';
+import { Shape, normalizeShapeColorKey, normalizeShapeTypeKey } from '../common/Shape';
+import { isColorVocabWord, isShapeVocabWord } from '@/utils/colorShapeDeck';
 import { MarbleGameModal } from '../curriculum/MarbleGameModal';
 import { UnitAimsModal } from '../curriculum/UnitAimsModal';
 import { 
@@ -76,12 +77,9 @@ export const WordFilterModal: React.FC = () => {
     selectLetterRange,
     selectColorsOnly,
     selectShapesOnly,
+    setWordsExcluded,
     combineColorShapes,
     setCombineColorShapes,
-    includeBonusGold,
-    setIncludeBonusGold,
-    includeBonusOval,
-    setIncludeBonusOval,
     colorShapeDeckState,
     isWordExcluded, 
     isWordFilterModalOpen, 
@@ -95,47 +93,10 @@ export const WordFilterModal: React.FC = () => {
   const [cardSearchQuery, setCardSearchQuery] = useState('');
   const [isMarbleModalOpen, setIsMarbleModalOpen] = useState(false);
   const [isUnitAimsModalOpen, setIsUnitAimsModalOpen] = useState(false);
-  const [comboPreviewSeed, setComboPreviewSeed] = useState(0);
 
   const isUnit6 = useMemo(() => {
     return activeUnit === 'Unit 6: Alphabet' || activeUnit.startsWith('Unit 6:');
   }, [activeUnit]);
-
-  // Build 5 live sample Color × Shape combos for the Studio preview strip (showcasing gold/oval when enabled)
-  const previewCombos = useMemo<{ color: ShapeColorName; shape: ShapeType }[]>(() => {
-    if (!colorShapeDeckState.canCombine) return [];
-    const { colorKeys, shapeKeys } = colorShapeDeckState;
-    if (colorKeys.length === 0 || shapeKeys.length === 0) return [];
-
-    const samples: { color: ShapeColorName; shape: ShapeType }[] = [];
-    const seen = new Set<string>();
-    const addSample = (c: ShapeColorName, s: ShapeType) => {
-      const k = `${c}_${s}`;
-      if (!seen.has(k) && samples.length < 5) {
-        seen.add(k);
-        samples.push({ color: c, shape: s });
-      }
-    };
-
-    // On initial render (seed 0), highlight gold & oval in the preview when enabled so teachers see them immediately
-    if (comboPreviewSeed === 0) {
-      if (colorKeys.includes('gold') && shapeKeys.includes('star')) {
-        addSample('gold', 'star');
-      }
-      if (shapeKeys.includes('oval')) {
-        const ovalColor = colorKeys.find((c) => c !== 'gold' && c !== 'white') ?? colorKeys[0];
-        addSample(ovalColor, 'oval');
-      }
-    }
-
-    const total = Math.min(5, colorKeys.length * shapeKeys.length);
-    for (let i = 0; samples.length < total && i < 30; i++) {
-      const cIdx = (i * 3 + comboPreviewSeed * 5) % colorKeys.length;
-      const sIdx = (i * 2 + comboPreviewSeed * 3 + Math.floor(i / colorKeys.length)) % shapeKeys.length;
-      addSample(colorKeys[cIdx], shapeKeys[sIdx]);
-    }
-    return samples;
-  }, [colorShapeDeckState, comboPreviewSeed]);
 
   // Auto-switch to THEME mode only if active grade genuinely has no curriculum units
   React.useEffect(() => {
@@ -155,6 +116,33 @@ export const WordFilterModal: React.FC = () => {
       (w.en_katakana && w.en_katakana.includes(q))
     );
   }, [rawFilteredWords, cardSearchQuery]);
+
+  // Partition into clean Colors / Shapes / Other sections when viewing a Colors & Shapes deck
+  const isColorShapeStudioView = colorShapeDeckState.canCombineRaw;
+  const sectionedColorShapeCards = useMemo(() => {
+    if (!isColorShapeStudioView) {
+      return { colors: [] as VocabularyItem[], shapes: [] as VocabularyItem[], others: [] as VocabularyItem[] };
+    }
+    const colors: VocabularyItem[] = [];
+    const shapes: VocabularyItem[] = [];
+    const others: VocabularyItem[] = [];
+    for (const w of displayedWords) {
+      if (isColorVocabWord(w)) {
+        colors.push(w);
+      } else if (isShapeVocabWord(w)) {
+        shapes.push(w);
+      } else {
+        // Hide generic non-ingredient 09_color_shape words ("round", "shapes") while Combine is ON
+        if (colorShapeDeckState.isCombining && w.category === '09_color_shape') {
+          continue;
+        }
+        others.push(w);
+      }
+    }
+    colors.sort((a, b) => a.english.localeCompare(b.english));
+    shapes.sort((a, b) => a.english.localeCompare(b.english));
+    return { colors, shapes, others };
+  }, [isColorShapeStudioView, displayedWords, colorShapeDeckState.isCombining]);
 
   // Check for presence of singular and plural words
   const hasPluralWords = useMemo(() => rawFilteredWords.some(w => w.is_plural), [rawFilteredWords]);
@@ -746,150 +734,94 @@ export const WordFilterModal: React.FC = () => {
                     </button>
                   </>
                 )}
-
-                {colorShapeDeckState.hasColorsInRaw && colorShapeDeckState.hasShapesInRaw && (
-                  <>
-                    <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
-                    <button
-                      type="button"
-                      onClick={() => { playPop(); selectColorsOnly(); }}
-                      className="h-8 px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-black transition-all border border-rose-200 dark:border-rose-800 flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                      title={t("Select only color cards", "色のカードのみを選択")}
-                    >
-                      <span>🎨</span>
-                      <span>{t("Colors", <><ruby>色<rt>いろ</rt></ruby>のみ</>)}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => { playPop(); selectShapesOnly(); }}
-                      className="h-8 px-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 text-xs font-black transition-all border border-cyan-200 dark:border-cyan-800 flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                      title={t("Select only shape cards", "形のカードのみを選択")}
-                    >
-                      <span>🔷</span>
-                      <span>{t("Shapes", <><ruby>形<rt>かたち</rt></ruby>のみ</>)}</span>
-                    </button>
-                  </>
-                )}
               </div>
             </div>
 
+            {/* Slim 1-Row Color & Shape Mode Bar (Zero overlap, zero wrapping) */}
+            {isColorShapeStudioView && (
+              <div className="mb-2.5 px-2.5 py-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playPop();
+                      if (colorShapeDeckState.isColorsOnlyActive || colorShapeDeckState.isShapesOnlyActive) {
+                        includeAllWords();
+                        setCombineColorShapes(true);
+                      } else {
+                        setCombineColorShapes(!combineColorShapes);
+                      }
+                    }}
+                    className={`h-8 px-3 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap border ${
+                      colorShapeDeckState.isCombining
+                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                    title={t(
+                      'Combine checked Colors and Shapes into composite cards (e.g. "red star")',
+                      '選んだ色と形を組み合わせて出題する（例：赤い星 / red star）'
+                    )}
+                  >
+                    <Sparkles size={13} className={colorShapeDeckState.isCombining ? 'text-amber-300' : 'text-slate-400'} />
+                    <span>{t('Colors × Shapes', <><ruby>色<rt>いろ</rt></ruby>×<ruby>形<rt>かたち</rt></ruby></>)}</span>
+                    <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
+                      colorShapeDeckState.isCombining
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}>
+                      {colorShapeDeckState.isCombining ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playPop();
+                      selectColorsOnly();
+                    }}
+                    className={`h-8 px-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap border ${
+                      colorShapeDeckState.isColorsOnlyActive
+                        ? 'bg-rose-600 text-white border-rose-500 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                    title={t('Select only color cards', '色のカードのみを選択')}
+                  >
+                    <span>🎨</span>
+                    <span>{t('Colors', <><ruby>色<rt>いろ</rt></ruby>のみ</>)}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playPop();
+                      selectShapesOnly();
+                    }}
+                    className={`h-8 px-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap border ${
+                      colorShapeDeckState.isShapesOnlyActive
+                        ? 'bg-cyan-600 text-white border-cyan-500 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 hover:bg-cyan-50 dark:hover:bg-cyan-950/50 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                    title={t('Select only shape cards', '形のカードのみを選択')}
+                  >
+                    <span>🔷</span>
+                    <span>{t('Shapes', <><ruby>形<rt>かたち</rt></ruby>のみ</>)}</span>
+                  </button>
+                </div>
+
+                <span className="text-xs font-black text-indigo-700 dark:text-indigo-300 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0 whitespace-nowrap">
+                  {colorShapeDeckState.isCombining
+                    ? language === 'ja'
+                      ? `${colorShapeDeckState.colorKeys.length}色 × ${colorShapeDeckState.shapeKeys.length}形 = ${colorShapeDeckState.comboCount}通り`
+                      : `${colorShapeDeckState.colorKeys.length} × ${colorShapeDeckState.shapeKeys.length} = ${colorShapeDeckState.comboCount} Combos`
+                    : language === 'ja'
+                      ? `${activeCount}語 有効`
+                      : `${activeCount} Active`}
+                </span>
+              </div>
+            )}
+
             {/* Scrollable Live Cards Deck */}
             <div className="overflow-y-auto pr-1 flex-1 min-h-0">
-              {colorShapeDeckState.canCombine && (
-                <div className="mb-3 p-3 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-fuchsia-500/10 to-amber-500/10 dark:from-indigo-950/50 dark:via-fuchsia-950/35 dark:to-amber-950/35 border-2 border-indigo-300/80 dark:border-indigo-700/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shadow-xs">
-                  {/* Left: Combine toggle + formula + bonus gold/oval pills */}
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playPop();
-                        setCombineColorShapes(!combineColorShapes);
-                      }}
-                      className={`h-8 px-3 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shrink-0 border ${
-                        combineColorShapes
-                          ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-sm'
-                          : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600'
-                      }`}
-                      title={t(
-                        'Toggle combining checked colors and shapes into composite cards (e.g. "red star")',
-                        '選んだ色と形を組み合わせて出題する（例：赤い星 / red star）'
-                      )}
-                    >
-                      <Sparkles size={13} className={combineColorShapes ? 'text-amber-300' : 'text-slate-400'} />
-                      <span>
-                        {t(
-                          'Combine Colors × Shapes',
-                          <><ruby>色<rt>いろ</rt></ruby>×<ruby>形<rt>かたち</rt></ruby>ミックス</>
-                        )}
-                      </span>
-                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none ${
-                        combineColorShapes
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}>
-                        {combineColorShapes ? 'ON' : 'OFF'}
-                      </span>
-                    </button>
-
-                    <span className="text-xs font-black text-indigo-800 dark:text-indigo-200 px-2 py-1 rounded-xl bg-white/75 dark:bg-slate-900/60 border border-indigo-200/80 dark:border-indigo-800/70 whitespace-nowrap">
-                      {language === 'ja'
-                        ? `${colorShapeDeckState.colorKeys.length}色 × ${colorShapeDeckState.shapeKeys.length}形 = ${colorShapeDeckState.comboCount}通り`
-                        : `${colorShapeDeckState.colorKeys.length} Colors × ${colorShapeDeckState.shapeKeys.length} Shapes = ${colorShapeDeckState.comboCount} Combos`}
-                    </span>
-
-                    {/* Optional Bonus Ingredient Chips: gold & oval */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playPop();
-                        setIncludeBonusGold(!includeBonusGold);
-                      }}
-                      className={`h-7 px-2 rounded-lg text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
-                        includeBonusGold
-                          ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-600 shadow-xs'
-                          : 'bg-white/60 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
-                      }`}
-                      title={t('Include bonus color: gold', 'ボーナス色「gold（金色）」を含める')}
-                    >
-                      <Shape type="star" color="gold" className="w-3.5 h-3.5 shrink-0" />
-                      <span>+ gold</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playPop();
-                        setIncludeBonusOval(!includeBonusOval);
-                      }}
-                      className={`h-7 px-2 rounded-lg text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
-                        includeBonusOval
-                          ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-900 dark:text-sky-200 border-sky-400 dark:border-sky-600 shadow-xs'
-                          : 'bg-white/60 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
-                      }`}
-                      title={t('Include bonus shape: oval', 'ボーナス形「oval（だ円）」を含める')}
-                    >
-                      <Shape type="oval" color="blue" outlineOnly={!includeBonusOval} className="w-4 h-3.5 shrink-0" />
-                      <span>+ oval</span>
-                    </button>
-                  </div>
-
-                  {/* Right: Live clickable Shape previews + Shuffle button */}
-                  {colorShapeDeckState.isCombining && previewCombos.length > 0 && (
-                    <div className="flex items-center gap-1.5 shrink-0 flex-nowrap overflow-x-auto no-scrollbar">
-                      {previewCombos.map(({ color, shape }) => {
-                        const label = `${color} ${shape}`;
-                        return (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() => playWordAudio(undefined, label)}
-                            className="h-9 px-2 rounded-xl bg-white dark:bg-slate-900/90 hover:bg-indigo-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                            title={t(`Preview "${label}" audio`, `「${label}」の発音を聞く`)}
-                          >
-                            <Shape type={shape} color={color} className="w-6 h-6 shrink-0" />
-                            <span className="text-[10px] font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                              {label}
-                            </span>
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playPop();
-                          setComboPreviewSeed((s) => s + 1);
-                        }}
-                        className="h-9 w-8 rounded-xl bg-white/80 dark:bg-slate-900/80 hover:bg-indigo-100 dark:hover:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
-                        title={t('Shuffle combo preview', '組み合わせプレビューをシャッフル')}
-                      >
-                        <Dice5 size={14} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
               {isUnit6 && (
                 <div className="mb-3 p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/15 dark:from-amber-950/40 dark:to-orange-950/40 border-2 border-amber-300 dark:border-amber-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                   <div className="min-w-0">
@@ -935,110 +867,236 @@ export const WordFilterModal: React.FC = () => {
                     {t('No words match your selection or search.', '選択または検索条件に一致する単語がありません。')}
                   </p>
                 </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 pb-2">
-                  {displayedWords.map(word => {
-                    const excluded = isWordExcluded(word.id);
-                    const imageSrc = resolveCardImage(word, 'picture_only', activeGrade);
-                    const numVal = getNumberValue(word.english);
-                    const numTheme = numVal ? getNumberTheme(numVal) : null;
-                    const shapeIngredientKey = colorShapeDeckState.isCombining
-                      ? normalizeShapeTypeKey(word.english)
-                      : null;
+              ) : (() => {
+                const renderCard = (word: VocabularyItem, compact = false) => {
+                  const excluded = isWordExcluded(word.id);
+                  const imageSrc = resolveCardImage(word, 'picture_only', activeGrade);
+                  const numVal = getNumberValue(word.english);
+                  const numTheme = numVal ? getNumberTheme(numVal) : null;
+                  const isBonusCard = word.id === 'bonus_color_gold' || word.id === 'bonus_shape_oval';
+                  const colorKey = isColorVocabWord(word) ? normalizeShapeColorKey(word.english) : null;
+                  const shapeKey = normalizeShapeTypeKey(word.english);
 
-                    return (
-                      <div
-                        key={word.id}
-                        onClick={() => {
-                          playPop();
-                          toggleWordExcluded(word.id);
+                  // In the 2-section Colors & Shapes view, render uniform crisp swatches for colors
+                  // (fixing orange fruit / gray notebook card mismatches) and clean outline shapes while combining
+                  const useColorSwatch = Boolean(
+                    colorKey &&
+                    (isBonusCard || (isColorShapeStudioView && (colorShapeDeckState.isCombining || colorKey === 'orange' || colorKey === 'gray')))
+                  );
+                  const useShapeOutline = Boolean(
+                    shapeKey && (isBonusCard || (isColorShapeStudioView && colorShapeDeckState.isCombining))
+                  );
+
+                  return (
+                    <div
+                      key={word.id}
+                      onClick={() => {
+                        playPop();
+                        toggleWordExcluded(word.id);
+                      }}
+                      className={`group relative p-2 rounded-2xl border-2 transition-all flex flex-col justify-between cursor-pointer select-none ${
+                        excluded
+                          ? 'opacity-40 border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 grayscale'
+                          : 'border-blue-200 dark:border-blue-900/60 bg-white dark:bg-slate-800/90 hover:border-blue-400 dark:hover:border-blue-700 shadow-xs'
+                      }`}
+                    >
+                      {/* Audio speaker trigger */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const sound = word.media_by_grade?.[activeGrade]?.sound_file || word.sound_file || word.primary_audio;
+                          playWordAudio(sound, word.english);
                         }}
-                        className={`group relative p-2 rounded-2xl border-2 transition-all flex flex-col justify-between cursor-pointer select-none ${
-                          excluded
-                            ? 'opacity-40 border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 grayscale'
-                            : 'border-blue-200 dark:border-blue-900/60 bg-white dark:bg-slate-800/90 hover:border-blue-400 dark:hover:border-blue-700 shadow-xs'
-                        }`}
+                        className="absolute top-2 left-2 w-6 h-6 rounded-lg bg-black/40 hover:bg-black/70 text-white flex items-center justify-center transition-colors z-10"
+                        title={t("Listen to pronunciation", "発音を聞く")}
                       >
-                        {/* Audio speaker trigger */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const sound = word.media_by_grade?.[activeGrade]?.sound_file || word.sound_file || word.primary_audio;
-                            playWordAudio(sound, word.english);
-                          }}
-                          className="absolute top-2 left-2 w-6 h-6 rounded-lg bg-black/40 hover:bg-black/70 text-white flex items-center justify-center transition-colors z-10"
-                          title={t("Listen to pronunciation", "発音を聞く")}
-                        >
-                          <Volume2 size={12} />
-                        </button>
+                        <Volume2 size={12} />
+                      </button>
 
-                        {/* Top-Right Checkbox badge */}
-                        <div className={`absolute top-2 right-2 w-5 h-5 rounded-md flex items-center justify-center transition-all z-10 ${
-                          excluded
-                            ? 'bg-rose-500 text-white'
-                            : 'bg-emerald-500 text-white shadow-xs'
-                        }`}>
-                          {excluded ? <X size={13} /> : <Check size={13} />}
+                      {/* Top-Right Checkbox badge */}
+                      <div className={`absolute top-2 right-2 w-5 h-5 rounded-md flex items-center justify-center transition-all z-10 ${
+                        excluded
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-emerald-500 text-white shadow-xs'
+                      }`}>
+                        {excluded ? <X size={13} /> : <Check size={13} />}
+                      </div>
+
+                      {/* Thumbnail Artwork */}
+                      <div className={`w-full ${compact ? 'h-16 sm:h-18' : 'h-20 sm:h-24'} rounded-xl bg-slate-50 dark:bg-slate-900/50 flex items-center justify-center overflow-hidden mb-1.5 p-1 border border-slate-100 dark:border-slate-800`}>
+                        {numVal && numTheme ? (
+                          <div className={`w-[86%] h-[82%] rounded-xl border-2 ${numTheme.border} ${numTheme.bg} flex items-center justify-center shadow-xs select-none pointer-events-none group-hover:scale-105 transition-transform`}>
+                            <span className={`font-black font-mono tracking-tight ${numTheme.text} ${numVal.length > 2 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'}`}>
+                              {numVal}
+                            </span>
+                          </div>
+                        ) : useColorSwatch && colorKey ? (
+                          <Shape
+                            type="circle"
+                            color={colorKey}
+                            className={`${compact ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-14 h-14 sm:w-16 sm:h-16'} pointer-events-none group-hover:scale-105 transition-transform`}
+                          />
+                        ) : useShapeOutline && shapeKey ? (
+                          <Shape
+                            type={shapeKey}
+                            color="black"
+                            outlineOnly
+                            className={`${compact ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-14 h-14 sm:w-16 sm:h-16'} pointer-events-none group-hover:scale-105 transition-transform`}
+                          />
+                        ) : imageSrc ? (
+                          <img
+                            src={imageSrc}
+                            alt={word.english}
+                            className="max-h-full max-w-full object-contain pointer-events-none group-hover:scale-105 transition-transform"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className="text-2xl opacity-40">🖼️</span>
+                        )}
+                      </div>
+
+                      {/* Card Labels */}
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <h4 className={`text-xs font-black truncate leading-tight ${
+                            excluded ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'
+                          }`}>
+                            {word.english}
+                          </h4>
+                          {isBonusCard ? (
+                            <span className="shrink-0 px-1 py-0.5 rounded text-[8px] font-black bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 leading-none">
+                              {language === 'ja' ? '追加' : 'NEW'}
+                            </span>
+                          ) : word.is_plural ? (
+                            <span className="shrink-0 px-1 py-0.5 rounded text-[8px] font-black bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 leading-none">
+                              {language === 'ja' ? '複数' : 'PL'}
+                            </span>
+                          ) : null}
                         </div>
+                        {word.en_katakana && (
+                          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 block truncate">
+                            {word.en_katakana}
+                          </span>
+                        )}
+                        {(word.ja_kanji || word.ja_hiragana) && (
+                          <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 block truncate mt-0.5">
+                            {word.ja_kanji || word.ja_hiragana}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                };
 
-                        {/* Thumbnail Artwork */}
-                        <div className="w-full h-20 sm:h-24 rounded-xl bg-slate-50 dark:bg-slate-900/50 flex items-center justify-center overflow-hidden mb-1.5 p-1 border border-slate-100 dark:border-slate-800">
-                          {numVal && numTheme ? (
-                            <div className={`w-[86%] h-[82%] rounded-xl border-2 ${numTheme.border} ${numTheme.bg} flex items-center justify-center shadow-xs select-none pointer-events-none group-hover:scale-105 transition-transform`}>
-                              <span className={`font-black font-mono tracking-tight ${numTheme.text} ${numVal.length > 2 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'}`}>
-                                {numVal}
+                if (isColorShapeStudioView) {
+                  const { colors, shapes, others } = sectionedColorShapeCards;
+                  const activeColorsCount = colors.filter((w) => !isWordExcluded(w.id)).length;
+                  const activeShapesCount = shapes.filter((w) => !isWordExcluded(w.id)).length;
+                  const colorIds = colors.map((w) => w.id);
+                  const shapeIds = shapes.map((w) => w.id);
+
+                  return (
+                    <div className="space-y-4 pb-2">
+                      {/* Section 1: Colors */}
+                      {colors.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5 px-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm">🎨</span>
+                              <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                {t('Colors', <><ruby>色<rt>いろ</rt></ruby></>)}
+                              </h4>
+                              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                ({activeColorsCount}/{colors.length})
                               </span>
                             </div>
-                          ) : shapeIngredientKey ? (
-                            <Shape
-                              type={shapeIngredientKey}
-                              color="black"
-                              outlineOnly
-                              className="w-14 h-14 sm:w-16 sm:h-16 pointer-events-none group-hover:scale-105 transition-transform"
-                            />
-                          ) : imageSrc ? (
-                            <img
-                              src={imageSrc}
-                              alt={word.english}
-                              className="max-h-full max-w-full object-contain pointer-events-none group-hover:scale-105 transition-transform"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <span className="text-2xl opacity-40">🖼️</span>
-                          )}
-                        </div>
-
-                        {/* Card Labels */}
-                        <div className="min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <h4 className={`text-xs font-black truncate leading-tight ${
-                              excluded ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'
-                            }`}>
-                              {word.english}
-                            </h4>
-                            {word.is_plural && (
-                              <span className="shrink-0 px-1 py-0.5 rounded text-[8px] font-black bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 leading-none">
-                                {language === 'ja' ? '複数' : 'PL'}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5 text-[11px] font-black">
+                              <button
+                                type="button"
+                                onClick={() => { playPop(); setWordsExcluded(colorIds, false); }}
+                                className="px-2 py-0.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 cursor-pointer"
+                              >
+                                {t('All', '全選択')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => { playPop(); setWordsExcluded(colorIds, true); }}
+                                className="px-2 py-0.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                {t('None', '解除')}
+                              </button>
+                            </div>
                           </div>
-                          {word.en_katakana && (
-                            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 block truncate">
-                              {word.en_katakana}
-                            </span>
-                          )}
-                          {(word.ja_kanji || word.ja_hiragana) && (
-                            <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 block truncate mt-0.5">
-                              {word.ja_kanji || word.ja_hiragana}
-                            </span>
-                          )}
+                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
+                            {colors.map((w) => renderCard(w, true))}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      )}
+
+                      {/* Section 2: Shapes */}
+                      {shapes.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5 px-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm">🔷</span>
+                              <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                {t('Shapes', <><ruby>形<rt>かたち</rt></ruby></>)}
+                              </h4>
+                              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                ({activeShapesCount}/{shapes.length})
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] font-black">
+                              <button
+                                type="button"
+                                onClick={() => { playPop(); setWordsExcluded(shapeIds, false); }}
+                                className="px-2 py-0.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 cursor-pointer"
+                              >
+                                {t('All', '全選択')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => { playPop(); setWordsExcluded(shapeIds, true); }}
+                                className="px-2 py-0.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                {t('None', '解除')}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
+                            {shapes.map((w) => renderCard(w, true))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Section 3: Other Words (only when Combine is OFF or mixed non-color/shape units) */}
+                      {others.length > 0 && (
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-1.5 px-1">
+                            <span className="text-sm">📦</span>
+                            <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                              {t('Other Words', 'その他の単語')}
+                            </h4>
+                            <span className="text-[11px] font-bold text-slate-400">
+                              ({others.filter((w) => !isWordExcluded(w.id)).length}/{others.length})
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">
+                            {others.map((w) => renderCard(w, true))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 pb-2">
+                    {displayedWords.map((w) => renderCard(w, false))}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

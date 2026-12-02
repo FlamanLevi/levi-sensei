@@ -15,8 +15,11 @@ export type VocabularyScope = 'CURRENT' | 'GRADE_ALL' | 'PRIOR_REVIEW' | 'ALL_EL
 export interface ColorShapeDeckState {
   hasColorsInRaw: boolean;
   hasShapesInRaw: boolean;
+  canCombineRaw: boolean;
   canCombine: boolean;
   isCombining: boolean;
+  isColorsOnlyActive: boolean;
+  isShapesOnlyActive: boolean;
   colorKeys: ShapeColorName[];
   shapeKeys: ShapeType[];
   comboCount: number;
@@ -224,12 +227,9 @@ export interface VocabularyContextType {
   selectTextbookHalf: (half: 'FIRST_HALF' | 'SECOND_HALF') => void;
   selectColorsOnly: () => void;
   selectShapesOnly: () => void;
+  setWordsExcluded: (ids: string[], excluded: boolean) => void;
   combineColorShapes: boolean;
   setCombineColorShapes: (combine: boolean) => void;
-  includeBonusGold: boolean;
-  setIncludeBonusGold: (include: boolean) => void;
-  includeBonusOval: boolean;
-  setIncludeBonusOval: (include: boolean) => void;
   colorShapeDeckState: ColorShapeDeckState;
   isWordExcluded: (id: string) => boolean;
   isWordFilterModalOpen: boolean;
@@ -250,8 +250,6 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [excludedWordIds, setExcludedWordIds] = useState<string[]>([]);
   const [isWordFilterModalOpen, setIsWordFilterModalOpen] = useState<boolean>(false);
   const [combineColorShapes, setCombineColorShapes] = useState<boolean>(true);
-  const [includeBonusGold, setIncludeBonusGold] = useState<boolean>(true);
-  const [includeBonusOval, setIncludeBonusOval] = useState<boolean>(true);
 
   const ensureCluesLoaded = useCallback(async () => {
     const cluesMap = await loadVocabularyCluesMap();
@@ -423,7 +421,7 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ? cumulativeGradeWords
       : gradeWords;
 
-    return basePool.filter(w => {
+    const matched = basePool.filter(w => {
       // Category match
       if (activeCategory !== 'ALL' && w.category !== activeCategory) {
         return false;
@@ -448,6 +446,35 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       return true;
     });
+
+    // Include bonus `gold` & `oval` as first-class toggleable cards in Colors & Shapes decks
+    const rawCheck = inspectColorShapeDeck(matched);
+    if (activeCategory === '09_color_shape' || rawCheck.canCombine) {
+      const extras: VocabularyItem[] = [];
+      const matchesSearch = (w: VocabularyItem) => {
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase().trim();
+        return (
+          w.english.toLowerCase().includes(q) ||
+          (w.ja_kanji && w.ja_kanji.includes(q)) ||
+          (w.ja_hiragana && w.ja_hiragana.includes(q)) ||
+          (w.en_katakana && w.en_katakana.includes(q))
+        );
+      };
+      if (rawCheck.hasColorsInPool && !matched.some(w => w.english.toLowerCase() === 'gold')) {
+        const goldWord = createSyntheticBonusWord('gold', [activeGrade]);
+        if (matchesSearch(goldWord)) extras.push(goldWord);
+      }
+      if (rawCheck.hasShapesInPool && !matched.some(w => w.english.toLowerCase() === 'oval')) {
+        const ovalWord = createSyntheticBonusWord('oval', [activeGrade]);
+        if (matchesSearch(ovalWord)) extras.push(ovalWord);
+      }
+      if (extras.length > 0) {
+        return [...matched, ...extras];
+      }
+    }
+
+    return matched;
   }, [allGradeWordsIncludingExpanded, gradeWords, cumulativeGradeWords, activeCategory, activeUnit, selectedUnits, searchQuery, activeGrade]);
 
   // 4. Reset exclusions whenever curriculum unit, grade, category, or selected bundles change
@@ -468,66 +495,64 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const activeColorShapeSummary = useMemo(
-    () =>
-      inspectColorShapeDeck(baseFilteredWords, {
-        includeBonusGold,
-        includeBonusOval,
-      }),
-    [baseFilteredWords, includeBonusGold, includeBonusOval]
+    () => inspectColorShapeDeck(baseFilteredWords),
+    [baseFilteredWords]
   );
 
   const colorShapeDeckState = useMemo<ColorShapeDeckState>(() => {
     const isCombining = combineColorShapes && activeColorShapeSummary.canCombine;
+    const isColorsOnlyActive =
+      baseFilteredWords.length > 0 &&
+      activeColorShapeSummary.hasColorsInPool &&
+      !activeColorShapeSummary.hasShapesInPool &&
+      baseFilteredWords.every(w => isColorVocabWord(w));
+    const isShapesOnlyActive =
+      baseFilteredWords.length > 0 &&
+      activeColorShapeSummary.hasShapesInPool &&
+      !activeColorShapeSummary.hasColorsInPool &&
+      baseFilteredWords.every(w => isShapeVocabWord(w));
+
     return {
       hasColorsInRaw: rawColorShapeSummary.hasColorsInPool,
       hasShapesInRaw: rawColorShapeSummary.hasShapesInPool,
+      canCombineRaw: rawColorShapeSummary.canCombine,
       canCombine: activeColorShapeSummary.canCombine,
       isCombining,
+      isColorsOnlyActive,
+      isShapesOnlyActive,
       colorKeys: activeColorShapeSummary.colorKeys,
       shapeKeys: activeColorShapeSummary.shapeKeys,
       comboCount: activeColorShapeSummary.comboCount,
       baseActiveCount: baseFilteredWords.length,
     };
-  }, [rawColorShapeSummary, activeColorShapeSummary, combineColorShapes, baseFilteredWords.length]);
+  }, [rawColorShapeSummary, activeColorShapeSummary, combineColorShapes, baseFilteredWords]);
 
   // Active Filtered Words consumed by all classroom games (synthesizes Color × Shape combos when active)
   const filteredWords = useMemo(() => {
     if (colorShapeDeckState.isCombining) {
-      return buildCombinedColorShapeDeck(baseFilteredWords, activeGrade, {
-        includeBonusGold,
-        includeBonusOval,
-      });
-    }
-    // When uncombined inside the Colors & Shapes thematic topic, optionally append enabled bonus words
-    if (activeCategory === '09_color_shape') {
-      const extras: VocabularyItem[] = [];
-      if (includeBonusGold && activeColorShapeSummary.hasColorsInPool && !baseFilteredWords.some(w => w.english.toLowerCase() === 'gold')) {
-        extras.push(createSyntheticBonusWord('gold', [activeGrade]));
-      }
-      if (includeBonusOval && activeColorShapeSummary.hasShapesInPool && !baseFilteredWords.some(w => w.english.toLowerCase() === 'oval')) {
-        extras.push(createSyntheticBonusWord('oval', [activeGrade]));
-      }
-      if (extras.length > 0) {
-        return [...baseFilteredWords, ...extras];
-      }
+      return buildCombinedColorShapeDeck(baseFilteredWords, activeGrade);
     }
     return baseFilteredWords;
-  }, [
-    colorShapeDeckState.isCombining,
-    baseFilteredWords,
-    activeGrade,
-    activeCategory,
-    includeBonusGold,
-    includeBonusOval,
-    activeColorShapeSummary.hasColorsInPool,
-    activeColorShapeSummary.hasShapesInPool,
-  ]);
+  }, [colorShapeDeckState.isCombining, baseFilteredWords, activeGrade]);
 
   // 6. Word Curation Actions
   const toggleWordExcluded = useCallback((id: string) => {
     setExcludedWordIds(prev => 
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
     );
+  }, []);
+
+  const setWordsExcluded = useCallback((ids: string[], excluded: boolean) => {
+    if (ids.length === 0) return;
+    const targetSet = new Set(ids);
+    setExcludedWordIds(prev => {
+      if (excluded) {
+        const next = new Set(prev);
+        ids.forEach(id => next.add(id));
+        return Array.from(next);
+      }
+      return prev.filter(id => !targetSet.has(id));
+    });
   }, []);
 
   const includeAllWords = useCallback(() => {
@@ -683,6 +708,7 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ensureCluesLoaded,
       excludedWordIds,
       toggleWordExcluded,
+      setWordsExcluded,
       includeAllWords,
       excludeAllWords,
       selectRandomWords,
@@ -696,10 +722,6 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       selectShapesOnly,
       combineColorShapes,
       setCombineColorShapes,
-      includeBonusGold,
-      setIncludeBonusGold,
-      includeBonusOval,
-      setIncludeBonusOval,
       colorShapeDeckState,
       isWordExcluded,
       isWordFilterModalOpen,

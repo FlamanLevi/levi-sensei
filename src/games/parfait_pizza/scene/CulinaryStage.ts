@@ -95,6 +95,7 @@ export class CulinaryStage {
 
   // Playful chef peel toss recoil when jostling pizza toppings
   private peelJostleTimer = 0;
+  private bakedRedrapeTimer = 0;
   private pointerDownPos = { x: 0, y: 0, time: 0 };
   private onPointerDownBound: (e: PointerEvent) => void;
   private onPointerUpBound: (e: PointerEvent) => void;
@@ -448,15 +449,45 @@ export class CulinaryStage {
     }
   }
 
+  private isPizzaBaked(mode: StageMode = this.state.stageMode): boolean {
+    return mode === 'finalized' || mode === 'select';
+  }
+
+  private refreshBakedCheeseDrape(): void {
+    if (!this.isPizzaBaked()) return;
+    if (this.pizzaPhysics) {
+      this.pizzaRig.drapeBakedCheese(this.pizzaPhysics.collectSettledSamples());
+      return;
+    }
+    // Kinematic fallback drape before Rapier finishes loading
+    const fallbackSamples = [];
+    for (const slot of this.pizzaRig.slots) {
+      if (!slot.visible || !slot.toppingId) continue;
+      for (const sp of slot.spots) {
+        fallbackSamples.push({
+          x: sp.x,
+          y: 0.305,
+          z: sp.z,
+          radius: slot.toppingId === 'corn' ? 0.08 : 0.16,
+          halfHeight: 0.03,
+        });
+      }
+    }
+    this.pizzaRig.drapeBakedCheese(fallbackSamples);
+  }
+
   /**
    * Playful Chef Toss / Shake: hops all toppings on the pizza into the air with a brief
-   * wooden-peel toss recoil so they collide and re-settle organically on the melted cheese!
+   * wooden-peel toss recoil so they collide and re-settle organically on the pizza!
    */
   public jostlePizza(): void {
     if (!this.pizzaTurntable.visible) return;
     this.peelJostleTimer = 0.28;
     if (this.pizzaPhysics) {
       this.pizzaPhysics.jostleAll(1.0);
+    }
+    if (this.isPizzaBaked()) {
+      this.bakedRedrapeTimer = 1.05;
     }
     this.onPizzaJostled?.();
   }
@@ -502,6 +533,7 @@ export class CulinaryStage {
       physics.fastForward(120);
       this.syncPhysicsToPizzaMeshes();
     }
+    this.refreshBakedCheeseDrape();
   }
 
   private syncPhysicsToPizzaMeshes(): void {
@@ -616,6 +648,7 @@ export class CulinaryStage {
         this.pizzaPhysics.fastForward(120);
       }
       this.syncPhysicsToPizzaMeshes();
+      this.refreshBakedCheeseDrape();
       return;
     }
 
@@ -647,6 +680,7 @@ export class CulinaryStage {
       }
     }
     this.renderKinematicPizzaFrame();
+    this.refreshBakedCheeseDrape();
   }
 
   private syncStageState(
@@ -657,6 +691,7 @@ export class CulinaryStage {
   ): void {
     const isSelect = next.stageMode === 'select';
     const shouldSnapToppings = snapImmediately || snapToppings;
+    this.pizzaRig.setBaked(this.isPizzaBaked(next.stageMode));
 
     if (isSelect) {
       this.parfaitTurntable.visible = true;
@@ -865,6 +900,13 @@ export class CulinaryStage {
     } else if (this.pizzaTurntable.position.y !== 0 || this.pizzaTurntable.rotation.x !== 0) {
       this.pizzaTurntable.position.y = 0;
       this.pizzaTurntable.rotation.x = 0;
+    }
+
+    if (this.bakedRedrapeTimer > 0) {
+      this.bakedRedrapeTimer = Math.max(0, this.bakedRedrapeTimer - dt);
+      if (this.bakedRedrapeTimer === 0) {
+        this.refreshBakedCheeseDrape();
+      }
     }
 
     // Hero Pizza Oven Slide-Out Animation: glides piping hot out of the brick oven on its wooden peel!

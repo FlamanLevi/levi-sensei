@@ -634,7 +634,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     return (
       <div
         key={item.id}
-        className={`flex min-h-[52px] items-stretch rounded-xl border-2 overflow-hidden transition-all ${
+        className={`flex min-h-[48px] items-stretch rounded-xl border-2 overflow-hidden transition-all ${
           active
             ? `${accentBorder} ${
                 dish === 'parfait' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
@@ -648,23 +648,23 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
           type="button"
           disabled={!canAdd}
           onClick={() => handleAddTopping(item.id)}
-          className="flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left active:scale-[0.98] disabled:cursor-not-allowed"
+          className="flex-1 min-w-0 flex items-center justify-between gap-1 px-2 py-1 text-left active:scale-[0.98] disabled:cursor-not-allowed"
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 rounded-full border border-black/15"
+              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
               style={{
                 background: `linear-gradient(135deg, ${item.swatch} 55%, ${item.accentSwatch} 55%)`,
               }}
             />
             <span className="min-w-0">
-              <span className="block text-xs sm:text-sm font-black leading-tight truncate">
+              <span className="block text-xs sm:text-[13px] font-black leading-tight truncate">
                 {item.label}
               </span>
               {isJa && (
                 <span
-                  className={`block text-[11px] font-bold leading-tight truncate ${
+                  className={`block text-[10px] font-bold leading-tight truncate ${
                     active ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
@@ -674,11 +674,11 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
             </span>
           </span>
           {active ? (
-            <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/25 text-white font-black text-xs tabular-nums">
+            <span className="shrink-0 inline-flex items-center px-1 py-0.5 rounded bg-white/25 text-white font-black text-[11px] tabular-nums">
               ×{count}
             </span>
           ) : (
-            canAdd && <Plus size={14} className="shrink-0 opacity-45" />
+            canAdd && <Plus size={13} className="shrink-0 opacity-45" />
           )}
         </button>
 
@@ -687,9 +687,9 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
             type="button"
             onClick={() => handleRemoveOneTopping(item.id)}
             aria-label={isJa ? `${item.jaLabel}を1つへらす` : `Remove one ${item.label}`}
-            className="w-10 shrink-0 flex items-center justify-center border-l border-white/25 bg-black/15 hover:bg-black/25 active:bg-black/35 text-white transition-colors"
+            className="w-8 shrink-0 flex items-center justify-center border-l border-white/25 bg-black/15 hover:bg-black/25 active:bg-black/35 text-white transition-colors"
           >
-            <Minus size={15} />
+            <Minus size={14} />
           </button>
         )}
       </div>

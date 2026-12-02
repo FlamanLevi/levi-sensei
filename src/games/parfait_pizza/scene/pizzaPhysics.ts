@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import type { PizzaToppingId } from '../orderRules';
-import { CORN_KERNELS_PER_SPOT } from './pizzaBuilder';
+import { CORN_KERNELS_PER_SPOT, type BakedToppingSample } from './pizzaBuilder';
 import { hash01 } from './scatterMath';
 
 export type PizzaDropMode = 'toss' | 'sprinkle';
@@ -19,6 +19,34 @@ interface PieceBodyEntry {
   baseScale: number;
   /** Height offset of visual mesh center vs collider center (0 when centered). */
   yBias: number;
+  radius: number;
+  halfHeight: number;
+}
+
+function getToppingFootprint(toppingId: PizzaToppingId, scale: number): [number, number] {
+  switch (toppingId) {
+    case 'onions':
+      return [0.16 * scale, 0.026 * scale];
+    case 'mushrooms':
+      return [0.15 * scale, 0.032 * scale];
+    case 'green_peppers':
+      return [0.165 * scale, 0.028 * scale];
+    case 'tomatoes':
+      return [0.185 * scale, 0.025 * scale];
+    case 'cabbage':
+      return [0.13 * scale, 0.028 * scale];
+    case 'corn':
+      return [0.065 * scale, 0.038 * scale];
+    case 'carrots':
+      return [0.135 * scale, 0.024 * scale];
+    case 'cucumbers':
+      return [0.16 * scale, 0.022 * scale];
+    case 'potatoes':
+      return [0.165 * scale, 0.03 * scale];
+    case 'sausage':
+    default:
+      return [0.165 * scale, 0.036 * scale];
+  }
 }
 
 const PIZZA_SURFACE_Y = 0.275;
@@ -329,8 +357,9 @@ export class PizzaPhysicsWorld {
       const body = this.world.createRigidBody(bodyDesc);
       const colliderDesc = buildToppingColliderDesc(RAPIER, toppingId, t.scale);
       const collider = this.world.createCollider(colliderDesc, body);
+      const [radius, halfHeight] = getToppingFootprint(toppingId, t.scale);
 
-      entries.push({ body, collider, baseScale: t.scale, yBias: 0 });
+      entries.push({ body, collider, baseScale: t.scale, yBias: 0, radius, halfHeight });
     }
 
     this.slotBodies.set(slotIndex, entries);
@@ -476,6 +505,28 @@ export class PizzaPhysicsWorld {
       const q = e.body.rotation();
       emit(toppingId, t.x, t.y + e.yBias, t.z, q.x, q.y, q.z, q.w, e.baseScale);
     }
+  }
+
+  public collectSettledSamples(): BakedToppingSample[] {
+    const out: BakedToppingSample[] = [];
+    if (this.disposed) return out;
+    for (const entries of this.slotBodies.values()) {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const t = e.body.translation();
+        // Only drape over pieces resting near the pizza surface (not mid-air)
+        if (t.y < 0.72) {
+          out.push({
+            x: t.x,
+            y: t.y,
+            z: t.z,
+            radius: e.radius,
+            halfHeight: e.halfHeight,
+          });
+        }
+      }
+    }
+    return out;
   }
 
   public dispose(): void {

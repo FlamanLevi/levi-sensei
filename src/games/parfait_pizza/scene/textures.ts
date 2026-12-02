@@ -61,6 +61,8 @@ export interface StudioTextureLibrary {
   sauceBump: THREE.CanvasTexture;
   cheeseAlbedo: THREE.CanvasTexture;
   cheeseBump: THREE.CanvasTexture;
+  bakedCheeseAlbedo: THREE.CanvasTexture;
+  bakedCheeseAlpha: THREE.CanvasTexture;
   tomatoSlice: THREE.CanvasTexture;
   mushroomSlice: THREE.CanvasTexture;
   onionRing: THREE.CanvasTexture;
@@ -120,6 +122,8 @@ export function createStudioTextures(maxAnisotropy: number): StudioTextureLibrar
   const sauceBump = track(buildSauceTexture(aniso, true));
   const cheeseAlbedo = track(buildCheeseTexture(aniso, false));
   const cheeseBump = track(buildCheeseTexture(aniso, true));
+  const bakedCheeseAlbedo = track(buildBakedCheeseAlbedo(aniso));
+  const bakedCheeseAlpha = track(buildBakedCheeseAlpha(aniso));
 
   const tomatoSlice = track(buildTomatoSliceTexture(aniso));
   const mushroomSlice = track(buildMushroomTexture(aniso));
@@ -158,6 +162,8 @@ export function createStudioTextures(maxAnisotropy: number): StudioTextureLibrar
     sauceBump,
     cheeseAlbedo,
     cheeseBump,
+    bakedCheeseAlbedo,
+    bakedCheeseAlpha,
     tomatoSlice,
     mushroomSlice,
     onionRing,
@@ -825,6 +831,165 @@ function buildCheeseTexture(aniso: number, isBump: boolean): THREE.CanvasTexture
     ctx.fill();
   }
   return finalizeTexture(canvas, !isBump, aniso, 2, 2);
+}
+
+/**
+ * Oven-broiled golden-brown melted mozzarella albedo for the baked pizza reveal.
+ * Features creamy melted pools, caramelized golden-brown blisters, and warm wood-fired edges.
+ */
+function buildBakedCheeseAlbedo(aniso: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(512, 512);
+  const rand = createRng(1047);
+
+  // Warm melted mozzarella base gradient (creamy center -> slightly deeper golden near oven heat rim)
+  const baseGrad = ctx.createRadialGradient(256, 256, 30, 256, 256, 252);
+  baseGrad.addColorStop(0, '#fae8b4');
+  baseGrad.addColorStop(0.65, '#f2d488');
+  baseGrad.addColorStop(1, '#dfa854');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Creamy stretched melted mozzarella pools & gooey ribbons
+  for (let i = 0; i < 240; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const r = 12 + rand() * 34;
+    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const tone = rand() > 0.42 ? '255,247,218' : '244,212,132';
+    grad.addColorStop(0, `rgba(${tone},0.56)`);
+    grad.addColorStop(1, 'rgba(244,216,142,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Caramelized golden-brown broiled bubbles & leopard-spot blisters
+  for (let i = 0; i < 145; i++) {
+    const a = rand() * Math.PI * 2;
+    const dist = Math.sqrt(rand()) * 232;
+    const x = 256 + Math.cos(a) * dist;
+    const y = 256 + Math.sin(a) * dist;
+    const r = 5 + rand() * 14;
+    const grad = ctx.createRadialGradient(x, y, 0.8, x, y, r);
+    const isDarkBlister = rand() > 0.58;
+    if (isDarkBlister) {
+      grad.addColorStop(0, 'rgba(148,72,18,0.78)');
+      grad.addColorStop(0.45, 'rgba(196,118,34,0.58)');
+      grad.addColorStop(0.8, 'rgba(226,166,68,0.25)');
+      grad.addColorStop(1, 'rgba(244,212,132,0)');
+    } else {
+      grad.addColorStop(0, 'rgba(202,126,38,0.68)');
+      grad.addColorStop(0.6, 'rgba(232,174,76,0.38)');
+      grad.addColorStop(1, 'rgba(244,212,132,0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle baked herb flecks
+  for (let i = 0; i < 95; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    ctx.fillStyle = 'rgba(54,84,32,0.48)';
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rand() * Math.PI);
+    ctx.fillRect(-2.2, -0.9, 4.4, 1.8);
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = aniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Organic melted-mozzarella opacity mask so cheese drapes in gooey webs & bubbling sheets
+ * over the toppings while letting every topping remain vividly discernible beneath and through it!
+ */
+function buildBakedCheeseAlpha(aniso: number): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(256, 256);
+  const rand = createRng(1048);
+
+  // Start transparent outside the wavy mozzarella perimeter
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Soft wavy hand-scattered mozzarella coverage disc (leaves crimson sauce peeking at crust edge)
+  ctx.save();
+  ctx.translate(128, 128);
+  ctx.beginPath();
+  const steps = 64;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const rad = 114 + Math.sin(a * 6) * 5.5 + Math.cos(a * 11) * 3.5;
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  // Base semi-translucent melted cheese glaze (~76% opacity)
+  ctx.fillStyle = '#c2c2c2';
+  ctx.fill();
+  ctx.restore();
+
+  // Softly feathered perimeter edge
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const maskGrad = ctx.createRadialGradient(128, 128, 92, 128, 128, 124);
+  maskGrad.addColorStop(0, 'rgba(255,255,255,1)');
+  maskGrad.addColorStop(0.72, 'rgba(255,255,255,0.92)');
+  maskGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = maskGrad;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.restore();
+
+  // Thick creamy melted cheese bridges & bubbling pockets (higher opacity 86-96%)
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 95; i++) {
+    const x = 18 + rand() * 220;
+    const y = 18 + rand() * 220;
+    const r = 8 + rand() * 20;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, 'rgba(246,246,246,0.82)');
+    g.addColorStop(1, 'rgba(246,246,246,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Natural melted-thin translucent glaze windows (~38-55% opacity) so underlying toppings peek cleanly!
+  for (let i = 0; i < 65; i++) {
+    const x = 26 + rand() * 204;
+    const y = 26 + rand() * 204;
+    const r = 6 + rand() * 14;
+    const g = ctx.createRadialGradient(x, y, 1, x, y, r);
+    g.addColorStop(0, 'rgba(92,92,92,0.72)');
+    g.addColorStop(1, 'rgba(92,92,92,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = aniso;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function buildTomatoSliceTexture(aniso: number): THREE.CanvasTexture {

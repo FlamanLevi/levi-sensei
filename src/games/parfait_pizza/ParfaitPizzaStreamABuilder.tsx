@@ -292,7 +292,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     return (
       <div
         key={item.id}
-        className={`flex min-h-[52px] items-stretch rounded-xl border-2 overflow-hidden transition-all ${
+        className={`flex min-h-[44px] items-stretch rounded-xl border-2 overflow-hidden transition-all ${
           active
             ? `${accentBorder} ${
                 dish === 'parfait' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
@@ -306,7 +306,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
           type="button"
           disabled={!canAdd}
           onClick={() => handleAddTopping(item.id)}
-          className="flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1.5 text-left active:scale-[0.98] disabled:cursor-not-allowed"
+          className="flex-1 min-w-0 flex items-center justify-between gap-1 px-2 py-1 text-left active:scale-[0.98] disabled:cursor-not-allowed"
           title={
             canAdd
               ? isJa
@@ -317,21 +317,21 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
               : `Max ${maxToppings} toppings reached`
           }
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 rounded-full border border-black/15"
+              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
               style={{
                 background: `linear-gradient(135deg, ${item.swatch} 55%, ${item.accentSwatch} 55%)`,
               }}
             />
             <span className="min-w-0">
-              <span className="block text-xs sm:text-sm font-black leading-tight truncate">
+              <span className="block text-xs font-black leading-tight truncate">
                 {item.label}
               </span>
               {isJa && (
                 <span
-                  className={`block text-[11px] font-bold leading-tight truncate ${
+                  className={`block text-[10px] font-bold leading-tight truncate ${
                     active ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
@@ -342,11 +342,11 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
           </span>
 
           {active ? (
-            <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white/25 text-white font-black text-xs tabular-nums">
+            <span className="shrink-0 inline-flex items-center px-1 py-0.5 rounded bg-white/25 text-white font-black text-[11px] tabular-nums">
               ×{count}
             </span>
           ) : (
-            canAdd && <Plus size={14} className="shrink-0 opacity-45" />
+            canAdd && <Plus size={13} className="shrink-0 opacity-45" />
           )}
         </button>
 
@@ -355,10 +355,10 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
             type="button"
             onClick={() => handleRemoveOneTopping(item.id)}
             aria-label={isJa ? `${item.jaLabel}を1つへらす` : `Remove one ${item.label}`}
-            className="w-9 shrink-0 flex items-center justify-center border-l border-white/25 bg-black/15 hover:bg-black/25 active:bg-black/35 text-white transition-colors"
+            className="w-7 shrink-0 flex items-center justify-center border-l border-white/25 bg-black/15 hover:bg-black/25 active:bg-black/35 text-white transition-colors"
             title={isJa ? '1つへらす' : 'Remove 1'}
           >
-            <Minus size={15} />
+            <Minus size={13} />
           </button>
         )}
       </div>
@@ -369,9 +369,9 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     <div className="w-full h-full flex flex-col-reverse md:flex-row overflow-hidden bg-[#E8E2D8] dark:bg-slate-950 relative">
       {/* LEFT INGREDIENT MENU SIDEBAR — Minimizes completely on Submit Order to showcase the fancied-up dish! */}
       {!isSubmitted && (
-        <aside className="h-[52%] md:h-full md:w-[365px] lg:w-[405px] bg-white/97 dark:bg-slate-900/97 border-t md:border-t-0 md:border-r border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 overflow-hidden shrink-0 z-10 shadow-xl">
+        <aside className="h-[52%] md:h-full md:w-[395px] lg:w-[435px] bg-white/97 dark:bg-slate-900/97 border-t md:border-t-0 md:border-r border-slate-200 dark:border-slate-800 p-3 flex flex-col justify-between gap-2 overflow-hidden shrink-0 z-10 shadow-xl">
           {/* Header Row */}
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
             <div className="min-w-0">
               <div className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
                 {isJa ? 'テレビ操作モード (STREAM A)' : 'FRONT TV BUILDER (STREAM A)'}
@@ -388,7 +388,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                   }`}
                 >
                   {selectedToppings.length} / {maxToppings}
-                  {isAtMax ? (isJa ? ' MAX' : ' MAX') : ''}
+                  {isAtMax ? ' MAX' : ''}
                 </span>
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
                   {isJa ? 'タップで＋1（同じ具材OK）' : 'Tap to add (+1, multiples OK)'}
@@ -425,7 +425,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
 
           {/* Ingredient Buttons Grid */}
           <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               {dish === 'parfait'
                 ? PARFAIT_FRUITS.map((f) => renderToppingTile(f))
                 : [

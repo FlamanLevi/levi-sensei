@@ -25,11 +25,21 @@ export interface PizzaSlotHandle {
   launchFromOffscreen: (localThrowAngle: number) => void;
 }
 
+export interface BakedToppingSample {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  halfHeight: number;
+}
+
 export interface PizzaRig {
   root: THREE.Group;
   cheeseMesh: THREE.Mesh;
   slots: PizzaSlotHandle[];
   setSlotTopping: (slotIndex: number, toppingId: PizzaToppingId | null) => void;
+  setBaked: (baked: boolean) => void;
+  drapeBakedCheese: (samples: readonly BakedToppingSample[]) => void;
   beginInstanceFrame: () => void;
   pushInstanceQuat: (
     toppingId: PizzaToppingId,
@@ -229,71 +239,170 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   crustMesh.receiveShadow = true;
   root.add(crustMesh);
 
-  // --- 3. Default Base Layer 1: Rich Crushed Tomato Sauce ---
+  // --- 3. Base Layer: Rich Crushed Tomato Sauce (top surface sits flush at PIZZA_SURFACE_Y = 0.275) ---
   const sauceMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.sauceAlbedo,
       bumpMap: textures.sauceBump,
-      bumpScale: 0.025,
-      roughness: 0.34,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.28,
+      bumpScale: 0.028,
+      roughness: 0.3,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.24,
     }),
   );
-  const sauceGeo = trackGeo(new THREE.CylinderGeometry(1.55, 1.56, 0.032, 56));
+  const sauceGeo = trackGeo(new THREE.CylinderGeometry(1.54, 1.56, 0.032, 56));
   const sauceMesh = new THREE.Mesh(sauceGeo, sauceMat);
-  sauceMesh.position.y = 0.235;
+  sauceMesh.position.y = 0.258;
   sauceMesh.receiveShadow = true;
   root.add(sauceMesh);
 
-  // --- 4. Default Base Layer 2: Melted Mozzarella Cheese Blanket + Instanced Melted Pools ---
-  const cheeseMat = trackMat(
+  // --- 4. Oven-Baked Melted Golden-Brown Cheese Layer (hidden while building, draped OVER toppings after Submit!) ---
+  const bakedCheeseGroup = new THREE.Group();
+  bakedCheeseGroup.visible = false;
+  root.add(bakedCheeseGroup);
+
+  const {
+    geometry: drapedCheeseGeo,
+    baseXZ: drapedBaseXZ,
+  } = createPolarCheeseBlanketGeometry(1.48, 20, 52);
+  trackGeo(drapedCheeseGeo);
+
+  const bakedCheeseMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: textures.cheeseAlbedo,
+      map: textures.bakedCheeseAlbedo,
+      alphaMap: textures.bakedCheeseAlpha,
       bumpMap: textures.cheeseBump,
-      bumpScale: 0.03,
-      roughness: 0.28,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.22,
+      bumpScale: 0.038,
+      roughness: 0.24,
+      metalness: 0.0,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.14,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     }),
   );
-  const cheeseGeo = trackGeo(new THREE.CylinderGeometry(1.44, 1.46, 0.03, 56));
-  const chPos = cheeseGeo.attributes.position;
-  for (let i = 0; i < chPos.count; i++) {
-    const x = chPos.getX(i);
-    const y = chPos.getY(i);
-    const z = chPos.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r > 0.3) {
-      const a = Math.atan2(z, x);
-      const scale = 1 + Math.sin(a * 6) * 0.035 + Math.cos(a * 9) * 0.02;
-      chPos.setXYZ(i, x * scale, y, z * scale);
+
+  const drapedCheeseMesh = new THREE.Mesh(drapedCheeseGeo, bakedCheeseMat);
+  drapedCheeseMesh.renderOrder = 4;
+  drapedCheeseMesh.receiveShadow = true;
+  bakedCheeseGroup.add(drapedCheeseMesh);
+
+  // 16 Glossy Golden-Brown Broiled Cheese Bubbles catching brick-oven highlights
+  const bubbleGeo = trackGeo(new THREE.SphereGeometry(0.145, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58));
+  bubbleGeo.scale(1.22, 0.28, 0.96);
+  const bubbleMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf4c56a,
+      map: textures.bakedCheeseAlbedo,
+      bumpMap: textures.cheeseBump,
+      bumpScale: 0.025,
+      roughness: 0.22,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.12,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+    }),
+  );
+  const bubbleCount = 16;
+  const bubbleInst = new THREE.InstancedMesh(bubbleGeo, bubbleMat, bubbleCount);
+  bubbleInst.renderOrder = 5;
+  const bubbleAnchors: [number, number, number][] = Array.from({ length: bubbleCount }, (_, i) => {
+    const a = i * GOLDEN_ANGLE + 0.85;
+    const r = 0.22 + Math.sqrt((i + 0.5) / bubbleCount) * 1.02;
+    return [Math.cos(a) * r, Math.sin(a) * r, a];
+  });
+  bakedCheeseGroup.add(bubbleInst);
+
+  const evaluateDrapeHeight = (
+    vx: number,
+    vz: number,
+    samples: readonly BakedToppingSample[],
+  ): number => {
+    const vr = Math.hypot(vx, vz);
+    // Gentle organic melted cheese wave in the crimson sauce valleys
+    let y =
+      PIZZA_SURFACE_Y +
+      0.012 +
+      Math.sin(vx * 5.4 + 0.4) * Math.cos(vz * 5.4 - 0.3) * 0.006;
+
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      const dx = vx - s.x;
+      const dz = vz - s.z;
+      const maxReach = s.radius * 1.55;
+      const dSq = dx * dx + dz * dz;
+      if (dSq >= maxReach * maxReach) continue;
+
+      const d = Math.sqrt(dSq);
+      const norm = d / Math.max(0.05, s.radius);
+      // Drape smoothly UP over the topping's shoulders/edges so cheese visibly blankets and bridges pieces,
+      // while dipping subtly at the exact crown so vibrant topping faces poke cleanly through the melted cheese!
+      let drapeH: number;
+      if (norm < 0.6) {
+        // Slight dimple right at crown so red tomato / green pepper / sausage / mushroom center stays unmistakable
+        const crownFactor = 1 - (0.6 - norm) * 0.45;
+        drapeH = s.y + s.halfHeight * crownFactor - 0.006;
+      } else {
+        const edgeT = (norm - 0.6) / 0.95; // 0 at shoulder -> 1 at outer melt skirt
+        const skirt = Math.cos(Math.min(1, edgeT) * Math.PI * 0.5);
+        const shoulderPeak = s.y + s.halfHeight * 1.02 + 0.014;
+        drapeH = THREE.MathUtils.lerp(PIZZA_SURFACE_Y + 0.012, shoulderPeak, skirt * skirt);
+      }
+      if (drapeH > y) y = drapeH;
     }
-  }
-  cheeseGeo.computeVertexNormals();
 
-  const cheeseMesh = new THREE.Mesh(cheeseGeo, cheeseMat);
-  cheeseMesh.position.y = 0.262;
-  cheeseMesh.receiveShadow = true;
-  root.add(cheeseMesh);
+    // Tuck smoothly inside the raised cornicione crust perimeter
+    if (vr > 1.28) {
+      const edgeFade = Math.min(1, (vr - 1.28) / 0.2);
+      y = THREE.MathUtils.lerp(y, PIZZA_SURFACE_Y + 0.008, edgeFade);
+    }
+    return y;
+  };
 
-  const poolGeo = trackGeo(new THREE.SphereGeometry(0.24, 16, 12));
-  poolGeo.scale(1.2, 0.14, 0.95);
-  const poolInst = new THREE.InstancedMesh(poolGeo, cheeseMat, 9);
-  poolInst.receiveShadow = true;
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.3;
-    const dist = i % 2 === 0 ? 0.55 : 0.98;
-    _instanceDummy.position.set(Math.cos(a) * dist, 0.274, Math.sin(a) * dist);
-    _instanceDummy.rotation.set(0, a * 1.4, 0);
-    _instanceDummy.scale.setScalar(1);
-    _instanceDummy.updateMatrix();
-    poolInst.setMatrixAt(i, _instanceDummy.matrix);
-  }
-  poolInst.instanceMatrix.needsUpdate = true;
-  root.add(poolInst);
+  const drapeBakedCheese = (samples: readonly BakedToppingSample[]) => {
+    const pos = drapedCheeseGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = drapedBaseXZ[i * 2];
+      const vz = drapedBaseXZ[i * 2 + 1];
+      pos.setY(i, evaluateDrapeHeight(vx, vz, samples));
+    }
+    pos.needsUpdate = true;
+    drapedCheeseGeo.computeVertexNormals();
+
+    // Seat the 16 golden broiled mozzarella bubble domes right atop the draped blanket
+    for (let i = 0; i < bubbleAnchors.length; i++) {
+      const [bx, bz, ba] = bubbleAnchors[i];
+      const by = evaluateDrapeHeight(bx, bz, samples) - 0.006;
+      const sc = 0.72 + (i % 4) * 0.16;
+      _instanceDummy.position.set(bx, by, bz);
+      _instanceDummy.rotation.set(0, ba * 1.7, 0);
+      _instanceDummy.scale.setScalar(sc);
+      _instanceDummy.updateMatrix();
+      bubbleInst.setMatrixAt(i, _instanceDummy.matrix);
+    }
+    bubbleInst.instanceMatrix.needsUpdate = true;
+  };
+
+  // Initialize default drape (even with 0 toppings, looks cleanly rippled)
+  drapeBakedCheese([]);
+
+  const setBaked = (baked: boolean) => {
+    bakedCheeseGroup.visible = baked;
+    // Unbaked pale stretched dough while building -> warm golden toasted wood-fired crust when baked!
+    if (baked) {
+      crustMat.color.setHex(0xe8c28a);
+      crustMat.roughness = 0.76;
+    } else {
+      crustMat.color.setHex(0xfff4e2);
+      crustMat.roughness = 0.88;
+    }
+  };
+  setBaked(false);
 
   // --- 5. InstancedMesh Pool per Topping Type (MAX 10 draw calls for ALL 20 toppings / 80-240 pieces!) ---
   const pools = createToppingInstancePools(textures, trackGeo, trackMat);
@@ -468,9 +577,11 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
 
   return {
     root,
-    cheeseMesh,
+    cheeseMesh: sauceMesh,
     slots,
     setSlotTopping,
+    setBaked,
+    drapeBakedCheese,
     beginInstanceFrame,
     pushInstanceQuat,
     emitKinematicSlot,
@@ -480,6 +591,78 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
       for (const m of materials) m.dispose();
     },
   };
+}
+
+/**
+ * Builds a clean concentric polar grid disc in the XZ plane for smooth 3D cheese draping
+ * over settled pizza toppings (with UV [0..1] mapped cleanly across the circular pie).
+ */
+function createPolarCheeseBlanketGeometry(
+  radius: number,
+  rings: number,
+  segments: number,
+): { geometry: THREE.BufferGeometry; baseXZ: Float32Array } {
+  const vertexCount = 1 + rings * segments;
+  const positions = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  const baseXZ = new Float32Array(vertexCount * 2);
+  const indices: number[] = [];
+
+  // Center vertex (index 0)
+  positions[0] = 0;
+  positions[1] = PIZZA_SURFACE_Y + 0.012;
+  positions[2] = 0;
+  uvs[0] = 0.5;
+  uvs[1] = 0.5;
+  baseXZ[0] = 0;
+  baseXZ[1] = 0;
+
+  let vIdx = 1;
+  for (let r = 1; r <= rings; r++) {
+    const frac = r / rings;
+    const rad = frac * radius;
+    for (let s = 0; s < segments; s++) {
+      const a = (s / segments) * Math.PI * 2;
+      const x = Math.cos(a) * rad;
+      const z = Math.sin(a) * rad;
+      positions[vIdx * 3] = x;
+      positions[vIdx * 3 + 1] = PIZZA_SURFACE_Y + 0.012;
+      positions[vIdx * 3 + 2] = z;
+      uvs[vIdx * 2] = x / (radius * 2) + 0.5;
+      uvs[vIdx * 2 + 1] = z / (radius * 2) + 0.5;
+      baseXZ[vIdx * 2] = x;
+      baseXZ[vIdx * 2 + 1] = z;
+      vIdx++;
+    }
+  }
+
+  // Center fan triangles (CCW when viewed from +Y -> normal points +Y)
+  for (let s = 0; s < segments; s++) {
+    const nextS = (s + 1) % segments;
+    indices.push(0, 1 + nextS, 1 + s);
+  }
+
+  // Concentric quad rings
+  for (let r = 1; r < rings; r++) {
+    const innerStart = 1 + (r - 1) * segments;
+    const outerStart = 1 + r * segments;
+    for (let s = 0; s < segments; s++) {
+      const nextS = (s + 1) % segments;
+      const i0 = innerStart + s;
+      const i1 = innerStart + nextS;
+      const o0 = outerStart + s;
+      const o1 = outerStart + nextS;
+      indices.push(i0, o1, o0);
+      indices.push(i0, i1, o1);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return { geometry, baseXZ };
 }
 
 interface ToppingPoolEntry {

@@ -59,8 +59,10 @@ export const WordFilterModal: React.FC = () => {
   } = useClassroom();
   
   const { 
+    allWords,
     availableUnits,
     gradeWords,
+    cumulativeGradeWords,
     getWordsForUnits,
     setVocabularyScope,
     rawFilteredWords, 
@@ -532,7 +534,15 @@ export const WordFilterModal: React.FC = () => {
                   </div>
 
                   {CATEGORIES.map(cat => {
-                    const count = gradeWords.filter(w => w.category === cat.key).length;
+                    const count =
+                      cat.key === '09_color_shape'
+                        ? allWords.filter(
+                            w =>
+                              w.tier !== 'expanded' &&
+                              w.category === '09_color_shape' &&
+                              (isColorVocabWord(w) || isShapeVocabWord(w))
+                          ).length + 2
+                        : cumulativeGradeWords.filter(w => w.category === cat.key).length;
                     const isSelected = activeCategory === cat.key;
                     const catLabel = language === 'ja' ? cat.labelJa : cat.labelEn;
 

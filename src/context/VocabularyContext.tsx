@@ -201,6 +201,7 @@ export interface VocabularyContextType {
   filteredWords: VocabularyItem[];
   rawFilteredWords: VocabularyItem[];
   gradeWords: VocabularyItem[];
+  cumulativeGradeWords: VocabularyItem[];
   scopedWords: VocabularyItem[];
   vocabularyScope: VocabularyScope;
   setVocabularyScope: (scope: VocabularyScope) => void;
@@ -417,6 +418,8 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // while keeping "All Units" / category / search pools strictly core-curriculum.
     const basePool = isUnitLocked
       ? allGradeWordsIncludingExpanded
+      : activeCategory === '09_color_shape'
+      ? allWords.filter(w => w.tier !== 'expanded')
       : isCategoryOrSearchActive
       ? cumulativeGradeWords
       : gradeWords;
@@ -475,7 +478,7 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     return matched;
-  }, [allGradeWordsIncludingExpanded, gradeWords, cumulativeGradeWords, activeCategory, activeUnit, selectedUnits, searchQuery, activeGrade]);
+  }, [allWords, allGradeWordsIncludingExpanded, gradeWords, cumulativeGradeWords, activeCategory, activeUnit, selectedUnits, searchQuery, activeGrade]);
 
   // 4. Reset exclusions whenever curriculum unit, grade, category, or selected bundles change
   useEffect(() => {
@@ -694,6 +697,7 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       filteredWords,
       rawFilteredWords,
       gradeWords,
+      cumulativeGradeWords,
       scopedWords,
       vocabularyScope,
       setVocabularyScope,

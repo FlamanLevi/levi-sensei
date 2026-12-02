@@ -7,6 +7,8 @@ import { CardDisplay } from '../common/CardDisplay';
 import { FourLineNotebookGuide } from '../common/FourLineNotebookGuide';
 import { AudioButton } from '../common/AudioButton';
 import { RubyText } from '../common/RubyText';
+import { LetterGuideModeToggle, NumberColorModeToggle } from '../common/GlyphStyleControls';
+import { getLetterValue, getNumberValue } from '../../utils/cardUtils';
 import {
   Search,
   X,
@@ -384,6 +386,14 @@ export const PictureDictionaryBrowser: React.FC = () => {
           })}
         </div>
 
+        {/* Glyph Style Controls (shown contextually for Alphabet / Numbers) */}
+        {displayedWords.some(w => (w.category === '16_alphabet' || w.part_of_speech === 'alphabet') && Boolean(getLetterValue(w.english))) && (
+          <LetterGuideModeToggle compact />
+        )}
+        {displayedWords.some(w => Boolean(getNumberValue(w.english))) && (
+          <NumberColorModeToggle compact />
+        )}
+
         {/* Counter Badge */}
         <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 whitespace-nowrap">
           {displayedWords.length} / {filteredWords.length} {t("words", "語")}
@@ -485,8 +495,12 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 )}
               </div>
 
-              {/* Right: Quick Tools (Auto-Play, Random, 4-Line Toggle, Close) */}
-              <div className="flex items-center gap-2 sm:gap-2.5">
+              {/* Right: Quick Tools (Glyph Controls, Auto-Play, Random, 4-Line Toggle, Close) */}
+              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 flex-nowrap">
+                {(selectedWord.category === '16_alphabet' || selectedWord.part_of_speech === 'alphabet') &&
+                  Boolean(getLetterValue(selectedWord.english)) && <LetterGuideModeToggle compact />}
+                {Boolean(getNumberValue(selectedWord.english)) && <NumberColorModeToggle compact />}
+
                 {/* Auto-Play Toggle (Choral Drill Mode) */}
                 <button
                   onClick={() => { playPop(); setAutoPlayAudio(!autoPlayAudio); }}
@@ -779,6 +793,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                     word={selectedWord}
                     grade={activeGrade}
                     variant="illust"
+                    adaptiveDark
                     className="max-w-full max-h-full object-contain rounded-2xl"
                   />
                 </div>

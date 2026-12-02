@@ -1,8 +1,10 @@
 import { VocabularyItem, GradeLevel } from '@data/types';
 import { getNumberValue, getNumberSvgDataUri, getNumberTheme, NUMBER_WORD_MAP } from './numberBadge';
+import { getLetterValue, getLetterSvgDataUri } from './letterBadge';
 import { getColorShapeSvgDataUri } from './colorShapeDeck';
 
 export { getNumberValue, getNumberSvgDataUri, getNumberTheme, NUMBER_WORD_MAP };
+export { getLetterValue, getLetterSvgDataUri };
 
 export type CardDisplayTier = 'picture_only' | 'picture_word' | 'word_only' | 'audio_only';
 
@@ -103,10 +105,19 @@ export function resolveCardImage(
     return null;
   }
 
-  // Universal dynamic vector number cards (Zero disk files, perfect crisp vector badges across all grades & games)
+  // Universal dynamic vector number cards (Zero disk files, crisp borderless MEXT vector numerals across all grades & games)
   const numVal = getNumberValue(word.english);
   if (numVal) {
     return getNumberSvgDataUri(numVal);
+  }
+
+  // Universal dynamic vector alphabet cards (A-Z, a-z in MEXT schoolbook style with none / baseline / 4-line guide toggle)
+  const letterVal = getLetterValue(word.english);
+  if (letterVal && (word.category === '16_alphabet' || word.part_of_speech === 'alphabet' || !word.category)) {
+    const letterSvg = getLetterSvgDataUri(letterVal);
+    if (letterSvg) {
+      return letterSvg;
+    }
   }
 
   // Universal dynamic vector Color + Shape combo cards (e.g. "red star", "gold oval")

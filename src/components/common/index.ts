@@ -9,3 +9,6 @@ export * from './AudioButton';
 export * from './BgmSelectorModal';
 export * from './BgmControlPill';
 export * from './Shape';
+export * from './Letter';
+export * from './NumberGlyph';
+export * from './GlyphStyleControls';

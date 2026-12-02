@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { VocabularyItem, GradeLevel } from '@data/types';
 import { FourLineNotebookGuide } from './FourLineNotebookGuide';
-import { getNumberValue, getNumberTheme } from '../../utils/numberBadge';
+import { Letter } from './Letter';
+import { NumberGlyph } from './NumberGlyph';
+import { getNumberValue } from '../../utils/numberBadge';
+import { getLetterValue } from '../../utils/letterBadge';
 import { resolveCardImage } from '../../utils/cardUtils';
 
 interface CardDisplayProps {
@@ -11,6 +14,8 @@ interface CardDisplayProps {
   handwritingMode?: 'solid' | 'trace' | 'blank';
   className?: string;
   showFallbackBadge?: boolean;
+  /** Set true when rendered on a dark-mode surface (bg-white dark:bg-slate-900). */
+  adaptiveDark?: boolean;
 }
 
 export const CardDisplay: React.FC<CardDisplayProps> = ({
@@ -19,7 +24,8 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
   variant = 'illust',
   handwritingMode = 'solid',
   className = 'w-48 h-48 rounded-2xl shadow-md border-2 border-slate-200 dark:border-slate-700 object-contain bg-white',
-  showFallbackBadge = true
+  showFallbackBadge = true,
+  adaptiveDark = false,
 }) => {
   const [imgError, setImgError] = useState(false);
 
@@ -34,17 +40,33 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
   };
 
   const numberStr = getNumberValue(word.english);
+  const letterStr =
+    word.category === '16_alphabet' || word.part_of_speech === 'alphabet' || !word.category
+      ? getLetterValue(word.english)
+      : null;
 
-  const renderNumberBadge = () => {
+  const renderNumberVector = (adaptive = adaptiveDark) => {
     if (!numberStr) return null;
-    const theme = getNumberTheme(numberStr);
     return (
       <div className="w-full h-full flex items-center justify-center p-2 select-none">
-        <div className={`w-[90%] h-[88%] max-w-[420px] max-h-[300px] rounded-2xl sm:rounded-3xl border-2 sm:border-4 ${theme.border} ${theme.bg} flex items-center justify-center shadow-xs`}>
-          <span className={`font-black tracking-tight font-mono ${theme.text} ${numberStr.length > 2 ? 'text-4xl sm:text-6xl md:text-7xl' : 'text-5xl sm:text-7xl md:text-8xl'}`}>
-            {numberStr}
-          </span>
-        </div>
+        <NumberGlyph
+          value={numberStr}
+          adaptiveDark={adaptive}
+          className="w-full h-full max-w-[92%] max-h-[88%]"
+        />
+      </div>
+    );
+  };
+
+  const renderLetterVector = (adaptive = adaptiveDark) => {
+    if (!letterStr) return null;
+    return (
+      <div className="w-full h-full flex items-center justify-center p-1 select-none">
+        <Letter
+          letter={letterStr}
+          adaptiveDark={adaptive}
+          className="w-full h-full max-w-[94%] max-h-[94%]"
+        />
       </div>
     );
   };
@@ -54,16 +76,20 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
   if (grade && word.media_by_grade && word.media_by_grade[grade]) {
     sourceBadge = word.media_by_grade[grade]!.source;
   }
-  const illustUrl = resolveCardImage(word, variant === 'full' ? 'picture_word' : 'picture_only', grade) || (word.card_image ? formatUrl(word.card_image) : '');
+  const illustUrl =
+    resolveCardImage(word, variant === 'full' ? 'picture_word' : 'picture_only', grade) ||
+    (word.card_image ? formatUrl(word.card_image) : '');
 
   // 2. Dynamic 4-Line Notebook Guide Mode
   if (variant === 'full') {
     return (
       <div className="w-full h-full flex flex-col items-center justify-between overflow-hidden bg-white dark:bg-slate-900 rounded-xl p-1 select-none">
-        {/* Top 60%: High-Resolution Artwork, Number Badge, or Flag */}
+        {/* Top 60%: High-Resolution Artwork, Vector Number, or Vector Letter */}
         <div className="w-full flex-[3] min-h-0 flex items-center justify-center p-1 overflow-hidden">
           {numberStr ? (
-            renderNumberBadge()
+            renderNumberVector(true)
+          ) : letterStr ? (
+            renderLetterVector(true)
           ) : illustUrl && !imgError ? (
             <img
               src={illustUrl}
@@ -98,16 +124,25 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
     );
   }
 
-  // 4. Dynamic Number Word Vector Badge (Zero image files required)
+  // 4. Dynamic Borderless Vector Number (Zero image files required)
   if (numberStr) {
     return (
       <div className="relative w-full h-full flex items-center justify-center">
-        {renderNumberBadge()}
+        {renderNumberVector()}
       </div>
     );
   }
 
-  // 5. Pure Illustration variant
+  // 5. Dynamic MEXT Schoolbook Vector Letter (Zero image files required)
+  if (letterStr) {
+    return (
+      <div className="relative w-full h-full flex items-center justify-center">
+        {renderLetterVector()}
+      </div>
+    );
+  }
+
+  // 6. Pure Illustration variant
   if (imgError || !illustUrl) {
     return (
       <div className={`${className} flex flex-col items-center justify-center bg-amber-50/60 dark:bg-amber-950/30 p-4 text-center border-dashed border-amber-300 dark:border-amber-700`}>

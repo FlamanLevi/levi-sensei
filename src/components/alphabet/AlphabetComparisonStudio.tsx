@@ -6,6 +6,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import { speechService } from '../../services/speechService';
 import { resolveCardImage } from '../../utils/cardUtils';
 import { VocabularyItem } from '@data/types';
+import { Letter } from '../common/Letter';
+import { LetterGuideModeToggle } from '../common/GlyphStyleControls';
 import {
   ArrowLeft,
   Volume2,
@@ -328,6 +330,9 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
               ))}
             </select>
           </div>
+
+          {/* 4. Guide Lines Toggle (None / Single Baseline / 4-Line) */}
+          <LetterGuideModeToggle compact />
         </div>
 
         {/* Right: Stepper & Utilities */}
@@ -427,17 +432,13 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
                 </span>
               </div>
 
-              {/* Center Giant Image */}
+              {/* Center Giant Vector Letter */}
               <div className="flex-1 w-full flex items-center justify-center min-h-0 py-2">
-                {currentPair.upperImageSrc ? (
-                  <img
-                    src={currentPair.upperImageSrc}
-                    alt={currentPair.char}
-                    className="max-w-full max-h-[75dvh] object-contain filter drop-shadow-lg group-hover:scale-[1.02] transition-transform select-none"
-                  />
-                ) : (
-                  <span className="font-mext text-9xl font-black text-slate-900 dark:text-white">{currentPair.char}</span>
-                )}
+                <Letter
+                  letter={currentPair.char}
+                  adaptiveDark
+                  className="w-full h-full max-w-[min(42vw,520px)] max-h-[68dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
+                />
               </div>
 
               {/* Bottom Cue */}
@@ -465,17 +466,13 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
                 </span>
               </div>
 
-              {/* Center Giant Image */}
+              {/* Center Giant Vector Letter */}
               <div className="flex-1 w-full flex items-center justify-center min-h-0 py-2">
-                {currentPair.lowerImageSrc ? (
-                  <img
-                    src={currentPair.lowerImageSrc}
-                    alt={currentPair.charLower}
-                    className="max-w-full max-h-[75dvh] object-contain filter drop-shadow-lg group-hover:scale-[1.02] transition-transform select-none"
-                  />
-                ) : (
-                  <span className="font-mext text-9xl font-black text-slate-900 dark:text-white">{currentPair.charLower}</span>
-                )}
+                <Letter
+                  letter={currentPair.charLower}
+                  adaptiveDark
+                  className="w-full h-full max-w-[min(42vw,520px)] max-h-[68dvh] filter drop-shadow-sm group-hover:scale-[1.02] transition-transform select-none"
+                />
               </div>
 
               {/* Bottom Cue */}
@@ -534,29 +531,17 @@ export const AlphabetComparisonStudio: React.FC<{ onExit?: () => void }> = ({ on
                 </span>
               </div>
 
-              {/* Giant Centered Image */}
+              {/* Giant Centered Vector Letter */}
               <div className="flex-1 w-full flex items-center justify-center min-h-0 py-2">
-                {caseSelection === 'UPPER' || (caseSelection === 'BOTH' && singleFlipCase === 'UPPER') ? (
-                  currentPair.upperImageSrc ? (
-                    <img
-                      src={currentPair.upperImageSrc}
-                      alt={currentPair.char}
-                      className="max-w-full max-h-[78dvh] object-contain filter drop-shadow-xl group-hover:scale-[1.01] transition-transform select-none"
-                    />
-                  ) : (
-                    <span className="font-mext text-9xl font-black text-slate-900 dark:text-white">{currentPair.char}</span>
-                  )
-                ) : (
-                  currentPair.lowerImageSrc ? (
-                    <img
-                      src={currentPair.lowerImageSrc}
-                      alt={currentPair.charLower}
-                      className="max-w-full max-h-[78dvh] object-contain filter drop-shadow-xl group-hover:scale-[1.01] transition-transform select-none"
-                    />
-                  ) : (
-                    <span className="font-mext text-9xl font-black text-slate-900 dark:text-white">{currentPair.charLower}</span>
-                  )
-                )}
+                <Letter
+                  letter={
+                    caseSelection === 'UPPER' || (caseSelection === 'BOTH' && singleFlipCase === 'UPPER')
+                      ? currentPair.char
+                      : currentPair.charLower
+                  }
+                  adaptiveDark
+                  className="w-full h-full max-w-[min(64vw,560px)] max-h-[70dvh] filter drop-shadow-sm group-hover:scale-[1.01] transition-transform select-none"
+                />
               </div>
 
               {/* Bottom Card Footer */}

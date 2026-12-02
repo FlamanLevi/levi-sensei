@@ -4,9 +4,12 @@ import { useClassroom } from '../../context/ClassroomContext';
 import { useVocabulary } from '../../context/VocabularyContext';
 import { useAudio } from '../../context/AudioContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { resolveCardImage, getNumberValue, getNumberTheme } from '../../utils/cardUtils';
+import { resolveCardImage, getNumberValue, getLetterValue } from '../../utils/cardUtils';
 import { CategoryKey, GradeLevel, VocabularyItem } from '@data/types';
 import { Shape, normalizeShapeColorKey, normalizeShapeTypeKey } from '../common/Shape';
+import { Letter } from '../common/Letter';
+import { NumberGlyph } from '../common/NumberGlyph';
+import { LetterGuideModeToggle, NumberColorModeToggle } from '../common/GlyphStyleControls';
 import { isColorVocabWord, isShapeVocabWord } from '@/utils/colorShapeDeck';
 import { MarbleGameModal } from '../curriculum/MarbleGameModal';
 import { UnitAimsModal } from '../curriculum/UnitAimsModal';
@@ -154,6 +157,7 @@ export const WordFilterModal: React.FC = () => {
   const hasAlphabet = useMemo(() => rawFilteredWords.some(w => w.category === '16_alphabet' || (w.english.length === 1 && /^[a-zA-Z]$/.test(w.english))), [rawFilteredWords]);
   const hasUppercase = useMemo(() => rawFilteredWords.some(w => (w.category === '16_alphabet' || (w.english.length === 1 && /^[a-zA-Z]$/.test(w.english))) && w.english === w.english.toUpperCase()), [rawFilteredWords]);
   const hasLowercase = useMemo(() => rawFilteredWords.some(w => (w.category === '16_alphabet' || (w.english.length === 1 && /^[a-zA-Z]$/.test(w.english))) && w.english === w.english.toLowerCase()), [rawFilteredWords]);
+  const hasNumbers = useMemo(() => rawFilteredWords.some(w => Boolean(getNumberValue(w.english))), [rawFilteredWords]);
 
   if (!isWordFilterModalOpen) return null;
 
@@ -717,6 +721,16 @@ export const WordFilterModal: React.FC = () => {
                         </button>
                       );
                     })}
+
+                    <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+                    <LetterGuideModeToggle compact />
+                  </>
+                )}
+
+                {hasNumbers && (
+                  <>
+                    <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+                    <NumberColorModeToggle compact />
                   </>
                 )}
 
@@ -882,7 +896,10 @@ export const WordFilterModal: React.FC = () => {
                   const excluded = isWordExcluded(word.id);
                   const imageSrc = resolveCardImage(word, 'picture_only', activeGrade);
                   const numVal = getNumberValue(word.english);
-                  const numTheme = numVal ? getNumberTheme(numVal) : null;
+                  const letterVal =
+                    word.category === '16_alphabet' || word.part_of_speech === 'alphabet' || !word.category
+                      ? getLetterValue(word.english)
+                      : null;
                   const isBonusCard = word.id === 'bonus_color_gold' || word.id === 'bonus_shape_oval';
                   const colorKey = isColorVocabWord(word) ? normalizeShapeColorKey(word.english) : null;
                   const shapeKey = normalizeShapeTypeKey(word.english);
@@ -935,12 +952,18 @@ export const WordFilterModal: React.FC = () => {
 
                       {/* Thumbnail Artwork */}
                       <div className={`w-full ${compact ? 'h-16 sm:h-18' : 'h-20 sm:h-24'} rounded-xl bg-slate-50 dark:bg-slate-900/50 flex items-center justify-center overflow-hidden mb-1.5 p-1 border border-slate-100 dark:border-slate-800`}>
-                        {numVal && numTheme ? (
-                          <div className={`w-[86%] h-[82%] rounded-xl border-2 ${numTheme.border} ${numTheme.bg} flex items-center justify-center shadow-xs select-none pointer-events-none group-hover:scale-105 transition-transform`}>
-                            <span className={`font-black font-mono tracking-tight ${numTheme.text} ${numVal.length > 2 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'}`}>
-                              {numVal}
-                            </span>
-                          </div>
+                        {numVal ? (
+                          <NumberGlyph
+                            value={numVal}
+                            adaptiveDark
+                            className="w-[82%] h-[78%] pointer-events-none group-hover:scale-105 transition-transform"
+                          />
+                        ) : letterVal ? (
+                          <Letter
+                            letter={letterVal}
+                            adaptiveDark
+                            className="w-[88%] h-[88%] pointer-events-none group-hover:scale-105 transition-transform"
+                          />
                         ) : useColorSwatch && colorKey ? (
                           <Shape
                             type="circle"

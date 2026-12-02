@@ -10,6 +10,7 @@ import { resolveCardImage, shuffleArray } from '@/games/speed_flash/utils';
 import { BingoPrintModal } from './BingoPrintModal';
 import { BingoSettingsModal } from './BingoSettingsModal';
 import { CinemaStageLayout } from '@/components/common/CinemaStageLayout';
+import { useGlyphPreferences } from '@/hooks/useGlyphPreferences';
 import {
   Printer,
   Sparkles,
@@ -35,6 +36,7 @@ export const LiveBingoGame: React.FC<LiveBingoGameProps> = ({ onExit }) => {
   const { activeGrade, activeUnit } = useClassroom();
   const { playWordAudio, speakText } = useAudio();
   const { t, language } = useLanguage();
+  const { letterGuideMode, numberColorMode } = useGlyphPreferences();
 
   // Active word pool: strictly filter out words that do not have valid illustration assets
   const rawPool = scopedWords.length >= 4
@@ -205,7 +207,7 @@ export const LiveBingoGame: React.FC<LiveBingoGameProps> = ({ onExit }) => {
   const cardImage = useMemo(() => {
     if (!currentWord) return null;
     return resolveCardImage(currentWord, 'picture_only', activeGrade);
-  }, [currentWord, activeGrade]);
+  }, [currentWord, activeGrade, letterGuideMode, numberColorMode]);
 
   const stageActionBar = (
     <div className="w-full shrink-0 flex flex-col items-center gap-1">
@@ -367,7 +369,7 @@ export const LiveBingoGame: React.FC<LiveBingoGameProps> = ({ onExit }) => {
                 }`}
                 title={t('Click to hear pronunciation', 'クリックして発音を聞く')}
               >
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white dark:bg-slate-900 border border-slate-800 flex items-center justify-center p-1 overflow-hidden shrink-0">
+                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl ${imgUrl?.startsWith('data:image/svg+xml') ? 'bg-white' : 'bg-white dark:bg-slate-900'} border border-slate-800 flex items-center justify-center p-1 overflow-hidden shrink-0`}>
                   {imgUrl ? (
                     <img
                       src={imgUrl}
@@ -437,7 +439,7 @@ export const LiveBingoGame: React.FC<LiveBingoGameProps> = ({ onExit }) => {
 
         {/* CARD CANVAS */}
         {currentWord ? (
-          <div className="w-full flex-1 flex flex-col items-center justify-between bg-white dark:bg-slate-900 border-4 border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-4 md:p-6 min-h-0 relative">
+          <div className={`w-full flex-1 flex flex-col items-center justify-between ${cardImage?.startsWith('data:image/svg+xml') ? 'bg-white' : 'bg-white dark:bg-slate-900'} border-4 border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-4 md:p-6 min-h-0 relative`}>
             {/* Illustration fills the majority of the card */}
             <div className="flex-1 w-full flex items-center justify-center min-h-0 overflow-hidden">
               {cardImage ? (

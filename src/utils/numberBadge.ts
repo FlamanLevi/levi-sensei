@@ -1,3 +1,6 @@
+import { composeNumberGlyphLayout, MEXT_DIGIT_METRICS } from './mextGlyphPaths';
+import { getNumberColorMode, NumberColorMode } from './glyphPreferences';
+
 /**
  * Universal Number Badge Utility
  * Provides single source of truth for numeric vocabulary cards across Grades 3-6.
@@ -114,6 +117,7 @@ export interface NumberTheme {
   bg: string;
   border: string;
   text: string;
+  textLight: string;
   bgHex: string;
   borderHex: string;
   textHex: string;
@@ -126,6 +130,7 @@ export function getNumberTheme(val: string): NumberTheme {
       bg: 'bg-blue-50 dark:bg-blue-950/40',
       border: 'border-blue-200 dark:border-blue-800',
       text: 'text-blue-600 dark:text-blue-400',
+      textLight: 'text-blue-600',
       bgHex: '#eff6ff',
       borderHex: '#bfdbfe',
       textHex: '#2563eb',
@@ -136,6 +141,7 @@ export function getNumberTheme(val: string): NumberTheme {
       bg: 'bg-pink-50 dark:bg-pink-950/40',
       border: 'border-pink-200 dark:border-pink-800',
       text: 'text-pink-600 dark:text-pink-400',
+      textLight: 'text-pink-600',
       bgHex: '#fdf2f8',
       borderHex: '#fbcfe8',
       textHex: '#db2777',
@@ -146,6 +152,7 @@ export function getNumberTheme(val: string): NumberTheme {
       bg: 'bg-emerald-50 dark:bg-emerald-950/40',
       border: 'border-emerald-200 dark:border-emerald-800',
       text: 'text-emerald-600 dark:text-emerald-400',
+      textLight: 'text-emerald-600',
       bgHex: '#ecfdf5',
       borderHex: '#a7f3d0',
       textHex: '#059669',
@@ -156,6 +163,7 @@ export function getNumberTheme(val: string): NumberTheme {
       bg: 'bg-purple-50 dark:bg-purple-950/40',
       border: 'border-purple-200 dark:border-purple-800',
       text: 'text-purple-600 dark:text-purple-400',
+      textLight: 'text-purple-600',
       bgHex: '#faf5ff',
       borderHex: '#e9d5ff',
       textHex: '#9333ea',
@@ -165,29 +173,43 @@ export function getNumberTheme(val: string): NumberTheme {
     bg: 'bg-amber-50 dark:bg-amber-950/40',
     border: 'border-amber-200 dark:border-amber-800',
     text: 'text-amber-600 dark:text-amber-400',
+    textLight: 'text-amber-600',
     bgHex: '#fffbeb',
     borderHex: '#fde68a',
     textHex: '#d97706',
   };
 }
 
-export function generateNumberSvg(numStr: string, width = 400, height = 300): string {
-  const theme = getNumberTheme(numStr);
-  const fontSize = numStr.length >= 3 ? Math.round(height * 0.4) : numStr.length === 2 ? Math.round(height * 0.48) : Math.round(height * 0.56);
-  const padX = Math.round(width * 0.06);
-  const padY = Math.round(height * 0.07);
-  const rectW = width - padX * 2;
-  const rectH = height - padY * 2;
-  const rx = Math.round(Math.min(rectW, rectH) * 0.14);
-  const strokeW = Math.max(6, Math.round(Math.min(width, height) * 0.025));
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-  <rect x="${padX}" y="${padY}" width="${rectW}" height="${rectH}" rx="${rx}" fill="${theme.bgHex}" stroke="${theme.borderHex}" stroke-width="${strokeW}" stroke-linejoin="round"/>
-  <text x="${width / 2}" y="${height / 2 + fontSize * 0.05}" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="${fontSize}" fill="${theme.textHex}" text-anchor="middle" dominant-baseline="central">${numStr}</text>
-</svg>`;
+export interface NumberSvgOptions {
+  colorMode?: NumberColorMode;
+  inkColor?: string;
 }
 
-export function getNumberSvgDataUri(numStr: string): string {
-  const svg = generateNumberSvg(numStr, 400, 300);
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+export function generateNumberSvg(
+  numStr: string,
+  options: NumberSvgOptions = {}
+): string {
+  const layout = composeNumberGlyphLayout(numStr);
+  if (layout.glyphs.length === 0) return '';
+
+  const colorMode = options.colorMode ?? getNumberColorMode();
+  const strokeColor =
+    options.inkColor ?? (colorMode === 'black' ? '#111827' : getNumberTheme(numStr).textHex);
+
+  const groupsMarkup = layout.glyphs
+    .map((g) => {
+      const paths = g.def.paths.map((d) => `<path d="${d}" />`).join('');
+      return `<g transform="translate(${g.x}, 0)">${paths}</g>`;
+    })
+    .join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.viewBoxWidth} ${layout.viewBoxHeight}"><g fill="none" stroke="${strokeColor}" stroke-width="${MEXT_DIGIT_METRICS.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${groupsMarkup}</g></svg>`;
+}
+
+export function getNumberSvgDataUri(
+  numStr: string,
+  options: NumberSvgOptions = {}
+): string {
+  const svg = generateNumberSvg(numStr, options);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

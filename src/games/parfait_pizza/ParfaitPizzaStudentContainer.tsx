@@ -234,6 +234,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
       isDarkTheme: isDark,
       onPizzaJostled: () => soundEffects.playPopcornPop(),
       onPizzaTossStateChange: (cooling) => setIsTossCoolingDown(cooling),
+      onParfaitJiggled: () => soundEffects.playPopcornPop(),
     });
     stageRef.current = stage;
 
@@ -981,6 +982,40 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                     : 'Top View'}
                 </span>
               </button>
+              {dish === 'parfait' && stageMode === 'customize' && !isParfaitIceCreamStep && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setPizzaDropMode((m) => (m === 'toss' ? 'sprinkle' : 'toss'));
+                  }}
+                  className="h-9 px-3 rounded-xl bg-rose-50/95 dark:bg-rose-950/90 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs font-black flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                >
+                  {pizzaDropMode === 'toss' ? <Wind size={14} /> : <ArrowDownToLine size={14} />}
+                  <span>
+                    {pizzaDropMode === 'toss'
+                      ? isJa
+                        ? 'よこから'
+                        : 'Toss'
+                      : isJa
+                      ? 'うえから'
+                      : 'Drop'}
+                  </span>
+                </button>
+              )}
+              {dish === 'parfait' &&
+                stageMode === 'customize' &&
+                !isParfaitIceCreamStep &&
+                selectedToppings.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => stageRef.current?.jiggleParfait()}
+                    className="h-9 px-3 rounded-xl bg-amber-400/95 hover:bg-amber-300 border border-amber-500 text-slate-950 text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 transition-transform whitespace-nowrap"
+                  >
+                    <span>🍨</span>
+                    <span>{isJa ? 'プルプル！' : 'Jiggle!'}</span>
+                  </button>
+                )}
               {dish === 'pizza' && stageMode === 'customize' && (
                 <button
                   type="button"

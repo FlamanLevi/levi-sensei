@@ -39,6 +39,7 @@ import {
   type PizzaDropMode,
   type RapierModule,
 } from './pizzaPhysics';
+import { ParfaitPhysicsWorld } from './parfaitPhysics';
 
 export type { PizzaDropMode } from './pizzaPhysics';
 export type StageMode = 'select' | 'customize' | 'finalized';
@@ -68,6 +69,7 @@ export interface CulinaryStageOptions {
   hidePennantFlag?: boolean;
   onPizzaJostled?: () => void;
   onPizzaTossStateChange?: (isCoolingDown: boolean) => void;
+  onParfaitJiggled?: () => void;
 }
 
 const STUDIO_BG_LIGHT = 0xe8e2d8;
@@ -93,6 +95,7 @@ export class CulinaryStage {
   private parfaitRig: ParfaitRig;
   private pizzaRig: PizzaRig;
   private pizzaPhysics: PizzaPhysicsWorld | null = null;
+  private parfaitPhysics: ParfaitPhysicsWorld | null = null;
   private parfaitTurntable: THREE.Group;
   private pizzaTurntable: THREE.Group;
   private heroFlourish: HeroFlourishController | null = null;
@@ -104,6 +107,7 @@ export class CulinaryStage {
   private heroMode: boolean;
   private onPizzaJostled?: () => void;
   private onPizzaTossStateChange?: (isCoolingDown: boolean) => void;
+  private onParfaitJiggled?: () => void;
   private state: StageState;
   private frameId = 0;
   private isDisposed = false;
@@ -118,6 +122,9 @@ export class CulinaryStage {
   private tossCooldownTimer = 0;
   private tossMaxLockTimer = 0;
   private isTossLocked = false;
+  // Playful whipped-cream jiggle recoil & quick cooldown (Parfait Builder only)
+  private parfaitJiggleTimer = 0;
+  private parfaitJiggleCooldown = 0;
   private pointerDownPos = { x: 0, y: 0, time: 0 };
   private onPointerDownBound: (e: PointerEvent) => void;
   private onPointerUpBound: (e: PointerEvent) => void;
@@ -141,6 +148,7 @@ export class CulinaryStage {
     this.heroMode = Boolean(options.heroMode);
     this.onPizzaJostled = options.onPizzaJostled;
     this.onPizzaTossStateChange = options.onPizzaTossStateChange;
+    this.onParfaitJiggled = options.onParfaitJiggled;
     this.onPointerDownBound = (e) => this.handleCanvasPointerDown(e);
     this.onPointerUpBound = (e) => this.handleCanvasPointerUp(e);
 
@@ -299,6 +307,7 @@ export class CulinaryStage {
     void loadRapier().then((rapier) => {
       if (this.isDisposed || !rapier) return;
       this.initPizzaPhysics(rapier);
+      this.initParfaitPhysics(rapier);
     });
 
     if (!this.ctx3d.gpuProfile.isSoftware) {
@@ -464,13 +473,15 @@ export class CulinaryStage {
     this.pulsedToppingId = toppingId;
     this.pulseTimer = 1.15;
 
-    // In Rapier physics mode, physically pop all matching pizza toppings into the air!
+    // In Rapier physics mode, physically pop all matching toppings into the air!
     if (this.pizzaPhysics && this.state.dish === 'pizza') {
       for (const slot of this.pizzaRig.slots) {
         if (slot.visible && slot.toppingId === toppingId) {
           this.pizzaPhysics.pulseSlot(slot.slotIndex);
         }
       }
+    } else if (this.parfaitPhysics && this.state.dish === 'parfait') {
+      this.parfaitPhysics.pulseFruit(toppingId as ParfaitFruitId);
     }
   }
 
@@ -530,19 +541,38 @@ export class CulinaryStage {
     return true;
   }
 
+  /**
+   * Playful Whipped-Cream Jiggle (Parfait Builder mode ONLY):
+   * Gives the glass a soft cushiony bounce and wobbles all embedded fruits in the whipped cream!
+   */
+  public jiggleParfait(): boolean {
+    if (
+      this.heroMode ||
+      this.state.stageMode !== 'customize' ||
+      this.state.dish !== 'parfait' ||
+      !this.parfaitTurntable.visible ||
+      this.parfaitJiggleCooldown > 0
+    ) {
+      return false;
+    }
+
+    this.parfaitJiggleTimer = 0.36;
+    this.parfaitJiggleCooldown = 0.75;
+
+    if (this.parfaitPhysics) {
+      this.parfaitPhysics.jiggleAll(1.0);
+    }
+    this.onParfaitJiggled?.();
+    return true;
+  }
+
   private handleCanvasPointerDown(e: PointerEvent): void {
     this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now() };
   }
 
   private handleCanvasPointerUp(e: PointerEvent): void {
-    // Only allow tap-to-toss during active unbaked Pizza Builder mode (never on baked/hero pizzas!)
-    if (
-      this.heroMode ||
-      this.state.stageMode !== 'customize' ||
-      this.state.dish !== 'pizza' ||
-      !this.pizzaTurntable.visible ||
-      this.isTossLocked
-    ) {
+    // Only allow tap-to-toss / tap-to-jiggle during active Builder mode (never on Hero showcase!)
+    if (this.heroMode || this.state.stageMode !== 'customize') {
       return;
     }
     const dx = e.clientX - this.pointerDownPos.x;
@@ -557,9 +587,20 @@ export class CulinaryStage {
     _pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     _raycaster.setFromCamera(_pointerNdc, this.camera);
 
-    const hits = _raycaster.intersectObject(this.pizzaRig.cheeseMesh, false);
-    if (hits.length > 0) {
-      this.jostlePizza();
+    if (this.state.dish === 'pizza' && this.pizzaTurntable.visible && !this.isTossLocked) {
+      const hits = _raycaster.intersectObject(this.pizzaRig.cheeseMesh, false);
+      if (hits.length > 0) {
+        this.jostlePizza();
+      }
+    } else if (
+      this.state.dish === 'parfait' &&
+      this.parfaitTurntable.visible &&
+      this.parfaitJiggleCooldown <= 0
+    ) {
+      const hits = _raycaster.intersectObject(this.parfaitRig.glassMesh, false);
+      if (hits.length > 0) {
+        this.jiggleParfait();
+      }
     }
   }
 
@@ -581,6 +622,52 @@ export class CulinaryStage {
       this.syncPhysicsToPizzaMeshes();
     }
     this.refreshBakedCheeseDrape();
+  }
+
+  private initParfaitPhysics(rapier: RapierModule): void {
+    const physics = new ParfaitPhysicsWorld(rapier);
+    this.parfaitPhysics = physics;
+    physics.setScoopCount(Math.max(1, this.activeScoopCount));
+
+    // Hydrate any already-placed parfait fruit slots into sticky-cream Rapier physics
+    let hasAny = false;
+    for (const slot of this.parfaitRig.slots) {
+      if (slot.visible && slot.fruitId) {
+        slot.progress = 1;
+        physics.spawnSlot(
+          slot.slotIndex,
+          slot.fruitId,
+          {
+            x: slot.targetPos.x,
+            y: slot.targetPos.y,
+            z: slot.targetPos.z,
+            rotX: slot.targetRot.x,
+            rotY: slot.targetRot.y,
+            rotZ: slot.targetRot.z,
+            isPeak: slot.isPeak,
+          },
+          'settle',
+          0
+        );
+        hasAny = true;
+      }
+    }
+    if (hasAny) {
+      physics.fastForward(50);
+      this.syncPhysicsToParfaitMeshes();
+    }
+  }
+
+  private syncPhysicsToParfaitMeshes(): void {
+    if (!this.parfaitPhysics) return;
+    this.parfaitPhysics.syncToSlotGroups((slotIndex, x, y, z, qx, qy, qz, qw) => {
+      const slot = this.parfaitRig.slots[slotIndex];
+      if (!slot || !slot.visible) return;
+      slot.group.visible = true;
+      slot.group.scale.setScalar(1);
+      slot.group.position.set(x, y, z);
+      slot.group.quaternion.set(qx, qy, qz, qw);
+    });
   }
 
   private syncPhysicsToPizzaMeshes(): void {
@@ -634,6 +721,7 @@ export class CulinaryStage {
     const activeCount = Math.min(this.parfaitRig.scoopSlots.length, flavors.length);
     this.activeScoopCount = activeCount;
     this.parfaitRig.updateScoopLayout(Math.max(1, activeCount));
+    this.parfaitPhysics?.setScoopCount(Math.max(1, activeCount));
 
     for (let i = 0; i < this.parfaitRig.scoopSlots.length; i++) {
       const slot = this.parfaitRig.scoopSlots[i];
@@ -675,6 +763,56 @@ export class CulinaryStage {
   }
 
   private syncParfaitSlots(fruitIds: readonly ToppingId[], snap: boolean): void {
+    if (this.parfaitPhysics) {
+      const dropMode: PizzaDropMode = this.state.pizzaDropMode || 'toss';
+      let spawnedForSnap = false;
+
+      for (let i = 0; i < this.parfaitRig.slots.length; i++) {
+        const slot = this.parfaitRig.slots[i];
+        const nextFruit = (fruitIds[i] as ParfaitFruitId | undefined) ?? null;
+
+        if (nextFruit) {
+          const changed =
+            slot.fruitId !== nextFruit || !slot.visible || !this.parfaitPhysics.hasSlot(i);
+          this.parfaitRig.setSlotFruit(i, nextFruit);
+          slot.visible = true;
+          slot.progress = 1;
+
+          if (snap || changed) {
+            const throwAngle = this.nextParfaitLocalThrowAngle();
+            this.parfaitPhysics.spawnSlot(
+              i,
+              nextFruit,
+              {
+                x: slot.targetPos.x,
+                y: slot.targetPos.y,
+                z: slot.targetPos.z,
+                rotX: slot.targetRot.x,
+                rotY: slot.targetRot.y,
+                rotZ: slot.targetRot.z,
+                isPeak: slot.isPeak,
+              },
+              snap ? 'settle' : dropMode,
+              throwAngle
+            );
+            if (snap) spawnedForSnap = true;
+          }
+        } else {
+          slot.visible = false;
+          slot.progress = 0;
+          slot.group.visible = false;
+          this.parfaitPhysics.removeSlot(i);
+          this.parfaitRig.setSlotFruit(i, null);
+        }
+      }
+
+      if (snap && spawnedForSnap) {
+        this.parfaitPhysics.fastForward(50);
+      }
+      this.syncPhysicsToParfaitMeshes();
+      return;
+    }
+
     for (let i = 0; i < this.parfaitRig.slots.length; i++) {
       const slot = this.parfaitRig.slots[i];
       const nextFruit = (fruitIds[i] as ParfaitFruitId | undefined) ?? null;
@@ -699,6 +837,13 @@ export class CulinaryStage {
         }
       }
     }
+  }
+
+  private nextParfaitLocalThrowAngle(): number {
+    const worldAngles = [-2.4, -0.65, 2.55, 0.55];
+    const worldAngle = worldAngles[this.projectileThrowCount % worldAngles.length];
+    this.projectileThrowCount += 1;
+    return worldAngle + this.parfaitTurntable.rotation.y;
   }
 
   private syncPizzaSlots(toppingIds: readonly ToppingId[], snap: boolean): void {
@@ -1081,6 +1226,27 @@ export class CulinaryStage {
       this.pizzaTurntable.rotation.x = 0;
     }
 
+    // Playful whipped-cream parfait wobble when jiggling
+    if (this.parfaitJiggleCooldown > 0) {
+      this.parfaitJiggleCooldown = Math.max(0, this.parfaitJiggleCooldown - dt);
+    }
+    if (this.parfaitJiggleTimer > 0) {
+      this.parfaitJiggleTimer = Math.max(0, this.parfaitJiggleTimer - dt);
+      const u = 1 - this.parfaitJiggleTimer / 0.36;
+      const wobble = Math.sin(u * Math.PI * 3.0) * Math.exp(-u * 3.8);
+      this.parfaitTurntable.position.y = Math.abs(wobble) * 0.09;
+      this.parfaitTurntable.rotation.z = wobble * 0.085;
+      this.parfaitTurntable.rotation.x = wobble * 0.05;
+    } else if (
+      this.parfaitTurntable.position.y !== 0 ||
+      this.parfaitTurntable.rotation.z !== 0 ||
+      this.parfaitTurntable.rotation.x !== 0
+    ) {
+      this.parfaitTurntable.position.y = 0;
+      this.parfaitTurntable.rotation.z = 0;
+      this.parfaitTurntable.rotation.x = 0;
+    }
+
     // Release Builder Toss lock only after minimum 2.6s cooldown AND all toppings have settled
     if (this.isTossLocked) {
       this.tossCooldownTimer = Math.max(0, this.tossCooldownTimer - dt);
@@ -1129,7 +1295,12 @@ export class CulinaryStage {
     }
 
     this.animateParfaitScoops(dt);
-    this.animateParfaitSlots(dt);
+    if (this.parfaitPhysics && this.parfaitTurntable.visible) {
+      this.parfaitPhysics.step(dt);
+      this.syncPhysicsToParfaitMeshes();
+    } else {
+      this.animateParfaitSlots(dt);
+    }
     if (this.pizzaPhysics && this.pizzaTurntable.visible) {
       this.pizzaPhysics.step(dt);
       this.syncPhysicsToPizzaMeshes();
@@ -1174,6 +1345,8 @@ export class CulinaryStage {
     this.renderer.domElement.removeEventListener('pointerup', this.onPointerUpBound);
     this.pizzaPhysics?.dispose();
     this.pizzaPhysics = null;
+    this.parfaitPhysics?.dispose();
+    this.parfaitPhysics = null;
     this.controls.dispose();
     this.parfaitRig.dispose();
     this.pizzaRig.dispose();

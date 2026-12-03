@@ -151,6 +151,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       hidePennantFlag: true,
       onPizzaJostled: isSubmitted ? undefined : () => soundEffects.playPopcornPop(),
       onPizzaTossStateChange: isSubmitted ? undefined : (cooling) => setIsTossCoolingDown(cooling),
+      onParfaitJiggled: isSubmitted ? undefined : () => soundEffects.playPopcornPop(),
     });
     stageRef.current = stage;
 
@@ -706,6 +707,49 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 </span>
               </button>
             </div>
+
+            {dish === 'parfait' && !isParfaitIceCreamStep && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setPizzaDropMode((m) => (m === 'toss' ? 'sprinkle' : 'toss'));
+                  }}
+                  className="h-9 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  title={
+                    isJa
+                      ? 'フルーツの投げ方を切りかえる'
+                      : 'Switch between Side Toss and Overhead Drop'
+                  }
+                >
+                  {pizzaDropMode === 'toss' ? <Wind size={14} /> : <ArrowDownToLine size={14} />}
+                  <span>
+                    {pizzaDropMode === 'toss'
+                      ? isJa
+                        ? '横から投げる'
+                        : 'Side Toss'
+                      : isJa
+                      ? '上からパラパラ'
+                      : 'Overhead Drop'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedToppings.length === 0}
+                  onClick={() => stageRef.current?.jiggleParfait()}
+                  className="h-9 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-45 disabled:cursor-not-allowed text-amber-900 dark:text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
+                  title={
+                    isJa
+                      ? 'パフェをプルプル揺らす！（グラスをタップしてもOK）'
+                      : 'Give the parfait a whipped-cream jiggle! (Or tap the glass)'
+                  }
+                >
+                  <span>🍨</span>
+                  <span>{isJa ? 'プルプル！' : 'Jiggle!'}</span>
+                </button>
+              </div>
+            )}
 
             {dish === 'pizza' && (
               <div className="grid grid-cols-2 gap-2">

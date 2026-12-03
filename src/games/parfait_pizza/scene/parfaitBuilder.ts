@@ -14,6 +14,7 @@ export interface ParfaitSlotHandle {
   group: THREE.Group;
   targetPos: THREE.Vector3;
   targetRot: THREE.Euler;
+  isPeak: boolean;
   visible: boolean;
   progress: number; // 0 = hidden, 1 = settled
 }
@@ -33,6 +34,7 @@ export interface ParfaitScoopHandle {
 
 export interface ParfaitRig {
   root: THREE.Group;
+  glassMesh: THREE.Mesh;
   slots: ParfaitSlotHandle[];
   scoopSlots: ParfaitScoopHandle[];
   setSlotFruit: (slotIndex: number, fruitId: ParfaitFruitId | null) => void;
@@ -394,6 +396,7 @@ export function buildParfaitRig(
       group,
       targetPos: new THREE.Vector3(...anchor.pos),
       targetRot: new THREE.Euler(...anchor.rot),
+      isPeak: Boolean(anchor.isPeak),
       visible: false,
       progress: 0,
     });
@@ -419,6 +422,7 @@ export function buildParfaitRig(
 
   return {
     root,
+    glassMesh,
     slots,
     scoopSlots,
     setSlotFruit,

@@ -29,6 +29,7 @@ interface StudentDeviceLinkerProps {
   onOpenSetupPin?: (code: string) => void;
   initialSchoolId?: SchoolId;
   initialClassId?: string;
+  quickJoinMode?: boolean;
 }
 
 export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
@@ -36,6 +37,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
   onOpenSetupPin,
   initialSchoolId,
   initialClassId,
+  quickJoinMode = false,
 }) => {
   const { t, language } = useLanguage();
   const { setActiveGrade } = useClassroom();
@@ -43,12 +45,12 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
   // 1. Resolve school & class from URL path, query params, or pending localStorage (Method A)
   const [lockedSchoolId, setLockedSchoolId] = useState<SchoolId | null>(() => {
     try {
-      // 0. Check for testing reset flag (?reset or ?clear) to test fresh student experience
+      // 0. Check for testing reset flag (?reset or ?clear) to clear stale localStorage
       const params = new URLSearchParams(window.location.search);
-      if (params.has('reset') || params.has('clear')) {
+      const isReset = params.has('reset') || params.has('clear');
+      if (isReset) {
         localStorage.removeItem('levi_sensei_pending_school');
         localStorage.removeItem('levi_sensei_pending_class');
-        return null;
       }
 
       // 1. Check clean path (e.g. "/ftk", "/toyo", "/niko", "/tyg", "/ftk-4-1", etc.)
@@ -70,6 +72,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
       }
 
       if (initialSchoolId) return initialSchoolId;
+      if (isReset) return null;
 
       // 3. Check saved pending school in localStorage (only if student explicitly unlocked via secret word on this iPad)
       const saved = localStorage.getItem('levi_sensei_pending_school') as SchoolId;
@@ -81,9 +84,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
   const [lockedClassId, setLockedClassId] = useState<string | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.has('reset') || params.has('clear')) {
-        return null;
-      }
+      const isReset = params.has('reset') || params.has('clear');
 
       const parsedPath = parseSchoolAndClassFromPath(window.location.pathname);
       if (parsedPath.classId) return parsedPath.classId;
@@ -94,6 +95,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
         if (parsedClass.classId) return parsedClass.classId;
       }
       if (initialClassId) return initialClassId;
+      if (isReset) return null;
       return localStorage.getItem('levi_sensei_pending_class') || null;
     } catch {}
     return initialClassId || null;
@@ -148,46 +150,58 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
   const activeSchoolId = (lockedSchoolId || selectedSchool);
   const activeClassId = (lockedClassId || selectedClass);
 
+  const activeUnlockRequestSeat = reclaimingNum ?? lockoutNotice?.num ?? null;
+
   useEffect(() => {
-    if (!waitingForSenseiUnlock || reclaimingNum === null || !activeSchoolId || !activeClassId) return;
+    if (!waitingForSenseiUnlock || activeUnlockRequestSeat === null || !activeSchoolId || !activeClassId) return;
     const myToken = getDeviceToken();
-    const num = reclaimingNum;
-    const unsub = safeSubscribe<string>(
-      `class_rosters/${activeSchoolId}/${activeClassId}/boundNumbers/${num}/deviceToken`,
-      async (token) => {
-        if (token && token === myToken) {
+    const num = activeUnlockRequestSeat;
+    const requestedAt = Date.now();
+    const unsub = safeSubscribe<{ deviceToken?: string; unlockedAt?: number }>(
+      `class_rosters/${activeSchoolId}/${activeClassId}/boundNumbers/${num}`,
+      async (bound) => {
+        if (
+          bound &&
+          bound.deviceToken === myToken &&
+          (!bound.unlockedAt || bound.unlockedAt >= requestedAt - 5000)
+        ) {
           setWaitingForSenseiUnlock(false);
           setReclaimingNum(null);
+          setLockoutNotice(null);
           setReclaimAttempts(0);
+          clearSeatLockout(num);
           const seatInfo = claimedNumbers[num];
-          const nickname = seatInfo?.nickname || `Student #${num}`;
-          const newProfile = await claimAttendanceNumber(
-            activeSchoolId,
-            activeClassId,
-            num,
-            nickname,
-            0,
-            0,
-            seatInfo?.avatar,
-            0,
-            0,
-            undefined,
-            seatInfo?.secretCharm,
-            seatInfo?.callsign
-          );
+          const nickname = seatInfo?.nickname || (language === 'ja' ? `${num}番` : `#${num}`);
+          const avatar = seatInfo?.avatar || getRandomAvatarEmoji(num);
+          const charm = seatInfo?.secretCharm || getDefaultSecretCharm(num);
+          const call = seatInfo?.callsign || generateDefaultCallsign(nickname, num, activeClassId);
           soundEffects.playCorrect();
-          onLinked(newProfile);
+          await linkExistingSeatDirectly(num, nickname, avatar, charm, call);
         }
       }
     );
     return () => unsub();
-  }, [waitingForSenseiUnlock, reclaimingNum, activeSchoolId, activeClassId, claimedNumbers, onLinked]);
+  }, [waitingForSenseiUnlock, activeUnlockRequestSeat, activeSchoolId, activeClassId, claimedNumbers, language]);
 
   const [openSeatingUntil, setOpenSeatingUntil] = useState<number>(0);
+  const [isOpenSeatingActive, setIsOpenSeatingActive] = useState<boolean>(false);
   useEffect(() => {
     if (!activeSchoolId || !activeClassId) return;
     return subscribeOpenSeating(activeSchoolId, activeClassId, setOpenSeatingUntil);
   }, [activeSchoolId, activeClassId]);
+
+  useEffect(() => {
+    const remainingMs = openSeatingUntil - Date.now();
+    if (remainingMs <= 0) {
+      setIsOpenSeatingActive(false);
+      return;
+    }
+    setIsOpenSeatingActive(true);
+    const timeoutId = setTimeout(() => {
+      setIsOpenSeatingActive(false);
+    }, remainingMs + 50);
+    return () => clearTimeout(timeoutId);
+  }, [openSeatingUntil]);
 
   const [showSafariNudge, setShowSafariNudge] = useState<boolean>(() => {
     try {
@@ -414,6 +428,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
   }, [lockoutNotice, lockedSeats]);
 
   const handleSelectNumber = (num: number) => {
+    if (submitting) return;
     if (num === 0) {
       soundEffects.playTick();
       const isAlreadyUnlocked = sessionStorage.getItem('levi_sensei_teacher_unlocked') === 'true';
@@ -423,9 +438,11 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
       }
     }
 
+    const openSeatingNow = isOpenSeatingActive || openSeatingUntil > Date.now();
     const remainingLock = getRemainingLockoutSeconds(num);
-    if (remainingLock > 0) {
+    if (remainingLock > 0 && !openSeatingNow) {
       soundEffects.playIncorrect();
+      setWaitingForSenseiUnlock(false);
       setLockoutNotice({ num, remainingSec: remainingLock });
       return;
     }
@@ -433,29 +450,21 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
     const claim = claimedNumbers[num];
 
     // Check if someone has a registered keyword icon (secret charm):
-    // If Open Seating is active, skip the Secret Charm challenge!
+    // If Open Seating is active (e.g. teacher lobby is open), skip the Secret Charm challenge!
     if (claim && claim.secretCharm) {
-      if (openSeatingUntil > Date.now()) {
+      if (openSeatingNow) {
         soundEffects.playCorrect();
-        claimAttendanceNumber(
-          activeSchoolId!,
-          activeClassId!,
-          num,
-          claim.nickname,
-          0,
-          0,
-          claim.avatar,
-          0,
-          0,
-          undefined,
-          claim.secretCharm,
-          claim.callsign
-        ).then((p) => onLinked(p));
+        clearSeatLockout(num);
+        const prevNick = claim.nickname || (language === 'ja' ? `${num}番` : `#${num}`);
+        const prevAvatar = claim.avatar || getRandomAvatarEmoji(num);
+        const prevCall = claim.callsign || generateDefaultCallsign(prevNick, num, activeClassId);
+        void linkExistingSeatDirectly(num, prevNick, prevAvatar, claim.secretCharm, prevCall);
         return;
       }
       soundEffects.playReveal();
       setReclaimAttempts(0);
       setChallengeError(false);
+      setWaitingForSenseiUnlock(false);
       setReclaimingNum(num);
       return;
     }
@@ -861,10 +870,10 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
             <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
               {t('Tap your attendance number below to get started.', 'あなたの出席番号（しゅっせきばんごう）をタップしてね')}
             </p>
-            {openSeatingUntil > Date.now() && (
+            {isOpenSeatingActive && (
               <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black shadow-sm animate-pulse">
                 <span>🔓</span>
-                <span>{t('Open Seating Active! Just tap your number.', '自由着席タイム！じぶんのばんごうをタップしてね')}</span>
+                <span>{t('Open Seating Active! Just tap your number to jump right in.', '自由着席タイム！じぶんのばんごうをタップするだけですぐ入れるよ！')}</span>
               </div>
             )}
             {showSafariNudge && (
@@ -1025,7 +1034,8 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
                     const isClaimed = !!claimedNumbers[num];
                     const claimInfo = claimedNumbers[num];
                     const hasKeywordIcon = !!claimInfo?.secretCharm;
-                    const isSeatLocked = getRemainingLockoutSeconds(num) > 0;
+                    const showCharmLock = hasKeywordIcon && !isOpenSeatingActive;
+                    const isSeatLocked = !isOpenSeatingActive && getRemainingLockoutSeconds(num) > 0;
                     const isSelected = setupModalNum === num;
 
                     return (
@@ -1038,14 +1048,14 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
                             ? (language === 'ja' ? '00番（先生・テスター席）' : '#00 (Teacher / Tester Seat)')
                             : isSeatLocked
                               ? (language === 'ja' ? `${num}番：ロック中（一時停止）` : `#${num}: Locked (cooldown)`)
-                              : hasKeywordIcon
+                              : showCharmLock
                                 ? (language === 'ja'
                                     ? `${num}番（${claimInfo?.nickname || '登録済'}）：タップして合言葉で引き継ぎ`
                                     : `#${num} (${claimInfo?.nickname || 'Taken'}): Tap to unlock with secret charm`)
                                 : isClaimed
                                   ? (language === 'ja'
-                                      ? `${num}番（${claimInfo?.nickname}）：タップして合言葉を設定`
-                                      : `#${num} (${claimInfo?.nickname}): Tap to set secret charm`)
+                                      ? `${num}番（${claimInfo?.nickname}）：タップしてすぐ参加`
+                                      : `#${num} (${claimInfo?.nickname}): Tap to join right in`)
                                   : (language === 'ja' ? `${num}番（空き）` : `#${num} (Available)`)
                         }
                         className={`${buttonHeightClass} ${buttonPaddingClass} rounded-xl sm:rounded-2xl font-black flex flex-col items-center justify-between transition-all relative cursor-pointer ${
@@ -1055,7 +1065,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
                               ? 'border-2 border-purple-300 dark:border-purple-700/80 bg-purple-50/70 dark:bg-purple-950/40 text-purple-950 dark:text-purple-100 hover:border-purple-400 hover:scale-102 active:scale-95 shadow-xs'
                               : isSeatLocked
                                 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-950 dark:text-rose-100 border-2 border-rose-300 dark:border-rose-700/60 hover:border-rose-400 hover:scale-102 active:scale-95 shadow-xs'
-                                : hasKeywordIcon
+                                : showCharmLock
                                   ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-100 border-2 border-amber-300 dark:border-amber-700/60 hover:border-amber-400 hover:scale-102 active:scale-95 shadow-xs'
                                   : isClaimed
                                     ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-100 border-2 border-emerald-300 dark:border-emerald-700/60 hover:border-emerald-400 hover:scale-102 active:scale-95 shadow-xs'
@@ -1071,12 +1081,21 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
                                 className="shrink-0 stroke-[2.5] text-rose-600 dark:text-rose-400 animate-pulse"
                               />
                             </div>
-                          ) : hasKeywordIcon ? (
+                          ) : showCharmLock ? (
                             <div className={`${avatarSlotWidth} flex items-center justify-center shrink-0`}>
                               <Lock
                                 size={lockIconSize}
                                 className={`shrink-0 stroke-[2.5] ${
                                   isSelected ? 'text-white' : 'text-amber-600 dark:text-amber-400'
+                                }`}
+                              />
+                            </div>
+                          ) : isClaimed && isOpenSeatingActive ? (
+                            <div className={`${avatarSlotWidth} flex items-center justify-center shrink-0`}>
+                              <CheckCircle2
+                                size={lockIconSize}
+                                className={`shrink-0 stroke-[2.5] ${
+                                  isSelected ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
                                 }`}
                               />
                             </div>
@@ -1119,13 +1138,13 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
                             <span className={`${nicknameTextClass} text-rose-600 dark:text-rose-400 font-black truncate block`}>
                               {language === 'ja' ? 'ロック中' : 'Locked'}
                             </span>
-                          ) : hasKeywordIcon ? (
+                          ) : showCharmLock ? (
                             <span className={`${nicknameTextClass} text-amber-950 dark:text-amber-100 truncate block`}>
                               {claimInfo?.nickname || (language === 'ja' ? '登録済' : 'Taken')}
                             </span>
                           ) : isClaimed ? (
                             <span className={`${nicknameTextClass} text-emerald-900 dark:text-emerald-200 truncate block font-bold`}>
-                              {claimInfo?.nickname || (language === 'ja' ? '合言葉を設定' : 'Set charm')}
+                              {claimInfo?.nickname || (language === 'ja' ? 'タップで参加' : 'Tap to join')}
                             </span>
                           ) : isTeacherSeat ? (
                             <span className="text-[10px] sm:text-[11px] text-purple-700 dark:text-purple-300 font-black">
@@ -1149,21 +1168,30 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600 inline-block" />
                   <span>{t('Available (Tap to set up)', <><ruby>空<rt>あ</rt></ruby>いている<ruby>席<rt>せき</rt></ruby>（タップして<ruby>登録<rt>とうろく</rt></ruby>）</>)}</span>
                 </span>
-                <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400 shrink-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
-                  <span>{t('Taken (Tap to reclaim)', <><ruby>登録済<rt>とうろくず</rt></ruby>み（タップで<ruby>引<rt>ひ</rt></ruby>き<ruby>継<rt>つ</rt></ruby>ぎ）</>)}</span>
-                </span>
-                <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 shrink-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                  <span>{t('Locked (3m wait / Teacher PIN)', <>ロック<ruby>中<rt>ちゅう</rt></ruby>（3<ruby>分<rt>ふん</rt></ruby>待つか<ruby>先生<rt>せんせい</rt></ruby>PIN）</>)}</span>
-                </span>
+                {isOpenSeatingActive ? (
+                  <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 shrink-0">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                    <span>{t('Registered (1-Tap Instant Join!)', <><ruby>登録済<rt>とうろくず</rt></ruby>み（1タップですぐ<ruby>参加<rt>さんか</rt></ruby>！）</>)}</span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400 shrink-0">
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
+                      <span>{t('Taken (Tap to reclaim)', <><ruby>登録済<rt>とうろくず</rt></ruby>み（タップで<ruby>引<rt>ひ</rt></ruby>き<ruby>継<rt>つ</rt></ruby>ぎ）</>)}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 shrink-0">
+                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+                      <span>{t('Locked (Ask Sensei / PIN)', <>ロック<ruby>中<rt>ちゅう</rt></ruby>（<ruby>先生<rt>せんせい</rt></ruby>に<ruby>解除<rt>かいじょ</rt></ruby>リクエスト）</>)}</span>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Unified 4-Step Profile Creation Wizard */}
+      {/* Unified 4-Step Profile Creation Wizard (with 1-tap Express Join when a live game is waiting) */}
       <ProfileSetupWizardModal
         isOpen={setupModalNum !== null}
         mode="create"
@@ -1172,6 +1200,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
         initialNickname={setupNickname}
         initialAvatar={setupAvatar}
         initialSecretCharm={setupModalNum === 0 ? setupSecretCharm : undefined}
+        quickJoinMode={quickJoinMode || isOpenSeatingActive}
         submitting={submitting}
         errorMessage={errorMessage}
         onClose={() => {
@@ -1365,25 +1394,58 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
 
             {/* Actions */}
             <div className="flex flex-col gap-2">
+              {activeSchoolId && activeClassId && (
+                <button
+                  type="button"
+                  disabled={waitingForSenseiUnlock}
+                  onClick={async () => {
+                    if (!activeSchoolId || !activeClassId || !lockoutNotice) return;
+                    setWaitingForSenseiUnlock(true);
+                    await requestSeatUnlock(
+                      activeSchoolId,
+                      activeClassId,
+                      lockoutNotice.num,
+                      claimedNumbers[lockoutNotice.num]?.nickname || `#${lockoutNotice.num}`,
+                      getDeviceToken()
+                    );
+                  }}
+                  className={`w-full py-3 px-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer border ${
+                    waitingForSenseiUnlock
+                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-400 animate-pulse'
+                      : 'bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white border-blue-500'
+                  }`}
+                >
+                  <span>{waitingForSenseiUnlock ? '⏳' : '🙋'}</span>
+                  <span>
+                    {waitingForSenseiUnlock
+                      ? t('Waiting for Sensei to tap Unlock...', 'せんせいの ロックかいじょを まっています...')
+                      : t('Ask Sensei to Unlock (Instant!)', 'せんせいに ロックかいじょをおねがいする')}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
                   handleOpenTeacherUnlock(lockoutNotice.num);
                 }}
-                className="w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white font-black text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-2xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/70 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <span>👨‍🏫</span>
                 <span>
                   {t(
                     'Teacher Unlock with PIN',
-                    <><ruby>先生<rt>せんせい</rt></ruby>（Levi-Sensei）にPINで解除してもらう</>
+                    <><ruby>先生<rt>せんせい</rt></ruby>PINで解除する</>
                   )}
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setLockoutNotice(null)}
+                onClick={() => {
+                  setWaitingForSenseiUnlock(false);
+                  setLockoutNotice(null);
+                }}
                 className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-black text-xs sm:text-sm transition-colors cursor-pointer"
               >
                 {t('Close', 'とじる')}

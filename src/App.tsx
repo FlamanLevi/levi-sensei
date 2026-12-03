@@ -1,62 +1,162 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
 import { Header } from './components/shell/Header';
 import { GradeSelector } from './components/shell/GradeSelector';
 import { GameLauncherCard } from './components/shell/GameLauncherCard';
 import { GameFilterBar, TeachingMomentFilter, SkillCategoryFilter, StatusFilter, PlayerFilter, StreamFilter, SortOption } from './components/shell/GameFilterBar';
-import { PictureDictionaryBrowser } from './components/dictionary/PictureDictionaryBrowser';
-import { AlphabetComparisonStudio } from './components/alphabet/AlphabetComparisonStudio';
 import { StudentPortal } from './components/student/StudentPortal';
 import { GameContainer } from './components/common/GameContainer';
-import { StudentDrawModal } from './components/common/StudentDrawModal';
-import { DiceModal } from './components/common/DiceModal';
-import { DailyRoutineModal } from './components/common/DailyRoutineModal';
-import { WordFilterModal } from './components/shell/WordFilterModal';
 import { GAME_REGISTRY } from './games/registry';
 import { useClassroom } from './context/ClassroomContext';
 import { useVocabulary } from './context/VocabularyContext';
 import { useLanguage } from './context/LanguageContext';
-import { Play, Sparkles, RefreshCw, Star } from 'lucide-react';
-import { QuizHostContainer } from './games/quiz/host/QuizHostContainer';
-import { QuizStudentContainer } from './games/quiz/student/QuizStudentContainer';
-import { AnticipationHostContainer, AnticipationSoloContainer } from './games/anticipation';
-import { ParfaitPizzaHostContainer, ParfaitPizzaStudentContainer } from './games/parfait_pizza';
-import { WhatsMissingGame } from './games/missing';
-import { ConcentrationGame } from './games/concentration';
-import { ThreeHintsGame } from './games/three_hints';
-import { SpeedFlashGame } from './games/speed_flash';
-import { PixelRevealGame } from './games/pixel_reveal';
-import { KeywordGame } from './games/keyword';
-import { LiveBingoGame } from './games/bingo';
-import { TimebombGame } from './games/timebomb';
-import { ClockMasterGame } from './games/clock/ClockMasterGame';
-import { Challenge60sGame } from './games/challenge_60s';
-import { CrissCrossGame } from './games/criss_cross';
-import { TyphoonGame } from './games/typhoon';
-import { KatakanaBreakerGame } from './games/katakana_breaker';
-import { TownModelInspector } from './games/town_navigator/TownModelInspector';
-import { TownNavigatorHub } from './games/town_navigator/TownNavigatorHub';
-import { SoloGetDirections } from './games/town_navigator/SoloGetDirections';
-import { SoloGiveDirections } from './games/town_navigator/SoloGiveDirections';
-import { PairCoopDirections } from './games/town_navigator/PairCoopDirections';
-import { DreamTownContainer } from './games/dream_town/DreamTownContainer';
-import { MysteryPencilCaseGame } from './games/mystery_pencil_case';
-import { EigoStepGame } from './games/eigo_step';
-import { MonsterMakerGame } from './games/monster_maker';
-import { JankenWorksheetStudio } from './games/janken_worksheet';
-import { ProfileStudioHost } from './games/profile_studio/ProfileStudioHost';
+import { Sparkles, RefreshCw, Star } from 'lucide-react';
 import { TeacherPinGate } from './components/shell/TeacherPinGate';
-import { ClassroomReportsHub } from './components/teacher/ClassroomReportsHub';
-import { QRGuideStepPreview } from './components/student/QRGuideStepPreview';
 import { ensureAnonymousAuth } from './services/firebase';
 import { initMobileFullscreenOnFirstTouch } from './utils/mobileFullscreen';
+
+const StudentDrawModal = React.lazy(() =>
+  import('./components/common/StudentDrawModal').then((m) => ({ default: m.StudentDrawModal }))
+);
+const DiceModal = React.lazy(() =>
+  import('./components/common/DiceModal').then((m) => ({ default: m.DiceModal }))
+);
+const DailyRoutineModal = React.lazy(() =>
+  import('./components/common/DailyRoutineModal').then((m) => ({ default: m.DailyRoutineModal }))
+);
+const WordFilterModal = React.lazy(() =>
+  import('./components/shell/WordFilterModal').then((m) => ({ default: m.WordFilterModal }))
+);
+const QuizStudentContainer = React.lazy(() =>
+  import('./games/quiz/student/QuizStudentContainer').then((m) => ({ default: m.QuizStudentContainer }))
+);
+
+// Lazy-loaded Teacher Hub, 3D engines (Three.js / Rapier), Reports, and Solo Games
+// Keeps initial student iPad bundle ultra-light for instant school Wi-Fi login!
+const PictureDictionaryBrowser = React.lazy(() =>
+  import('./components/dictionary/PictureDictionaryBrowser').then((m) => ({ default: m.PictureDictionaryBrowser }))
+);
+const AlphabetComparisonStudio = React.lazy(() =>
+  import('./components/alphabet/AlphabetComparisonStudio').then((m) => ({ default: m.AlphabetComparisonStudio }))
+);
+const ClassroomReportsHub = React.lazy(() =>
+  import('./components/teacher/ClassroomReportsHub').then((m) => ({ default: m.ClassroomReportsHub }))
+);
+const QRGuideStepPreview = React.lazy(() =>
+  import('./components/student/QRGuideStepPreview').then((m) => ({ default: m.QRGuideStepPreview }))
+);
+const QuizHostContainer = React.lazy(() =>
+  import('./games/quiz/host/QuizHostContainer').then((m) => ({ default: m.QuizHostContainer }))
+);
+const AnticipationHostContainer = React.lazy(() =>
+  import('./games/anticipation').then((m) => ({ default: m.AnticipationHostContainer }))
+);
+const AnticipationSoloContainer = React.lazy(() =>
+  import('./games/anticipation').then((m) => ({ default: m.AnticipationSoloContainer }))
+);
+const ParfaitPizzaHostContainer = React.lazy(() =>
+  import('./games/parfait_pizza').then((m) => ({ default: m.ParfaitPizzaHostContainer }))
+);
+const ParfaitPizzaStudentContainer = React.lazy(() =>
+  import('./games/parfait_pizza').then((m) => ({ default: m.ParfaitPizzaStudentContainer }))
+);
+const WhatsMissingGame = React.lazy(() =>
+  import('./games/missing').then((m) => ({ default: m.WhatsMissingGame }))
+);
+const ConcentrationGame = React.lazy(() =>
+  import('./games/concentration').then((m) => ({ default: m.ConcentrationGame }))
+);
+const ThreeHintsGame = React.lazy(() =>
+  import('./games/three_hints').then((m) => ({ default: m.ThreeHintsGame }))
+);
+const SpeedFlashGame = React.lazy(() =>
+  import('./games/speed_flash').then((m) => ({ default: m.SpeedFlashGame }))
+);
+const PixelRevealGame = React.lazy(() =>
+  import('./games/pixel_reveal').then((m) => ({ default: m.PixelRevealGame }))
+);
+const KeywordGame = React.lazy(() =>
+  import('./games/keyword').then((m) => ({ default: m.KeywordGame }))
+);
+const LiveBingoGame = React.lazy(() =>
+  import('./games/bingo').then((m) => ({ default: m.LiveBingoGame }))
+);
+const TimebombGame = React.lazy(() =>
+  import('./games/timebomb').then((m) => ({ default: m.TimebombGame }))
+);
+const ClockMasterGame = React.lazy(() =>
+  import('./games/clock/ClockMasterGame').then((m) => ({ default: m.ClockMasterGame }))
+);
+const Challenge60sGame = React.lazy(() =>
+  import('./games/challenge_60s').then((m) => ({ default: m.Challenge60sGame }))
+);
+const CrissCrossGame = React.lazy(() =>
+  import('./games/criss_cross').then((m) => ({ default: m.CrissCrossGame }))
+);
+const TyphoonGame = React.lazy(() =>
+  import('./games/typhoon').then((m) => ({ default: m.TyphoonGame }))
+);
+const KatakanaBreakerGame = React.lazy(() =>
+  import('./games/katakana_breaker').then((m) => ({ default: m.KatakanaBreakerGame }))
+);
+const TownModelInspector = React.lazy(() =>
+  import('./games/town_navigator/TownModelInspector').then((m) => ({ default: m.TownModelInspector }))
+);
+const TownNavigatorHub = React.lazy(() =>
+  import('./games/town_navigator/TownNavigatorHub').then((m) => ({ default: m.TownNavigatorHub }))
+);
+const SoloGetDirections = React.lazy(() =>
+  import('./games/town_navigator/SoloGetDirections').then((m) => ({ default: m.SoloGetDirections }))
+);
+const SoloGiveDirections = React.lazy(() =>
+  import('./games/town_navigator/SoloGiveDirections').then((m) => ({ default: m.SoloGiveDirections }))
+);
+const PairCoopDirections = React.lazy(() =>
+  import('./games/town_navigator/PairCoopDirections').then((m) => ({ default: m.PairCoopDirections }))
+);
+const DreamTownContainer = React.lazy(() =>
+  import('./games/dream_town/DreamTownContainer').then((m) => ({ default: m.DreamTownContainer }))
+);
+const MysteryPencilCaseGame = React.lazy(() =>
+  import('./games/mystery_pencil_case').then((m) => ({ default: m.MysteryPencilCaseGame }))
+);
+const EigoStepGame = React.lazy(() =>
+  import('./games/eigo_step').then((m) => ({ default: m.EigoStepGame }))
+);
+const MonsterMakerGame = React.lazy(() =>
+  import('./games/monster_maker').then((m) => ({ default: m.MonsterMakerGame }))
+);
+const JankenWorksheetStudio = React.lazy(() =>
+  import('./games/janken_worksheet').then((m) => ({ default: m.JankenWorksheetStudio }))
+);
+const ProfileStudioHost = React.lazy(() =>
+  import('./games/profile_studio/ProfileStudioHost').then((m) => ({ default: m.ProfileStudioHost }))
+);
 
 export const App: React.FC = () => {
   const qrGuideStep = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('qrGuideStep') : null;
   if (qrGuideStep) {
-    return <QRGuideStepPreview step={parseInt(qrGuideStep, 10)} />;
+    return (
+      <Suspense fallback={null}>
+        <QRGuideStepPreview step={parseInt(qrGuideStep, 10)} />
+      </Suspense>
+    );
   }
-  const { userRole, isTeacherUnlocked, activeView, activeGameId, activeGrade, exitToHub, launchGame, pinnedGameIds, isContestantMode, setIsContestantMode } = useClassroom();
-  const { isLoading, gradeWords } = useVocabulary();
+  const {
+    userRole,
+    isTeacherUnlocked,
+    activeView,
+    activeGameId,
+    activeGrade,
+    exitToHub,
+    launchGame,
+    pinnedGameIds,
+    isContestantMode,
+    setIsContestantMode,
+    isPickerModalOpen,
+    isDiceModalOpen,
+    isRoutineModalOpen,
+  } = useClassroom();
+  const { isLoading, gradeWords, isWordFilterModalOpen } = useVocabulary();
   const { t } = useLanguage();
   const [activeGameExitHandler, setActiveGameExitHandler] = useState<(() => void) | null>(null);
   const [hostQuizStep, setHostQuizStep] = useState<string>('SETUP');
@@ -245,7 +345,12 @@ export const App: React.FC = () => {
     }
   });
 
-  if (isLoading && !isDirectStudentJoin) {
+  const isStudentPortalFastBoot =
+    !isTeacherRoute &&
+    (userRole === 'STUDENT' || !isTeacherUnlocked) &&
+    activeView === 'HUB';
+
+  if (isLoading && !isDirectStudentJoin && !isStudentPortalFastBoot) {
     return (
       <div className="min-h-dvh bg-slate-900 flex flex-col items-center justify-center p-6 text-white text-center">
         <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center mb-6 shadow-xl animate-bounce">
@@ -593,18 +698,9 @@ export const App: React.FC = () => {
     }
 
     // Active Student Portal View (Default for students or when teacher mode is locked)
+    // Keep a single stable wrapper tree so cleaning ?pin= from window.location.search never unmounts StudentPortal mid-join!
+    // QuizStudentContainer renders inside its own `fixed inset-0 z-50` overlay whenever a live quiz is active.
     if (userRole === 'STUDENT' || !isTeacherUnlocked) {
-      const isStudentInActiveQuiz = typeof window !== 'undefined' && (
-        !!sessionStorage.getItem('activeQuizRoomCode') ||
-        new URLSearchParams(window.location.search).has('pin')
-      );
-      if (isStudentInActiveQuiz) {
-        return (
-          <main className="fixed inset-0 z-50 w-screen h-dvh overflow-hidden bg-slate-950">
-            <StudentPortal />
-          </main>
-        );
-      }
       return (
         <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 flex flex-col">
           <Header />
@@ -724,13 +820,40 @@ export const App: React.FC = () => {
     );
   };
 
+  const routeFallback = (
+    <div className="min-h-dvh bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+      <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-3" />
+      <p className="text-sm font-black text-slate-700 dark:text-slate-200">
+        {t('Loading activity...', 'アクティビティをよみこみ中...')}
+      </p>
+    </div>
+  );
+
   return (
     <>
-      {renderContent()}
-      <WordFilterModal />
-      <StudentDrawModal />
-      <DiceModal />
-      <DailyRoutineModal />
+      <Suspense fallback={routeFallback}>
+        {renderContent()}
+      </Suspense>
+      {isWordFilterModalOpen && (
+        <Suspense fallback={null}>
+          <WordFilterModal />
+        </Suspense>
+      )}
+      {isPickerModalOpen && (
+        <Suspense fallback={null}>
+          <StudentDrawModal />
+        </Suspense>
+      )}
+      {isDiceModalOpen && (
+        <Suspense fallback={null}>
+          <DiceModal />
+        </Suspense>
+      )}
+      {isRoutineModalOpen && (
+        <Suspense fallback={null}>
+          <DailyRoutineModal />
+        </Suspense>
+      )}
     </>
   );
 };

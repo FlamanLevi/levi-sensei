@@ -622,7 +622,12 @@ export function useQuizRoom(
         const teacherRoomSummary = {
           code,
           gamePlayType: settings.gamePlayType || 'KAHOOT',
+          mode: effectiveMode,
+          teamAssignment: settings.teamAssignment || 'AUTO_BALANCE',
+          grade,
           unit,
+          ...(settings.sprintSettings?.sprintMode ? { sprintMode: settings.sprintSettings.sprintMode } : {}),
+          ...(settings.sprintSettings?.targetLaps3D ? { targetLaps3D: settings.sprintSettings.targetLaps3D } : {}),
           isTeacher: true,
           updatedAt: getServerTime()
         };
@@ -1684,10 +1689,16 @@ export function useQuizRoom(
       }
 
       if (nextSchoolId && nextClassId && nextClassId !== 'TEST' && !nextIsTestGame && !currentRoom?.isStudentHost) {
+        const nextSprint = updatedSettings?.sprintSettings ?? currentRoom?.sprintSettings;
         const teacherRoomSummary = {
           code: roomCode,
           gamePlayType: resolvedGamePlayType,
+          mode: updatedSettings?.gameMode ?? currentRoom?.mode ?? 'INDIVIDUAL',
+          teamAssignment: updatedSettings?.teamAssignment ?? currentRoom?.teamAssignment ?? 'AUTO_BALANCE',
+          grade: updatedSettings?.grade ?? currentRoom?.grade ?? '',
           unit: updatedSettings?.unit ?? currentRoom?.unit ?? '',
+          ...(nextSprint?.sprintMode ? { sprintMode: nextSprint.sprintMode } : {}),
+          ...(nextSprint?.targetLaps3D ? { targetLaps3D: nextSprint.targetLaps3D } : {}),
           isTeacher: true,
           updatedAt: serverNow
         };
@@ -1816,7 +1827,12 @@ export function useQuizRoom(
   ): Promise<{ success: boolean; playerId?: string; error?: string }> => {
     try {
       const playerId = await ensureAnonymousAuth();
-      const roomData = await safeGet<QuizRoomState>(`rooms/${code}`);
+      // Reuse already-hydrated WebSocket room state when available to avoid downloading the entire room twice across 35 iPads!
+      const cachedRoom = roomRef.current;
+      const roomData =
+        cachedRoom && cachedRoom.code === code && cachedRoom.status && cachedRoom.status !== 'CLOSED'
+          ? cachedRoom
+          : await safeGet<QuizRoomState>(`rooms/${code}`);
       if (!roomData) {
         return { success: false, error: 'ROOM_NOT_FOUND' };
       }
@@ -1828,10 +1844,11 @@ export function useQuizRoom(
       const existingPlayer = roomData.players?.[playerId];
       const playerPath = `rooms/${code}/players/${playerId}`;
 
-      // Purge any stale ghost player from the exact same seat/iPad reconnecting under a new anonymous UID
+      // Purge any stale ghost player from the exact same seat/iPad reconnecting under a new anonymous UID (in parallel)
       const cleanNick = nickname.trim().toLowerCase();
       const hasAtt = attendanceNumber !== undefined && attendanceNumber !== null;
       if (roomData.players) {
+        const cleanupPromises: Promise<any>[] = [];
         for (const [otherId, otherP] of Object.entries(roomData.players)) {
           if (otherId === playerId) continue;
 
@@ -1843,9 +1860,12 @@ export function useQuizRoom(
           const isDifferentSeat = hasAtt && otherHasAtt && otherP.attendanceNumber !== attendanceNumber;
 
           if (isSameSeat || (isSameNick && !isDifferentSeat)) {
-            await safeRemove(`rooms/${code}/players/${otherId}`).catch(() => {});
-            await safeRemove(`roomPlayers/${code}/${otherId}`).catch(() => {});
+            cleanupPromises.push(safeRemove(`rooms/${code}/players/${otherId}`).catch(() => {}));
+            cleanupPromises.push(safeRemove(`roomPlayers/${code}/${otherId}`).catch(() => {}));
           }
+        }
+        if (cleanupPromises.length > 0) {
+          await Promise.all(cleanupPromises);
         }
       }
 

@@ -17,7 +17,7 @@ import { verifyTeacherPin } from '@/context/ClassroomContext';
 import { EditProfileModal } from '@/components/student/EditProfileModal';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { getShopItemById } from '@/services/shopCatalog';
-import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
+import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
 
 interface QuizStudentGameOverProps {
   player: QuizPlayer;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { QuizRoomState, QuizQuestion, QuizPlayer, TeamId, RAINBOW_TEAM_ORDER } from '../types';
 import { advanceTamaireThrowStep, TamaireThrowActionStep } from '../core/quizEngine';
 import { KART_THEME_LIST } from '@/games/suzuka_grand_prix/kartPresets';
-import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
+import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
 import { ensureAnonymousAuth } from '@/services/firebase';
 import { safeSet, safeUpdate, safeTransaction, getServerTime } from '@/services/rtdbSafe';
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useQuizRoom } from '../useQuizRoom';
 import { getServerTime, safeGet } from '@/services/rtdbSafe';
 import { TeamId, QuizQuestion, QuizResponse } from '../types';
@@ -7,16 +7,29 @@ import { QuizStudentLobby } from './QuizStudentLobby';
 import { QuizStudentQuestion } from './QuizStudentQuestion';
 import { QuizStudentFeedback } from './QuizStudentFeedback';
 import { QuizStudentGameOver } from './QuizStudentGameOver';
-import { QuizStudentGrandPrix3D } from './QuizStudentGrandPrix3D';
-import { QuizStudentTugOfWar } from './QuizStudentTugOfWar';
-import { QuizStudentTamaire } from './QuizStudentTamaire';
-import { AnticipationStudentContainer } from '@/games/anticipation';
-import { TownNavigatorStudentContainer } from '@/games/town_navigator/TownNavigatorStudentContainer';
-import { ParfaitPizzaStudentContainer } from '@/games/parfait_pizza';
 import { Trophy, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { soundEffects } from '@/services/soundEffects';
 import { personalizeQuestion } from '../optionOrder';
+
+const QuizStudentGrandPrix3D = React.lazy(() =>
+  import('./QuizStudentGrandPrix3D').then((m) => ({ default: m.QuizStudentGrandPrix3D }))
+);
+const QuizStudentTugOfWar = React.lazy(() =>
+  import('./QuizStudentTugOfWar').then((m) => ({ default: m.QuizStudentTugOfWar }))
+);
+const QuizStudentTamaire = React.lazy(() =>
+  import('./QuizStudentTamaire').then((m) => ({ default: m.QuizStudentTamaire }))
+);
+const AnticipationStudentContainer = React.lazy(() =>
+  import('@/games/anticipation').then((m) => ({ default: m.AnticipationStudentContainer }))
+);
+const TownNavigatorStudentContainer = React.lazy(() =>
+  import('@/games/town_navigator/TownNavigatorStudentContainer').then((m) => ({ default: m.TownNavigatorStudentContainer }))
+);
+const ParfaitPizzaStudentContainer = React.lazy(() =>
+  import('@/games/parfait_pizza').then((m) => ({ default: m.ParfaitPizzaStudentContainer }))
+);
 
 interface QuizStudentContainerProps {
   initialPin?: string;
@@ -322,6 +335,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
       <div className="min-h-dvh w-full bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-start sm:justify-center p-3 sm:p-4 md:p-6 overflow-y-auto overscroll-contain">
         <QuizStudentJoin
           initialPin={initialPin || pin || ''}
+          existingRoom={room}
           onJoin={handleJoin}
           onCancel={onExit}
           loading={loading}
@@ -417,6 +431,17 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
   const is3DGrandPrixMode =
     room.gamePlayType === 'GRAND_PRIX_3D' || room.gamePlayType === 'SPRINT_RACE';
 
+  const lazyModeFallback = (
+    <div className="w-full h-full flex items-center justify-center p-6 text-center select-none">
+      <div className="bg-white/95 dark:bg-slate-900/95 rounded-3xl p-6 shadow-2xl border-2 border-indigo-300 dark:border-indigo-800 flex items-center gap-3">
+        <div className="w-6 h-6 rounded-full border-3 border-emerald-500 border-t-transparent animate-spin shrink-0" />
+        <span className="text-sm font-black text-slate-800 dark:text-white">
+          {t('Loading game stage...', 'ゲーム画面をよみこみ中...')}
+        </span>
+      </div>
+    </div>
+  );
+
   return (
     <div className={`w-full bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center ${
       room.status === 'GRAND_PRIX_3D' ||
@@ -433,18 +458,20 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
       {is3DGrandPrixMode &&
         (room.status === 'LOBBY' || room.status === 'GRAND_PRIX_3D' || room.status === 'SPRINT_RACE') &&
         studentQuestions.length > 0 && (
-        <QuizStudentGrandPrix3D
-          key={`gp3d-student-session-${room.code || 'GP3D'}`}
-          player={currentPlayer}
-          allPlayers={room.players || {}}
-          questions={studentQuestions}
-          sprintSettings={room.sprintSettings}
-          raceStartTime={room.raceStartTime || 0}
-          raceFinishGraceStartTime={room.raceFinishGraceStartTime}
-          isLobby={room.status === 'LOBBY'}
-          onAnswer={handleArcadeAnswer}
-          onLeave={handleLeave}
-        />
+        <Suspense fallback={room.status === 'LOBBY' ? null : lazyModeFallback}>
+          <QuizStudentGrandPrix3D
+            key={`gp3d-student-session-${room.code || 'GP3D'}`}
+            player={currentPlayer}
+            allPlayers={room.players || {}}
+            questions={studentQuestions}
+            sprintSettings={room.sprintSettings}
+            raceStartTime={room.raceStartTime || 0}
+            raceFinishGraceStartTime={room.raceFinishGraceStartTime}
+            isLobby={room.status === 'LOBBY'}
+            onAnswer={handleArcadeAnswer}
+            onLeave={handleLeave}
+          />
+        </Suspense>
       )}
 
       {/* 1. Lobby Waiting */}
@@ -470,67 +497,77 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
 
       {/* 2a. Tug of War Mode (Strategy Adapter) */}
       {room.status === 'TUG_OF_WAR' && studentQuestions.length > 0 && (
-        <QuizStudentTugOfWar
-          key={`tug-${room.tugOfWarRound || 1}-${room.tugOfWarStartTime || 'active'}`}
-          player={currentPlayer}
-          questions={studentQuestions}
-          raceStartTime={room.tugOfWarStartTime || room.raceStartTime || 0}
-          tugOfWarSettings={room.tugOfWarSettings}
-          tugOfWarFinished={room.tugOfWarFinished}
-          onAnswer={handleArcadeAnswer}
-          onLeave={handleLeave}
-        />
+        <Suspense fallback={lazyModeFallback}>
+          <QuizStudentTugOfWar
+            key={`tug-${room.tugOfWarRound || 1}-${room.tugOfWarStartTime || 'active'}`}
+            player={currentPlayer}
+            questions={studentQuestions}
+            raceStartTime={room.tugOfWarStartTime || room.raceStartTime || 0}
+            tugOfWarSettings={room.tugOfWarSettings}
+            tugOfWarFinished={room.tugOfWarFinished}
+            onAnswer={handleArcadeAnswer}
+            onLeave={handleLeave}
+          />
+        </Suspense>
       )}
 
       {/* 2c. Undokai Bean Bag Toss (Tamaire) Mode (Strategy Adapter) */}
       {(room.status === 'TAMAIRE' || room.status === 'VOLLEYBALL') && studentQuestions.length > 0 && (
-        <QuizStudentTamaire
-          key={`tamaire-${room.tamaireStartTime || room.volleyballStartTime || 'active'}`}
-          player={currentPlayer}
-          questions={studentQuestions}
-          raceStartTime={room.tamaireStartTime || room.volleyballStartTime || room.raceStartTime || 0}
-          tamaireSettings={room.tamaireSettings || room.volleyballSettings}
-          volleyballSettings={room.volleyballSettings}
-          tamaireFinished={room.tamaireFinished ?? room.volleyballFinished}
-          volleyballFinished={room.volleyballFinished}
-          tamaireLiveState={room.tamaireLiveState || room.volleyballLiveState}
-          volleyballLiveState={room.volleyballLiveState}
-          redScore={(room.tamaireLiveState || room.volleyballLiveState)?.redScore}
-          whiteScore={(room.tamaireLiveState || room.volleyballLiveState)?.whiteScore}
-          studentRoster={tamaireStudentRoster}
-          onAnswer={handleArcadeAnswer}
-          onLeave={handleLeave}
-        />
+        <Suspense fallback={lazyModeFallback}>
+          <QuizStudentTamaire
+            key={`tamaire-${room.tamaireStartTime || room.volleyballStartTime || 'active'}`}
+            player={currentPlayer}
+            questions={studentQuestions}
+            raceStartTime={room.tamaireStartTime || room.volleyballStartTime || room.raceStartTime || 0}
+            tamaireSettings={room.tamaireSettings || room.volleyballSettings}
+            volleyballSettings={room.volleyballSettings}
+            tamaireFinished={room.tamaireFinished ?? room.volleyballFinished}
+            volleyballFinished={room.volleyballFinished}
+            tamaireLiveState={room.tamaireLiveState || room.volleyballLiveState}
+            volleyballLiveState={room.volleyballLiveState}
+            redScore={(room.tamaireLiveState || room.volleyballLiveState)?.redScore}
+            whiteScore={(room.tamaireLiveState || room.volleyballLiveState)?.whiteScore}
+            studentRoster={tamaireStudentRoster}
+            onAnswer={handleArcadeAnswer}
+            onLeave={handleLeave}
+          />
+        </Suspense>
       )}
 
       {/* 2c2. Anticipation Sketch & Board Mode */}
       {room.status === 'ANTICIPATION' && (
-        <AnticipationStudentContainer
-          room={room}
-          player={currentPlayer}
-          playerId={playerId}
-          onLeave={handleLeave}
-        />
+        <Suspense fallback={lazyModeFallback}>
+          <AnticipationStudentContainer
+            room={room}
+            player={currentPlayer}
+            playerId={playerId}
+            onLeave={handleLeave}
+          />
+        </Suspense>
       )}
 
       {/* 2c3. 3D Town Navigator Directions Race Mode */}
       {room.status === 'TOWN_NAVIGATOR' && pin && playerId && (
-        <TownNavigatorStudentContainer
-          roomCode={pin}
-          playerId={playerId}
-          nickname={currentPlayer?.nickname || 'Student'}
-          onExit={handleLeave}
-        />
+        <Suspense fallback={lazyModeFallback}>
+          <TownNavigatorStudentContainer
+            roomCode={pin}
+            playerId={playerId}
+            nickname={currentPlayer?.nickname || 'Student'}
+            onExit={handleLeave}
+          />
+        </Suspense>
       )}
 
       {/* 2c4. 3D Parfait & Pizza Studio Mode */}
       {room.status === 'PARFAIT_PIZZA' && (
-        <ParfaitPizzaStudentContainer
-          room={room}
-          player={currentPlayer}
-          playerId={playerId}
-          onLeave={handleLeave}
-        />
+        <Suspense fallback={lazyModeFallback}>
+          <ParfaitPizzaStudentContainer
+            room={room}
+            player={currentPlayer}
+            playerId={playerId}
+            onLeave={handleLeave}
+          />
+        </Suspense>
       )}
 
       {/* 2d. Sprint/3D/Tug/Tamaire Loading Fallback */}

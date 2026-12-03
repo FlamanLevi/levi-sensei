@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Volume2, VolumeX, Maximize, Minimize, Sparkles, Sun, Moon, Lock, KeyRound, Radio, Printer, ChevronDown, FileSpreadsheet, SlidersHorizontal } from 'lucide-react';
 import { useAudio } from '../../context/AudioContext';
@@ -7,11 +7,18 @@ import { useVocabulary } from '../../context/VocabularyContext';
 import { useLanguage, LanguageToggle } from '../../context/LanguageContext';
 import { SchoolClassSwitcher } from './SchoolClassSwitcher';
 import { TeacherProfileSwitcher } from './TeacherProfileSwitcher';
-import { ActiveRoomsModal } from './ActiveRoomsModal';
-import { ClassroomRosterManagerModal } from '../teacher/ClassroomRosterManagerModal';
-import { BingoPrintModal } from '../../games/bingo/BingoPrintModal';
 import { resolveCardImage } from '../../utils/cardUtils';
 import { safeSubscribe } from '@/services/rtdbSafe';
+
+const ActiveRoomsModal = React.lazy(() =>
+  import('./ActiveRoomsModal').then((m) => ({ default: m.ActiveRoomsModal }))
+);
+const ClassroomRosterManagerModal = React.lazy(() =>
+  import('../teacher/ClassroomRosterManagerModal').then((m) => ({ default: m.ClassroomRosterManagerModal }))
+);
+const BingoPrintModal = React.lazy(() =>
+  import('../../games/bingo/BingoPrintModal').then((m) => ({ default: m.BingoPrintModal }))
+);
 
 export const Header: React.FC = () => {
   const { isMuted, toggleMute, playPop } = useAudio();
@@ -555,16 +562,24 @@ export const Header: React.FC = () => {
         </div>
       )}
       {/* Active Rooms Manager Modal */}
-      <ActiveRoomsModal
-        isOpen={isRoomsModalOpen}
-        onClose={() => setIsRoomsModalOpen(false)}
-      />
+      {isRoomsModalOpen && (
+        <Suspense fallback={null}>
+          <ActiveRoomsModal
+            isOpen={isRoomsModalOpen}
+            onClose={() => setIsRoomsModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Classroom Roster & Profile Manager Modal */}
-      <ClassroomRosterManagerModal
-        isOpen={isRosterModalOpen}
-        onClose={() => setIsRosterModalOpen(false)}
-      />
+      {isRosterModalOpen && (
+        <Suspense fallback={null}>
+          <ClassroomRosterManagerModal
+            isOpen={isRosterModalOpen}
+            onClose={() => setIsRosterModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Portal Print Menu Popover (Prevents clipping inside Row 2 overflow-x-auto) */}
       {isPrintMenuOpen && typeof document !== 'undefined' && createPortal(
@@ -676,12 +691,14 @@ export const Header: React.FC = () => {
 
       {/* Portal Bingo Card Printer Modal */}
       {isBingoPrintOpen && typeof document !== 'undefined' && createPortal(
-        <BingoPrintModal
-          words={bingoWords}
-          grade={activeGrade}
-          unitName={bingoUnitLabel}
-          onClose={() => setIsBingoPrintOpen(false)}
-        />,
+        <Suspense fallback={null}>
+          <BingoPrintModal
+            words={bingoWords}
+            grade={activeGrade}
+            unitName={bingoUnitLabel}
+            onClose={() => setIsBingoPrintOpen(false)}
+          />
+        </Suspense>,
         document.body
       )}
     </header>

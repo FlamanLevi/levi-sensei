@@ -13,6 +13,7 @@ import { Sparkles, Dices, ArrowLeft, ArrowRight, UserCheck, Hash, Check, Users, 
 
 interface QuizStudentJoinProps {
   initialPin?: string;
+  existingRoom?: QuizRoomState | null;
   onJoin: (code: string, nickname: string, teamId?: TeamId, attendanceNumber?: number) => Promise<void>;
   onCancel: () => void;
   loading: boolean;
@@ -21,6 +22,7 @@ interface QuizStudentJoinProps {
 
 export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
   initialPin = '',
+  existingRoom = null,
   onJoin,
   onCancel,
   loading,
@@ -41,9 +43,14 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
     }
     return '';
   });
-  const [roomInfo, setRoomInfo] = useState<QuizRoomState | null>(null);
+  const [subscribedRoomInfo, setSubscribedRoomInfo] = useState<QuizRoomState | null>(null);
   const [selectedTeam, setSelectedTeam] = useState<TeamId | 'RANDOM'>('RANDOM');
   const hasAutoJoinedRef = React.useRef<boolean>(false);
+  const [autoJoinTimedOut, setAutoJoinTimedOut] = useState<boolean>(false);
+
+  // Reuse parent container's live room subscription when PIN matches to avoid double-downloading the entire room!
+  const isParentTrackingPin = Boolean(initialPin && pin === initialPin && existingRoom && existingRoom.code === pin);
+  const roomInfo = isParentTrackingPin ? existingRoom : subscribedRoomInfo;
 
   // Teacher Seat 00 Pin Gate State
   const [isTeacherPinModalOpen, setIsTeacherPinModalOpen] = useState(false);
@@ -54,30 +61,45 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
   const roomGradeNum = roomInfo?.grade?.startsWith('ES_G') ? parseInt(roomInfo.grade.replace('ES_G', ''), 10) : undefined;
   const isHigherGradeRoom = Boolean(studentGradeNum && roomGradeNum && studentGradeNum < roomGradeNum);
 
-  // Auto-join immediately if initialPin (e.g. from QR scan) is present and device has a saved profile
-  // Wait for roomInfo so STUDENT_CHOICE team rooms let the student pick their team first.
+  const isAutoJoinEligible = Boolean(
+    initialPin &&
+    initialPin.length === 4 &&
+    pin === initialPin &&
+    savedProfile?.nickname &&
+    !showManualOverride &&
+    !error
+  );
+
+  // Guard against mistyped PINs where roomInfo stays null
   useEffect(() => {
-    if (!initialPin || initialPin.length !== 4 || !savedProfile?.nickname || hasAutoJoinedRef.current || loading || error) return;
+    if (!isAutoJoinEligible || roomInfo) {
+      setAutoJoinTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => setAutoJoinTimedOut(true), 2500);
+    return () => clearTimeout(timer);
+  }, [isAutoJoinEligible, roomInfo]);
+
+  // Auto-join immediately (0ms delay) once roomInfo hydrates, unless STUDENT_CHOICE team room needs a pick first
+  useEffect(() => {
+    if (!isAutoJoinEligible || hasAutoJoinedRef.current || loading) return;
     if (!roomInfo) return;
     if (roomInfo.mode === 'TEAM' && roomInfo.teamAssignment === 'STUDENT_CHOICE') return;
     hasAutoJoinedRef.current = true;
-    const timer = setTimeout(() => {
-      onJoin(initialPin, savedProfile.nickname, selectedTeam === 'RANDOM' ? undefined : selectedTeam, savedProfile.attendanceNumber);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [initialPin, savedProfile, roomInfo, onJoin, loading, error, selectedTeam]);
+    void onJoin(initialPin, savedProfile!.nickname, selectedTeam === 'RANDOM' ? undefined : selectedTeam, savedProfile!.attendanceNumber);
+  }, [isAutoJoinEligible, initialPin, savedProfile, roomInfo, onJoin, loading, selectedTeam]);
 
-  // Listen to room state when 4-digit PIN is entered
+  // Listen to room state ONLY when parent is NOT already tracking this 4-digit PIN
   useEffect(() => {
-    if (pin.length === 4) {
+    if (pin.length === 4 && !(initialPin && pin === initialPin)) {
       const unsub = safeSubscribe<QuizRoomState>(`rooms/${pin}`, (data) => {
-        setRoomInfo(data);
+        setSubscribedRoomInfo(data);
       });
       return () => unsub();
-    } else {
-      setRoomInfo(null);
+    } else if (pin.length !== 4) {
+      setSubscribedRoomInfo(null);
     }
-  }, [pin]);
+  }, [pin, initialPin]);
 
   // Generate random nickname from presets
   const handlePickRandomName = () => {
@@ -195,6 +217,45 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
         })();
     await onJoin(pin, nickname.trim(), selectedTeam === 'RANDOM' ? undefined : selectedTeam, parsedNum);
   };
+
+  const isWaitingForAutoJoin =
+    isAutoJoinEligible &&
+    !(roomInfo && roomInfo.mode === 'TEAM' && roomInfo.teamAssignment === 'STUDENT_CHOICE') &&
+    (hasAutoJoinedRef.current || loading || (!roomInfo && !autoJoinTimedOut));
+
+  if (isWaitingForAutoJoin && savedProfile) {
+    return (
+      <div className="w-full max-w-md mx-auto p-5 select-none animate-in fade-in duration-150">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl border-4 border-emerald-400 dark:border-emerald-600 text-center space-y-4">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-tr from-emerald-500 to-teal-500 text-white flex items-center justify-center text-3xl shadow-lg animate-bounce">
+            {savedProfile.avatar || '🏎️'}
+          </div>
+          <div>
+            <span className="inline-block px-3 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-mono font-black text-xs mb-1.5">
+              ROOM #{initialPin}
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+              {t('Entering Lobby...', 'ロビーに入室中...')}
+            </h2>
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
+              {savedProfile.classId} #{savedProfile.attendanceNumber === 0 ? '00' : savedProfile.attendanceNumber} {savedProfile.nickname}
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2 text-xs font-black text-emerald-600 dark:text-emerald-400">
+            <div className="w-4 h-4 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+            <span>{t('Connecting right in...', 'すぐにつながるよ！')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline cursor-pointer pt-1"
+          >
+            {t('Cancel', 'もどる')}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-4xl mx-auto p-3 sm:p-5 md:p-6 select-none animate-in fade-in duration-200">

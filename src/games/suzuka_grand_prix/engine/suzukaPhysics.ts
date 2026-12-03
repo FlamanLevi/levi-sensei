@@ -3,6 +3,9 @@
  * Tested deterministically via `node:test` (`suzukaPhysics.test.ts`).
  */
 
+/** Standard Suzuka 3D Circuit World Length in meters (4010.31 SVG units * 0.64 scale = 2,566.6m) */
+export const SUZUKA_CIRCUIT_LENGTH_METERS = 2566.6;
+
 export interface PhysicsStepInput {
   currentSpeedKmh: number;
   currentMomentumKmh: number;

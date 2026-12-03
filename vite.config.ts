@@ -139,7 +139,19 @@ export default defineConfig({
     }
   },
   build: {
-    emptyOutDir: false
+    emptyOutDir: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('@dimforge/rapier3d')) return 'vendor-rapier';
+            if (id.includes('/three/')) return 'vendor-three';
+            if (id.includes('/firebase/') || id.includes('@firebase/')) return 'vendor-firebase';
+            if (id.includes('/react/') || id.includes('/react-dom/')) return 'vendor-react';
+          }
+        }
+      }
+    }
   },
   preview: {
     port: 5173,

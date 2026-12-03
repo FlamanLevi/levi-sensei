@@ -45,7 +45,7 @@ import { resolveRacerNumber } from '@/games/suzuka_grand_prix/kartPresets';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { getShopItemById } from '@/services/shopCatalog';
 import { ClassVaultState, subscribeClassVault, getNextTierTarget } from '@/services/classVault';
-import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
+import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
 
 function renderPlayerIdentity(
   player: { nickname?: string; attendanceNumber?: number; id?: string; playerId?: string; avatar?: string; frame?: string; title?: string },

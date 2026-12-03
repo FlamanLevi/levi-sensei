@@ -104,20 +104,96 @@ export async function updateStudentProfileInfo(
   return updatedProfile;
 }
 
+const PROFILE_COOKIE_KEY = 'levi_sensei_profile_ptr';
+const IDB_PROFILE_KEY = 'levi_sensei_student_profile';
+
+interface CompactProfileCookie {
+  s: SchoolId;
+  c: string;
+  n: number;
+  k: string;
+  a?: string;
+  cs?: string;
+  sc?: string;
+}
+
+function readProfileFromCookie(): StudentProfile | null {
+  try {
+    const raw = readCookie(PROFILE_COOKIE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CompactProfileCookie;
+    if (
+      parsed &&
+      (parsed.s === 'futakotamagawa' || parsed.s === 'toyogaoka') &&
+      typeof parsed.c === 'string' &&
+      parsed.c.length > 0 &&
+      typeof parsed.n === 'number' &&
+      parsed.n >= 0
+    ) {
+      return {
+        schoolId: parsed.s,
+        classId: parsed.c,
+        attendanceNumber: parsed.n,
+        nickname: parsed.k || (parsed.n === 0 ? '先生' : `${parsed.n}番`),
+        callsign: parsed.cs || generateDefaultCallsign(parsed.k || '', parsed.n, parsed.c),
+        avatar: parsed.a || getRandomAvatarEmoji(parsed.n),
+        ...(parsed.sc ? { secretCharm: parsed.sc } : {}),
+        xp: 0,
+        level: 1,
+        gold: 0,
+        boundAt: Date.now(),
+      };
+    }
+  } catch {
+    // Ignore malformed cookie
+  }
+  return null;
+}
+
+function writeProfileToCookie(profile: StudentProfile): void {
+  if (profile.isGuest || profile.attendanceNumber < 0) return;
+  try {
+    const compact: CompactProfileCookie = {
+      s: profile.schoolId,
+      c: profile.classId,
+      n: profile.attendanceNumber,
+      k: sanitizeNickname(profile.nickname) || (profile.attendanceNumber === 0 ? '先生' : `${profile.attendanceNumber}番`),
+      a: profile.avatar,
+      cs: profile.callsign,
+      sc: profile.secretCharm,
+    };
+    writeCookie(PROFILE_COOKIE_KEY, JSON.stringify(compact), 365);
+  } catch {
+    // Ignore cookie errors
+  }
+}
+
 /**
- * Read student profile bound to this specific iPad from localStorage
+ * Read student profile bound to this specific iPad from localStorage,
+ * falling back synchronously to the compact first-party cookie if iOS Safari cleared localStorage.
  */
 export function getSavedStudentProfile(): StudentProfile | null {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return null;
-    const profile = JSON.parse(raw) as StudentProfile;
-    if (profile && profile.schoolId && profile.classId && typeof profile.attendanceNumber === 'number') {
-      return profile;
+    if (raw) {
+      const profile = JSON.parse(raw) as StudentProfile;
+      if (profile && profile.schoolId && profile.classId && typeof profile.attendanceNumber === 'number') {
+        return profile;
+      }
     }
   } catch (err) {
     console.error('Error reading saved student profile:', err);
   }
+
+  // Layer 2 synchronous fallback: restore from persistent first-party cookie
+  const fromCookie = readProfileFromCookie();
+  if (fromCookie) {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(fromCookie));
+    } catch {}
+    return fromCookie;
+  }
+
   return null;
 }
 
@@ -146,33 +222,111 @@ export function createGuestStudentProfile(nickname?: string, avatar?: string): S
 }
 
 /**
- * Attempt to restore student profile from Firebase cloud SSO (/users/$uid) if localStorage was cleared
+ * Silently refresh a locally restored student profile's full XP, Gold, avatar, and inventory from Firebase RTDB.
  */
-export async function fetchCloudStudentProfile(): Promise<StudentProfile | null> {
+export async function refreshStudentProfileFromCloud(current: StudentProfile): Promise<StudentProfile | null> {
+  if (!current || current.isGuest || current.attendanceNumber <= 0) return null;
   try {
-    const uid = await ensureAnonymousAuth();
-    if (!uid) return null;
-    const userBinding = await safeGet<{
-      schoolId: SchoolId;
-      classId: string;
-      attendanceNumber: number;
-    }>(`users/${uid}`);
-    if (userBinding && userBinding.schoolId && userBinding.classId && userBinding.attendanceNumber) {
-      const studentPath = `schools/${userBinding.schoolId}/classes/${userBinding.classId}/students/${userBinding.attendanceNumber}`;
-      const profile = await safeGet<StudentProfile>(studentPath);
-      if (profile) {
-        setLocalStudentProfile(profile);
-        return profile;
-      }
+    const studentPath = `schools/${current.schoolId}/classes/${current.classId}/students/${current.attendanceNumber}`;
+    const cloudProfile = await safeGet<StudentProfile>(studentPath);
+    if (cloudProfile && cloudProfile.schoolId && cloudProfile.classId && typeof cloudProfile.attendanceNumber === 'number') {
+      const merged: StudentProfile = {
+        ...current,
+        ...cloudProfile,
+        schoolId: current.schoolId,
+        classId: current.classId,
+        attendanceNumber: current.attendanceNumber,
+      };
+      setLocalStudentProfile(merged);
+      return merged;
     }
-  } catch (err) {
-    console.warn('Error restoring cloud student profile:', err);
+  } catch {
+    // Non-fatal on transient school Wi-Fi hiccups
   }
   return null;
 }
 
 /**
- * Save student profile locally on this iPad
+ * Attempt to restore student profile across IndexedDB, Firebase cloud SSO (/users/$uid),
+ * and class device-token bindings if localStorage & cookies were cleared on iPad.
+ */
+export async function fetchCloudStudentProfile(
+  hintSchoolId?: SchoolId,
+  hintClassId?: string
+): Promise<StudentProfile | null> {
+  // Layer 3: Check persistent IndexedDB backup first (0 network latency)
+  try {
+    const idbRaw = await idbGet(IDB_PROFILE_KEY);
+    if (idbRaw) {
+      const idbProf = JSON.parse(idbRaw) as StudentProfile;
+      if (idbProf && idbProf.schoolId && idbProf.classId && typeof idbProf.attendanceNumber === 'number' && !idbProf.isGuest) {
+        setLocalStudentProfile(idbProf);
+        // Kick off silent cloud refresh without blocking restore
+        refreshStudentProfileFromCloud(idbProf).catch(() => {});
+        return idbProf;
+      }
+    }
+  } catch {
+    // Continue to cloud restore
+  }
+
+  // Layer 4: Firebase Anonymous Auth SSO (/users/$uid)
+  try {
+    const uid = await ensureAnonymousAuth();
+    if (uid) {
+      const userBinding = await safeGet<{
+        schoolId: SchoolId;
+        classId: string;
+        attendanceNumber: number;
+      }>(`users/${uid}`);
+      if (userBinding && userBinding.schoolId && userBinding.classId && userBinding.attendanceNumber) {
+        const studentPath = `schools/${userBinding.schoolId}/classes/${userBinding.classId}/students/${userBinding.attendanceNumber}`;
+        const profile = await safeGet<StudentProfile>(studentPath);
+        if (profile) {
+          setLocalStudentProfile(profile);
+          return profile;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Error restoring cloud student profile via SSO:', err);
+  }
+
+  // Layer 5: Cloud deviceToken lookup inside hinted school/class boundNumbers
+  try {
+    const resolvedSchool = hintSchoolId || (localStorage.getItem('levi_sensei_pending_school') as SchoolId | null);
+    const resolvedClass = hintClassId || localStorage.getItem('levi_sensei_pending_class');
+    if (resolvedSchool && resolvedClass && (resolvedSchool === 'futakotamagawa' || resolvedSchool === 'toyogaoka')) {
+      const myToken = await getPersistentDeviceToken();
+      if (myToken && !myToken.startsWith('ephemeral-')) {
+        const boundMap = await safeGet<Record<string, { deviceToken?: string }>>(
+          `class_rosters/${resolvedSchool}/${resolvedClass}/boundNumbers`
+        );
+        if (boundMap) {
+          for (const [seatKey, entry] of Object.entries(boundMap)) {
+            const seatNum = parseInt(seatKey, 10);
+            if (!isNaN(seatNum) && seatNum > 0 && entry?.deviceToken === myToken) {
+              const studentPath = `schools/${resolvedSchool}/classes/${resolvedClass}/students/${seatNum}`;
+              const profile = await safeGet<StudentProfile>(studentPath);
+              if (profile) {
+                setLocalStudentProfile(profile);
+                return profile;
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Error restoring student profile via device token:', err);
+  }
+
+  return null;
+}
+
+/**
+ * Save student profile locally across localStorage, first-party cookie, and IndexedDB
+ * so 1:1 student iPads survive iOS Safari storage purges across lessons.
  */
 export function setLocalStudentProfile(profile: StudentProfile): void {
   try {
@@ -180,10 +334,17 @@ export function setLocalStudentProfile(profile: StudentProfile): void {
   } catch (err) {
     console.error('Error writing local student profile:', err);
   }
+  if (!profile.isGuest && profile.attendanceNumber >= 0) {
+    writeProfileToCookie(profile);
+    try {
+      idbSet(IDB_PROFILE_KEY, JSON.stringify(profile));
+    } catch {}
+  }
 }
 
 /**
- * Clear local iPad profile binding (e.g. for swapping iPads or re-assignment)
+ * Clear local iPad profile binding across localStorage, cookie, and IndexedDB
+ * (e.g. for swapping iPads or re-assignment)
  */
 export function clearLocalStudentProfile(): void {
   try {
@@ -191,18 +352,29 @@ export function clearLocalStudentProfile(): void {
   } catch (err) {
     console.error('Error clearing local student profile:', err);
   }
+  deleteCookie(PROFILE_COOKIE_KEY);
+  idbRemove(IDB_PROFILE_KEY).catch(() => {});
 }
 
 /**
- * Completely unlink this iPad from both localStorage AND cloud SSO (/users/$uid)
- * so the student doesn't get boomeranged back into their old seat when switching seats.
+ * Completely unlink this iPad from localStorage, cookie, IndexedDB, cloud SSO (/users/$uid),
+ * and matching boundNumbers deviceToken so the student doesn't get boomeranged back into their old seat.
  */
 export async function unlinkStudentDevice(): Promise<void> {
+  const prev = getSavedStudentProfile();
   clearLocalStudentProfile();
   try {
     const uid = await ensureAnonymousAuth();
     if (uid) {
       await safeRemove(`users/${uid}`);
+    }
+    if (prev && !prev.isGuest && prev.attendanceNumber > 0) {
+      const myToken = getDeviceToken();
+      const boundPath = `class_rosters/${prev.schoolId}/${prev.classId}/boundNumbers/${prev.attendanceNumber}`;
+      const existingBound = await safeGet<{ deviceToken?: string }>(boundPath).catch(() => null);
+      if (existingBound?.deviceToken && existingBound.deviceToken === myToken) {
+        await safeRemove(`${boundPath}/deviceToken`).catch(() => {});
+      }
     }
   } catch (err) {
     console.warn('Error clearing cloud SSO binding:', err);
@@ -456,21 +628,36 @@ export async function claimAttendanceNumber(
     const uid = await ensureAnonymousAuth();
     await safeSet(studentPath, profile);
 
-    // Mirror to SSO device binding (/users/$uid)
+    // Mirror to SSO device binding (/users/$uid) and class_rosters boundNumbers deviceToken
     try {
+      const deviceToken = getDeviceToken();
+      const parallelWrites: Promise<any>[] = [];
       if (uid) {
-        await safeSet(`users/${uid}`, {
-          schoolId,
-          classId,
-          attendanceNumber,
-          nickname: profile.nickname,
-          callsign: profile.callsign,
-          avatar: profile.avatar || fallbackAvatar,
-          boundAt: profile.boundAt || Date.now()
-        });
+        parallelWrites.push(
+          safeSet(`users/${uid}`, {
+            schoolId,
+            classId,
+            attendanceNumber,
+            nickname: profile.nickname,
+            callsign: profile.callsign,
+            avatar: profile.avatar || fallbackAvatar,
+            boundAt: profile.boundAt || Date.now()
+          })
+        );
+      }
+      if (deviceToken && !deviceToken.startsWith('ephemeral-')) {
+        parallelWrites.push(
+          safeUpdate(`class_rosters/${schoolId}/${classId}/boundNumbers/${attendanceNumber}`, {
+            deviceToken,
+            updatedAt: Date.now()
+          })
+        );
+      }
+      if (parallelWrites.length > 0) {
+        await Promise.all(parallelWrites);
       }
     } catch (ssoErr) {
-      console.warn('Could not mirror user SSO binding:', ssoErr);
+      console.warn('Could not mirror user SSO/device binding:', ssoErr);
     }
   }
 
@@ -1116,6 +1303,14 @@ function writeCookie(name: string, value: string, days = 365): void {
   }
 }
 
+function deleteCookie(name: string): void {
+  try {
+    document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+}
+
 function idbSet(key: string, value: string): void {
   try {
     if (typeof indexedDB === 'undefined') return;
@@ -1138,6 +1333,66 @@ function idbSet(key: string, value: string): void {
   }
 }
 
+function idbGet(key: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') {
+        resolve(null);
+        return;
+      }
+      const req = indexedDB.open('levi_sensei_idb', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      };
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction('kv', 'readonly');
+          const getReq = tx.objectStore('kv').get(key);
+          getReq.onsuccess = () => resolve(typeof getReq.result === 'string' ? getReq.result : null);
+          getReq.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      };
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function idbRemove(key: string): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') {
+        resolve();
+        return;
+      }
+      const req = indexedDB.open('levi_sensei_idb', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      };
+      req.onerror = () => resolve();
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction('kv', 'readwrite');
+          tx.objectStore('kv').delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      };
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export function getDeviceToken(): string {
   const key = 'levi_sensei_device_token';
   try {
@@ -1154,6 +1409,25 @@ export function getDeviceToken(): string {
   } catch {
     return `ephemeral-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
+}
+
+async function getPersistentDeviceToken(): Promise<string> {
+  const key = 'levi_sensei_device_token';
+  try {
+    const syncToken = localStorage.getItem(key) || readCookie(key);
+    if (syncToken) return syncToken;
+    const idbToken = await idbGet(key);
+    if (idbToken) {
+      try {
+        localStorage.setItem(key, idbToken);
+        writeCookie(key, idbToken, 365);
+      } catch {}
+      return idbToken;
+    }
+  } catch {
+    // fallback
+  }
+  return getDeviceToken();
 }
 
 export function subscribeUnlockRequests(

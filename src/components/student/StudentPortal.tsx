@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useClassroom } from '../../context/ClassroomContext';
 import { useVocabulary } from '../../context/VocabularyContext';
 import { useAudio } from '../../context/AudioContext';
@@ -7,14 +7,12 @@ import { GradeLevel } from '@data/types';
 import { GAME_REGISTRY } from '../../games/registry';
 import { Sparkles, BookOpen, Users, Play, ArrowRight, Check, Volume2, ShieldCheck, RefreshCw, Smartphone, X, Edit3, Crown, Gamepad2 } from 'lucide-react';
 import { QuizStudentContainer } from '../../games/quiz/student/QuizStudentContainer';
-import { QuizHostContainer } from '../../games/quiz/host/QuizHostContainer';
-import { AnticipationHostContainer } from '../../games/anticipation';
-import { ProfileStudioStudent } from '../../games/profile_studio/ProfileStudioStudent';
 import {
   getSavedStudentProfile,
   clearLocalStudentProfile,
   unlinkStudentDevice,
   fetchCloudStudentProfile,
+  refreshStudentProfileFromCloud,
   addRewardsToProfile,
   releaseStudentNumber
 } from '@/services/studentProfile';
@@ -23,11 +21,25 @@ import { requestMobileFullscreen } from '@/utils/mobileFullscreen';
 import { StudentProfile, parseSchoolAndClassFromPath, resolveSchoolFromKeyword } from '@/types/roster';
 import { StudentDeviceLinker } from './StudentDeviceLinker';
 import { EditProfileModal } from './EditProfileModal';
-import { StudentStatsModal } from './StudentStatsModal';
-import { EigoShopModal } from './EigoShopModal';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { getBuildingSpriteUrl } from '../../games/town_navigator/buildingSprites';
 import confetti from 'canvas-confetti';
+
+const QuizHostContainer = React.lazy(() =>
+  import('../../games/quiz/host/QuizHostContainer').then((m) => ({ default: m.QuizHostContainer }))
+);
+const AnticipationHostContainer = React.lazy(() =>
+  import('../../games/anticipation').then((m) => ({ default: m.AnticipationHostContainer }))
+);
+const ProfileStudioStudent = React.lazy(() =>
+  import('../../games/profile_studio/ProfileStudioStudent').then((m) => ({ default: m.ProfileStudioStudent }))
+);
+const StudentStatsModal = React.lazy(() =>
+  import('./StudentStatsModal').then((m) => ({ default: m.StudentStatsModal }))
+);
+const EigoShopModal = React.lazy(() =>
+  import('./EigoShopModal').then((m) => ({ default: m.EigoShopModal }))
+);
 
 const STUDENT_GRADES: { grade: GradeLevel; label: string; sub: string; color: string }[] = [
   { grade: 'ES_G1', label: '1ねん', sub: 'Grade 1', color: 'from-amber-400 to-orange-400' },
@@ -126,9 +138,27 @@ export const StudentPortal: React.FC = () => {
     classId?: string;
     isStudentHost?: boolean;
     isTestGame?: boolean;
-  } | null>(null);
+  } | null>(() => {
+    if (activeQuizPin && activeQuizPin.length === 4 && urlRoomHint.schoolId && urlRoomHint.classId) {
+      return {
+        code: activeQuizPin,
+        schoolId: urlRoomHint.schoolId,
+        classId: urlRoomHint.classId,
+        isStudentHost: false,
+        isTestGame: urlRoomHint.classId === 'TEST',
+      };
+    }
+    return null;
+  });
+  const preResolvedRoomMetaRef = React.useRef<{
+    code: string;
+    schoolId?: 'futakotamagawa' | 'toyogaoka';
+    classId?: string;
+    isStudentHost?: boolean;
+    isTestGame?: boolean;
+  } | null>(pendingQuizRoomMeta);
   const [isCheckingQuizRoomMeta, setIsCheckingQuizRoomMeta] = useState<boolean>(() =>
-    Boolean(activeQuizPin && activeQuizPin.length === 4)
+    Boolean(activeQuizPin && activeQuizPin.length === 4 && !pendingQuizRoomMeta)
   );
   const [bypassPinClassMismatch, setBypassPinClassMismatch] = useState<boolean>(false);
 
@@ -136,10 +166,19 @@ export const StudentPortal: React.FC = () => {
   useEffect(() => {
     setBypassPinClassMismatch(false);
     if (!activeQuizPin || activeQuizPin.length !== 4) {
+      preResolvedRoomMetaRef.current = null;
       setPendingQuizRoomMeta(null);
       setIsCheckingQuizRoomMeta(false);
       return;
     }
+
+    // Fast-path: metadata already known (from 1-tap Live Game join or QR URL ?s=&c= hints) — 0 extra RTDB reads!
+    if (preResolvedRoomMetaRef.current && preResolvedRoomMetaRef.current.code === activeQuizPin) {
+      setPendingQuizRoomMeta(preResolvedRoomMetaRef.current);
+      setIsCheckingQuizRoomMeta(false);
+      return;
+    }
+
     let cancelled = false;
     setIsCheckingQuizRoomMeta(true);
     Promise.all([
@@ -179,7 +218,17 @@ export const StudentPortal: React.FC = () => {
   const [profile, setProfile] = useState<StudentProfile | null>(() => getSavedStudentProfile());
   const [isCheckingCloud, setIsCheckingCloud] = useState<boolean>(() => !getSavedStudentProfile());
   const [isTabSuperseded, setIsTabSuperseded] = useState<boolean>(false);
-  const [detectedRoom, setDetectedRoom] = useState<{ code: string; gamePlayType?: string; unit?: string } | null>(null);
+  const [detectedRoom, setDetectedRoom] = useState<{
+    code: string;
+    gamePlayType?: string;
+    mode?: string;
+    teamAssignment?: string;
+    grade?: string;
+    unit?: string;
+    sprintMode?: string;
+    targetLaps3D?: number;
+  } | null>(null);
+  const [dismissedLiveRoomCode, setDismissedLiveRoomCode] = useState<string | null>(null);
 
   const checkIsStandaloneApp = (): boolean => {
     if (typeof window === 'undefined') return false;
@@ -224,11 +273,11 @@ export const StudentPortal: React.FC = () => {
     return null;
   });
 
-  // Cloud restore effect in case local storage was cleared on iPad
+  // Cloud / IndexedDB / DeviceToken restore if localStorage was cleared, or silent background refresh if restored locally
   useEffect(() => {
     let isMounted = true;
     if (!profile) {
-      fetchCloudStudentProfile()
+      fetchCloudStudentProfile(urlRoomHint.schoolId, urlRoomHint.classId)
         .then((cloudProf) => {
           if (isMounted && cloudProf) setProfile(cloudProf);
         })
@@ -237,6 +286,12 @@ export const StudentPortal: React.FC = () => {
         });
     } else {
       setIsCheckingCloud(false);
+      // Silently hydrate latest XP/Gold/avatar/equipped in background (crucial after cookie restore)
+      if (!profile.isGuest && profile.attendanceNumber > 0) {
+        refreshStudentProfileFromCloud(profile).then((refreshed) => {
+          if (isMounted && refreshed) setProfile(refreshed);
+        });
+      }
     }
     return () => {
       isMounted = false;
@@ -294,9 +349,9 @@ export const StudentPortal: React.FC = () => {
 
   // Subscribe to live activeRoom for this student's exact school & class (Zero-PIN / Zero-QR auto-detection!)
   // Features Multi-Layer Resilience:
-  // 1. RTDB live WebSocket subscription on activeRoom & teacherRoom
+  // 1. Live RTDB WebSocket subscriptions on activeRoom & teacherRoom (<200ms reaction!)
   // 2. Safari Wakeup Listener (document.visibilitychange & window.focus)
-  // 3. 3.5s heartbeat polling fallback while on portal screen
+  // 3. Gentle 10s heartbeat polling fallback (keeps Wi-Fi light across 35 iPads)
   // 4. Defensive room validation to prevent transient status blips from locking out auto-join
   useEffect(() => {
     if (!profile?.schoolId || !profile?.classId || profile?.isGuest || profile.attendanceNumber < 0 || activeQuizPin !== null) {
@@ -308,7 +363,18 @@ export const StudentPortal: React.FC = () => {
     const activeRoomPath = `schools/${profile.schoolId}/classes/${profile.classId}/analyticsSummary/activeRoom`;
     const teacherRoomPath = `schools/${profile.schoolId}/classes/${profile.classId}/analyticsSummary/teacherRoom`;
 
-    type RoomSummary = { code: string; gamePlayType?: string; unit?: string; updatedAt?: number; isTeacher?: boolean };
+    type RoomSummary = {
+      code: string;
+      gamePlayType?: string;
+      mode?: string;
+      teamAssignment?: string;
+      grade?: string;
+      unit?: string;
+      sprintMode?: string;
+      targetLaps3D?: number;
+      updatedAt?: number;
+      isTeacher?: boolean;
+    };
 
     const verifyAndApplyRoom = async (data: RoomSummary | null) => {
       if (!isMounted) return;
@@ -352,35 +418,59 @@ export const StudentPortal: React.FC = () => {
       } catch {}
     };
 
-    // 1. Live RTDB Subscription
-    const unsub = safeSubscribe<RoomSummary>(activeRoomPath, (data) => {
-      verifyAndApplyRoom(data);
+    // 1. Live RTDB Subscriptions on both activeRoom and teacherRoom
+    const unsubActive = safeSubscribe<RoomSummary>(activeRoomPath, (data) => {
+      if (data && data.code) {
+        void verifyAndApplyRoom(data);
+      } else {
+        void pollActiveRoom();
+      }
+    });
+    const unsubTeacher = safeSubscribe<RoomSummary>(teacherRoomPath, (data) => {
+      if (data && data.code) {
+        void verifyAndApplyRoom(data);
+      }
     });
 
     // 2. Safari Wakeup Event Handlers (unlocking iPad or switching back to Safari)
     const handleWakeup = () => {
       if (document.visibilityState === 'visible') {
-        pollActiveRoom();
+        void pollActiveRoom();
       }
     };
 
     document.addEventListener('visibilitychange', handleWakeup);
     window.addEventListener('focus', handleWakeup);
 
-    // 3. Fast 3.5s Heartbeat Polling Fallback to catch rooms even if WebSockets stagnated
-    const intervalId = setInterval(pollActiveRoom, 3500);
-
-    // Initial check
-    pollActiveRoom();
+    // 3. Gentle 10s Heartbeat Polling Fallback to catch rooms even if WebSockets stagnated
+    const intervalId = setInterval(pollActiveRoom, 10000);
 
     return () => {
       isMounted = false;
-      unsub();
+      unsubActive();
+      unsubTeacher();
       document.removeEventListener('visibilitychange', handleWakeup);
       window.removeEventListener('focus', handleWakeup);
       clearInterval(intervalId);
     };
   }, [profile?.schoolId, profile?.classId, activeQuizPin]);
+
+  const handleJoinDetectedRoom = () => {
+    if (!detectedRoom || !profile) return;
+    requestMobileFullscreen();
+    playPop();
+    const resolvedMeta = {
+      code: detectedRoom.code,
+      schoolId: profile.schoolId,
+      classId: profile.classId,
+      isStudentHost: false,
+      isTestGame: false,
+    };
+    preResolvedRoomMetaRef.current = resolvedMeta;
+    setPendingQuizRoomMeta(resolvedMeta);
+    setIsCheckingQuizRoomMeta(false);
+    setActiveQuizPin(detectedRoom.code);
+  };
 
   const handleClearProfile = async () => {
     playPop();
@@ -593,6 +683,7 @@ export const StudentPortal: React.FC = () => {
           <StudentDeviceLinker
             initialSchoolId={pendingQuizRoomMeta!.schoolId}
             initialClassId={pendingQuizRoomMeta!.classId}
+            quickJoinMode={true}
             onLinked={(newProf) => setProfile(newProf)}
             onOpenSetupPin={(code) => {
               setActiveQuizPin(null);
@@ -672,16 +763,27 @@ export const StudentPortal: React.FC = () => {
     );
   }
 
+  const portalLazyFallback = (
+    <div className="w-full min-h-[50dvh] flex flex-col items-center justify-center p-8 text-center">
+      <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-3" />
+      <p className="text-sm font-black text-slate-600 dark:text-slate-300">
+        {t('Loading...', 'よみこみ中...')}
+      </p>
+    </div>
+  );
+
   // 2. Student Host Fast-Path
   if (isHostingQuiz) {
     return (
       <div className="min-h-dvh bg-slate-950 text-white flex flex-col">
-        <QuizHostContainer
-          isStudentHost={true}
-          onExit={() => {
-            setIsHostingQuiz(false);
-          }}
-        />
+        <Suspense fallback={portalLazyFallback}>
+          <QuizHostContainer
+            isStudentHost={true}
+            onExit={() => {
+              setIsHostingQuiz(false);
+            }}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -689,12 +791,14 @@ export const StudentPortal: React.FC = () => {
   if (isHostingAnticipation) {
     return (
       <div className="fixed inset-0 z-50 w-screen h-dvh overflow-y-auto bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col">
-        <AnticipationHostContainer
-          isStudentHost={true}
-          onExit={() => {
-            setIsHostingAnticipation(false);
-          }}
-        />
+        <Suspense fallback={portalLazyFallback}>
+          <AnticipationHostContainer
+            isStudentHost={true}
+            onExit={() => {
+              setIsHostingAnticipation(false);
+            }}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -702,16 +806,18 @@ export const StudentPortal: React.FC = () => {
   // 0. Setup Room Fast-Path (Teacher Front TV QR code / PIN setup session)
   if (activeSetupCode !== null) {
     return (
-      <ProfileStudioStudent
-        code={activeSetupCode}
-        onFinished={(newProf) => {
-          setProfile(newProf);
-          setActiveSetupCode(null);
-        }}
-        onCancel={() => {
-          setActiveSetupCode(null);
-        }}
-      />
+      <Suspense fallback={portalLazyFallback}>
+        <ProfileStudioStudent
+          code={activeSetupCode}
+          onFinished={(newProf) => {
+            setProfile(newProf);
+            setActiveSetupCode(null);
+          }}
+          onCancel={() => {
+            setActiveSetupCode(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -826,11 +932,7 @@ export const StudentPortal: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
-              requestMobileFullscreen();
-              playPop();
-              setActiveQuizPin(detectedRoom.code);
-            }}
+            onClick={handleJoinDetectedRoom}
             className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-yellow-300 hover:bg-yellow-200 text-slate-950 font-black text-base sm:text-lg shadow-xl active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0"
           >
             <span>{t("Join Game Now!", "今すぐゲームに参加！")}</span>
@@ -1802,23 +1904,27 @@ export const StudentPortal: React.FC = () => {
 
       {/* Student Stats / Passport Modal */}
       {isStatsModalOpen && profile && (
-        <StudentStatsModal
-          isOpen={isStatsModalOpen}
-          profile={profile}
-          onClose={() => setIsStatsModalOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <StudentStatsModal
+            isOpen={isStatsModalOpen}
+            profile={profile}
+            onClose={() => setIsStatsModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Eigo Shop Modal */}
       {isShopOpen && profile && (
-        <EigoShopModal
-          isOpen={isShopOpen}
-          profile={profile}
-          onClose={() => setIsShopOpen(false)}
-          onProfileUpdated={(updatedProfile) => {
-            setProfile(updatedProfile);
-          }}
-        />
+        <Suspense fallback={null}>
+          <EigoShopModal
+            isOpen={isShopOpen}
+            profile={profile}
+            onClose={() => setIsShopOpen(false)}
+            onProfileUpdated={(updatedProfile) => {
+              setProfile(updatedProfile);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Unlink / Switch Seat Confirmation Modal */}
@@ -1862,8 +1968,134 @@ export const StudentPortal: React.FC = () => {
         </div>
       )}
 
-      {/* 🚀 PERSISTENT DOCKED FLOATING JOIN BAR (Always visible even when scrolled down!) */}
-      {detectedRoom && profile && (
+      {/* 🚀 FULL-SCREEN UNMISSABLE 1-TAP LIVE CLASS GAME MODAL (1:1 iPad Zero-QR / Zero-PIN Launch!) */}
+      {detectedRoom && profile && dismissedLiveRoomCode !== detectedRoom.code && !isEditProfileOpen && !isUnlinkModalOpen && !isPinModalOpen && !isGroupModalOpen && !isSoloModalOpen && (() => {
+        const gpType = detectedRoom.gamePlayType;
+        const modeEmoji =
+          gpType === 'GRAND_PRIX_3D' || gpType === 'SPRINT_RACE' ? '🏎️'
+          : gpType === 'TUG_OF_WAR' ? '🚩'
+          : gpType === 'TAMAIRE' || gpType === 'VOLLEYBALL' ? '🔴⚪'
+          : gpType === 'ANTICIPATION' ? '✏️'
+          : gpType === 'TOWN_NAVIGATOR' ? '🗺️'
+          : gpType === 'PARFAIT_PIZZA' ? '🍨🍕'
+          : '🎮';
+        const modeTitleEn =
+          gpType === 'GRAND_PRIX_3D' ? '3D Suzuka Grand Prix!'
+          : gpType === 'SPRINT_RACE' ? 'F1 Speed Sprint!'
+          : gpType === 'TUG_OF_WAR' ? 'Undokai Tug of War!'
+          : gpType === 'TAMAIRE' || gpType === 'VOLLEYBALL' ? 'Undokai Bean Bag Toss!'
+          : gpType === 'ANTICIPATION' ? 'Anticipation Sketch!'
+          : gpType === 'TOWN_NAVIGATOR' ? '3D Town Navigator Race!'
+          : gpType === 'PARFAIT_PIZZA' ? '3D Parfait & Pizza Studio!'
+          : 'Live Eigo Arena!';
+        const modeTitleJa =
+          gpType === 'GRAND_PRIX_3D' ? '3D 鈴鹿グランプリ！'
+          : gpType === 'SPRINT_RACE' ? 'F1 スピードスプリント！'
+          : gpType === 'TUG_OF_WAR' ? '運動会 綱引きバトル！'
+          : gpType === 'TAMAIRE' || gpType === 'VOLLEYBALL' ? '運動会 玉入れバトル！'
+          : gpType === 'ANTICIPATION' ? 'お絵かき推測ボード！'
+          : gpType === 'TOWN_NAVIGATOR' ? '3D まち案内レース！'
+          : gpType === 'PARFAIT_PIZZA' ? '3D パフェ＆ピザ工房！'
+          : 'ライブ英語アリーナ！';
+        const lapsBadge =
+          gpType === 'GRAND_PRIX_3D' && detectedRoom.sprintMode !== 'TIME_TRIAL' && detectedRoom.targetLaps3D
+            ? (language === 'ja' ? `${detectedRoom.targetLaps3D}周レース` : `${detectedRoom.targetLaps3D}-Lap Race`)
+            : gpType === 'GRAND_PRIX_3D' && detectedRoom.sprintMode === 'TIME_TRIAL'
+            ? (language === 'ja' ? 'タイムアタック' : 'Time Trial')
+            : null;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 select-none">
+            <div className="w-full max-w-4xl rounded-[2rem] bg-gradient-to-br from-emerald-600 via-teal-600 to-indigo-700 p-1.5 shadow-2xl border-4 border-yellow-300 animate-in zoom-in-95 duration-200">
+              <div className="w-full rounded-[1.6rem] bg-slate-900/95 text-white p-5 sm:p-7 md:p-8 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-7 items-center">
+                {/* Left Wing: Live Game Info + Verified Student Seat */}
+                <div className="md:col-span-6 space-y-4 text-center md:text-left">
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-yellow-300 text-slate-950 font-black text-xs sm:text-sm shadow-md">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping" />
+                    <span>{t(`CLASS ${profile.classId} LIVE NOW!`, `${profile.classId} のゲームがはじまったよ！`)}</span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-center md:items-start gap-3.5">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-gradient-to-tr from-emerald-400 to-teal-500 flex items-center justify-center text-4xl sm:text-5xl shadow-xl shrink-0 animate-bounce">
+                      {modeEmoji}
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight text-white">
+                        {language === 'ja' ? modeTitleJa : modeTitleEn}
+                      </h2>
+                      <div className="flex items-center justify-center md:justify-start gap-2 mt-1.5 flex-wrap">
+                        {lapsBadge && (
+                          <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-black text-xs">
+                            🏁 {lapsBadge}
+                          </span>
+                        )}
+                        <span className="px-2.5 py-0.5 rounded-lg bg-white/10 border border-white/15 text-slate-200 font-mono font-bold text-xs">
+                          PIN #{detectedRoom.code}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Verified Student Identity Pill */}
+                  <div className="p-3 sm:p-3.5 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+                        <AvatarDisplay avatar={profile.avatar || '🐼'} frameId={profile.equipped?.frame} sizeClassName="w-8 h-8 text-2xl" />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 block">
+                          {t('Joining as:', 'このなまえで参加:')}
+                        </span>
+                        <span className="text-base sm:text-lg font-black text-white truncate block">
+                          #{profile.attendanceNumber === 0 ? '00' : profile.attendanceNumber} {profile.nickname}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDismissedLiveRoomCode(detectedRoom.code);
+                        setIsUnlinkModalOpen(true);
+                      }}
+                      className="text-[11px] font-bold text-slate-300 hover:text-white underline cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      {t('Not you?', 'ちがう人？')}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Right Wing: Giant Unmissable 1-Tap Join CTA */}
+                <div className="md:col-span-6 flex flex-col items-center justify-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={handleJoinDetectedRoom}
+                    className="w-full py-6 sm:py-8 px-6 rounded-3xl bg-gradient-to-r from-yellow-300 via-amber-300 to-yellow-400 hover:brightness-105 active:scale-[0.97] text-slate-950 font-black text-2xl sm:text-3xl shadow-2xl shadow-yellow-400/30 border-4 border-white/80 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span>🚀</span>
+                      <span>{t('TAP TO JOIN!', '今すぐ参加する！')}</span>
+                    </span>
+                    <span className="text-xs sm:text-sm font-black text-slate-800/80">
+                      {t('No QR scan or PIN needed!', 'QRコードも4けた番号もいらないよ！')}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDismissedLiveRoomCode(detectedRoom.code)}
+                    className="py-2 px-4 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    {t('Not now (Stay on Portal)', 'あとで（ポータル画面にとどまる）')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 🚀 PERSISTENT DOCKED FLOATING JOIN BAR (Shown if student dismissed the full-screen modal) */}
+      {detectedRoom && profile && dismissedLiveRoomCode === detectedRoom.code && (
         <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 max-w-xl w-auto pointer-events-auto animate-in slide-in-from-bottom-5 duration-300">
           <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-2xl border-3 sm:border-4 border-yellow-300 flex items-center justify-between gap-3 sm:gap-4 ring-4 ring-emerald-500/30 backdrop-blur-md">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -1889,11 +2121,7 @@ export const StudentPortal: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => {
-                requestMobileFullscreen();
-                playPop();
-                setActiveQuizPin(detectedRoom.code);
-              }}
+              onClick={handleJoinDetectedRoom}
               className="px-5 py-2.5 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl bg-yellow-300 hover:bg-yellow-200 active:scale-95 text-slate-950 font-black text-sm sm:text-base shadow-xl transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
             >
               <span>{t("Join Now!", "参加する！")}</span>

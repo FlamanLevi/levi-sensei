@@ -9,6 +9,7 @@ import {
   getRandomAvatarEmoji,
   pickCompletelyRandomAvatar,
   generateDefaultCallsign,
+  getDefaultSecretCharm,
 } from '@/types/roster';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { soundEffects } from '@/services/soundEffects';
@@ -24,6 +25,7 @@ import {
   User,
   X,
   AlertTriangle,
+  Zap,
 } from 'lucide-react';
 
 export interface ProfileWizardResult {
@@ -44,6 +46,7 @@ interface ProfileSetupWizardModalProps {
   initialCallsign?: string;
   frameId?: string;
   unlockedRareAvatars?: string[];
+  quickJoinMode?: boolean;
   submitting?: boolean;
   errorMessage?: string | null;
   onClose: () => void;
@@ -63,6 +66,7 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
   initialCallsign,
   frameId,
   unlockedRareAvatars = [],
+  quickJoinMode = false,
   submitting = false,
   errorMessage = null,
   onClose,
@@ -164,6 +168,20 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
       nickname: finalNickname,
       avatar,
       secretCharm,
+      callsign: resolvedCallsign,
+    });
+  };
+
+  const handleQuickJoin = () => {
+    if (submitting) return;
+    let fallbackCharm = secretCharm || (isTeacherSeat ? '👑' : getDefaultSecretCharm(seatNumber));
+    if (fallbackCharm === avatar) {
+      fallbackCharm = ALL_SECRET_CHARM_EMOJIS.find((c) => c !== avatar) || '🔑';
+    }
+    onSubmit({
+      nickname: finalNickname,
+      avatar,
+      secretCharm: fallbackCharm,
       callsign: resolvedCallsign,
     });
   };
@@ -326,6 +344,24 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
                     {t('You can change this anytime in the lobby!', 'あとからいつでもへんこうできるよ！')}
                   </span>
                 </div>
+
+                {mode === 'create' && quickJoinMode && (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleQuickJoin}
+                      className="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:brightness-105 active:scale-[0.99] text-white font-black text-base sm:text-lg shadow-xl shadow-emerald-500/25 border-2 border-emerald-300 dark:border-emerald-400 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-all"
+                    >
+                      <Zap size={20} fill="currentColor" />
+                      <span>
+                        {submitting
+                          ? t('Joining...', 'さんか中...')
+                          : t('Quick Join Game Now! (Customize Icon Later)', '今すぐゲームに参加！（アイコンはあとで）')}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -658,23 +694,42 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
           )}
 
           {step < 4 ? (
-            <button
-              type="button"
-              disabled={step === 3 && !canProceedFromStep3}
-              onClick={() => {
-                if (step === 3 && !canProceedFromStep3) return;
-                soundEffects.playTick();
-                setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
-              }}
-              className={`px-6 py-2.5 rounded-2xl font-black text-sm sm:text-base flex items-center gap-1.5 transition-all ${
-                step === 3 && !canProceedFromStep3
-                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md active:scale-95 cursor-pointer'
-              }`}
-            >
-              <span>{t('Next', 'つぎへ')}</span>
-              <ArrowRight size={16} />
-            </button>
+            <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+              {mode === 'create' && quickJoinMode && step > 1 && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleQuickJoin}
+                  className="px-4 sm:px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-105 text-white font-black text-xs sm:text-sm shadow-md active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Zap size={15} fill="currentColor" />
+                  <span>{submitting ? t('Joining...', 'さんか中...') : t('Join Now!', '今すぐ参加！')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={step === 3 && !canProceedFromStep3}
+                onClick={() => {
+                  if (step === 3 && !canProceedFromStep3) return;
+                  soundEffects.playTick();
+                  setStep((s) => (s + 1) as 1 | 2 | 3 | 4);
+                }}
+                className={`px-5 sm:px-6 py-2.5 rounded-2xl font-black text-sm sm:text-base flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                  step === 3 && !canProceedFromStep3
+                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                    : mode === 'create' && quickJoinMode && step === 1
+                    ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md active:scale-95 cursor-pointer'
+                }`}
+              >
+                <span>
+                  {mode === 'create' && quickJoinMode && step === 1
+                    ? t('Customize Icon', 'アイコンをえらぶ')
+                    : t('Next', 'つぎへ')}
+                </span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
           ) : (
             <div className="text-xs font-bold text-slate-400">
               {t('Step 4 of 4', '4 / 4 ステップ')}

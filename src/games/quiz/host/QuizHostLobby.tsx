@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { QuizPlayer, GameMode, TeamAssignmentMode, TeamId, TEAM_PRESETS, RAINBOW_TEAM_ORDER, QuizScope, GamePlayType, QuizSubject, SprintSettings } from '../types';
 import { MathGrade, MathDomain, MATH_GRADES, MATH_DOMAINS } from '../mathTypes';
 import { SCHOOL_CONFIGS, SchoolId, getClassSize } from '@/types/roster';
@@ -11,12 +11,10 @@ import {
   subscribeOpenSeating,
   SeatUnlockRequest,
 } from '@/services/studentProfile';
-import { Users, Play, X, QrCode, School, RefreshCw, Settings, Bot, Volume2 } from 'lucide-react';
+import { Users, Play, X, QrCode, School, RefreshCw, Settings, Bot, Lock, Unlock, Smartphone, CheckCircle2 } from 'lucide-react';
 import { BgmControlPill } from '@/components/common';
 import { useLanguage } from '@/context/LanguageContext';
 import QRCode from 'qrcode';
-import { prewarmSuzukaAssets } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
-import { prewarmMicroKartAssets } from '@/games/suzuka_grand_prix/engine/MicroKartBuilder.js';
 import { resolveRacerNumber } from '@/games/suzuka_grand_prix/kartPresets';
 import { getTrackTheme, TIME_OF_DAY_LIST, PRECIPITATION_LIST } from '@/games/suzuka_grand_prix/trackThemes';
 import { BotDifficulty } from '../hooks/useQuizBotSimulator';
@@ -53,6 +51,7 @@ interface QuizHostLobbyProps {
   eyesUp?: boolean;
   onToggleEyesUp?: () => void;
   isStudentHost?: boolean;
+  isPreview?: boolean;
   bgmTrackTitle?: string | null;
   isBgmMuted?: boolean;
   onToggleBgmMute?: () => void;
@@ -72,6 +71,7 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   schoolId,
   classId,
   isStudentHost = false,
+  isPreview = false,
   gameMode = 'INDIVIDUAL',
   gamePlayType,
   sprintSettings,
@@ -103,35 +103,59 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   const { t, language } = useLanguage();
   const playerList = Object.values(players);
   const schoolConfig = schoolId ? SCHOOL_CONFIGS[schoolId] : null;
+  const isLiveClassRoom = Boolean(!isPreview && !isStudentHost && schoolId && classId && classId !== 'TEST');
 
-  // Dynamically resolve actual registered roster size (e.g. 30 registered in 6-1 -> capacity is 30, not 31 or 35!)
-  const [registeredRosterCount, setRegisteredRosterCount] = useState<number | null>(null);
+  // Dynamically resolve registered class roster so we know both capacity AND which exact seat numbers are missing!
+  const [classRoster, setClassRoster] = useState<Record<number, { nickname: string; avatar: string }>>({});
+  const [absentSeats, setAbsentSeats] = useState<Set<number>>(() => new Set());
 
   useEffect(() => {
-    if (schoolId && classId && !isStudentHost) {
+    setAbsentSeats(new Set());
+    if (isLiveClassRoom && schoolId && classId) {
       fetchClassBoundNumbers(schoolId, classId).then((claims) => {
-        const count = Object.keys(claims || {}).length;
-        if (count > 0) {
-          setRegisteredRosterCount(count);
+        if (claims) {
+          setClassRoster(claims);
         }
       }).catch(() => {});
+    } else {
+      setClassRoster({});
     }
-  }, [schoolId, classId, isStudentHost]);
+  }, [isLiveClassRoom, schoolId, classId]);
+
+  const toggleSeatAbsent = useCallback((seatNum: number) => {
+    setAbsentSeats((prev) => {
+      const next = new Set(prev);
+      if (next.has(seatNum)) next.delete(seatNum);
+      else next.add(seatNum);
+      return next;
+    });
+  }, []);
 
   // Subscribe to student 1-tap seat unlock requests
   const [unlockRequests, setUnlockRequests] = useState<SeatUnlockRequest[]>([]);
   useEffect(() => {
-    if (!schoolId || !classId || isStudentHost) return;
+    if (!isLiveClassRoom || !schoolId || !classId) return;
     return subscribeUnlockRequests(schoolId, classId, setUnlockRequests);
-  }, [schoolId, classId, isStudentHost]);
+  }, [isLiveClassRoom, schoolId, classId]);
 
-  // Subscribe to 2-minute Open Seating grace window
+  // Auto-enable Open Seating while a teacher class lobby is open (10m safety window; 1-tap Lock toggle in header)
   const [openSeatingUntil, setOpenSeatingUntil] = useState<number>(0);
   const [openSeatingSecLeft, setOpenSeatingSecLeft] = useState<number>(0);
+  const autoOpenedRoomRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!schoolId || !classId || isStudentHost) return;
+    if (!isLiveClassRoom || !schoolId || !classId) return;
     return subscribeOpenSeating(schoolId, classId, setOpenSeatingUntil);
-  }, [schoolId, classId, isStudentHost]);
+  }, [isLiveClassRoom, schoolId, classId]);
+
+  useEffect(() => {
+    if (!isLiveClassRoom || !schoolId || !classId || !roomCode) return;
+    const key = `${schoolId}:${classId}:${roomCode}`;
+    if (autoOpenedRoomRef.current === key) return;
+    autoOpenedRoomRef.current = key;
+    setOpenSeatingWindow(schoolId, classId, 10 * 60_000).catch(() => {});
+  }, [isLiveClassRoom, schoolId, classId, roomCode]);
+
   useEffect(() => {
     if (!openSeatingUntil || openSeatingUntil <= Date.now()) {
       setOpenSeatingSecLeft(0);
@@ -146,22 +170,80 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
     return () => clearInterval(id);
   }, [openSeatingUntil]);
 
+  const closeOpenSeatingIfClass = useCallback(() => {
+    if (isLiveClassRoom && schoolId && classId) {
+      setOpenSeatingWindow(schoolId, classId, 0).catch(() => {});
+    }
+  }, [isLiveClassRoom, schoolId, classId]);
+
+  const handleStartGame = useCallback(() => {
+    closeOpenSeatingIfClass();
+    onStart();
+  }, [closeOpenSeatingIfClass, onStart]);
+
+  const handleCancelLobby = useCallback(() => {
+    closeOpenSeatingIfClass();
+    onCancel();
+  }, [closeOpenSeatingIfClass, onCancel]);
+
   // Subscribe to shared Class Energy Vault
   const [classVault, setClassVault] = useState<ClassVaultState | null>(null);
   useEffect(() => {
-    if (!schoolId || !classId) return;
+    if (isPreview || !schoolId || !classId) return;
     const unsub = subscribeClassVault(schoolId, classId, (vault) => {
       setClassVault(vault);
     });
     return () => unsub();
-  }, [schoolId, classId]);
+  }, [isPreview, schoolId, classId]);
 
   const vaultTierInfo = classVault ? getNextTierTarget(classVault.totalEnergy) : null;
 
+  const registeredSeatNumbers = useMemo(() => {
+    return Object.keys(classRoster)
+      .map((k) => parseInt(k, 10))
+      .filter((n) => !isNaN(n) && n > 0)
+      .sort((a, b) => a - b);
+  }, [classRoster]);
+
   const configuredSize = getClassSize(schoolId, classId);
-  const expectedCapacity = registeredRosterCount !== null && registeredRosterCount > 0
-    ? registeredRosterCount
-    : configuredSize;
+  const allExpectedSeatNumbers = useMemo(() => {
+    if (!isLiveClassRoom) return [] as number[];
+    // Prefer registered seats if the class roster has been populated; otherwise 1..configuredSize
+    if (registeredSeatNumbers.length >= Math.max(5, Math.floor(configuredSize * 0.6))) {
+      return registeredSeatNumbers;
+    }
+    const maxSeat = Math.max(configuredSize, registeredSeatNumbers[registeredSeatNumbers.length - 1] || 0);
+    return Array.from({ length: maxSeat }, (_, i) => i + 1);
+  }, [isLiveClassRoom, registeredSeatNumbers, configuredSize]);
+
+  const connectedSeatNumbers = useMemo(() => {
+    const set = new Set<number>();
+    for (const p of playerList) {
+      if (p.id.startsWith('bot_')) continue;
+      const num = typeof p.attendanceNumber === 'number' ? p.attendanceNumber : resolveRacerNumber(p);
+      if (num > 0) set.add(num);
+    }
+    return set;
+  }, [playerList]);
+
+  const realHumanCount = useMemo(
+    () => playerList.filter((p) => !p.id.startsWith('bot_') && p.attendanceNumber !== 0).length,
+    [playerList]
+  );
+
+  const missingPresentSeats = useMemo(
+    () => allExpectedSeatNumbers.filter((n) => !connectedSeatNumbers.has(n) && !absentSeats.has(n)),
+    [allExpectedSeatNumbers, connectedSeatNumbers, absentSeats]
+  );
+
+  const markedAbsentList = useMemo(
+    () => Array.from(absentSeats).filter((n) => !connectedSeatNumbers.has(n)).sort((a, b) => a - b),
+    [absentSeats, connectedSeatNumbers]
+  );
+
+  const baseCapacity = registeredSeatNumbers.length > 0 ? registeredSeatNumbers.length : configuredSize;
+  const expectedCapacity = Math.max(0, baseCapacity - markedAbsentList.length);
+
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [isQrZoomOpen, setIsQrZoomOpen] = useState<boolean>(false);
 
@@ -186,13 +268,17 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
       .catch(() => {});
   }, [roomCode, classId, schoolId, isStudentHost]);
 
-  // Preload & pre-warm 3D circuit assets during lobby waiting
+  // Preload & pre-warm 3D circuit assets dynamically ONLY when hosting Suzuka Grand Prix
   useEffect(() => {
-    if (gamePlayType === 'GRAND_PRIX_3D') {
-      prewarmSuzukaAssets(sprintSettings?.trackTheme);
-      prewarmMicroKartAssets();
+    if (gamePlayType === 'GRAND_PRIX_3D' && !isPreview) {
+      import('@/games/suzuka_grand_prix/engine/Suzuka3DEngine')
+        .then((m) => m.prewarmSuzukaAssets(sprintSettings?.trackTheme))
+        .catch(() => {});
+      import('@/games/suzuka_grand_prix/engine/MicroKartBuilder.js')
+        .then((m) => m.prewarmMicroKartAssets())
+        .catch(() => {});
     }
-  }, [gamePlayType, sprintSettings?.trackTheme]);
+  }, [gamePlayType, sprintSettings?.trackTheme, isPreview]);
 
   // Keyboard shortcut: Press Space or Enter to start game (ignore inputs/buttons/repeats)
   useEffect(() => {
@@ -211,12 +297,12 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
       }
       if (e.key === 'Enter' || e.code === 'Space') {
         e.preventDefault();
-        onStart();
+        handleStartGame();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onStart]);
+  }, [handleStartGame]);
 
   const isTwoTeamUndokai = gamePlayType === 'TUG_OF_WAR' || gamePlayType === 'TAMAIRE' || gamePlayType === 'VOLLEYBALL';
   const activeTeams: TeamId[] = isTwoTeamUndokai
@@ -331,7 +417,7 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
           )}
 
           <button
-            onClick={onStart}
+            onClick={handleStartGame}
             className="px-5 sm:px-7 py-2 sm:py-2.5 rounded-2xl font-black text-sm sm:text-base text-white bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 shadow-xl shadow-emerald-500/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           >
             <Play size={18} fill="white" />
@@ -340,7 +426,7 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
           </button>
 
           <button
-            onClick={onCancel}
+            onClick={handleCancelLobby}
             className="text-xs font-bold text-rose-500 hover:text-rose-600 dark:text-rose-400 px-3 py-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer whitespace-nowrap"
           >
             {t('✕ Cancel Room', '✕ 解散')}
@@ -350,30 +436,47 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
 
       {/* Main Classroom Layout: Left Opaque PIN+QR Card + Right Translucent Roster Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3.5 mt-1.5 mb-0.5 flex-1 min-h-0 items-stretch overflow-hidden">
-        {/* Left Column: Solid High-Contrast PIN Banner + QR Code Centerpiece (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col items-center justify-between p-3.5 sm:p-4 bg-white dark:bg-slate-900 border-4 border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl min-h-0 overflow-hidden">
+        {/* Left Column: Solid High-Contrast PIN Banner + 1:1 Fast-Path + QR Code Centerpiece (5 cols) */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-between p-3 sm:p-3.5 bg-white dark:bg-slate-900 border-4 border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl min-h-0 overflow-hidden gap-1.5">
           {/* Top-Pinned Prominent Room PIN Banner (Always visible to back-row students!) */}
-          <div className="w-full p-2.5 sm:p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border-2 border-indigo-200 dark:border-indigo-800/80 flex items-center justify-between shrink-0 shadow-xs">
-            <div className="text-left">
+          <div className="w-full p-2 sm:p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border-2 border-indigo-200 dark:border-indigo-800/80 flex items-center justify-between shrink-0 shadow-xs">
+            <div className="text-left min-w-0">
               <span className="text-[11px] sm:text-xs font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest block leading-none mb-1">
                 {t('ROOM PIN CODE', 'ルームPIN番号')}
               </span>
-              <span className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
-                {t('Enter on Student Portal', '生徒ポータル画面で入力')}
+              <span className="text-[11px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 block truncate">
+                {t('Backup PIN (if needed)', '必要なときの4けた番号')}
               </span>
             </div>
 
-            <div className="px-4 sm:px-5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-mono text-3xl sm:text-4xl lg:text-5xl font-black tracking-widest shadow-sm select-all">
+            <div className="px-3.5 sm:px-5 py-1 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-mono text-3xl sm:text-4xl lg:text-5xl font-black tracking-widest shadow-sm select-all shrink-0">
               {roomCode}
             </div>
           </div>
 
+          {/* 1:1 iPad Fast-Path Callout (Stops already-linked students from lining up to scan QR!) */}
+          {!isStudentHost && (
+            <div className="w-full px-3 py-1.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-400 dark:border-emerald-700 flex items-center gap-2 shrink-0 text-left">
+              <div className="w-7 h-7 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <Smartphone size={16} />
+              </div>
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="text-xs sm:text-[13px] font-black text-emerald-950 dark:text-emerald-100 truncate">
+                  {t('Signed in? Open app & tap JOIN!', 'ログイン済み？ アプリを開いて参加！')}
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
+                  {t('No QR scan or PIN needed!', 'QRスキャン・PIN入力は不要だよ！')}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* High-Resolution QR Canvas (Fluidly scales to available card width & height across iPad / Dynabook / Surface / TV) */}
-          <div className="flex-1 min-h-0 w-full flex items-center justify-center my-2 overflow-hidden">
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center my-0.5 overflow-hidden">
             <button
               type="button"
               onClick={() => qrDataUrl && setIsQrZoomOpen(true)}
-              className="h-full max-h-full max-w-full aspect-square p-2 sm:p-3 bg-white rounded-3xl shadow-inner border-4 border-slate-900 flex items-center justify-center cursor-pointer hover:scale-[1.01] transition-transform"
+              className="h-full max-h-full max-w-full aspect-square p-2 sm:p-2.5 bg-white rounded-3xl shadow-inner border-4 border-slate-900 flex items-center justify-center cursor-pointer hover:scale-[1.01] transition-transform"
               title={t('Tap to enlarge QR code', 'タップしてQRコードを大きく表示')}
             >
               {qrDataUrl ? (
@@ -391,17 +494,17 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
           </div>
 
           {/* Bottom Scan Instruction Strip */}
-          <div className="w-full flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-2 shrink-0">
-            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 uppercase tracking-wider">
-              <QrCode size={15} />
-              <span>{t('Scan with iPad Camera', 'iPadカメラでスキャン')}</span>
+          <div className="w-full flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-1.5 shrink-0">
+            <span className="text-[11px] sm:text-xs font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+              <QrCode size={14} />
+              <span>{t('First time / Not linked? Scan QR', 'はじめてのiPadはカメラでスキャン')}</span>
             </span>
             <button
               type="button"
               onClick={() => qrDataUrl && setIsQrZoomOpen(true)}
-              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
             >
-              {t('🔍 Tap QR to enlarge', '🔍 タップで拡大')}
+              {t('🔍 Enlarge', '🔍 拡大')}
             </button>
           </div>
         </div>
@@ -438,19 +541,21 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
         )}
 
         {/* Right Column: Translucent Student Roster & Teams Grid so live 3D track is visible behind (7 cols) */}
-        <div className="lg:col-span-7 flex flex-col justify-between p-3.5 sm:p-4 bg-white/75 dark:bg-slate-900/75 backdrop-blur-xs border-4 border-white/80 dark:border-slate-700/80 rounded-3xl shadow-xl min-h-0 overflow-hidden">
+        <div className="lg:col-span-7 flex flex-col justify-between p-3 sm:p-3.5 bg-white/75 dark:bg-slate-900/75 backdrop-blur-xs border-4 border-white/80 dark:border-slate-700/80 rounded-3xl shadow-xl min-h-0 overflow-hidden">
           {/* Roster Header */}
-          <div className="flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-700/80 mb-2 shrink-0 flex-nowrap gap-2">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-700/80 mb-1.5 shrink-0 flex-nowrap gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-nowrap shrink-0">
               <Users className="text-blue-600 dark:text-blue-400 shrink-0" size={18} />
               <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-baseline gap-1 whitespace-nowrap drop-shadow-2xs shrink-0">
-                <span>{isStudentHost ? t('Connected Players:', '参加中:') : t('Connected Students:', '接続中の生徒:')}</span>
-                <span className="text-blue-600 dark:text-blue-400 font-mono text-lg sm:text-xl">{playerList.length}</span>
+                <span>{isStudentHost ? t('Connected:', '参加中:') : t('Students:', '接続中:')}</span>
+                <span className="text-blue-600 dark:text-blue-400 font-mono text-lg sm:text-xl">
+                  {isLiveClassRoom ? realHumanCount : playerList.length}
+                </span>
                 {!isStudentHost && expectedCapacity > 0 && (
                   <span className="text-slate-600 dark:text-slate-300 font-mono text-xs sm:text-sm font-bold">
                     / {expectedCapacity}
                     <span className="ml-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                      ({Math.round((playerList.length / expectedCapacity) * 100)}%)
+                      ({Math.min(100, Math.round(((isLiveClassRoom ? realHumanCount : playerList.length) / expectedCapacity) * 100))}%)
                     </span>
                   </span>
                 )}
@@ -458,25 +563,50 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
               {botCount > 0 && (
                 <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-indigo-100/95 dark:bg-indigo-950/90 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1 shrink-0 whitespace-nowrap">
                   <span>🤖</span>
-                  <span>{botCount} {language === 'ja' ? '体' : 'Bots'}</span>
+                  <span>{botCount}</span>
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0 flex-nowrap min-w-0">
+              {/* Prominent 1-Tap Open Seating Lock/Unlock Toggle (Auto-ON for live class lobbies) */}
+              {isLiveClassRoom && schoolId && classId && (
+                <button
+                  type="button"
+                  onClick={() => setOpenSeatingWindow(schoolId, classId, openSeatingSecLeft > 0 ? 0 : 10 * 60_000)}
+                  className={`px-2.5 py-1.5 font-black text-[11px] rounded-xl border-2 transition-all cursor-pointer active:scale-95 whitespace-nowrap flex items-center gap-1.5 shadow-xs shrink-0 ${
+                    openSeatingSecLeft > 0
+                      ? 'bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-amber-50 dark:bg-amber-950/70 hover:bg-amber-100 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-700'
+                  }`}
+                  title={
+                    openSeatingSecLeft > 0
+                      ? t('Open Seating is ON (students tap their seat with no Secret Charm). Tap to lock seats.', '自由着席ON（ひみつのマークなしで席を選べます）。タップでロック。')
+                      : t('Secret Charm lock is ON. Tap to unlock seats for easy lobby entry.', 'ひみつのマークがON。タップで自由着席に切り替え。')
+                  }
+                >
+                  {openSeatingSecLeft > 0 ? <Unlock size={13} /> : <Lock size={13} />}
+                  <span>
+                    {openSeatingSecLeft > 0
+                      ? t('Open Seating: ON', '自由着席: ON')
+                      : t('Charm Lock: ON', 'マークロック: ON')}
+                  </span>
+                </button>
+              )}
+
               {/* Class Energy Vault Co-Op Meter (compact on tablet widths so student count never truncates) */}
               {classVault && vaultTierInfo && (
                 <div
-                  className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-amber-50/95 dark:bg-amber-950/75 border-2 border-amber-300 dark:border-amber-800 shadow-2xs shrink-0"
+                  className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-amber-50/95 dark:bg-amber-950/75 border-2 border-amber-300 dark:border-amber-800 shadow-2xs shrink-0"
                   title={t(
                     `Class Energy Vault: ${classVault.totalEnergy.toLocaleString()} pts. 10% of quiz scores are deposited here toward shared milestones!`,
                     `クラス団結エナジー: ${classVault.totalEnergy.toLocaleString()} pts。全員のクイズ得点の10%がここに貯まり、クラス合同のマスコットが解放されます！`
                   )}
                 >
                   <span className="text-base animate-pulse leading-none">{vaultTierInfo.currentTier.badge}{vaultTierInfo.currentTier.mascotEmoji}</span>
-                  <div className="flex flex-col min-w-[84px]">
+                  <div className="flex flex-col min-w-[76px]">
                     <div className="flex items-center justify-between gap-1.5 text-[10px] font-black text-amber-900 dark:text-amber-200 leading-none mb-1 whitespace-nowrap">
-                      <span>⚡ {language === 'ja' ? 'エナジー' : 'Energy'}</span>
+                      <span>⚡</span>
                       <span className="font-mono">{classVault.totalEnergy.toLocaleString()}</span>
                     </div>
                     <div className="w-full h-1.5 rounded-full bg-amber-200 dark:bg-amber-900/60 overflow-hidden">
@@ -491,19 +621,74 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
                   </span>
                 </div>
               )}
-
-              {playerList.length === 0 ? (
-                <span className={`text-xs text-slate-700 dark:text-slate-300 font-bold animate-pulse shrink-0 whitespace-nowrap ${classVault ? 'hidden xl:inline-block' : ''}`}>
-                  {t('Waiting to scan...', 'スキャン待ち...')}
-                </span>
-              ) : (
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 shrink-0 whitespace-nowrap">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                  <span className={classVault ? 'hidden xl:inline' : ''}>{t('Ready!', '準備OK!')}</span>
-                </span>
-              )}
             </div>
           </div>
+
+          {/* Missing Seats Visibility Strip with 1-Tap Mark Absent */}
+          {isLiveClassRoom && allExpectedSeatNumbers.length > 0 && (
+            <div className="mb-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/85 border border-slate-200/90 dark:border-slate-700/80 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar shadow-2xs">
+              {missingPresentSeats.length === 0 && realHumanCount > 0 ? (
+                <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-black text-xs whitespace-nowrap">
+                  <CheckCircle2 size={15} className="shrink-0" />
+                  <span>
+                    {t(
+                      `All ${expectedCapacity} present students are in! Ready to start!`,
+                      `出席している ${expectedCapacity}人 全員そろいました！スタートOK！`
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <span className="text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+                    {t(`Waiting (${missingPresentSeats.length}):`, `あと ${missingPresentSeats.length}人:`)}
+                  </span>
+                  <div className="flex items-center gap-1 flex-nowrap">
+                    {missingPresentSeats.map((seatNum) => {
+                      const info = classRoster[seatNum];
+                      return (
+                        <button
+                          key={seatNum}
+                          type="button"
+                          onClick={() => toggleSeatAbsent(seatNum)}
+                          title={t(
+                            `#${seatNum}${info?.nickname ? ` (${info.nickname})` : ''} — Click to mark absent today`,
+                            `${seatNum}番${info?.nickname ? `（${info.nickname}）` : ''} — クリックでお休み(欠席)にする`
+                          )}
+                          className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-300 dark:border-slate-600 hover:border-rose-400 text-slate-800 dark:text-slate-200 font-black text-[11px] transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1"
+                        >
+                          <span className="font-mono text-indigo-600 dark:text-indigo-400">#{seatNum}</span>
+                          {info?.nickname && info.nickname !== `${seatNum}番` && info.nickname !== `#${seatNum}` && (
+                            <span className="max-w-[64px] truncate font-bold text-[10px] text-slate-600 dark:text-slate-300">
+                              {info.nickname}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {markedAbsentList.length > 0 && (
+                <div className="flex items-center gap-1 pl-2 ml-auto border-l border-slate-300 dark:border-slate-600 shrink-0">
+                  <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">
+                    {t('Absent:', '欠席:')}
+                  </span>
+                  {markedAbsentList.map((seatNum) => (
+                    <button
+                      key={`absent-${seatNum}`}
+                      type="button"
+                      onClick={() => toggleSeatAbsent(seatNum)}
+                      title={t('Tap to restore seat from absent list', 'タップして欠席を取り消す')}
+                      className="px-1.5 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white line-through font-mono font-bold text-[10px] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      #{seatNum}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Streamlined Single-Row CPU Practice Bots Control Bar */}
           {onAddBots && (
@@ -603,22 +788,6 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
                     className="px-2 py-1 font-bold text-[10px] rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                   >
                     {t('Clear', '全削除')}
-                  </button>
-                )}
-                {!isStudentHost && schoolId && classId && (
-                  <button
-                    type="button"
-                    onClick={() => setOpenSeatingWindow(schoolId, classId, openSeatingSecLeft > 0 ? 0 : 120_000)}
-                    className={`px-2 py-1 font-bold text-[10px] rounded-lg border transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
-                      openSeatingSecLeft > 0
-                        ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm animate-pulse'
-                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
-                    }`}
-                    title={t('Allow students to tap their own seat without a Secret Charm for 2 minutes', '2分間、ひみつのマークなしで自分の席を選べるようにします')}
-                  >
-                    {openSeatingSecLeft > 0
-                      ? `🔓 ${t('Open Seating', '自由着席')} (${Math.floor(openSeatingSecLeft / 60)}:${String(openSeatingSecLeft % 60).padStart(2, '0')})`
-                      : `🔓 ${t('Open Seating (2m)', '自由着席 (2分)')}`}
                   </button>
                 )}
               </div>

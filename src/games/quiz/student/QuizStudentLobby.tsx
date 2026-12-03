@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { prewarmSuzukaAssets } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
-import { prewarmMicroKartAssets } from '@/games/suzuka_grand_prix/engine/MicroKartBuilder.js';
 import { QuizPlayer, TEAM_PRESETS, SprintSettings, TugOfWarSettings, TamaireSettings, GamePlayType, PRE_GAME_GREETINGS } from '../types';
 import { LogOut, Volume2, CheckCircle2, Edit3, ShoppingBag, Award, MessageSquare } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -102,8 +100,12 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
 
   useEffect(() => {
     if (gamePlayType === 'GRAND_PRIX_3D' || gamePlayType === 'SPRINT_RACE') {
-      prewarmSuzukaAssets(sprintSettings?.trackTheme);
-      prewarmMicroKartAssets();
+      import('@/games/suzuka_grand_prix/engine/Suzuka3DEngine')
+        .then((m) => m.prewarmSuzukaAssets(sprintSettings?.trackTheme))
+        .catch(() => {});
+      import('@/games/suzuka_grand_prix/engine/MicroKartBuilder.js')
+        .then((m) => m.prewarmMicroKartAssets())
+        .catch(() => {});
     }
   }, [gamePlayType, sprintSettings?.trackTheme]);
 

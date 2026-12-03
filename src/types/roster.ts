@@ -152,15 +152,22 @@ export function parseSchoolAndClassFromPath(path: string): { schoolId?: SchoolId
     remainingParts = parts.slice(1);
   }
 
-  // Look for class pattern in parts (e.g., "4-1", "6-4", "41", "4年1組")
+  // Look for class pattern in parts (e.g., "4-1", "6-4", "41", "4年1組", or split ["4", "2"])
   let detectedClass: string | undefined;
-  for (const part of remainingParts) {
+  for (let i = 0; i < remainingParts.length; i++) {
+    const part = remainingParts[i];
     let candidate = part.replace('年', '-').replace('組', '').replace(/[\s]/g, '');
     if (/^[1-6][1-4]$/.test(candidate)) {
       candidate = `${candidate[0]}-${candidate[1]}`;
     }
     if (/^[1-6]-[1-4]$/.test(candidate)) {
       detectedClass = candidate;
+      break;
+    }
+    // Rejoin hyphen/underscore/slash-split grade-class pairs like "4-2" -> ["4", "2"]
+    const nextPart = remainingParts[i + 1];
+    if (/^[1-6]$/.test(part) && nextPart && /^[1-4]$/.test(nextPart)) {
+      detectedClass = `${part}-${nextPart}`;
       break;
     }
   }

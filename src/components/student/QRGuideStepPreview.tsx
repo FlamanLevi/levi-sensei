@@ -29,6 +29,7 @@ export const QRGuideStepPreview: React.FC<QRGuideStepPreviewProps> = ({ step }) 
             unit="ALL"
             schoolId="futakotamagawa"
             classId="2-1"
+            isPreview={true}
             players={{}}
             onStart={() => {}}
             onKickPlayer={() => {}}

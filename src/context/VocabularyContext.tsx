@@ -321,6 +321,18 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
 
         if (needsFreshCore) {
+          // On direct student quiz joins (?pin= / ?room= / ?setup=), stagger cold uncached 1MB vocab downloads
+          // so 35 iPads on classroom Wi-Fi prioritize Firebase Auth + lobby join before syncing solo dictionary data.
+          const isQuizJoinBoot =
+            typeof window !== 'undefined' &&
+            (new URLSearchParams(window.location.search).has('pin') ||
+              new URLSearchParams(window.location.search).has('room') ||
+              new URLSearchParams(window.location.search).has('setup'));
+          if (isQuizJoinBoot && !servedFromCache) {
+            const jitterMs = 4000 + Math.floor(Math.random() * 4000);
+            await new Promise((resolve) => setTimeout(resolve, jitterMs));
+            if (!mounted) return;
+          }
           const freshData = await fetchJsonWithCache<VocabularyItem[]>(
             CORE_URL,
             manifest?.coreHash || null,
@@ -339,16 +351,24 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       // 3. Low-priority idle pre-warming of pedagogical clues after initial UI paint
-      const scheduleIdle =
-        typeof window !== 'undefined' && 'requestIdleCallback' in window
-          ? (cb: () => void) => (window as any).requestIdleCallback(cb, { timeout: 3000 })
-          : (cb: () => void) => setTimeout(cb, 1500);
+      // Skip automatic clues prewarm during direct live quiz joins to keep classroom Wi-Fi clear.
+      const isQuizJoinBoot =
+        typeof window !== 'undefined' &&
+        (new URLSearchParams(window.location.search).has('pin') ||
+          new URLSearchParams(window.location.search).has('room') ||
+          new URLSearchParams(window.location.search).has('setup'));
+      if (!isQuizJoinBoot) {
+        const scheduleIdle =
+          typeof window !== 'undefined' && 'requestIdleCallback' in window
+            ? (cb: () => void) => (window as any).requestIdleCallback(cb, { timeout: 3000 })
+            : (cb: () => void) => setTimeout(cb, 1500);
 
-      scheduleIdle(() => {
-        if (mounted) {
-          ensureCluesLoaded();
-        }
-      });
+        scheduleIdle(() => {
+          if (mounted) {
+            ensureCluesLoaded();
+          }
+        });
+      }
     }
 
     initVocabulary();

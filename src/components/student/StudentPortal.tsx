@@ -26,6 +26,7 @@ import { EditProfileModal } from './EditProfileModal';
 import { StudentStatsModal } from './StudentStatsModal';
 import { EigoShopModal } from './EigoShopModal';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
+import { getBuildingSpriteUrl } from '../../games/town_navigator/buildingSprites';
 import confetti from 'canvas-confetti';
 
 const STUDENT_GRADES: { grade: GradeLevel; label: string; sub: string; color: string }[] = [
@@ -1376,6 +1377,40 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </div>
             )}
+            {/* 2-Player Pair Directions Co-Op (4-Digit Pair Code) */}
+            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsGroupModalOpen(false);
+                  launchGame('town_pair_coop');
+                }}
+                className="w-full p-3.5 rounded-2xl border-2 border-purple-300/80 dark:border-purple-700/70 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/40 dark:to-indigo-950/40 hover:border-purple-500 hover:shadow-md transition-all flex items-center justify-between gap-3 text-left cursor-pointer group active:scale-98"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <img
+                    src={getBuildingSpriteUrl('HOSPITAL')}
+                    alt="Pair Directions"
+                    className="w-11 h-11 object-contain shrink-0 drop-shadow group-hover:scale-105 transition-transform"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-black text-sm text-slate-900 dark:text-white truncate">
+                        {t("2-Player Pair Directions", <>ペア<ruby>道案内<rt>みちあんない</rt></ruby>（2人協力）</>)}
+                      </h4>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-200 dark:bg-purple-900 text-purple-900 dark:text-purple-200 whitespace-nowrap shrink-0">
+                        2D / 3D
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                      {t("Guide & Traveler team up with a 4-digit Pair Code — Radio or Speak Aloud!", "4けたのペアコードで案内役と旅行者役を交代しながらチャレンジ！")}
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-5 h-5 text-purple-600 dark:text-purple-400 shrink-0" />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1414,7 +1449,71 @@ export const StudentPortal: React.FC = () => {
 
             {/* Game Selection Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {/* Game 1: Pixel Reveal */}
+              {/* Game 1: Get Directions (Solo) */}
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsSoloModalOpen(false);
+                  launchGame('town_get_directions');
+                }}
+                className="p-4 rounded-2xl border-2 border-sky-300/80 dark:border-sky-700/60 bg-sky-50/60 dark:bg-sky-950/25 hover:border-sky-400 dark:hover:border-sky-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
+              >
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-sky-400 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform p-1">
+                  <img
+                    src={getBuildingSpriteUrl('LIBRARY')}
+                    alt="Get Directions"
+                    className="w-9 h-9 object-contain drop-shadow"
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors whitespace-nowrap truncate">
+                      {t("Get Directions", <><ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>く</>)}
+                    </h4>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-200 dark:bg-sky-900 text-sky-900 dark:text-sky-200 whitespace-nowrap shrink-0">
+                      2D / 3D
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                    {t("Listen to English directions and navigate to the building in 2D or 3D!", "英語の道案内を聞いて、2Dや3Dの街で目的地を見つけよう！")}
+                  </p>
+                </div>
+              </button>
+
+              {/* Game 2: Give Directions (Solo) */}
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsSoloModalOpen(false);
+                  launchGame('town_give_directions');
+                }}
+                className="p-4 rounded-2xl border-2 border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/60 dark:bg-emerald-950/25 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
+              >
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform p-1">
+                  <img
+                    src={getBuildingSpriteUrl('STATION')}
+                    alt="Give Directions"
+                    className="w-9 h-9 object-contain drop-shadow"
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap truncate">
+                      {t("Give Directions", <><ruby>道案内<rt>みちあんない</rt></ruby>をする</>)}
+                    </h4>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 whitespace-nowrap shrink-0">
+                      New
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                    {t("Guide a lost tourist step-by-step using Go straight & Turn left/right!", "道に迷った人に英語で指示を出して、目的地まで案内しよう！")}
+                  </p>
+                </div>
+              </button>
+
+              {/* Game 3: Pixel Reveal */}
               <button
                 type="button"
                 onClick={() => {
@@ -1442,7 +1541,7 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </button>
 
-              {/* Game 2: Speed Flashcard Race */}
+              {/* Game 4: Speed Flashcard Race */}
               <button
                 type="button"
                 onClick={() => {
@@ -1470,7 +1569,7 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </button>
 
-              {/* Game 3: Memory Match (Concentration) */}
+              {/* Game 5: Memory Match (Concentration) */}
               <button
                 type="button"
                 onClick={() => {
@@ -1478,17 +1577,17 @@ export const StudentPortal: React.FC = () => {
                   setIsSoloModalOpen(false);
                   launchGame('concentration');
                 }}
-                className="p-4 rounded-2xl border-2 border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/50 dark:bg-emerald-950/20 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
+                className="p-4 rounded-2xl border-2 border-teal-300/80 dark:border-teal-700/60 bg-teal-50/50 dark:bg-teal-950/20 hover:border-teal-400 dark:hover:border-teal-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
               >
-                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center text-2xl shadow-xs shrink-0 group-hover:scale-105 transition-transform">
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-teal-500 to-cyan-600 text-white flex items-center justify-center text-2xl shadow-xs shrink-0 group-hover:scale-105 transition-transform">
                   🃏
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap truncate">
+                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors whitespace-nowrap truncate">
                       {t("Memory Match", "神経衰弱（えあわせ）")}
                     </h4>
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 whitespace-nowrap shrink-0">
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-teal-200 dark:bg-teal-900 text-teal-900 dark:text-teal-200 whitespace-nowrap shrink-0">
                       Card
                     </span>
                   </div>
@@ -1498,7 +1597,7 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </button>
 
-              {/* Game 4: Monster Lab */}
+              {/* Game 6: Monster Lab */}
               <button
                 type="button"
                 onClick={() => {
@@ -1526,7 +1625,7 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </button>
 
-              {/* Game 5: Anticipation Sketch & Board */}
+              {/* Game 7: Anticipation Sketch & Board */}
               <button
                 type="button"
                 onClick={() => {
@@ -1545,7 +1644,7 @@ export const StudentPortal: React.FC = () => {
                       {t("Anticipation Sketch", "お絵かき推測＆ボード")}
                     </h4>
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-200 dark:bg-indigo-900 text-indigo-900 dark:text-indigo-200 whitespace-nowrap shrink-0">
-                      New
+                      Board
                     </span>
                   </div>
                   <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
@@ -1554,7 +1653,7 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </button>
 
-              {/* Tool 6: Picture Dictionary */}
+              {/* Tool 8: Picture Dictionary */}
               <button
                 type="button"
                 onClick={() => {

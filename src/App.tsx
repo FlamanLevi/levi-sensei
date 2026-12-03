@@ -35,6 +35,9 @@ import { TyphoonGame } from './games/typhoon';
 import { KatakanaBreakerGame } from './games/katakana_breaker';
 import { TownModelInspector } from './games/town_navigator/TownModelInspector';
 import { TownNavigatorHub } from './games/town_navigator/TownNavigatorHub';
+import { SoloGetDirections } from './games/town_navigator/SoloGetDirections';
+import { SoloGiveDirections } from './games/town_navigator/SoloGiveDirections';
+import { PairCoopDirections } from './games/town_navigator/PairCoopDirections';
 import { DreamTownContainer } from './games/dream_town/DreamTownContainer';
 import { MysteryPencilCaseGame } from './games/mystery_pencil_case';
 import { EigoStepGame } from './games/eigo_step';
@@ -352,6 +355,18 @@ export const App: React.FC = () => {
 
       if (activeGameId === 'town_navigator') {
         return <TownNavigatorHub onExit={exitToHub} onSwitchToInspector={() => launchGame('town_inspector')} />;
+      }
+
+      if (activeGameId === 'town_get_directions') {
+        return <SoloGetDirections initialViewMode="3D_ISO" onBackToHub={exitToHub} />;
+      }
+
+      if (activeGameId === 'town_give_directions') {
+        return <SoloGiveDirections initialViewMode="3D_ISO" onBackToHub={exitToHub} />;
+      }
+
+      if (activeGameId === 'town_pair_coop') {
+        return <PairCoopDirections initialViewMode="3D_ISO" onBackToHub={exitToHub} />;
       }
 
       if (activeGameId === 'dream_town') {

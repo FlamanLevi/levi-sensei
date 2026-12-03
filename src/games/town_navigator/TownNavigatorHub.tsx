@@ -363,7 +363,7 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Upgraded 2D Map + Fair Road Physics
+              3-2-1-GO • Listening &amp; Sensei Live • Instant Replay
             </span>
             <span className="px-3.5 py-1.5 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 shadow">
               {lang === 'ja' ? 'ホスト開始' : 'Host Race'}

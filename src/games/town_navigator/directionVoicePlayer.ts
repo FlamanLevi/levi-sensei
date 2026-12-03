@@ -134,6 +134,7 @@ function playSingleClip(url: string, token: number): Promise<boolean> {
 
 /**
  * Speaks a full suite of MEXT directions using ONE consistent Azure Neural voice.
+ * Optionally calls `onStepChange` (-1 for start building, 0..N-1 for each direction step, null on finish).
  */
 export async function speakDirectionSuite(options: {
   startBuildingId?: string;
@@ -142,8 +143,13 @@ export async function speakDirectionSuite(options: {
   isMuted?: boolean;
   /** Optional pinned voiceId (e.g., when re-playing the same round's directions) */
   voiceId?: string;
+  /** Live step index callback for TV/iPad synced highlighting (-1 = start, 0..N-1 = step, null = done) */
+  onStepChange?: (stepIndex: number | null) => void;
 }): Promise<string | null> {
-  if (options.isMuted) return null;
+  if (options.isMuted) {
+    options.onStepChange?.(null);
+    return null;
+  }
   stopDirectionVoice();
   const token = playbackToken;
 
@@ -160,28 +166,35 @@ export async function speakDirectionSuite(options: {
     : pickNextVoice();
 
   if (!voice) {
+    options.onStepChange?.(0);
     speakWithBrowserFallback(fallbackText);
     return null;
   }
 
-  const keys: string[] = [];
+  const queue: Array<{ key: string; stepIndex: number }> = [];
   if (options.startBuildingId) {
-    keys.push(`start_${options.startBuildingId}`);
+    queue.push({ key: `start_${options.startBuildingId}`, stepIndex: -1 });
   }
-  for (const step of options.stepsEn) {
-    const key = PHRASE_TO_KEY[step.trim()];
+  for (let i = 0; i < options.stepsEn.length; i++) {
+    const key = PHRASE_TO_KEY[options.stepsEn[i].trim()];
     if (!key) {
       // Unknown custom phrase -> use browser fallback cleanly
+      options.onStepChange?.(null);
       speakWithBrowserFallback(fallbackText);
       return null;
     }
-    keys.push(key);
+    queue.push({ key, stepIndex: i });
   }
 
-  for (const key of keys) {
-    if (token !== playbackToken) return voice;
-    const ok = await playSingleClip(`${BASE_URL}/${voice}/${key}.mp3`, token);
+  for (const item of queue) {
+    if (token !== playbackToken) {
+      options.onStepChange?.(null);
+      return voice;
+    }
+    options.onStepChange?.(item.stepIndex);
+    const ok = await playSingleClip(`${BASE_URL}/${voice}/${item.key}.mp3`, token);
     if (!ok) {
+      options.onStepChange?.(null);
       if (token === playbackToken) {
         speakWithBrowserFallback(fallbackText);
       }
@@ -189,5 +202,8 @@ export async function speakDirectionSuite(options: {
     }
   }
 
+  if (token === playbackToken) {
+    options.onStepChange?.(null);
+  }
   return voice;
 }

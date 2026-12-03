@@ -1,6 +1,11 @@
 import React from 'react';
-import { X, Sliders, Compass, Eye, Monitor, Tablet } from 'lucide-react';
-import type { TownGameSettings, TownDifficulty, TownCameraMode } from './multiplayer/types';
+import { X, Sliders, Compass, Eye, Monitor, Tablet, Headphones } from 'lucide-react';
+import type {
+  TownGameSettings,
+  TownDifficulty,
+  TownCameraMode,
+  TownPresentationMode,
+} from './multiplayer/types';
 
 interface TownNavigatorSettingsModalProps {
   isOpen: boolean;
@@ -18,6 +23,10 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
   lang,
 }) => {
   if (!isOpen) return null;
+
+  const activePresentation: TownPresentationMode = settings.presentationMode ?? 'FULL';
+  const normalizedStudentDefault =
+    settings.defaultStudentMode === '3D' ? '3D_ISO' : settings.defaultStudentMode;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -49,8 +58,8 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
 
         {/* 2-Column Landscape Body */}
         <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Left Column: Pacing & Difficulty */}
-          <div className="space-y-5">
+          {/* Left Column: Pacing, Difficulty & Presentation */}
+          <div className="space-y-4">
             <div>
               <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
                 {lang === 'ja' ? 'ラウンド数' : 'Number of Rounds'}
@@ -60,7 +69,7 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                   <button
                     key={n}
                     onClick={() => onChange({ totalRounds: n })}
-                    className={`py-2.5 rounded-xl font-black text-sm border transition-all ${
+                    className={`py-2 rounded-xl font-black text-sm border transition-all ${
                       settings.totalRounds === n
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
@@ -72,45 +81,47 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
-                {lang === 'ja' ? '道案内を読む時間 (秒)' : 'Directions Briefing (sec)'}
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {[5, 8, 10].map((sec) => (
-                  <button
-                    key={sec}
-                    onClick={() => onChange({ briefingSec: sec })}
-                    className={`py-2.5 rounded-xl font-black text-sm border transition-all ${
-                      settings.briefingSec === sec
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                ))}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
+                  {lang === 'ja' ? '準備時間 (秒)' : 'Briefing (sec)'}
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[5, 8, 10].map((sec) => (
+                    <button
+                      key={sec}
+                      onClick={() => onChange({ briefingSec: sec })}
+                      className={`py-2 rounded-xl font-black text-xs border transition-all ${
+                        settings.briefingSec === sec
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
-                {lang === 'ja' ? '制限時間 (秒)' : 'Race Time Limit (sec)'}
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {[30, 45, 60, 90].map((sec) => (
-                  <button
-                    key={sec}
-                    onClick={() => onChange({ roundDurationSec: sec })}
-                    className={`py-2.5 rounded-xl font-black text-sm border transition-all ${
-                      settings.roundDurationSec === sec
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                ))}
+              <div>
+                <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2">
+                  {lang === 'ja' ? '制限時間 (秒)' : 'Race Limit (sec)'}
+                </label>
+                <div className="grid grid-cols-4 gap-1">
+                  {[30, 45, 60, 90].map((sec) => (
+                    <button
+                      key={sec}
+                      onClick={() => onChange({ roundDurationSec: sec })}
+                      className={`py-2 rounded-xl font-black text-xs border transition-all ${
+                        settings.roundDurationSec === sec
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {sec}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -124,7 +135,7 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                   <button
                     key={diff}
                     onClick={() => onChange({ difficulty: diff })}
-                    className={`py-2.5 rounded-xl font-black text-xs border transition-all ${
+                    className={`py-2 rounded-xl font-black text-xs border transition-all ${
                       settings.difficulty === diff
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
@@ -139,10 +150,38 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                 ))}
               </div>
             </div>
+
+            <div>
+              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2 flex items-center gap-1.5">
+                <Headphones className="w-3.5 h-3.5" />
+                {lang === 'ja' ? '出題モード (リスニング / 先生ライブ)' : 'Directions Mode'}
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'FULL', en: 'Text + Audio', ja: '文字＋音声' },
+                    { id: 'AUDIO_ONLY', en: 'Listening Only', ja: '音声のみ' },
+                    { id: 'SENSEI_LIVE', en: 'Sensei Live', ja: '先生ライブ' },
+                  ] as Array<{ id: TownPresentationMode; en: string; ja: string }>
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    onClick={() => onChange({ presentationMode: mode.id })}
+                    className={`py-2.5 px-2 rounded-xl font-black text-xs border transition-all ${
+                      activePresentation === mode.id
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-md'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {lang === 'ja' ? mode.ja : mode.en}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Right Column: Visuals, Camera & Scaffolds */}
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div>
               <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2 flex items-center gap-1.5">
                 <Monitor className="w-3.5 h-3.5" />
@@ -153,13 +192,13 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                   <button
                     key={m}
                     onClick={() => onChange({ tvRenderMode: m })}
-                    className={`py-2.5 rounded-xl font-black text-sm border transition-all ${
+                    className={`py-2 rounded-xl font-black text-sm border transition-all ${
                       settings.tvRenderMode === m
                         ? 'bg-sky-600 text-white border-sky-600 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    {m === '3D' ? '3D Town' : '2D Blueprint'}
+                    {m === '3D' ? '3D Town' : '2D Illustrated'}
                   </button>
                 ))}
               </div>
@@ -170,18 +209,24 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                 <Tablet className="w-3.5 h-3.5" />
                 {lang === 'ja' ? 'iPad初期モード' : 'Student iPad Default'}
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['3D', '2D'] as const).map((m) => (
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: '3D_ISO', label: '3D Iso' },
+                    { id: '3D_STREET', label: '3D Street' },
+                    { id: '2D', label: '2D Map' },
+                  ] as const
+                ).map((m) => (
                   <button
-                    key={m}
-                    onClick={() => onChange({ defaultStudentMode: m })}
-                    className={`py-2.5 rounded-xl font-black text-sm border transition-all ${
-                      settings.defaultStudentMode === m
+                    key={m.id}
+                    onClick={() => onChange({ defaultStudentMode: m.id })}
+                    className={`py-2 rounded-xl font-black text-xs border transition-all ${
+                      normalizedStudentDefault === m.id
                         ? 'bg-sky-600 text-white border-sky-600 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    {m === '3D' ? '3D Drive' : '2D Map'}
+                    {m.label}
                   </button>
                 ))}
               </div>
@@ -203,7 +248,7 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                   <button
                     key={cam.id}
                     onClick={() => onChange({ tvCameraMode: cam.id })}
-                    className={`py-2.5 rounded-xl font-black text-xs border transition-all ${
+                    className={`py-2 rounded-xl font-black text-xs border transition-all ${
                       settings.tvCameraMode === cam.id
                         ? 'bg-amber-500 text-white border-amber-500 shadow-md'
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
@@ -215,9 +260,9 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-1">
-              <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            <div className="space-y-2 pt-1">
+              <label className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
                   {lang === 'ja' ? '日本語ヒントを表示' : 'Show Japanese Direction Hints'}
                 </span>
                 <input
@@ -228,8 +273,8 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer">
-                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              <label className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
                   {lang === 'ja' ? 'iPadにステップチェックリストを表示' : 'Show Step Checklist on Student iPads'}
                 </span>
                 <input

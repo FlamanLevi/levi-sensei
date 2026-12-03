@@ -3,7 +3,9 @@ import {
   ArrowRight,
   Compass,
   Eye,
+  Headphones,
   Map as MapIcon,
+  Mic,
   RotateCcw,
   Settings,
   Trophy,
@@ -15,14 +17,21 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import { useAudio } from '@/context/AudioContext';
+import { soundEffects } from '@/services/soundEffects';
 import { getServerTime, safeRemove } from '@/services/rtdbSafe';
 import { QuizHostLobby } from '../quiz/host/QuizHostLobby';
 import { useTownRoom, getPlayerColor } from './multiplayer/useTownRoom';
-import { DEFAULT_TOWN_SETTINGS, TownCameraMode, TownGameSettings } from './multiplayer/types';
+import {
+  DEFAULT_TOWN_SETTINGS,
+  TownCameraMode,
+  TownGameSettings,
+  TownPresentationMode,
+} from './multiplayer/types';
 import { Town3DStage, LiveAvatarPose } from './Town3DStage';
 import { Town2DMap, Town2DPlayerMarker } from './Town2DMap';
 import { TownNavigatorSettingsModal } from './TownNavigatorSettingsModal';
 import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer';
+import { getBuildingSpriteUrl } from './buildingSprites';
 
 interface TownNavigatorHostContainerProps {
   onExit: () => void;
@@ -59,6 +68,9 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
   const [replayTrigger, setReplayTrigger] = useState(0);
   const [replayLayout, setReplayLayout] = useState<'1' | '2' | '4'>('2');
   const [nowMs, setNowMs] = useState(() => getServerTime());
+  const [activeSpokenStep, setActiveSpokenStep] = useState<number | null>(null);
+  const [showGoFlash, setShowGoFlash] = useState(false);
+  const [senseiScriptPeek, setSenseiScriptPeek] = useState(false);
 
   // Auto-create room on mount
   const createdRef = useRef(false);
@@ -69,31 +81,38 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
     }
   }, [roomCode, isCreating, createRoom]);
 
-  // 250ms UI clock for smooth countdowns
+  // 200ms UI clock for smooth 3-2-1-GO & race countdowns
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(getServerTime()), 250);
+    const id = window.setInterval(() => setNowMs(getServerTime()), 200);
     return () => window.clearInterval(id);
   }, []);
 
   // Stop any playing voice on unmount
   useEffect(() => () => stopDirectionVoice(), []);
 
-  // Azure Neural TTS read-aloud of directions (consistent voice per round!)
+  // Azure Neural TTS read-aloud of directions with synced step highlighting!
   const lastSpokenRoundRef = useRef<number>(-1);
   const roundVoiceRef = useRef<string | undefined>(undefined);
-  const speakDirections = (startBuildingId: string, startNameEn: string, stepsEn: string[], reuseRoundVoice = false) => {
+  const speakDirections = (
+    startBuildingId: string,
+    startNameEn: string,
+    stepsEn: string[],
+    reuseRoundVoice = false
+  ) => {
     speakDirectionSuite({
       startBuildingId,
       startNameEn,
       stepsEn,
       isMuted,
       voiceId: reuseRoundVoice ? roundVoiceRef.current : undefined,
+      onStepChange: (stepIdx) => setActiveSpokenStep(stepIdx),
     }).then((usedVoice) => {
       if (usedVoice) roundVoiceRef.current = usedVoice;
     });
   };
 
   useEffect(() => {
+    const presMode: TownPresentationMode = townState?.settings?.presentationMode ?? 'FULL';
     if (
       townState?.phase === 'BRIEFING' &&
       townState.currentRound &&
@@ -101,14 +120,45 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
     ) {
       lastSpokenRoundRef.current = townState.currentRound.roundIndex;
       roundVoiceRef.current = undefined;
-      speakDirections(
-        townState.currentRound.startBuildingId,
-        townState.currentRound.startNameEn,
-        townState.currentRound.stepsEn,
-        false
-      );
+      setActiveSpokenStep(null);
+      setSenseiScriptPeek(false);
+      // In SENSEI_LIVE mode, teacher speaks live instead of auto-TTS
+      if (presMode !== 'SENSEI_LIVE') {
+        speakDirections(
+          townState.currentRound.startBuildingId,
+          townState.currentRound.startNameEn,
+          townState.currentRound.stepsEn,
+          false
+        );
+      }
     }
-  }, [townState?.phase, townState?.currentRound?.roundIndex]);
+  }, [townState?.phase, townState?.currentRound?.roundIndex, townState?.settings?.presentationMode]);
+
+  // 3-2-1-GO countdown tick sounds & GO! launch banner
+  const lastTickSecRef = useRef<number>(-1);
+  const prevPhaseRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const phase = townState?.phase;
+    const cr = townState?.currentRound;
+    if (phase === 'BRIEFING' && cr) {
+      const rem = Math.max(0, Math.ceil((cr.briefingEndsAt - nowMs) / 1000));
+      if (rem >= 1 && rem <= 3 && rem !== lastTickSecRef.current) {
+        lastTickSecRef.current = rem;
+        if (!isMuted) soundEffects.playTick();
+      }
+    } else {
+      lastTickSecRef.current = -1;
+    }
+
+    if (prevPhaseRef.current === 'BRIEFING' && phase === 'ACTIVE') {
+      if (!isMuted) soundEffects.playCorrect();
+      setShowGoFlash(true);
+      const t = window.setTimeout(() => setShowGoFlash(false), 1150);
+      prevPhaseRef.current = phase;
+      return () => window.clearTimeout(t);
+    }
+    prevPhaseRef.current = phase;
+  }, [townState?.phase, townState?.currentRound?.briefingEndsAt, nowMs, isMuted]);
 
   // Live avatar poses ref for 3D Host Broadcast (zero React re-renders in WebGL loop)
   const livePlayersRef = useRef<LiveAvatarPose[]>([]);
@@ -325,6 +375,9 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
     : nowMs;
   const activeRemainSec = cr ? Math.max(0, Math.ceil((activeDeadline - nowMs) / 1000)) : 0;
   const isFinalWhistle = Boolean(isActive && cr?.graceEndsAt);
+  const presentationMode: TownPresentationMode = settings.presentationMode ?? 'FULL';
+  const startSprite = getBuildingSpriteUrl(cr?.startBuildingId);
+  const revealedSprite = getBuildingSpriteUrl(cr?.revealedTarget?.id);
 
   return (
     <div className="h-[100dvh] w-full bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden">
@@ -349,6 +402,42 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          {/* Quick Presentation Mode Cycler (syncs live to all student iPads!) */}
+          <button
+            onClick={() => {
+              const order: TownPresentationMode[] = ['FULL', 'AUDIO_ONLY', 'SENSEI_LIVE'];
+              const next = order[(order.indexOf(presentationMode) + 1) % order.length];
+              updateSettings({ presentationMode: next });
+            }}
+            className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition ${
+              presentationMode === 'AUDIO_ONLY'
+                ? 'bg-purple-600 text-white shadow'
+                : presentationMode === 'SENSEI_LIVE'
+                ? 'bg-emerald-600 text-white shadow'
+                : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+            title="Switch Text+Audio / Listening Only / Sensei Live"
+          >
+            {presentationMode === 'SENSEI_LIVE' ? (
+              <Mic className="w-3.5 h-3.5" />
+            ) : (
+              <Headphones className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {presentationMode === 'FULL'
+                ? lang === 'ja'
+                  ? '文字＋音声'
+                  : 'Text+Audio'
+                : presentationMode === 'AUDIO_ONLY'
+                ? lang === 'ja'
+                  ? '音声のみ'
+                  : 'Listening'
+                : lang === 'ja'
+                ? '先生ライブ'
+                : 'Sensei Live'}
+            </span>
+          </button>
+
           {/* 3D / 2D Toggle */}
           <button
             onClick={() =>
@@ -429,10 +518,30 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
             )
           )}
 
+          {/* Dramatic 3-2-1-GO! Projector Center Overlay */}
+          {isBriefing && briefingRemainSec >= 1 && briefingRemainSec <= 3 && (
+            <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-20">
+              <div
+                key={briefingRemainSec}
+                className="w-36 h-36 rounded-full bg-amber-500/95 border-4 border-white text-slate-950 shadow-2xl flex flex-col items-center justify-center animate-pulse"
+              >
+                <span className="text-7xl font-black leading-none">{briefingRemainSec}</span>
+                <span className="text-xs font-black uppercase tracking-widest mt-1">READY</span>
+              </div>
+            </div>
+          )}
+          {showGoFlash && isActive && (
+            <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-20">
+              <div className="px-12 py-5 rounded-full bg-emerald-500 border-4 border-white text-slate-950 shadow-2xl animate-bounce">
+                <span className="text-6xl font-black tracking-wider">GO!</span>
+              </div>
+            </div>
+          )}
+
           {/* Top-Left HUD Overlay: Countdown / Final Whistle / Replay Badge */}
           <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
             {isBriefing && (
-              <div className="px-4 py-2 rounded-2xl bg-amber-500 text-white font-black text-lg shadow-xl animate-pulse">
+              <div className="px-4 py-2 rounded-2xl bg-amber-500 text-slate-950 font-black text-lg shadow-xl">
                 {lang === 'ja' ? `よーい… ${briefingRemainSec}` : `GET READY… ${briefingRemainSec}s`}
               </div>
             )}
@@ -493,55 +602,176 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
         <aside className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col min-h-0 overflow-hidden shadow-lg">
           {!isReveal && cr ? (
             <>
-              {/* Start Building + TTS Button */}
-              <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              {/* Start Building + Sprite + TTS Button */}
+              <div
+                className={`flex items-center justify-between gap-2.5 mb-3 p-2.5 rounded-2xl border-2 shrink-0 transition-all ${
+                  activeSpokenStep === -1
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-400 shadow-md scale-[1.01]'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {startSprite && (
+                  <img
+                    src={startSprite}
+                    alt={cr.startNameEn}
+                    className="w-12 h-12 object-contain shrink-0 drop-shadow"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     {lang === 'ja' ? 'スタート地点' : 'STARTING POINT'}
                   </div>
-                  <div className="text-lg font-black truncate">
+                  <div className="text-base sm:text-lg font-black truncate leading-tight">
                     {cr.startNameEn}
-                    {settings.showJapaneseHints && (
-                      <span className="ml-2 text-sm font-bold text-slate-500 dark:text-slate-400">
-                        ({cr.startNameJa})
-                      </span>
-                    )}
                   </div>
+                  {settings.showJapaneseHints && (
+                    <div className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+                      {cr.startNameJa}
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={() => speakDirections(cr.startBuildingId, cr.startNameEn, cr.stepsEn, true)}
-                  className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 shrink-0"
+                  className={`p-2.5 rounded-2xl shrink-0 transition ${
+                    activeSpokenStep !== null
+                      ? 'bg-indigo-600 text-white shadow-md animate-pulse'
+                      : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200'
+                  }`}
                   title="Read Directions Aloud"
                 >
                   <Volume2 className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* MEXT English Directions List */}
-              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                {cr.stepsEn.map((step, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <span className="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="font-black text-base leading-snug text-slate-900 dark:text-white">
-                          {step}
-                        </p>
-                        {settings.showJapaneseHints && cr.stepsJa[idx] && (
-                          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
-                            {cr.stepsJa[idx]}
-                          </p>
-                        )}
-                      </div>
+              {/* MEXT English Directions List OR Listening-Only / Sensei Live Card */}
+              {presentationMode === 'FULL' || senseiScriptPeek ? (
+                <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                  {presentationMode !== 'FULL' && senseiScriptPeek && (
+                    <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 text-xs font-black">
+                      <span>{lang === 'ja' ? 'カンペ表示中' : 'Script Peek Active'}</span>
+                      <button
+                        onClick={() => setSenseiScriptPeek(false)}
+                        className="underline"
+                      >
+                        {lang === 'ja' ? 'かくす' : 'Hide'}
+                      </button>
                     </div>
+                  )}
+                  {cr.stepsEn.map((step, idx) => {
+                    const isSpokenNow = activeSpokenStep === idx;
+                    return (
+                      <div
+                        key={idx}
+                        className={`p-3 rounded-2xl border-2 transition-all ${
+                          isSpokenNow
+                            ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-500 shadow-md scale-[1.02]'
+                            : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span
+                            className={`w-6 h-6 rounded-full font-black text-xs flex items-center justify-center shrink-0 mt-0.5 ${
+                              isSpokenNow
+                                ? 'bg-indigo-600 text-white animate-pulse'
+                                : 'bg-indigo-600/90 text-white'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-black text-base leading-snug text-slate-900 dark:text-white">
+                              {step}
+                            </p>
+                            {settings.showJapaneseHints && cr.stepsJa[idx] && (
+                              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
+                                {cr.stepsJa[idx]}
+                              </p>
+                            )}
+                          </div>
+                          {isSpokenNow && (
+                            <Volume2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-1 animate-bounce" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-center p-4 rounded-2xl bg-gradient-to-br from-purple-50 to-indigo-50 dark:from-purple-950/40 dark:to-indigo-950/40 border-2 border-dashed border-purple-300 dark:border-purple-800 gap-3">
+                  <div
+                    className={`w-16 h-16 rounded-3xl flex items-center justify-center text-white shadow-lg ${
+                      presentationMode === 'SENSEI_LIVE'
+                        ? 'bg-emerald-600'
+                        : 'bg-purple-600'
+                    } ${activeSpokenStep !== null ? 'animate-pulse scale-105' : ''}`}
+                  >
+                    {presentationMode === 'SENSEI_LIVE' ? (
+                      <Mic className="w-8 h-8" />
+                    ) : (
+                      <Headphones className="w-8 h-8" />
+                    )}
                   </div>
-                ))}
-              </div>
+
+                  <div>
+                    <h3 className="font-black text-lg">
+                      {presentationMode === 'SENSEI_LIVE'
+                        ? lang === 'ja'
+                          ? '先生の英語を聞こう！'
+                          : 'Listen to Sensei!'
+                        : lang === 'ja'
+                        ? 'リスニングチャレンジ！'
+                        : 'Listening Challenge!'}
+                    </h3>
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">
+                      {presentationMode === 'SENSEI_LIVE'
+                        ? lang === 'ja'
+                          ? '先生が生の声で道案内します'
+                          : 'Teacher reads the directions live!'
+                        : lang === 'ja'
+                        ? `${cr.stepsEn.length}ステップの英語を聞いてゴールしよう！`
+                        : `Listen closely to all ${cr.stepsEn.length} direction steps!`}
+                    </p>
+                  </div>
+
+                  {/* Step Progress Dots synced to live voice */}
+                  <div className="flex items-center gap-2">
+                    {cr.stepsEn.map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-3 rounded-full transition-all ${
+                          activeSpokenStep === idx
+                            ? 'w-8 bg-purple-600 shadow'
+                            : 'w-3 bg-purple-300 dark:bg-purple-800'
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap justify-center pt-1">
+                    <button
+                      onClick={() =>
+                        speakDirections(cr.startBuildingId, cr.startNameEn, cr.stepsEn, true)
+                      }
+                      className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-xs shadow flex items-center gap-1.5"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      {lang === 'ja' ? 'もう一度聞く' : 'Replay Audio'}
+                    </button>
+                    <button
+                      onClick={() => setSenseiScriptPeek(true)}
+                      className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-black text-xs text-slate-700 dark:text-slate-200"
+                    >
+                      {lang === 'ja' ? '文字を見る' : 'Peek Text'}
+                    </button>
+                    <button
+                      onClick={() => updateSettings({ presentationMode: 'FULL' })}
+                      className="px-3 py-2 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-black text-xs"
+                    >
+                      {lang === 'ja' ? '全員に文字表示' : 'Show All'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Live Podium Slots */}
               <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 shrink-0">
@@ -587,17 +817,24 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
               </div>
             </>
           ) : (
-            /* ROUND_REVEAL Right Wing: Podium + Round Leaderboard + Next Round */
+            /* ROUND_REVEAL Right Wing: Destination Sprite + Round Leaderboard + Next Round */
             <>
-              <div className="mb-3 shrink-0">
-                <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  {lang === 'ja' ? '正解の目的地' : 'DESTINATION REVEALED'}
-                </div>
-                <div className="text-xl font-black">
-                  {cr?.revealedTarget?.nameEn}{' '}
-                  <span className="text-sm font-bold text-slate-500">
-                    ({cr?.revealedTarget?.nameJa})
-                  </span>
+              <div className="mb-3 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-center gap-3 shrink-0">
+                {revealedSprite && (
+                  <img
+                    src={revealedSprite}
+                    alt={cr?.revealedTarget?.nameEn}
+                    className="w-14 h-14 object-contain shrink-0 drop-shadow-md"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    {lang === 'ja' ? '正解の目的地' : 'DESTINATION REVEALED'}
+                  </div>
+                  <div className="text-xl font-black truncate">{cr?.revealedTarget?.nameEn}</div>
+                  <div className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+                    {cr?.revealedTarget?.nameJa}
+                  </div>
                 </div>
               </div>
 

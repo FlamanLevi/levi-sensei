@@ -4,16 +4,19 @@ export type TownDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
 
 export type TownCameraMode = 'OVERVIEW' | 'MYSTERY_SKY' | 'FOLLOW_LEADER';
 
+export type TownPresentationMode = 'FULL' | 'AUDIO_ONLY' | 'SENSEI_LIVE';
+
 export interface TownGameSettings {
   totalRounds: number;
   briefingSec: number;
   roundDurationSec: number;
   graceDurationSec: number;
   difficulty: TownDifficulty;
+  presentationMode?: TownPresentationMode;
   showJapaneseHints: boolean;
   showStepChecklist: boolean;
   tvRenderMode: '3D' | '2D';
-  defaultStudentMode: '3D' | '2D';
+  defaultStudentMode: '3D_ISO' | '3D_STREET' | '2D' | '3D';
   tvCameraMode: TownCameraMode;
 }
 
@@ -23,10 +26,11 @@ export const DEFAULT_TOWN_SETTINGS: TownGameSettings = {
   roundDurationSec: 45,
   graceDurationSec: 10,
   difficulty: 'MEDIUM',
+  presentationMode: 'FULL',
   showJapaneseHints: true,
   showStepChecklist: true,
   tvRenderMode: '3D',
-  defaultStudentMode: '3D',
+  defaultStudentMode: '3D_ISO',
   tvCameraMode: 'OVERVIEW',
 };
 

@@ -3,10 +3,17 @@ import * as THREE from 'three';
 import { createClassroomRenderer } from '../../utils/classroom3d';
 import { generateRandomTown, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
-import { ROAD_COORDS } from './navigationLogic';
+import { clampToWalkableCorridor } from './roadMovement';
 import type { TownCameraMode, TownReplayRecording, TownReplayFrame } from './multiplayer/types';
 
-export type Town3DStageMode = 'STUDENT_DRIVE' | 'HOST_BROADCAST' | 'HOST_REPLAY';
+export type Town3DStageMode = 'STUDENT_DRIVE' | 'HOST_BROADCAST' | 'HOST_REPLAY' | 'GUIDE_FOLLOW';
+
+export interface GuideTravelerPose {
+  x: number;
+  z: number;
+  yaw: number;
+  isMoving: boolean;
+}
 
 export interface LiveAvatarPose {
   playerId: string;
@@ -37,8 +44,14 @@ export interface Town3DStageProps {
   cameraMode?: TownCameraMode;
   /** Leader playerId for FOLLOW_LEADER camera */
   leaderPlayerId?: string;
-  /** Revealed target world position [x, y, z] for HOST_REPLAY hover camera & beacon */
+  /** Revealed target world position [x, y, z] for HOST_REPLAY / GUIDE_FOLLOW / Guided beacon */
   revealedTargetPos?: [number, number, number];
+  /** Show golden destination beacon in STUDENT_DRIVE (e.g. Guided mode) or GUIDE_FOLLOW */
+  showTargetBeacon?: boolean;
+  /** Controlled traveler pose ref for GUIDE_FOLLOW mode (Solo Give Directions / Co-Op Guide) */
+  guidePoseRef?: React.MutableRefObject<GuideTravelerPose>;
+  /** Camera angle for GUIDE_FOLLOW ('CHASE' behind traveler or 'DIORAMA' angled 3D tabletop) */
+  guideCameraStyle?: 'CHASE' | 'DIORAMA';
   /** All-player replay recording for HOST_REPLAY */
   replayRecording?: TownReplayRecording | null;
   /** Increment to restart HOST_REPLAY from t=0 */
@@ -55,52 +68,6 @@ export interface Town3DStageProps {
 const MAX_INSTANCED_PLAYERS = 48;
 const MOVE_SPEED = 11.5; // m/s brisk classroom run speed
 const TURN_SPEED = 2.6; // rad/s
-
-/**
- * Clamps a world coordinate to stay within the town bounds and road/sidewalk corridors
- * so students cannot walk straight through solid building interiors.
- */
-function clampToWalkableCorridor(x: number, z: number): [number, number] {
-  const cx = Math.max(-69, Math.min(69, x));
-  const cz = Math.max(-69, Math.min(69, z));
-
-  // Find nearest road centerline in X and Z
-  let nearestRx = ROAD_COORDS[0];
-  let minDx = Infinity;
-  for (const r of ROAD_COORDS) {
-    const d = Math.abs(cx - r);
-    if (d < minDx) {
-      minDx = d;
-      nearestRx = r;
-    }
-  }
-
-  let nearestRz = ROAD_COORDS[0];
-  let minDz = Infinity;
-  for (const r of ROAD_COORDS) {
-    const d = Math.abs(cz - r);
-    if (d < minDz) {
-      minDz = d;
-      nearestRz = r;
-    }
-  }
-
-  const corridorHalfX = nearestRx === 0 ? 7.2 : 4.2;
-  const corridorHalfZ = nearestRz === 0 ? 7.2 : 4.2;
-
-  if (minDx <= corridorHalfX || minDz <= corridorHalfZ) {
-    return [cx, cz];
-  }
-
-  // Push back onto whichever road corridor is closer
-  if (minDx < minDz) {
-    const clampedX = nearestRx + Math.sign(cx - nearestRx) * corridorHalfX;
-    return [clampedX, cz];
-  } else {
-    const clampedZ = nearestRz + Math.sign(cz - nearestRz) * corridorHalfZ;
-    return [cx, clampedZ];
-  }
-}
 
 /**
  * Interpolates a player's [x, z, yaw] at `elapsedMs` from their recorded frames.
@@ -153,6 +120,9 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   cameraMode = 'OVERVIEW',
   leaderPlayerId,
   revealedTargetPos,
+  showTargetBeacon = false,
+  guidePoseRef,
+  guideCameraStyle = 'CHASE',
   replayRecording,
   replayTrigger = 0,
   respawnTrigger = 0,
@@ -168,6 +138,8 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   const cameraModeRef = useRef(cameraMode);
   const leaderIdRef = useRef(leaderPlayerId);
   const revealedTargetRef = useRef(revealedTargetPos);
+  const showTargetBeaconRef = useRef(showTargetBeacon);
+  const guideCameraStyleRef = useRef(guideCameraStyle);
   const replayRecordingRef = useRef(replayRecording);
   const replayLayoutRef = useRef(replayLayout);
   const onLocalPoseRef = useRef(onLocalPoseChange);
@@ -178,6 +150,8 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   cameraModeRef.current = cameraMode;
   leaderIdRef.current = leaderPlayerId;
   revealedTargetRef.current = revealedTargetPos;
+  showTargetBeaconRef.current = showTargetBeacon;
+  guideCameraStyleRef.current = guideCameraStyle;
   replayRecordingRef.current = replayRecording;
   replayLayoutRef.current = replayLayout;
   onLocalPoseRef.current = onLocalPoseChange;
@@ -358,7 +332,14 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
         instBodies.count = 0;
         instHeads.count = 0;
         goldRing.visible = false;
-        targetBeacon.visible = false;
+        const tPos = revealedTargetRef.current;
+        if (showTargetBeaconRef.current && tPos) {
+          targetBeacon.visible = true;
+          targetBeacon.position.set(tPos[0], 9.5 + Math.sin(now * 0.003) * 0.8, tPos[2]);
+          targetBeacon.rotation.y += dt * 1.4;
+        } else {
+          targetBeacon.visible = false;
+        }
 
         const pose = localPoseRef.current;
         let isMoving = false;
@@ -410,6 +391,59 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
           pose.z + Math.cos(pose.yaw) * 6.5
         );
         camera.lookAt(camLookTarget);
+      } else if (activeMode === 'GUIDE_FOLLOW') {
+        detailedAvatar.group.visible = true;
+        instBodies.count = 0;
+        instHeads.count = 0;
+
+        const gPose = guidePoseRef?.current ?? {
+          x: spawnPos[0],
+          z: spawnPos[1],
+          yaw: spawnHeading,
+          isMoving: false,
+        };
+
+        detailedAvatar.group.position.set(gPose.x, 0, gPose.z);
+        detailedAvatar.group.rotation.y = gPose.yaw;
+        detailedAvatar.updateAnimation(gPose.isMoving, dt, 1.25, 'RUN');
+
+        goldRing.visible = true;
+        goldRing.position.set(gPose.x, 0.14, gPose.z);
+
+        const tPos = revealedTargetRef.current;
+        if (tPos) {
+          targetBeacon.visible = true;
+          targetBeacon.position.set(tPos[0], 10.5 + Math.sin(now * 0.003) * 0.9, tPos[2]);
+          targetBeacon.rotation.y += dt * 1.6;
+        } else {
+          targetBeacon.visible = false;
+        }
+
+        if (guideCameraStyleRef.current === 'DIORAMA') {
+          const midX = tPos ? (gPose.x + tPos[0]) * 0.5 : gPose.x;
+          const midZ = tPos ? (gPose.z + tPos[2]) * 0.5 : gPose.z;
+          const span = tPos ? Math.max(36, Math.hypot(tPos[0] - gPose.x, tPos[2] - gPose.z) * 1.15) : 52;
+          camTargetPos.set(midX, Math.min(82, span * 1.05), midZ + Math.min(62, span * 0.85));
+          camera.position.lerp(camTargetPos, 1 - Math.exp(-4.5 * dt));
+          camLookTarget.set(midX, 1.0, midZ);
+          camera.lookAt(camLookTarget);
+        } else {
+          // Street-level guide camera directly behind the tourist so left/right buildings match their view
+          const backDist = 8.8;
+          const height = 5.4;
+          camTargetPos.set(
+            gPose.x - Math.sin(gPose.yaw) * backDist,
+            height,
+            gPose.z - Math.cos(gPose.yaw) * backDist
+          );
+          camera.position.lerp(camTargetPos, 1 - Math.exp(-6.5 * dt));
+          camLookTarget.set(
+            gPose.x + Math.sin(gPose.yaw) * 8.5,
+            1.7,
+            gPose.z + Math.cos(gPose.yaw) * 8.5
+          );
+          camera.lookAt(camLookTarget);
+        }
       } else if (activeMode === 'HOST_BROADCAST') {
         detailedAvatar.group.visible = false;
         goldRing.visible = false;

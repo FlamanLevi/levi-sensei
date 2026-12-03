@@ -7,6 +7,7 @@ import { useTownRoom } from './multiplayer/useTownRoom';
 import { findNearestNamedBuilding } from './multiplayer/roundBuilder';
 import { Town3DStage } from './Town3DStage';
 import { Town2DMap } from './Town2DMap';
+import { clampToWalkableCorridor } from './roadMovement';
 import type { PlacedBuilding } from './townGenerator';
 
 interface TownNavigatorStudentContainerProps {
@@ -108,7 +109,10 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
     [isActive, myPodium, pushTelemetry, layout]
   );
 
-  // 2D Mode driving loop (when student is in 2D Map mode)
+  const podiumRef = useRef(cr?.podium ?? []);
+  podiumRef.current = cr?.podium ?? [];
+
+  // 2D Mode driving loop (when student is in 2D Map mode — uses same road-corridor physics as 3D!)
   useEffect(() => {
     if (renderMode !== '2D' || !isActive || controlsLocked) return;
     let rafId = 0;
@@ -123,8 +127,12 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
       if (Math.abs(jx) > 0.08 || Math.abs(jy) > 0.08) {
         const pose = localPoseRef.current;
         pose.yaw = Math.atan2(jx, -jy);
-        pose.x = Math.max(-68, Math.min(68, pose.x + jx * 12 * dt));
-        pose.z = Math.max(-68, Math.min(68, pose.z - jy * 12 * dt));
+        const [cx, cz] = clampToWalkableCorridor(
+          pose.x + jx * 11.5 * dt,
+          pose.z - jy * 11.5 * dt
+        );
+        pose.x = cx;
+        pose.z = cz;
         setLocal2DPose({ ...pose });
         handleLocalPoseChange(pose.x, pose.z, pose.yaw);
       }
@@ -133,19 +141,18 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
     return () => cancelAnimationFrame(rafId);
   }, [renderMode, isActive, controlsLocked, handleLocalPoseChange]);
 
-  // Explicit "I'm here!" check-in handler with 2.5s wrong-building lockout
+  // Explicit "I'm here!" check-in handler with 2.5s wrong-building lockout (uses fresh podiumRef!)
   const handleCheckIn = async () => {
     if (!nearbyBuilding || controlsLocked) return;
     const { x, z, yaw } = localPoseRef.current;
     await submitCheckIn(nearbyBuilding.id, x, z, yaw);
 
-    // If host hasn't put us on the podium after 750ms, apply 2.5s wrong-building lockout
+    // If host hasn't put us on the podium after 850ms, apply 2.5s wrong-building lockout
     window.setTimeout(() => {
-      const latestPodium = townState?.currentRound?.podium ?? [];
-      if (!latestPodium.some((p) => p.playerId === playerId)) {
+      if (!podiumRef.current.some((p) => p.playerId === playerId)) {
         setLockoutUntil(Date.now() + WRONG_CHECKIN_LOCKOUT_MS);
       }
-    }, 750);
+    }, 850);
   };
 
   // Virtual Joystick Pointer Handlers

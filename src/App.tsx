@@ -34,7 +34,7 @@ import { CrissCrossGame } from './games/criss_cross';
 import { TyphoonGame } from './games/typhoon';
 import { KatakanaBreakerGame } from './games/katakana_breaker';
 import { TownModelInspector } from './games/town_navigator/TownModelInspector';
-import { TownNavigator } from './games/town_navigator/TownNavigator';
+import { TownNavigatorHub } from './games/town_navigator/TownNavigatorHub';
 import { DreamTownContainer } from './games/dream_town/DreamTownContainer';
 import { MysteryPencilCaseGame } from './games/mystery_pencil_case';
 import { EigoStepGame } from './games/eigo_step';
@@ -351,7 +351,7 @@ export const App: React.FC = () => {
       }
 
       if (activeGameId === 'town_navigator') {
-        return <TownNavigator onExit={exitToHub} onSwitchToInspector={() => launchGame('town_inspector')} />;
+        return <TownNavigatorHub onExit={exitToHub} onSwitchToInspector={() => launchGame('town_inspector')} />;
       }
 
       if (activeGameId === 'dream_town') {

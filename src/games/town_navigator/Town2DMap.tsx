@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { PlacedBuilding } from './townGenerator';
 import { ROAD_COORDS } from './navigationLogic';
+import { getBuildingSpriteUrl } from './buildingSprites';
 
 export interface Town2DPlayerMarker {
   playerId: string;
@@ -12,6 +13,8 @@ export interface Town2DPlayerMarker {
   attendanceNumber?: number;
   podiumPlace?: 1 | 2 | 3;
   isSelf?: boolean;
+  /** Shows subtle L / R shoulder cues relative to the avatar's facing direction */
+  showLeftRightCues?: boolean;
 }
 
 interface Town2DMapProps {
@@ -19,250 +22,659 @@ interface Town2DMapProps {
   players: Town2DPlayerMarker[];
   startBuildingId?: string;
   revealedTargetId?: string;
+  nearbyBuildingId?: string;
   optimalPath?: Array<{ x: number; z: number }>;
+  traveledPath?: Array<{ x: number; z: number }>;
   highlightBuildingId?: string;
   /** When true, displays Japanese labels alongside English */
   showJapanese?: boolean;
-  /** Optional click handler on a building (e.g., for inspection) */
+  /** Zoom in around the primary self/traveler marker */
+  zoomFollowSelf?: boolean;
+  /** Rotate map so the primary avatar always faces UP (car GPS style) */
+  headingUp?: boolean;
+  /** Optional click handler on a named building */
+  onBuildingClick?: (building: PlacedBuilding) => void;
   className?: string;
 }
 
-const WORLD_MIN = -72;
-const WORLD_SPAN = 144;
+const WORLD_MIN = -73;
+const WORLD_SPAN = 146;
 
-const TIER_COLORS: Record<number, { fill: string; stroke: string }> = {
-  3: { fill: '#f59e0b', stroke: '#b45309' },
-  2: { fill: '#3b82f6', stroke: '#1d4ed8' },
-  1: { fill: '#10b981', stroke: '#047857' },
-  0: { fill: '#cbd5e1', stroke: '#94a3b8' },
+const TIER_COLORS: Record<number, { fill: string; stroke: string; badge: string }> = {
+  3: { fill: '#fef3c7', stroke: '#d97706', badge: '#b45309' },
+  2: { fill: '#dbeafe', stroke: '#2563eb', badge: '#1d4ed8' },
+  1: { fill: '#d1fae5', stroke: '#059669', badge: '#047857' },
+  0: { fill: '#e2e8f0', stroke: '#94a3b8', badge: '#475569' },
 };
+
+const SHORT_LABELS: Record<string, string> = {
+  'Amusement Park': 'Amusement Park',
+  'Convenience Store': 'Konbini',
+  'Department Store': 'Dept. Store',
+  'Junior High School': 'Jr. High',
+  'Swimming Pool': 'Pool',
+  'Fire Station': 'Fire Sta.',
+  'Police Station': 'Police Sta.',
+  'Police Box': 'Police Box',
+  'Post Office': 'Post Office',
+  'Flower Shop': 'Flower Shop',
+};
+
+function getCompactLabel(nameEn: string, tier: number): string {
+  if (tier >= 2 && nameEn.length <= 15) return nameEn;
+  return SHORT_LABELS[nameEn] ?? (nameEn.length > 13 ? `${nameEn.slice(0, 12)}…` : nameEn);
+}
 
 export const Town2DMap: React.FC<Town2DMapProps> = ({
   buildings,
   players,
   startBuildingId,
   revealedTargetId,
+  nearbyBuildingId,
   optimalPath,
+  traveledPath,
   highlightBuildingId,
   showJapanese = false,
+  zoomFollowSelf = false,
+  headingUp = false,
+  onBuildingClick,
   className = '',
 }) => {
-  const namedBuildings = useMemo(() => buildings.filter((b) => b.tier > 0), [buildings]);
-  const houseBuildings = useMemo(() => buildings.filter((b) => b.tier === 0), [buildings]);
+  const namedBuildings = useMemo(
+    () =>
+      buildings
+        .filter((b) => b.tier > 0)
+        // Sort back-to-front by world Z so isometric pop-up artwork overlaps naturally
+        .sort((a, b) => a.worldPos[2] - b.worldPos[2]),
+    [buildings]
+  );
 
-  const pathPoints = useMemo(() => {
+  const fillerBuildings = useMemo(
+    () =>
+      buildings
+        .filter((b) => b.tier === 0)
+        .sort((a, b) => a.worldPos[2] - b.worldPos[2]),
+    [buildings]
+  );
+
+  const optimalPoints = useMemo(() => {
     if (!optimalPath || optimalPath.length < 2) return '';
     return optimalPath.map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(' ');
   }, [optimalPath]);
 
+  const traveledPoints = useMemo(() => {
+    if (!traveledPath || traveledPath.length < 2) return '';
+    return traveledPath.map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(' ');
+  }, [traveledPath]);
+
+  const primaryPlayer = useMemo(
+    () => players.find((p) => p.isSelf) ?? players[0] ?? null,
+    [players]
+  );
+
+  // Dynamic viewBox when zoomed in around the traveler
+  const viewBox = useMemo(() => {
+    if (!zoomFollowSelf || !primaryPlayer) {
+      return `${WORLD_MIN} ${WORLD_MIN} ${WORLD_SPAN} ${WORLD_SPAN}`;
+    }
+    const span = 76;
+    const cx = Math.max(WORLD_MIN + span / 2, Math.min(WORLD_MIN + WORLD_SPAN - span / 2, primaryPlayer.x));
+    const cz = Math.max(WORLD_MIN + span / 2, Math.min(WORLD_MIN + WORLD_SPAN - span / 2, primaryPlayer.z));
+    return `${(cx - span / 2).toFixed(1)} ${(cz - span / 2).toFixed(1)} ${span} ${span}`;
+  }, [zoomFollowSelf, primaryPlayer]);
+
+  // Optional heading-up world rotation around primaryPlayer (makes forward = UP on screen)
+  const worldRotationDeg = useMemo(() => {
+    if (!headingUp || !primaryPlayer) return 0;
+    return ((primaryPlayer.yaw - Math.PI) * 180) / Math.PI;
+  }, [headingUp, primaryPlayer]);
+
+  const rotOriginX = primaryPlayer?.x ?? 0;
+  const rotOriginZ = primaryPlayer?.z ?? 0;
+
   return (
-    <div className={`relative w-full h-full bg-slate-100 dark:bg-slate-900 overflow-hidden select-none ${className}`}>
+    <div
+      className={`relative w-full h-full bg-emerald-100/80 dark:bg-slate-950 overflow-hidden select-none ${className}`}
+    >
       <svg
-        viewBox={`${WORLD_MIN} ${WORLD_MIN} ${WORLD_SPAN} ${WORLD_SPAN}`}
+        viewBox={viewBox}
         className="w-full h-full"
         preserveAspectRatio="xMidYMid meet"
       >
-        {/* Background Grass / Town Base */}
-        <rect x={WORLD_MIN} y={WORLD_MIN} width={WORLD_SPAN} height={WORLD_SPAN} className="fill-emerald-50 dark:fill-slate-900" />
+        <defs>
+          <filter id="townSpriteShadow" x="-15%" y="-15%" width="130%" height="135%">
+            <feDropShadow dx="0" dy="0.8" stdDeviation="0.65" floodColor="#0f172a" floodOpacity="0.34" />
+          </filter>
+        </defs>
 
-        {/* Road Network */}
-        {ROAD_COORDS.map((coord) => {
-          const isBoulevard = coord === 0;
-          const width = isBoulevard ? 11.5 : 5.6;
-          return (
-            <g key={`road-${coord}`}>
+        <g
+          transform={
+            worldRotationDeg !== 0
+              ? `rotate(${worldRotationDeg.toFixed(1)} ${rotOriginX.toFixed(1)} ${rotOriginZ.toFixed(1)})`
+              : undefined
+          }
+        >
+          {/* Town Lush Grass Base */}
+          <rect
+            x={WORLD_MIN - 20}
+            y={WORLD_MIN - 20}
+            width={WORLD_SPAN + 40}
+            height={WORLD_SPAN + 40}
+            className="fill-emerald-100 dark:fill-slate-900"
+          />
+
+          {/* Subtle Superblock Sidewalk Pads (16 blocks between roads) */}
+          {[-48, -18, 18, 48].map((bx) =>
+            [-48, -18, 18, 48].map((bz) => (
               <rect
-                x={coord - width / 2}
-                y={WORLD_MIN}
-                width={width}
-                height={WORLD_SPAN}
-                className="fill-slate-300 dark:fill-slate-700"
+                key={`blk-${bx}-${bz}`}
+                x={bx - 12.2}
+                y={bz - 12.2}
+                width={24.4}
+                height={24.4}
+                rx={1.8}
+                className="fill-emerald-50/90 dark:fill-slate-800/85 stroke-stone-300 dark:stroke-slate-700"
+                strokeWidth={0.4}
               />
-              <rect
-                x={WORLD_MIN}
-                y={coord - width / 2}
-                width={WORLD_SPAN}
-                height={width}
-                className="fill-slate-300 dark:fill-slate-700"
-              />
-              {/* Center dashed line */}
-              <line
-                x1={coord}
-                y1={WORLD_MIN}
-                x2={coord}
-                y2={WORLD_MIN + WORLD_SPAN}
-                stroke="#ffffff"
-                strokeOpacity={0.65}
-                strokeWidth={isBoulevard ? 0.6 : 0.3}
-                strokeDasharray="2 2"
-              />
-              <line
-                x1={WORLD_MIN}
-                y1={coord}
-                x2={WORLD_MIN + WORLD_SPAN}
-                y2={coord}
-                stroke="#ffffff"
-                strokeOpacity={0.65}
-                strokeWidth={isBoulevard ? 0.6 : 0.3}
-                strokeDasharray="2 2"
-              />
-            </g>
-          );
-        })}
+            ))
+          )}
 
-        {/* Tier 0 Houses / Parks (Subtle backdrop) */}
-        {houseBuildings.map((b, idx) => {
-          const w = b.widthMeters - 0.8;
-          const d = b.depthMeters - 0.8;
-          const isPark = b.id === 'EMPTY_LOT';
-          return (
-            <rect
-              key={`h-${idx}`}
-              x={b.worldPos[0] - w / 2}
-              y={b.worldPos[2] - d / 2}
-              width={w}
-              height={d}
-              rx={0.6}
-              className={
-                isPark
-                  ? 'fill-emerald-200/70 dark:fill-emerald-950/60 stroke-emerald-300 dark:stroke-emerald-800'
-                  : 'fill-slate-200/80 dark:fill-slate-800 stroke-slate-300 dark:stroke-slate-700'
-              }
-              strokeWidth={0.25}
-            />
-          );
-        })}
+          {/* Road Network (5x5 Avenues & Grand Central Boulevard) */}
+          {ROAD_COORDS.map((coord) => {
+            const isBoulevard = coord === 0;
+            const width = isBoulevard ? 11.4 : 5.6;
+            return (
+              <g key={`road-${coord}`}>
+                {/* Vertical road */}
+                <rect
+                  x={coord - width / 2}
+                  y={WORLD_MIN}
+                  width={width}
+                  height={WORLD_SPAN}
+                  className="fill-slate-400/90 dark:fill-slate-700"
+                />
+                {/* Horizontal road */}
+                <rect
+                  x={WORLD_MIN}
+                  y={coord - width / 2}
+                  width={WORLD_SPAN}
+                  height={width}
+                  className="fill-slate-400/90 dark:fill-slate-700"
+                />
+              </g>
+            );
+          })}
 
-        {/* Named Facilities (Tier 1, 2, 3) */}
-        {namedBuildings.map((b) => {
-          const isStart = b.id === startBuildingId;
-          const isTarget = b.id === revealedTargetId;
-          const isHighlight = b.id === highlightBuildingId;
-          const palette = TIER_COLORS[b.tier] ?? TIER_COLORS[1];
-          const w = b.widthMeters - 0.7;
-          const d = b.depthMeters - 0.7;
+          {/* Road Center Lines & Boulevard Median */}
+          {ROAD_COORDS.map((coord) => {
+            const isBoulevard = coord === 0;
+            return (
+              <g key={`lines-${coord}`}>
+                <line
+                  x1={coord}
+                  y1={WORLD_MIN}
+                  x2={coord}
+                  y2={WORLD_MIN + WORLD_SPAN}
+                  stroke={isBoulevard ? '#fde047' : '#ffffff'}
+                  strokeOpacity={isBoulevard ? 0.85 : 0.72}
+                  strokeWidth={isBoulevard ? 0.75 : 0.32}
+                  strokeDasharray={isBoulevard ? undefined : '2.2 2.2'}
+                />
+                <line
+                  x1={WORLD_MIN}
+                  y1={coord}
+                  x2={WORLD_MIN + WORLD_SPAN}
+                  y2={coord}
+                  stroke={isBoulevard ? '#fde047' : '#ffffff'}
+                  strokeOpacity={isBoulevard ? 0.85 : 0.72}
+                  strokeWidth={isBoulevard ? 0.75 : 0.32}
+                  strokeDasharray={isBoulevard ? undefined : '2.2 2.2'}
+                />
+              </g>
+            );
+          })}
 
-          return (
-            <g key={b.id}>
-              <rect
-                x={b.worldPos[0] - w / 2}
-                y={b.worldPos[2] - d / 2}
-                width={w}
-                height={d}
-                rx={1.1}
-                fill={isTarget ? '#ef4444' : isStart ? '#8b5cf6' : palette.fill}
-                stroke={isTarget ? '#fef08a' : isHighlight ? '#ffffff' : palette.stroke}
-                strokeWidth={isTarget || isStart || isHighlight ? 1.1 : 0.45}
-                opacity={0.92}
-              />
-              {/* Building Label */}
-              <text
-                x={b.worldPos[0]}
-                y={b.worldPos[2] + (showJapanese ? -0.5 : 0.8)}
-                textAnchor="middle"
-                fill="#ffffff"
-                fontSize={b.tier === 3 ? 2.6 : b.tier === 2 ? 2.1 : 1.7}
-                fontWeight="800"
-                style={{ pointerEvents: 'none', paintOrder: 'stroke', stroke: '#0f172a', strokeWidth: 0.45 }}
+          {/* Zebra Crosswalks at all 25 Intersections (makes block counting unmistakable!) */}
+          {ROAD_COORDS.map((ix) =>
+            ROAD_COORDS.map((iz) => {
+              const halfX = ix === 0 ? 5.8 : 3.0;
+              const halfZ = iz === 0 ? 5.8 : 3.0;
+              return (
+                <g key={`xw-${ix}-${iz}`} opacity={0.62}>
+                  {/* Small crisp intersection node dot */}
+                  <circle cx={ix} cy={iz} r={0.55} fill="#f8fafc" opacity={0.55} />
+                  {/* North & South crosswalk bars */}
+                  <line
+                    x1={ix - halfX * 0.65}
+                    y1={iz - halfZ - 0.55}
+                    x2={ix + halfX * 0.65}
+                    y2={iz - halfZ - 0.55}
+                    stroke="#ffffff"
+                    strokeWidth={1.0}
+                    strokeDasharray="0.7 0.7"
+                  />
+                  <line
+                    x1={ix - halfX * 0.65}
+                    y1={iz + halfZ + 0.55}
+                    x2={ix + halfX * 0.65}
+                    y2={iz + halfZ + 0.55}
+                    stroke="#ffffff"
+                    strokeWidth={1.0}
+                    strokeDasharray="0.7 0.7"
+                  />
+                  {/* West & East crosswalk bars */}
+                  <line
+                    x1={ix - halfX - 0.55}
+                    y1={iz - halfZ * 0.65}
+                    x2={ix - halfX - 0.55}
+                    y2={iz + halfZ * 0.65}
+                    stroke="#ffffff"
+                    strokeWidth={1.0}
+                    strokeDasharray="0.7 0.7"
+                  />
+                  <line
+                    x1={ix + halfX + 0.55}
+                    y1={iz - halfZ * 0.65}
+                    x2={ix + halfX + 0.55}
+                    y2={iz + halfZ * 0.65}
+                    stroke="#ffffff"
+                    strokeWidth={1.0}
+                    strokeDasharray="0.7 0.7"
+                  />
+                </g>
+              );
+            })
+          )}
+
+          {/* Tier 0 Houses, Apartments & Pocket Parks */}
+          {fillerBuildings.map((b, idx) => {
+            const w = b.widthMeters - 0.5;
+            const d = b.depthMeters - 0.5;
+            const isPark = b.id === 'EMPTY_LOT';
+            const spriteUrl = getBuildingSpriteUrl(b.id);
+
+            return (
+              <g key={`f-${idx}`}>
+                <rect
+                  x={b.worldPos[0] - w / 2}
+                  y={b.worldPos[2] - d / 2}
+                  width={w}
+                  height={d}
+                  rx={0.8}
+                  className={
+                    isPark
+                      ? 'fill-emerald-200/80 dark:fill-emerald-950/75 stroke-emerald-400/60 dark:stroke-emerald-800'
+                      : 'fill-stone-200/60 dark:fill-slate-800/75 stroke-stone-300/70 dark:stroke-slate-700'
+                  }
+                  strokeWidth={0.22}
+                />
+                {isPark ? (
+                  <g opacity={0.85}>
+                    <circle cx={b.worldPos[0] - 1.3} cy={b.worldPos[2] - 1.0} r={1.1} fill="#22c55e" />
+                    <circle cx={b.worldPos[0] + 1.4} cy={b.worldPos[2] + 0.9} r={1.2} fill="#16a34a" />
+                    <circle cx={b.worldPos[0] + 0.8} cy={b.worldPos[2] - 1.2} r={0.85} fill="#4ade80" />
+                  </g>
+                ) : spriteUrl ? (
+                  <image
+                    href={spriteUrl}
+                    x={b.worldPos[0] - w * 0.56}
+                    y={b.worldPos[2] - d * 0.62}
+                    width={w * 1.12}
+                    height={d * 1.12}
+                    preserveAspectRatio="xMidYMid meet"
+                    opacity={0.78}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+
+          {/* Named Facilities (Tier 1, 2, 3) with Illustrated Isometric Diorama Artwork */}
+          {namedBuildings.map((b) => {
+            const isStart = b.id === startBuildingId;
+            const isTarget = b.id === revealedTargetId;
+            const isNearby = b.id === nearbyBuildingId;
+            const isHighlight = b.id === highlightBuildingId;
+            const palette = TIER_COLORS[b.tier] ?? TIER_COLORS[1];
+            const spriteUrl = getBuildingSpriteUrl(b.id);
+            const w = b.widthMeters - 0.5;
+            const d = b.depthMeters - 0.5;
+            const spriteScale = b.tier === 3 ? 1.12 : b.tier === 2 ? 1.18 : 1.32;
+            const sw = w * spriteScale;
+            const sh = d * spriteScale;
+
+            const labelText = getCompactLabel(b.nameEn, b.tier);
+            const fontSize = b.tier === 3 ? 2.15 : b.tier === 2 ? 1.85 : 1.5;
+            const pillW = Math.max(w * 0.88, labelText.length * fontSize * 0.62 + 1.8);
+            const pillH = showJapanese ? fontSize * 2.4 : fontSize * 1.55;
+            const pillY = b.worldPos[2] + d * 0.5 - pillH * 0.45;
+
+            return (
+              <g
+                key={b.id}
+                onClick={onBuildingClick ? () => onBuildingClick(b) : undefined}
+                style={{ cursor: onBuildingClick ? 'pointer' : 'default' }}
               >
-                {b.nameEn.length > 13 ? `${b.nameEn.slice(0, 12)}…` : b.nameEn}
-              </text>
-              {showJapanese && (
-                <text
-                  x={b.worldPos[0]}
-                  y={b.worldPos[2] + 2.0}
-                  textAnchor="middle"
-                  fill="#f8fafc"
-                  fontSize={1.45}
-                  fontWeight="700"
-                  style={{ pointerEvents: 'none', paintOrder: 'stroke', stroke: '#0f172a', strokeWidth: 0.35 }}
-                >
-                  {b.nameJa}
-                </text>
-              )}
-              {isStart && (
-                <text
-                  x={b.worldPos[0]}
-                  y={b.worldPos[2] - d / 2 - 1.0}
-                  textAnchor="middle"
-                  fill="#7c3aed"
-                  fontSize={2.4}
-                  fontWeight="900"
-                >
-                  START
-                </text>
-              )}
-              {isTarget && (
+                {/* Lot Base Footprint */}
+                <rect
+                  x={b.worldPos[0] - w / 2}
+                  y={b.worldPos[2] - d / 2}
+                  width={w}
+                  height={d}
+                  rx={1.2}
+                  fill={
+                    isTarget
+                      ? '#fee2e2'
+                      : isStart
+                      ? '#ede9fe'
+                      : isNearby
+                      ? '#fef9c3'
+                      : palette.fill
+                  }
+                  stroke={
+                    isTarget
+                      ? '#ef4444'
+                      : isStart
+                      ? '#7c3aed'
+                      : isNearby
+                      ? '#eab308'
+                      : isHighlight
+                      ? '#38bdf8'
+                      : palette.stroke
+                  }
+                  strokeWidth={isTarget || isStart || isNearby || isHighlight ? 1.15 : 0.45}
+                  opacity={0.94}
+                />
+
+                {/* Entrance Door Indicator Dot */}
                 <circle
                   cx={b.entrancePos[0]}
                   cy={b.entrancePos[2]}
-                  r={3.2}
-                  fill="none"
-                  stroke="#facc15"
-                  strokeWidth={0.9}
-                  strokeDasharray="1.5 1.2"
+                  r={isTarget || isNearby ? 1.15 : 0.6}
+                  fill={isTarget ? '#ef4444' : isNearby ? '#eab308' : palette.stroke}
+                  stroke="#ffffff"
+                  strokeWidth={0.28}
                 />
-              )}
-            </g>
-          );
-        })}
 
-        {/* Revealed Optimal Route */}
-        {pathPoints && (
-          <polyline
-            points={pathPoints}
-            fill="none"
-            stroke="#facc15"
-            strokeWidth={1.6}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray="2.8 1.8"
-            opacity={0.95}
-          />
-        )}
+                {/* Illustrated Isometric Building Sprite */}
+                {spriteUrl && (
+                  <image
+                    href={spriteUrl}
+                    x={b.worldPos[0] - sw / 2}
+                    y={b.worldPos[2] - sh / 2 - d * 0.08}
+                    width={sw}
+                    height={sh}
+                    preserveAspectRatio="xMidYMid meet"
+                    filter="url(#townSpriteShadow)"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
 
-        {/* Live / Replay Student Markers */}
-        {players.map((p) => {
-          const deg = (p.yaw * 180) / Math.PI;
-          const r = p.isSelf ? 2.6 : p.podiumPlace ? 2.3 : 1.85;
-          const medal = p.podiumPlace === 1 ? '🥇' : p.podiumPlace === 2 ? '🥈' : p.podiumPlace === 3 ? '🥉' : null;
-          return (
-            <g key={p.playerId} transform={`translate(${p.x.toFixed(2)}, ${p.z.toFixed(2)})`}>
-              {/* Direction cone */}
-              <g transform={`rotate(${(-deg).toFixed(1)})`}>
-                <polygon
-                  points={`0,${r + 2.4} ${-r * 0.7},${r * 0.4} ${r * 0.7},${r * 0.4}`}
-                  fill={p.isSelf ? '#38bdf8' : p.color}
-                  opacity={0.85}
-                />
-              </g>
-              <circle
-                r={r}
-                fill={p.color}
-                stroke={p.podiumPlace === 1 ? '#facc15' : '#ffffff'}
-                strokeWidth={p.isSelf || p.podiumPlace === 1 ? 0.75 : 0.45}
-              />
-              {p.attendanceNumber != null && (
-                <text
-                  y={0.65}
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontSize={1.75}
-                  fontWeight="900"
+                {/* Counter-rotated Label Pill so text stays upright even in Heading-Up mode */}
+                <g
+                  transform={
+                    worldRotationDeg !== 0
+                      ? `rotate(${(-worldRotationDeg).toFixed(1)} ${b.worldPos[0].toFixed(1)} ${(pillY + pillH / 2).toFixed(1)})`
+                      : undefined
+                  }
                   style={{ pointerEvents: 'none' }}
                 >
-                  {p.attendanceNumber}
-                </text>
-              )}
-              {medal && (
-                <text y={-r - 0.8} textAnchor="middle" fontSize={3.2}>
-                  {medal}
-                </text>
-              )}
-            </g>
-          );
-        })}
+                  <rect
+                    x={b.worldPos[0] - pillW / 2}
+                    y={pillY}
+                    width={pillW}
+                    height={pillH}
+                    rx={0.9}
+                    fill={
+                      isTarget
+                        ? '#dc2626'
+                        : isStart
+                        ? '#6d28d9'
+                        : isNearby
+                        ? '#ca8a04'
+                        : '#0f172a'
+                    }
+                    fillOpacity={isTarget || isStart || isNearby ? 0.95 : 0.84}
+                    stroke={isTarget ? '#fef08a' : '#ffffff'}
+                    strokeOpacity={isTarget ? 0.95 : 0.32}
+                    strokeWidth={0.28}
+                  />
+                  <text
+                    x={b.worldPos[0]}
+                    y={pillY + (showJapanese ? fontSize * 0.95 : pillH * 0.56)}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fill="#ffffff"
+                    fontSize={fontSize}
+                    fontWeight="800"
+                  >
+                    {labelText}
+                  </text>
+                  {showJapanese && (
+                    <text
+                      x={b.worldPos[0]}
+                      y={pillY + fontSize * 1.88}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="#e2e8f0"
+                      fontSize={fontSize * 0.76}
+                      fontWeight="700"
+                    >
+                      {b.nameJa}
+                    </text>
+                  )}
+                </g>
+
+                {/* START Badge */}
+                {isStart && (
+                  <g
+                    transform={
+                      worldRotationDeg !== 0
+                        ? `rotate(${(-worldRotationDeg).toFixed(1)} ${b.worldPos[0].toFixed(1)} ${(b.worldPos[2] - d / 2 - 1.5).toFixed(1)})`
+                        : undefined
+                    }
+                  >
+                    <rect
+                      x={b.worldPos[0] - 4.4}
+                      y={b.worldPos[2] - d / 2 - 2.9}
+                      width={8.8}
+                      height={2.6}
+                      rx={0.9}
+                      fill="#7c3aed"
+                      stroke="#ffffff"
+                      strokeWidth={0.35}
+                    />
+                    <text
+                      x={b.worldPos[0]}
+                      y={b.worldPos[2] - d / 2 - 1.5}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="#ffffff"
+                      fontSize={1.75}
+                      fontWeight="900"
+                    >
+                      START
+                    </text>
+                  </g>
+                )}
+
+                {/* Pulsing Destination Target Ring */}
+                {isTarget && (
+                  <g>
+                    <circle
+                      cx={b.worldPos[0]}
+                      cy={b.worldPos[2]}
+                      r={Math.max(w, d) * 0.58}
+                      fill="none"
+                      stroke="#ef4444"
+                      strokeWidth={1.0}
+                      strokeDasharray="2.2 1.4"
+                    />
+                    <circle
+                      cx={b.entrancePos[0]}
+                      cy={b.entrancePos[2]}
+                      r={2.8}
+                      fill="none"
+                      stroke="#facc15"
+                      strokeWidth={0.9}
+                      strokeDasharray="1.4 1.1"
+                    />
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* Breadcrumb Traveled Path */}
+          {traveledPoints && (
+            <polyline
+              points={traveledPoints}
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth={1.3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray="1.6 1.6"
+              opacity={0.85}
+            />
+          )}
+
+          {/* Optimal / Hint / Revealed Route */}
+          {optimalPoints && (
+            <polyline
+              points={optimalPoints}
+              fill="none"
+              stroke="#facc15"
+              strokeWidth={1.7}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray="2.8 1.8"
+              opacity={0.95}
+            />
+          )}
+
+          {/* Live / Replay Student or CPU Traveler Markers */}
+          {players.map((p) => {
+            const deg = (p.yaw * 180) / Math.PI;
+            const r = p.isSelf ? 2.65 : p.podiumPlace ? 2.3 : 1.9;
+            const medal =
+              p.podiumPlace === 1
+                ? '🥇'
+                : p.podiumPlace === 2
+                ? '🥈'
+                : p.podiumPlace === 3
+                ? '🥉'
+                : null;
+            // Avatar's left & right unit vectors in world coordinates (+X East, +Z South)
+            const leftX = Math.cos(p.yaw);
+            const leftZ = -Math.sin(p.yaw);
+            const cueDist = r + 2.55;
+
+            return (
+              <g key={p.playerId} transform={`translate(${p.x.toFixed(2)}, ${p.z.toFixed(2)})`}>
+                {/* Soft halo behind self marker */}
+                {p.isSelf && (
+                  <circle r={r + 1.4} fill={p.color} opacity={0.24} />
+                )}
+
+                {/* Facing Direction Cone (points toward sin(yaw), cos(yaw)) */}
+                <g transform={`rotate(${(-deg).toFixed(1)})`}>
+                  <polygon
+                    points={`0,${r + 3.1} ${-r * 0.82},${r * 0.35} ${r * 0.82},${r * 0.35}`}
+                    fill={p.isSelf ? '#38bdf8' : p.color}
+                    stroke="#ffffff"
+                    strokeWidth={0.35}
+                    opacity={0.95}
+                  />
+                </g>
+
+                {/* Avatar Body Circle */}
+                <circle
+                  r={r}
+                  fill={p.color}
+                  stroke={p.podiumPlace === 1 ? '#facc15' : '#ffffff'}
+                  strokeWidth={p.isSelf || p.podiumPlace === 1 ? 0.85 : 0.45}
+                />
+
+                {/* Attendance Number or Center Dot */}
+                {p.attendanceNumber != null ? (
+                  <text
+                    y={0.65}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize={1.75}
+                    fontWeight="900"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    {p.attendanceNumber}
+                  </text>
+                ) : p.isSelf ? (
+                  <circle r={0.85} fill="#ffffff" />
+                ) : null}
+
+                {/* L / R Relative Shoulder Cues (huge help for Grade 5 facing South/East/West!) */}
+                {p.showLeftRightCues && (
+                  <>
+                    <g
+                      transform={`translate(${(leftX * cueDist).toFixed(2)}, ${(leftZ * cueDist).toFixed(2)}) ${
+                        worldRotationDeg !== 0 ? `rotate(${(-worldRotationDeg).toFixed(1)})` : ''
+                      }`}
+                    >
+                      <circle r={1.6} fill="#0ea5e9" stroke="#ffffff" strokeWidth={0.35} />
+                      <text
+                        y={0.55}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize={1.7}
+                        fontWeight="900"
+                      >
+                        L
+                      </text>
+                    </g>
+                    <g
+                      transform={`translate(${(-leftX * cueDist).toFixed(2)}, ${(-leftZ * cueDist).toFixed(2)}) ${
+                        worldRotationDeg !== 0 ? `rotate(${(-worldRotationDeg).toFixed(1)})` : ''
+                      }`}
+                    >
+                      <circle r={1.6} fill="#f97316" stroke="#ffffff" strokeWidth={0.35} />
+                      <text
+                        y={0.55}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize={1.7}
+                        fontWeight="900"
+                      >
+                        R
+                      </text>
+                    </g>
+                  </>
+                )}
+
+                {medal && (
+                  <text y={-r - 1.0} textAnchor="middle" fontSize={3.2}>
+                    {medal}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </g>
       </svg>
+
+      {/* Subtle Compass Rose Badge (always shows true North!) */}
+      <div
+        className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-white/90 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700 shadow-md flex items-center justify-center pointer-events-none"
+        title="Compass North"
+      >
+        <div
+          className="flex flex-col items-center leading-none transition-transform duration-150"
+          style={{ transform: `rotate(${worldRotationDeg.toFixed(1)}deg)` }}
+        >
+          <span className="text-[9px] font-black text-rose-600 dark:text-rose-400">N</span>
+          <span className="w-0 h-0 border-l-[3.5px] border-r-[3.5px] border-b-[6px] border-l-transparent border-r-transparent border-b-rose-500 -mt-0.5" />
+        </div>
+      </div>
     </div>
   );
 };

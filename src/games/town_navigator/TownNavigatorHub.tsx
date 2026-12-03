@@ -15,15 +15,23 @@ import { useLanguage } from '@/context/LanguageContext';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import { SoloGetDirections } from './SoloGetDirections';
 import { SoloGiveDirections } from './SoloGiveDirections';
+import { PairCoopDirections } from './PairCoopDirections';
 import { TownNavigator } from './TownNavigator';
 import { TownNavigatorHostContainer } from './TownNavigatorHostContainer';
+import type { TownViewMode } from './Town3DStage';
 
-type ActiveTownMode = 'HUB' | 'SOLO_GET' | 'SOLO_GIVE' | 'CLASS_RACE' | 'FREE_EXPLORE';
+type ActiveTownMode = 'HUB' | 'SOLO_GET' | 'SOLO_GIVE' | 'PAIR_COOP' | 'CLASS_RACE' | 'FREE_EXPLORE';
 
 interface TownNavigatorHubProps {
   onExit: () => void;
   onSwitchToInspector?: () => void;
 }
+
+const VIEW_LABELS: Record<TownViewMode, string> = {
+  '2D': '2D Map',
+  '3D_ISO': '3D Iso',
+  '3D_STREET': '3D Street',
+};
 
 export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
   onExit,
@@ -31,7 +39,7 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 }) => {
   const { language: lang } = useLanguage();
   const [activeMode, setActiveMode] = useState<ActiveTownMode>('HUB');
-  const [preferredView, setPreferredView] = useState<'2D' | '3D'>('2D');
+  const [preferredView, setPreferredView] = useState<TownViewMode>('3D_ISO');
 
   if (activeMode === 'SOLO_GET') {
     return (
@@ -45,6 +53,15 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
   if (activeMode === 'SOLO_GIVE') {
     return (
       <SoloGiveDirections
+        initialViewMode={preferredView}
+        onBackToHub={() => setActiveMode('HUB')}
+      />
+    );
+  }
+
+  if (activeMode === 'PAIR_COOP') {
+    return (
+      <PairCoopDirections
         initialViewMode={preferredView}
         onBackToHub={() => setActiveMode('HUB')}
       />
@@ -97,12 +114,12 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
           </div>
         </div>
 
-        {/* Default 2D / 3D Mode Switcher */}
+        {/* Default 2D / 3D Iso / 3D Street Mode Switcher */}
         <div className="flex items-center gap-2 shrink-0 flex-nowrap">
-          <div className="grid grid-cols-2 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
+          <div className="grid grid-cols-3 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
             <button
               onClick={() => setPreferredView('2D')}
-              className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition ${
+              className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1 transition whitespace-nowrap ${
                 preferredView === '2D'
                   ? 'bg-sky-600 text-white shadow'
                   : 'text-slate-600 dark:text-slate-300'
@@ -112,15 +129,26 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
               <span>2D Map</span>
             </button>
             <button
-              onClick={() => setPreferredView('3D')}
-              className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition ${
-                preferredView === '3D'
+              onClick={() => setPreferredView('3D_ISO')}
+              className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                preferredView === '3D_ISO'
                   ? 'bg-indigo-600 text-white shadow'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>3D World</span>
+              <span>3D Iso</span>
+            </button>
+            <button
+              onClick={() => setPreferredView('3D_STREET')}
+              className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                preferredView === '3D_STREET'
+                  ? 'bg-violet-600 text-white shadow'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>3D Street</span>
             </button>
           </div>
         </div>
@@ -173,7 +201,7 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Start in <span className="text-sky-600 dark:text-sky-400">{preferredView}</span> (switch anytime)
+              Start in <span className="text-sky-600 dark:text-sky-400">{VIEW_LABELS[preferredView]}</span> (switch anytime)
             </span>
             <span className="px-3.5 py-1.5 rounded-xl bg-sky-600 group-hover:bg-sky-500 text-white font-black text-xs flex items-center gap-1 shadow">
               {lang === 'ja' ? 'プレイ' : 'Play'}
@@ -227,7 +255,7 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Start in <span className="text-emerald-600 dark:text-emerald-400">{preferredView}</span> (switch anytime)
+              Start in <span className="text-emerald-600 dark:text-emerald-400">{VIEW_LABELS[preferredView]}</span> (switch anytime)
             </span>
             <span className="px-3.5 py-1.5 rounded-xl bg-emerald-600 group-hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1 shadow">
               {lang === 'ja' ? 'プレイ' : 'Play'}
@@ -236,15 +264,18 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
           </div>
         </button>
 
-        {/* 3. 2-PLAYER CO-OP (Milestone 2 placeholder, cleanly visible!) */}
-        <div className="relative text-left rounded-3xl bg-white/75 dark:bg-slate-900/75 border-2 border-dashed border-purple-300 dark:border-purple-900 p-5 flex flex-col justify-between overflow-hidden">
+        {/* 3. 2-PLAYER CO-OP */}
+        <button
+          onClick={() => setActiveMode('PAIR_COOP')}
+          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-purple-200 dark:border-purple-900 hover:border-purple-500 dark:hover:border-purple-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-1.5">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-black text-[11px]">
                 <Users className="w-3.5 h-3.5" />
-                {lang === 'ja' ? '2人ペアモード • 準備中' : '2-PLAYER CO-OP • NEXT UP'}
+                {lang === 'ja' ? '2人ペアモード • 協力プレイ' : '2-PLAYER CO-OP • LIVE'}
               </span>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-700 dark:text-slate-200">
+              <h2 className="text-xl sm:text-2xl font-black">
                 {lang === 'ja' ? (
                   <>
                     ペア<ruby>道案内<rt>みちあんない</rt></ruby>
@@ -256,35 +287,36 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
                   '2-Player Guide & Traveler'
                 )}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-semibold leading-snug">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
                 {lang === 'ja'
-                  ? '2台のiPadでペアになって、案内役と旅行者役を交代しながらチャレンジ！(2D・3D両対応)'
-                  : 'Two human players team up with a 4-digit Pair Code — one guides, one drives, then swap roles!'}
+                  ? '2台のiPadでペアになって、案内役と旅行者役を交代しながらチャレンジ！(ラジオ送信 / 声で話す)'
+                  : 'Team up with a 4-digit Pair Code — one guides, one drives, then swap roles!'}
               </p>
             </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1 opacity-80">
+            <div className="flex items-center -space-x-5 shrink-0 pt-1">
               <img
                 src={getBuildingSpriteUrl('HOSPITAL')}
                 alt="Hospital"
-                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow"
+                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
               />
               <img
                 src={getBuildingSpriteUrl('SCHOOL')}
                 alt="School"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow translate-y-3"
+                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
               />
             </div>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400">
-              4-digit Pair Code • Chip Send or Speak Aloud
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
+              Start in <span className="text-purple-600 dark:text-purple-400">{VIEW_LABELS[preferredView]}</span> • Radio or Speak
             </span>
-            <span className="px-3 py-1 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-black text-xs">
-              Milestone 2
+            <span className="px-3.5 py-1.5 rounded-xl bg-purple-600 group-hover:bg-purple-500 text-white font-black text-xs flex items-center gap-1 shadow">
+              {lang === 'ja' ? 'プレイ' : 'Play'}
+              <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </div>
-        </div>
+        </button>
 
         {/* 4. WHOLE-CLASS RACE */}
         <button

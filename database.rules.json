@@ -99,6 +99,12 @@
         ".write": "auth != null"
       }
     },
+    "town_pair_rooms": {
+      "$roomCode": {
+        ".read": true,
+        ".write": "auth != null"
+      }
+    },
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",

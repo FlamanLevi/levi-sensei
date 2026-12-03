@@ -5,7 +5,7 @@ import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
 import { useTownRoom } from './multiplayer/useTownRoom';
 import { findNearestNamedBuilding } from './multiplayer/roundBuilder';
-import { Town3DStage } from './Town3DStage';
+import { Town3DStage, type TownViewMode } from './Town3DStage';
 import { Town2DMap } from './Town2DMap';
 import { clampToWalkableCorridor } from './roadMovement';
 import type { PlacedBuilding } from './townGenerator';
@@ -32,7 +32,7 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
     playerId,
   });
 
-  const [renderMode, setRenderMode] = useState<'3D' | '2D'>('3D');
+  const [renderMode, setRenderMode] = useState<TownViewMode>('3D_ISO');
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [nearbyBuilding, setNearbyBuilding] = useState<PlacedBuilding | null>(null);
   const [lockoutUntil, setLockoutUntil] = useState<number>(0);
@@ -56,7 +56,7 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
   useEffect(() => {
     if (townState?.settings?.defaultStudentMode && !syncedModeRef.current) {
       syncedModeRef.current = true;
-      setRenderMode(townState.settings.defaultStudentMode);
+      setRenderMode(townState.settings.defaultStudentMode === '2D' ? '2D' : '3D_ISO');
     }
   }, [townState?.settings?.defaultStudentMode]);
 
@@ -297,13 +297,27 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
               {lang === 'ja' ? 'スタートに戻る' : 'Back to Start'}
             </button>
           )}
-          <button
-            onClick={() => setRenderMode((m) => (m === '3D' ? '2D' : '3D'))}
-            className="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-xs flex items-center gap-1.5 shrink-0"
-          >
-            <MapIcon className="w-3.5 h-3.5" />
-            {renderMode}
-          </button>
+          <div className="grid grid-cols-3 rounded-xl bg-slate-800 p-0.5 border border-slate-700 shrink-0">
+            {(
+              [
+                { id: '2D', label: '2D' },
+                { id: '3D_ISO', label: '3D Iso' },
+                { id: '3D_STREET', label: 'Street' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => setRenderMode(opt.id)}
+                className={`px-2 py-1 rounded-lg font-black text-[11px] transition whitespace-nowrap ${
+                  renderMode === opt.id
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -311,13 +325,14 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
       <main className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 overflow-hidden">
         {/* Driving Viewport (8 cols) */}
         <div className="md:col-span-8 relative min-h-0 bg-slate-900">
-          {renderMode === '3D' ? (
+          {renderMode !== '2D' ? (
             <Town3DStage
               mode="STUDENT_DRIVE"
               townSeed={townState.townSeed}
               lowPower={true}
               spawnPos={cr.spawnPos}
               spawnHeading={cr.spawnHeading}
+              studentCameraStyle={renderMode === '3D_ISO' ? 'ISO' : 'STREET'}
               respawnTrigger={respawnTrigger}
               controlsLocked={controlsLocked}
               joystickRef={joystickRef}
@@ -337,10 +352,11 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
                     yaw: local2DPose.yaw,
                     color: '#38bdf8',
                     isSelf: true,
+                    showLeftRightCues: true,
                   },
                 ]}
                 startBuildingId={cr.startBuildingId}
-                highlightBuildingId={nearbyBuilding?.id}
+                nearbyBuildingId={nearbyBuilding?.id}
                 showJapanese={townState.settings.showJapaneseHints}
               />
             )

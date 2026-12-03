@@ -8,6 +8,10 @@ import type { TownCameraMode, TownReplayRecording, TownReplayFrame } from './mul
 
 export type Town3DStageMode = 'STUDENT_DRIVE' | 'HOST_BROADCAST' | 'HOST_REPLAY' | 'GUIDE_FOLLOW';
 
+export type Student3DCameraStyle = 'ISO' | 'STREET';
+export type Guide3DCameraStyle = 'ISO' | 'STREET' | 'DIORAMA';
+export type TownViewMode = '2D' | '3D_ISO' | '3D_STREET';
+
 export interface GuideTravelerPose {
   x: number;
   z: number;
@@ -42,6 +46,8 @@ export interface Town3DStageProps {
   livePlayersRef?: React.MutableRefObject<LiveAvatarPose[]>;
   /** Camera mode for HOST_BROADCAST */
   cameraMode?: TownCameraMode;
+  /** Camera angle for STUDENT_DRIVE ('ISO' telephoto elevated diorama or 'STREET' over-the-shoulder) */
+  studentCameraStyle?: Student3DCameraStyle;
   /** Leader playerId for FOLLOW_LEADER camera */
   leaderPlayerId?: string;
   /** Revealed target world position [x, y, z] for HOST_REPLAY / GUIDE_FOLLOW / Guided beacon */
@@ -50,8 +56,8 @@ export interface Town3DStageProps {
   showTargetBeacon?: boolean;
   /** Controlled traveler pose ref for GUIDE_FOLLOW mode (Solo Give Directions / Co-Op Guide) */
   guidePoseRef?: React.MutableRefObject<GuideTravelerPose>;
-  /** Camera angle for GUIDE_FOLLOW ('CHASE' behind traveler or 'DIORAMA' angled 3D tabletop) */
-  guideCameraStyle?: 'CHASE' | 'DIORAMA';
+  /** Camera angle for GUIDE_FOLLOW ('ISO' telephoto diorama, 'STREET' behind traveler, or 'DIORAMA' wide overview) */
+  guideCameraStyle?: Guide3DCameraStyle;
   /** All-player replay recording for HOST_REPLAY */
   replayRecording?: TownReplayRecording | null;
   /** Increment to restart HOST_REPLAY from t=0 */
@@ -68,6 +74,21 @@ export interface Town3DStageProps {
 const MAX_INSTANCED_PLAYERS = 48;
 const MOVE_SPEED = 11.5; // m/s brisk classroom run speed
 const TURN_SPEED = 2.6; // rad/s
+
+// Elevated Telephoto "Heading-Up" Isometric Chase Camera (Courier Field style, calibrated for 30m blocks)
+const ISO_LANDSCAPE_FOV = 30;
+const ISO_PORTRAIT_FOV = 38;
+const ISO_LOOK_AHEAD = 8.5;
+const ISO_BACK_DIST = 29.0;
+const ISO_UP_HEIGHT = 35.0;
+const ISO_SWOOP_DURATION_SEC = 0.9;
+
+function wrapAngleRad(angle: number): number {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
 
 /**
  * Interpolates a player's [x, z, yaw] at `elapsedMs` from their recorded frames.
@@ -118,11 +139,12 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   onLocalPoseChange,
   livePlayersRef,
   cameraMode = 'OVERVIEW',
+  studentCameraStyle = 'ISO',
   leaderPlayerId,
   revealedTargetPos,
   showTargetBeacon = false,
   guidePoseRef,
-  guideCameraStyle = 'CHASE',
+  guideCameraStyle = 'ISO',
   replayRecording,
   replayTrigger = 0,
   respawnTrigger = 0,
@@ -136,6 +158,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   const modeRef = useRef(mode);
   const controlsLockedRef = useRef(controlsLocked);
   const cameraModeRef = useRef(cameraMode);
+  const studentCameraStyleRef = useRef(studentCameraStyle);
   const leaderIdRef = useRef(leaderPlayerId);
   const revealedTargetRef = useRef(revealedTargetPos);
   const showTargetBeaconRef = useRef(showTargetBeacon);
@@ -148,6 +171,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   modeRef.current = mode;
   controlsLockedRef.current = controlsLocked;
   cameraModeRef.current = cameraMode;
+  studentCameraStyleRef.current = studentCameraStyle;
   leaderIdRef.current = leaderPlayerId;
   revealedTargetRef.current = revealedTargetPos;
   showTargetBeaconRef.current = showTargetBeacon;
@@ -157,13 +181,17 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   onLocalPoseRef.current = onLocalPoseChange;
   onFallbackRef.current = onRequest2DFallback;
 
-  // Local student avatar state
+  // Local student avatar state + smooth Heading-Up ISO camera yaw & round-start swoop
   const localPoseRef = useRef({ x: spawnPos[0], z: spawnPos[1], yaw: spawnHeading });
+  const isoCamYawRef = useRef(spawnHeading);
+  const swoopElapsedRef = useRef(0);
   const replayClockMsRef = useRef(0);
 
-  // Reset local avatar when spawn changes (new round!) or student taps "Back to Start"
+  // Reset local avatar & trigger Bird's-Eye -> Iso swoop when spawn changes or student resets
   useEffect(() => {
     localPoseRef.current = { x: spawnPos[0], z: spawnPos[1], yaw: spawnHeading };
+    isoCamYawRef.current = spawnHeading;
+    swoopElapsedRef.current = 0;
   }, [spawnPos[0], spawnPos[1], spawnHeading, respawnTrigger]);
 
   // Reset replay clock whenever replayTrigger or recording changes
@@ -299,6 +327,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     const colorScratch = new THREE.Color();
     const camTargetPos = new THREE.Vector3();
     const camLookTarget = new THREE.Vector3();
+    const camLookDesired = new THREE.Vector3();
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -376,21 +405,62 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
         detailedAvatar.updateAnimation(isMoving, dt, 1.35, 'RUN');
         onLocalPoseRef.current?.(pose.x, pose.z, pose.yaw);
 
-        // Smooth 3rd-person follow camera behind student
-        const backDist = 7.8;
-        const height = 4.6;
-        camTargetPos.set(
-          pose.x - Math.sin(pose.yaw) * backDist,
-          height,
-          pose.z - Math.cos(pose.yaw) * backDist
-        );
-        camera.position.lerp(camTargetPos, 1 - Math.exp(-8 * dt));
-        camLookTarget.set(
-          pose.x + Math.sin(pose.yaw) * 6.5,
-          1.6,
-          pose.z + Math.cos(pose.yaw) * 6.5
-        );
-        camera.lookAt(camLookTarget);
+        const isIso = studentCameraStyleRef.current === 'ISO';
+        const isPortrait = camera.aspect < 0.95;
+        const desiredFov = isIso ? (isPortrait ? ISO_PORTRAIT_FOV : ISO_LANDSCAPE_FOV) : 52;
+        if (Math.abs(camera.fov - desiredFov) > 0.15) {
+          camera.fov += (desiredFov - camera.fov) * (1 - Math.exp(-7 * dt));
+          camera.updateProjectionMatrix();
+        }
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.near = isIso ? 120 : 95;
+          scene.fog.far = isIso ? 300 : 230;
+        }
+
+        if (isIso) {
+          // Smooth Courier-Field style Heading-Up Telephoto Isometric Chase + Round-Start Bird's-Eye Swoop
+          swoopElapsedRef.current = Math.min(ISO_SWOOP_DURATION_SEC, swoopElapsedRef.current + dt);
+          const swoopT = Math.min(1, swoopElapsedRef.current / ISO_SWOOP_DURATION_SEC);
+          const swoopEase = 1 - Math.pow(1 - swoopT, 3);
+          const extraBack = (1 - swoopEase) * 20;
+          const extraHeight = (1 - swoopEase) * 44;
+
+          const yawAlpha = 1 - Math.exp(-5.5 * dt);
+          isoCamYawRef.current = wrapAngleRad(
+            isoCamYawRef.current + wrapAngleRad(pose.yaw - isoCamYawRef.current) * yawAlpha
+          );
+          const camYaw = isoCamYawRef.current;
+
+          const leadX = pose.x + Math.sin(camYaw) * ISO_LOOK_AHEAD * swoopEase;
+          const leadZ = pose.z + Math.cos(camYaw) * ISO_LOOK_AHEAD * swoopEase;
+          camLookDesired.set(leadX, 1.0, leadZ);
+          camLookTarget.lerp(camLookDesired, 1 - Math.exp(-9 * dt));
+          const backDist = (isPortrait ? ISO_BACK_DIST * 1.08 : ISO_BACK_DIST) + extraBack;
+          const upHeight = (isPortrait ? ISO_UP_HEIGHT * 1.08 : ISO_UP_HEIGHT) + extraHeight;
+          camTargetPos.set(
+            camLookTarget.x - Math.sin(camYaw) * backDist,
+            camLookTarget.y + upHeight,
+            camLookTarget.z - Math.cos(camYaw) * backDist
+          );
+          camera.position.lerp(camTargetPos, 1 - Math.exp(-9 * dt));
+          camera.lookAt(camLookTarget);
+        } else {
+          // Street-level over-the-shoulder chase camera
+          const backDist = 7.8;
+          const height = 4.6;
+          camTargetPos.set(
+            pose.x - Math.sin(pose.yaw) * backDist,
+            height,
+            pose.z - Math.cos(pose.yaw) * backDist
+          );
+          camera.position.lerp(camTargetPos, 1 - Math.exp(-8 * dt));
+          camLookTarget.set(
+            pose.x + Math.sin(pose.yaw) * 6.5,
+            1.6,
+            pose.z + Math.cos(pose.yaw) * 6.5
+          );
+          camera.lookAt(camLookTarget);
+        }
       } else if (activeMode === 'GUIDE_FOLLOW') {
         detailedAvatar.group.visible = true;
         instBodies.count = 0;
@@ -419,13 +489,42 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
           targetBeacon.visible = false;
         }
 
-        if (guideCameraStyleRef.current === 'DIORAMA') {
+        const gStyle = guideCameraStyleRef.current;
+        const isPortrait = camera.aspect < 0.95;
+        const desiredFov = gStyle === 'ISO' ? (isPortrait ? ISO_PORTRAIT_FOV : ISO_LANDSCAPE_FOV) : 52;
+        if (Math.abs(camera.fov - desiredFov) > 0.15) {
+          camera.fov += (desiredFov - camera.fov) * (1 - Math.exp(-7 * dt));
+          camera.updateProjectionMatrix();
+        }
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.near = gStyle === 'ISO' || gStyle === 'DIORAMA' ? 130 : 95;
+          scene.fog.far = gStyle === 'ISO' || gStyle === 'DIORAMA' ? 320 : 230;
+        }
+
+        if (gStyle === 'DIORAMA') {
           const midX = tPos ? (gPose.x + tPos[0]) * 0.5 : gPose.x;
           const midZ = tPos ? (gPose.z + tPos[2]) * 0.5 : gPose.z;
           const span = tPos ? Math.max(36, Math.hypot(tPos[0] - gPose.x, tPos[2] - gPose.z) * 1.15) : 52;
-          camTargetPos.set(midX, Math.min(82, span * 1.05), midZ + Math.min(62, span * 0.85));
+          camTargetPos.set(midX, Math.min(86, span * 1.05), midZ + Math.min(64, span * 0.85));
           camera.position.lerp(camTargetPos, 1 - Math.exp(-4.5 * dt));
           camLookTarget.set(midX, 1.0, midZ);
+          camera.lookAt(camLookTarget);
+        } else if (gStyle === 'ISO') {
+          const yawAlpha = 1 - Math.exp(-5.0 * dt);
+          isoCamYawRef.current = wrapAngleRad(
+            isoCamYawRef.current + wrapAngleRad(gPose.yaw - isoCamYawRef.current) * yawAlpha
+          );
+          const camYaw = isoCamYawRef.current;
+          const leadX = gPose.x + Math.sin(camYaw) * ISO_LOOK_AHEAD;
+          const leadZ = gPose.z + Math.cos(camYaw) * ISO_LOOK_AHEAD;
+          camLookDesired.set(leadX, 1.0, leadZ);
+          camLookTarget.lerp(camLookDesired, 1 - Math.exp(-8 * dt));
+          camTargetPos.set(
+            camLookTarget.x - Math.sin(camYaw) * (ISO_BACK_DIST + 4),
+            camLookTarget.y + (ISO_UP_HEIGHT + 5),
+            camLookTarget.z - Math.cos(camYaw) * (ISO_BACK_DIST + 4)
+          );
+          camera.position.lerp(camTargetPos, 1 - Math.exp(-7 * dt));
           camera.lookAt(camLookTarget);
         } else {
           // Street-level guide camera directly behind the tourist so left/right buildings match their view

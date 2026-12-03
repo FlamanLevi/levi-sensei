@@ -25,7 +25,7 @@ import { generateTownLayout, PlacedBuilding } from './townGenerator';
 import { buildRaceRoundPlan, findNearestNamedBuilding } from './multiplayer/roundBuilder';
 import type { HostSecretRoundPlan, TownDifficulty } from './multiplayer/types';
 import { Town2DMap } from './Town2DMap';
-import { Town3DStage } from './Town3DStage';
+import { Town3DStage, TownViewMode } from './Town3DStage';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import {
   clampToWalkableCorridor,
@@ -39,13 +39,13 @@ import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer'
 export type GetDirectionsScaffold = 'GUIDED' | 'STANDARD' | 'LISTENING';
 
 interface SoloGetDirectionsProps {
-  initialViewMode?: '2D' | '3D';
+  initialViewMode?: TownViewMode;
   initialSeed?: number;
   onBackToHub: () => void;
 }
 
 export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
-  initialViewMode = '2D',
+  initialViewMode = '3D_ISO',
   initialSeed,
   onBackToHub,
 }) => {
@@ -56,7 +56,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
   const [townSeed, setTownSeed] = useState<number>(
     () => initialSeed ?? Math.floor(Math.random() * 899999) + 100000
   );
-  const [viewMode, setViewMode] = useState<'2D' | '3D'>(initialViewMode);
+  const [viewMode, setViewMode] = useState<TownViewMode>(initialViewMode);
   const [difficulty, setDifficulty] = useState<TownDifficulty>('MEDIUM');
   const [scaffold, setScaffold] = useState<GetDirectionsScaffold>('STANDARD');
   const [zoomFollow, setZoomFollow] = useState<boolean>(false);
@@ -364,28 +364,29 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
             {streak >= 2 && <span className="text-orange-600 dark:text-orange-400">🔥{streak}</span>}
           </div>
 
-          {/* 2D / 3D Switch */}
-          <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
-            <button
-              onClick={() => setViewMode('2D')}
-              className={`px-2.5 py-1 rounded-lg font-black text-xs transition ${
-                viewMode === '2D'
-                  ? 'bg-sky-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              2D
-            </button>
-            <button
-              onClick={() => setViewMode('3D')}
-              className={`px-2.5 py-1 rounded-lg font-black text-xs transition ${
-                viewMode === '3D'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              3D
-            </button>
+          {/* 2D / 3D Iso / Street Switch */}
+          <div className="grid grid-cols-3 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+            {(
+              [
+                { id: '2D', label: '2D' },
+                { id: '3D_ISO', label: '3D Iso' },
+                { id: '3D_STREET', label: 'Street' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => setViewMode(opt.id)}
+                className={`px-2 py-1 rounded-lg font-black text-[11px] transition whitespace-nowrap ${
+                  viewMode === opt.id
+                    ? opt.id === '2D'
+                      ? 'bg-sky-600 text-white shadow'
+                      : 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
           {/* Difficulty Cycle */}
@@ -411,7 +412,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
 
       {/* Main Landscape Twin-Wing Stage */}
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 min-h-0 overflow-hidden">
-        {/* Left: 2D Illustrated Map or 3D Street View (8 cols) */}
+        {/* Left: 2D Illustrated Map or 3D Iso/Street View (8 cols) */}
         <section className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 shadow-lg min-h-0">
           {viewMode === '2D' ? (
             <Town2DMap
@@ -453,6 +454,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
               lowPower
               spawnPos={[poseRef.current.x, poseRef.current.z]}
               spawnHeading={poseRef.current.yaw}
+              studentCameraStyle={viewMode === '3D_ISO' ? 'ISO' : 'STREET'}
               controlsLocked={missionStatus !== 'PLAYING'}
               joystickRef={joystickRef}
               onLocalPoseChange={updatePose}

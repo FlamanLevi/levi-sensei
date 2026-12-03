@@ -25,7 +25,7 @@ import { generateTownLayout, PlacedBuilding } from './townGenerator';
 import { buildRaceRoundPlan } from './multiplayer/roundBuilder';
 import type { HostSecretRoundPlan, TownDifficulty } from './multiplayer/types';
 import { Town2DMap } from './Town2DMap';
-import { Town3DStage, GuideTravelerPose } from './Town3DStage';
+import { Town3DStage, GuideTravelerPose, Guide3DCameraStyle, TownViewMode } from './Town3DStage';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import {
   executeDirectionCommand,
@@ -37,7 +37,7 @@ import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer'
 import type { Point2D } from './navigationLogic';
 
 interface SoloGiveDirectionsProps {
-  initialViewMode?: '2D' | '3D';
+  initialViewMode?: TownViewMode;
   initialSeed?: number;
   onBackToHub: () => void;
 }
@@ -81,8 +81,8 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   const [townSeed, setTownSeed] = useState<number>(
     () => initialSeed ?? Math.floor(Math.random() * 899999) + 100000
   );
-  const [viewMode, setViewMode] = useState<'2D' | '3D'>(initialViewMode);
-  const [camera3DStyle, setCamera3DStyle] = useState<'CHASE' | 'DIORAMA'>('CHASE');
+  const [viewMode, setViewMode] = useState<TownViewMode>(initialViewMode);
+  const [overview3D, setOverview3D] = useState<boolean>(false);
   const [difficulty, setDifficulty] = useState<TownDifficulty>('MEDIUM');
   const [showHintRoute, setShowHintRoute] = useState<boolean>(false);
   const [showJapanese, setShowJapanese] = useState<boolean>(true);
@@ -472,28 +472,32 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
             {streak >= 2 && <span className="text-orange-600 dark:text-orange-400">🔥{streak}</span>}
           </div>
 
-          {/* 2D / 3D Switch */}
-          <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
-            <button
-              onClick={() => setViewMode('2D')}
-              className={`px-2.5 py-1 rounded-lg font-black text-xs transition ${
-                viewMode === '2D'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              2D
-            </button>
-            <button
-              onClick={() => setViewMode('3D')}
-              className={`px-2.5 py-1 rounded-lg font-black text-xs transition ${
-                viewMode === '3D'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              3D
-            </button>
+          {/* 2D / 3D Iso / Street Switch */}
+          <div className="grid grid-cols-3 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+            {(
+              [
+                { id: '2D', label: '2D' },
+                { id: '3D_ISO', label: '3D Iso' },
+                { id: '3D_STREET', label: 'Street' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => {
+                  setViewMode(opt.id);
+                  if (opt.id !== '2D') setOverview3D(false);
+                }}
+                className={`px-2 py-1 rounded-lg font-black text-[11px] transition whitespace-nowrap ${
+                  viewMode === opt.id
+                    ? opt.id === '2D'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
           <button
@@ -550,7 +554,9 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
               spawnPos={mission.spawnPos}
               spawnHeading={mission.spawnHeading}
               guidePoseRef={guidePoseRef}
-              guideCameraStyle={camera3DStyle}
+              guideCameraStyle={
+                overview3D ? 'DIORAMA' : viewMode === '3D_ISO' ? 'ISO' : 'STREET'
+              }
               revealedTargetPos={mission.targetWorldPos}
               showTargetBeacon
               onRequest2DFallback={() => setViewMode('2D')}
@@ -559,15 +565,17 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
 
           {/* Top-Left Stage Controls */}
           <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
-            {viewMode === '3D' && (
+            {viewMode !== '2D' && (
               <button
-                onClick={() =>
-                  setCamera3DStyle((s) => (s === 'CHASE' ? 'DIORAMA' : 'CHASE'))
-                }
-                className="px-2.5 py-1.5 rounded-xl bg-indigo-600/95 text-white font-black text-xs shadow-md flex items-center gap-1"
+                onClick={() => setOverview3D((o) => !o)}
+                className={`px-2.5 py-1.5 rounded-xl font-black text-xs shadow-md flex items-center gap-1 transition ${
+                  overview3D
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700'
+                }`}
               >
                 <Eye className="w-3.5 h-3.5" />
-                {camera3DStyle === 'CHASE' ? 'Street View' : '3D Overview'}
+                {overview3D ? 'Follow Tourist' : '3D Overview'}
               </button>
             )}
             <button

@@ -6,29 +6,146 @@ import {
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
 
-let cachedSupermarketSignTex: THREE.CanvasTexture | null = null;
+export interface SupermarketPalette {
+  id: string;
+  label: string;
+  primaryHex: number;
+  primaryCss: string;
+  secondaryHex: number;
+  secondaryCss: string;
+  accentCss: string;
+  wallHex: number;
+  subtitleCss: string;
+}
+
+export const SUPERMARKET_PALETTES: Record<string, SupermarketPalette> = {
+  maruetsu: {
+    id: 'maruetsu',
+    label: 'Maruetsu Style',
+    primaryHex: 0xea580c,
+    primaryCss: '#ea580c',
+    secondaryHex: 0x16a34a,
+    secondaryCss: '#16a34a',
+    accentCss: '#facc15',
+    wallHex: 0xf8fafc,
+    subtitleCss: '#fed7aa',
+  },
+  tokyu_store: {
+    id: 'tokyu_store',
+    label: 'Tokyu Store Style',
+    primaryHex: 0xc8102e,
+    primaryCss: '#c8102e',
+    secondaryHex: 0xb45309,
+    secondaryCss: '#b45309',
+    accentCss: '#fde047',
+    wallHex: 0xfefce8,
+    subtitleCss: '#fecdd3',
+  },
+  life: {
+    id: 'life',
+    label: 'Life Style',
+    primaryHex: 0x15803d,
+    primaryCss: '#15803d',
+    secondaryHex: 0xf97316,
+    secondaryCss: '#f97316',
+    accentCss: '#bef264',
+    wallHex: 0xf0fdf4,
+    subtitleCss: '#bbf7d0',
+  },
+  summit: {
+    id: 'summit',
+    label: 'Summit Style',
+    primaryHex: 0xb91c1c,
+    primaryCss: '#b91c1c',
+    secondaryHex: 0x1e3a8a,
+    secondaryCss: '#1e3a8a',
+    accentCss: '#ffffff',
+    wallHex: 0xf8fafc,
+    subtitleCss: '#fecaca',
+  },
+  seijo_ishii: {
+    id: 'seijo_ishii',
+    label: 'Seijo Ishii Style',
+    primaryHex: 0x6b1d2f,
+    primaryCss: '#6b1d2f',
+    secondaryHex: 0x292524,
+    secondaryCss: '#292524',
+    accentCss: '#eab308',
+    wallHex: 0xfef3c7,
+    subtitleCss: '#fde68a',
+  },
+  ok_store: {
+    id: 'ok_store',
+    label: 'OK Store Style',
+    primaryHex: 0x1d4ed8,
+    primaryCss: '#1d4ed8',
+    secondaryHex: 0xdc2626,
+    secondaryCss: '#dc2626',
+    accentCss: '#facc15',
+    wallHex: 0xf1f5f9,
+    subtitleCss: '#bfdbfe',
+  },
+  aeon: {
+    id: 'aeon',
+    label: 'Aeon Style',
+    primaryHex: 0xa21caf,
+    primaryCss: '#a21caf',
+    secondaryHex: 0xe11d48,
+    secondaryCss: '#e11d48',
+    accentCss: '#f5d0fe',
+    wallHex: 0xfdf4ff,
+    subtitleCss: '#f5d0fe',
+  },
+  ito_yokado: {
+    id: 'ito_yokado',
+    label: 'Ito-Yokado Style',
+    primaryHex: 0xdc2626,
+    primaryCss: '#dc2626',
+    secondaryHex: 0x0284c7,
+    secondaryCss: '#0284c7',
+    accentCss: '#ffffff',
+    wallHex: 0xf8fafc,
+    subtitleCss: '#bae6fd',
+  },
+};
+
+export function resolveSupermarketPalette(
+  palette?: string | SupermarketPalette
+): SupermarketPalette {
+  if (!palette) return SUPERMARKET_PALETTES.maruetsu;
+  if (typeof palette === 'string') {
+    return SUPERMARKET_PALETTES[palette] ?? SUPERMARKET_PALETTES.maruetsu;
+  }
+  return palette;
+}
+
+const cachedSupermarketSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedProduceTex: THREE.CanvasTexture | null = null;
 let cachedGroceryInteriorTex: THREE.CanvasTexture | null = null;
 
 /**
  * Procedural texture for Supermarket Main Header Sign
  */
-function createSupermarketSignTexture(): THREE.CanvasTexture {
-  if (cachedSupermarketSignTex) return cachedSupermarketSignTex;
+function createSupermarketSignTexture(pal: SupermarketPalette): THREE.CanvasTexture {
+  const existing = cachedSupermarketSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#ea580c';
+  ctx.fillStyle = pal.primaryCss;
   ctx.fillRect(0, 0, 512, 128);
 
-  ctx.strokeStyle = '#facc15';
+  ctx.fillStyle = pal.secondaryCss;
+  ctx.fillRect(0, 110, 512, 18);
+
+  ctx.strokeStyle = pal.accentCss;
   ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
+  ctx.strokeRect(8, 8, 496, 106);
 
   const cx = 64;
-  const cy = 64;
+  const cy = 62;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(cx, cy, 26, 0, Math.PI * 2);
@@ -46,16 +163,16 @@ function createSupermarketSignTexture(): THREE.CanvasTexture {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 38px sans-serif';
-  ctx.fillText('SUPERMARKET', 120, 48);
+  ctx.fillText('SUPERMARKET', 120, 46);
 
   ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fed7aa';
-  ctx.fillText('スーパーマーケット (FRESH MARKET)', 122, 90);
+  ctx.fillStyle = pal.subtitleCss;
+  ctx.fillText('スーパーマーケット (FRESH MARKET)', 122, 86);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedSupermarketSignTex = texture;
+  cachedSupermarketSignTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -133,6 +250,7 @@ export interface SupermarketOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | SupermarketPalette;
 }
 
 /**
@@ -140,19 +258,20 @@ export interface SupermarketOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0 } = options;
+  const { includeRoad = true, scale = 1.0, palette } = options;
+  const pal = resolveSupermarketPalette(palette);
 
   const group = new THREE.Group();
   group.name = 'Supermarket_hwg5_u19_12';
 
   // Materials
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
+    color: pal.wallHex,
     map: getHorizontalSidingTexture(),
     roughness: 0.55,
   });
-  const orangeTrimMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45 });
-  const greenBandMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.45 });
+  const orangeTrimMat = new THREE.MeshStandardMaterial({ color: pal.primaryHex, roughness: 0.45 });
+  const greenBandMat = new THREE.MeshStandardMaterial({ color: pal.secondaryHex, roughness: 0.45 });
   const foundationMat = new THREE.MeshStandardMaterial({ color: 0xd8dde6, roughness: 0.85 });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
   const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
@@ -289,7 +408,7 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
   marketGroup.add(doorFrame, doors, doorMullion);
 
   // Prominent "SUPERMARKET" Header Signboard
-  const signTexture = createSupermarketSignTexture();
+  const signTexture = createSupermarketSignTexture(pal);
   const signMat = new THREE.MeshStandardMaterial({
     map: signTexture,
     emissive: 0xffffff,

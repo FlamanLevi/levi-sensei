@@ -6,17 +6,193 @@ import {
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
 
+export interface StadiumPalette {
+  id: string;
+  label: string;
+  /** Primary team accent (rim, ribs, entrance arch, dugouts, banner bg) */
+  primaryHex: number;
+  primaryCss: string;
+  /** Secondary team accent (alternate bleachers, trim, flags) */
+  secondaryHex: number;
+  secondaryCss: string;
+  /** Banner text / border highlight */
+  highlightCss: string;
+  /** LED perimeter glow */
+  ledHex: number;
+  ledEmissiveHex: number;
+  /** Classic rival palette id for scoreboard & pitch opponent kits */
+  rivalId: string;
+}
+
+export const STADIUM_PALETTES: Record<string, StadiumPalette> = {
+  baystars: {
+    id: 'baystars',
+    label: 'Yokohama Blue (BayStars)',
+    primaryHex: 0x004b9c,
+    primaryCss: '#004b9c',
+    secondaryHex: 0x0284c7,
+    secondaryCss: '#0284c7',
+    highlightCss: '#facc15',
+    ledHex: 0x38bdf8,
+    ledEmissiveHex: 0x0284c7,
+    rivalId: 'swallows',
+  },
+  giants: {
+    id: 'giants',
+    label: 'Tokyo Orange (Giants)',
+    primaryHex: 0xf97316,
+    primaryCss: '#ea580c',
+    secondaryHex: 0x18181b,
+    secondaryCss: '#18181b',
+    highlightCss: '#ffffff',
+    ledHex: 0xfb923c,
+    ledEmissiveHex: 0xea580c,
+    rivalId: 'tigers',
+  },
+  tigers: {
+    id: 'tigers',
+    label: 'Kansai Gold (Tigers)',
+    primaryHex: 0xeab308,
+    primaryCss: '#ca8a04',
+    secondaryHex: 0x18181b,
+    secondaryCss: '#18181b',
+    highlightCss: '#fef08a',
+    ledHex: 0xfde047,
+    ledEmissiveHex: 0xca8a04,
+    rivalId: 'giants',
+  },
+  swallows: {
+    id: 'swallows',
+    label: 'Meiji Navy & Lime (Swallows)',
+    primaryHex: 0x0c2340,
+    primaryCss: '#0c2340',
+    secondaryHex: 0x65a30d,
+    secondaryCss: '#65a30d',
+    highlightCss: '#a3e635',
+    ledHex: 0x84cc16,
+    ledEmissiveHex: 0x4d7c0f,
+    rivalId: 'baystars',
+  },
+  carp: {
+    id: 'carp',
+    label: 'Hiroshima Crimson (Carp)',
+    primaryHex: 0xdc2626,
+    primaryCss: '#dc2626',
+    secondaryHex: 0x1e3a8a,
+    secondaryCss: '#1e3a8a',
+    highlightCss: '#ffffff',
+    ledHex: 0xf87171,
+    ledEmissiveHex: 0xdc2626,
+    rivalId: 'dragons',
+  },
+  dragons: {
+    id: 'dragons',
+    label: 'Nagoya Royal (Dragons)',
+    primaryHex: 0x003399,
+    primaryCss: '#003399',
+    secondaryHex: 0x2563eb,
+    secondaryCss: '#2563eb',
+    highlightCss: '#e0f2fe',
+    ledHex: 0x60a5fa,
+    ledEmissiveHex: 0x1d4ed8,
+    rivalId: 'carp',
+  },
+  hawks: {
+    id: 'hawks',
+    label: 'Fukuoka Yellow (Hawks)',
+    primaryHex: 0xfacc15,
+    primaryCss: '#eab308',
+    secondaryHex: 0x111827,
+    secondaryCss: '#111827',
+    highlightCss: '#111827',
+    ledHex: 0xfef08a,
+    ledEmissiveHex: 0xeab308,
+    rivalId: 'buffaloes',
+  },
+  fighters: {
+    id: 'fighters',
+    label: 'Hokkaido Sky & Gold (Fighters)',
+    primaryHex: 0x0066b3,
+    primaryCss: '#0066b3',
+    secondaryHex: 0xd4a017,
+    secondaryCss: '#d4a017',
+    highlightCss: '#fef08a',
+    ledHex: 0x38bdf8,
+    ledEmissiveHex: 0x0284c7,
+    rivalId: 'eagles',
+  },
+  marines: {
+    id: 'marines',
+    label: 'Chiba Black & White (Marines)',
+    primaryHex: 0x18181b,
+    primaryCss: '#18181b',
+    secondaryHex: 0xe2e8f0,
+    secondaryCss: '#94a3b8',
+    highlightCss: '#ef4444',
+    ledHex: 0xf8fafc,
+    ledEmissiveHex: 0x94a3b8,
+    rivalId: 'lions',
+  },
+  buffaloes: {
+    id: 'buffaloes',
+    label: 'Osaka Navy & Gold (Buffaloes)',
+    primaryHex: 0x0b1f3a,
+    primaryCss: '#0b1f3a',
+    secondaryHex: 0xc59b27,
+    secondaryCss: '#c59b27',
+    highlightCss: '#fde047',
+    ledHex: 0xfacc15,
+    ledEmissiveHex: 0xa16207,
+    rivalId: 'hawks',
+  },
+  eagles: {
+    id: 'eagles',
+    label: 'Sendai Claret & Gold (Eagles)',
+    primaryHex: 0x880d1e,
+    primaryCss: '#880d1e',
+    secondaryHex: 0xd97706,
+    secondaryCss: '#d97706',
+    highlightCss: '#fde047',
+    ledHex: 0xf43f5e,
+    ledEmissiveHex: 0x880d1e,
+    rivalId: 'fighters',
+  },
+  lions: {
+    id: 'lions',
+    label: 'Saitama Legend Blue (Lions)',
+    primaryHex: 0x102961,
+    primaryCss: '#102961',
+    secondaryHex: 0x38bdf8,
+    secondaryCss: '#0284c7',
+    highlightCss: '#7dd3fc',
+    ledHex: 0x38bdf8,
+    ledEmissiveHex: 0x1d4ed8,
+    rivalId: 'marines',
+  },
+};
+
+export function resolveStadiumPalette(palette?: string | StadiumPalette): StadiumPalette {
+  if (!palette) return STADIUM_PALETTES.baystars;
+  if (typeof palette === 'string') {
+    return STADIUM_PALETTES[palette] ?? STADIUM_PALETTES.baystars;
+  }
+  return palette;
+}
+
 export interface StadiumOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | StadiumPalette;
 }
 
-let cachedScoreboardTex: THREE.CanvasTexture | null = null;
-let cachedEntranceBannerTex: THREE.CanvasTexture | null = null;
+const cachedScoreboardTexMap = new Map<string, THREE.CanvasTexture>();
+const cachedEntranceBannerTexMap = new Map<string, THREE.CanvasTexture>();
 
-function createScoreboardTexture(): THREE.CanvasTexture {
-  if (cachedScoreboardTex) return cachedScoreboardTex;
+function createScoreboardTexture(pal: StadiumPalette, rival: StadiumPalette): THREE.CanvasTexture {
+  const key = `${pal.id}_vs_${rival.id}`;
+  const existing = cachedScoreboardTexMap.get(key);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
@@ -26,81 +202,92 @@ function createScoreboardTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, 512, 256);
 
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = pal.primaryCss;
+    ctx.lineWidth = 8;
     ctx.strokeRect(6, 6, 500, 244);
 
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 36px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
+    ctx.fillStyle = pal.highlightCss === '#111827' ? '#fde047' : pal.highlightCss;
+    ctx.font = 'bold 34px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('MIDORI ARENA STADIUM', 256, 48);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.fillText('市立陸上競技場・サッカースタジアム', 256, 76);
+    ctx.fillText('市立スタジアム・競技場', 256, 76);
 
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(40, 96, 432, 100);
 
-    ctx.fillStyle = '#f87171';
+    // Home team badge bar
+    ctx.fillStyle = pal.primaryCss;
+    ctx.fillRect(48, 114, 14, 64);
+    ctx.fillStyle = '#ffffff';
     ctx.font = '900 28px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('RED TEAM', 56, 145);
+    ctx.fillText('HOME', 74, 154);
 
     ctx.fillStyle = '#22c55e';
     ctx.font = '900 46px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('2 - 1', 256, 152);
+    ctx.fillText('3 - 2', 256, 158);
 
-    ctx.fillStyle = '#60a5fa';
+    // Away team badge bar
+    ctx.fillStyle = rival.primaryCss;
+    ctx.fillRect(450, 114, 14, 64);
+    ctx.fillStyle = '#e2e8f0';
     ctx.font = '900 28px sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('BLUE TEAM', 456, 145);
+    ctx.fillText('AWAY', 438, 154);
 
     ctx.fillStyle = '#f59e0b';
     ctx.font = 'bold 22px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('MATCH TIME: 84:20  [2nd HALF]', 256, 230);
+    ctx.fillText('MATCH TIME: 84:20  [LIVE]', 256, 230);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.userData.isSharedResource = true;
-  cachedScoreboardTex = texture;
+  cachedScoreboardTexMap.set(key, texture);
   return texture;
 }
 
-function createEntranceBannerTexture(): THREE.CanvasTexture {
-  if (cachedEntranceBannerTex) return cachedEntranceBannerTex;
+function createEntranceBannerTexture(pal: StadiumPalette): THREE.CanvasTexture {
+  const existing = cachedEntranceBannerTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.fillStyle = '#1d4ed8';
+    ctx.fillStyle = pal.primaryCss;
     ctx.fillRect(0, 0, 512, 128);
 
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(6, 6, 500, 116);
+    ctx.fillStyle = pal.secondaryCss;
+    ctx.fillRect(0, 0, 512, 16);
+    ctx.fillRect(0, 112, 512, 16);
 
-    ctx.fillStyle = '#facc15';
-    ctx.font = '900 48px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
+    ctx.strokeStyle = pal.highlightCss;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 18, 496, 92);
+
+    ctx.fillStyle = pal.highlightCss;
+    ctx.font = '900 46px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('STADIUM', 256, 58);
+    ctx.fillText('STADIUM', 256, 62);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.fillText('競技場 (スタジアム)', 256, 102);
+    ctx.fillStyle = pal.highlightCss === '#111827' ? '#1f2937' : '#ffffff';
+    ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
+    ctx.fillText('競技場 (スタジアム)', 256, 98);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.userData.isSharedResource = true;
-  cachedEntranceBannerTex = texture;
+  cachedEntranceBannerTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -114,7 +301,10 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
     includeRoad = true,
     includeLandscaping = true,
     scale = 1.0,
+    palette,
   } = options;
+  const pal = resolveStadiumPalette(palette);
+  const rival = STADIUM_PALETTES[pal.rivalId] ?? STADIUM_PALETTES.giants;
 
   const stadium = new THREE.Group();
   stadium.name = 'Tier3_Stadium_hwg5_u19_15';
@@ -133,13 +323,13 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
     bumpScale: 0.02,
     roughness: 0.5,
   });
-  const arenaAccentMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45, metalness: 0.15 });
+  const arenaAccentMat = new THREE.MeshStandardMaterial({ color: pal.primaryHex, roughness: 0.45, metalness: 0.15 });
   const grassTex = getLawnGrassTexture();
   const turfDarkMat = new THREE.MeshStandardMaterial({ color: 0x15803d, map: grassTex, roughness: 0.72 });
   const turfLightMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, map: grassTex, roughness: 0.72 });
   const pitchLineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
-  const bleacherBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.65 });
-  const bleacherSkyMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.65 });
+  const bleacherBlueMat = new THREE.MeshStandardMaterial({ color: pal.primaryHex, roughness: 0.65 });
+  const bleacherSkyMat = new THREE.MeshStandardMaterial({ color: pal.secondaryHex, roughness: 0.65 });
   const canopyWhiteMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
     roughness: 0.35,
@@ -154,15 +344,15 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
     roughness: 0.2,
   });
   const ledRibbonMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
+    color: pal.ledHex,
+    emissive: pal.ledEmissiveHex,
     emissiveIntensity: 0.65,
     roughness: 0.3,
   });
   const clearGlassMat = getClearShowcaseGlassMaterial();
   const goalPostMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.25 });
-  const redKitMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
-  const blueKitMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 });
+  const redKitMat = new THREE.MeshStandardMaterial({ color: pal.primaryHex, roughness: 0.5 });
+  const blueKitMat = new THREE.MeshStandardMaterial({ color: rival.primaryHex, roughness: 0.5 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.6 });
 
   function makeEllipticalRing(
@@ -458,7 +648,7 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
   boardFrame.castShadow = true;
 
   const boardScreenGeo = new THREE.PlaneGeometry(4.6, 2.2);
-  const scoreTex = createScoreboardTexture();
+  const scoreTex = createScoreboardTexture(pal, rival);
   const boardMat = new THREE.MeshStandardMaterial({
     map: scoreTex,
     emissive: 0xffffff,
@@ -554,7 +744,7 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
   banner.castShadow = true;
 
   const bannerSignGeo = new THREE.PlaneGeometry(6.6, 0.95);
-  const bannerTex = createEntranceBannerTexture();
+  const bannerTex = createEntranceBannerTexture(pal);
   const bannerSignMat = new THREE.MeshStandardMaterial({
     map: bannerTex,
     emissive: 0xffffff,
@@ -592,8 +782,8 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
 
   if (includeLandscaping) {
     const flagMats = [
-      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6, side: THREE.DoubleSide }),
-      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: pal.primaryHex, roughness: 0.6, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: pal.secondaryHex, roughness: 0.6, side: THREE.DoubleSide }),
     ];
     [-5.5, +5.5].forEach((fx, idx) => {
       const poleGeo = new THREE.CylinderGeometry(0.04, 0.05, 5.5, 8);

@@ -1,64 +1,224 @@
 import * as THREE from 'three';
 import { getConcretePanelTexture, getBrickTileTexture, getClearShowcaseGlassMaterial, addWrapAroundWindows } from './wallTextures';
 
-let cachedStationSignTex: THREE.CanvasTexture | null = null;
+export interface StationPalette {
+  id: string;
+  label: string;
+  lineCode: string;
+  lineNameJa: string;
+  lineColorHex: number;
+  lineColorCss: string;
+  accentHex: number;
+  textOnLine: string;
+  subTextOnLine: string;
+}
+
+export const STATION_PALETTES: Record<string, StationPalette> = {
+  den_en_toshi: {
+    id: 'den_en_toshi',
+    label: 'Den-en-toshi Line (DT)',
+    lineCode: 'DT',
+    lineNameJa: '田園都市線',
+    lineColorHex: 0x00a480,
+    lineColorCss: '#00a480',
+    accentHex: 0x047857,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#d1fae5',
+  },
+  toyoko: {
+    id: 'toyoko',
+    label: 'Toyoko Line (TY)',
+    lineCode: 'TY',
+    lineNameJa: '東横線',
+    lineColorHex: 0xda0442,
+    lineColorCss: '#da0442',
+    accentHex: 0x9f1239,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#ffe4e6',
+  },
+  oimachi: {
+    id: 'oimachi',
+    label: 'Oimachi Line (OM)',
+    lineCode: 'OM',
+    lineNameJa: '大井町線',
+    lineColorHex: 0xf18c43,
+    lineColorCss: '#ea580c',
+    accentHex: 0xc2410c,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#ffedd5',
+  },
+  nambu: {
+    id: 'nambu',
+    label: 'Nambu Line (JN)',
+    lineCode: 'JN',
+    lineNameJa: '南武線',
+    lineColorHex: 0xeab308,
+    lineColorCss: '#eab308',
+    accentHex: 0x854d0e,
+    textOnLine: '#18181b',
+    subTextOnLine: '#422006',
+  },
+  odakyu: {
+    id: 'odakyu',
+    label: 'Odakyu Line (OH)',
+    lineCode: 'OH',
+    lineNameJa: '小田急線',
+    lineColorHex: 0x0078c8,
+    lineColorCss: '#0078c8',
+    accentHex: 0x0369a1,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#e0f2fe',
+  },
+  keio: {
+    id: 'keio',
+    label: 'Keio Line (KO)',
+    lineCode: 'KO',
+    lineNameJa: '京王線',
+    lineColorHex: 0xdd0077,
+    lineColorCss: '#dd0077',
+    accentHex: 0x1e3a8a,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#fce7f3',
+  },
+  yamanote: {
+    id: 'yamanote',
+    label: 'Yamanote Line (JY)',
+    lineCode: 'JY',
+    lineNameJa: '山手線',
+    lineColorHex: 0x80c241,
+    lineColorCss: '#65a30d',
+    accentHex: 0x3f6212,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#ecfccb',
+  },
+  chuo: {
+    id: 'chuo',
+    label: 'Chuo Line (JC)',
+    lineCode: 'JC',
+    lineNameJa: '中央線',
+    lineColorHex: 0xf15a22,
+    lineColorCss: '#ea580c',
+    accentHex: 0x9a3412,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#ffedd5',
+  },
+  sobu: {
+    id: 'sobu',
+    label: 'Chuo-Sobu Line (JB)',
+    lineCode: 'JB',
+    lineNameJa: '総武線',
+    lineColorHex: 0xfacc15,
+    lineColorCss: '#eab308',
+    accentHex: 0x713f12,
+    textOnLine: '#18181b',
+    subTextOnLine: '#422006',
+  },
+  ginza: {
+    id: 'ginza',
+    label: 'Ginza Line (G)',
+    lineCode: 'G',
+    lineNameJa: '銀座線',
+    lineColorHex: 0xff9500,
+    lineColorCss: '#f59e0b',
+    accentHex: 0xb45309,
+    textOnLine: '#18181b',
+    subTextOnLine: '#451a03',
+  },
+  marunouchi: {
+    id: 'marunouchi',
+    label: 'Marunouchi Line (M)',
+    lineCode: 'M',
+    lineNameJa: '丸ノ内線',
+    lineColorHex: 0xe60012,
+    lineColorCss: '#dc2626',
+    accentHex: 0x991b1b,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#fee2e2',
+  },
+  hanzomon: {
+    id: 'hanzomon',
+    label: 'Hanzomon Line (Z)',
+    lineCode: 'Z',
+    lineNameJa: '半蔵門線',
+    lineColorHex: 0x8f76d6,
+    lineColorCss: '#7c3aed',
+    accentHex: 0x5b21b6,
+    textOnLine: '#ffffff',
+    subTextOnLine: '#ede9fe',
+  },
+};
+
+export function resolveStationPalette(palette?: string | StationPalette): StationPalette {
+  if (!palette) return STATION_PALETTES.odakyu;
+  if (typeof palette === 'string') {
+    return STATION_PALETTES[palette] ?? STATION_PALETTES.odakyu;
+  }
+  return palette;
+}
+
+const cachedStationSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedDepartureBoardTex: THREE.CanvasTexture | null = null;
-let cachedPlatformSignTex: THREE.CanvasTexture | null = null;
+const cachedPlatformSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedTicketMachineTex: THREE.CanvasTexture | null = null;
 
 /**
  * Procedural texture for Station Nameboard
  */
-function createStationSignTexture(): THREE.CanvasTexture {
-  if (cachedStationSignTex) return cachedStationSignTex;
+function createStationSignTexture(pal: StationPalette): THREE.CanvasTexture {
+  const existing = cachedStationSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#0284c7';
+  ctx.fillStyle = pal.lineColorCss;
   ctx.fillRect(0, 0, 512, 128);
 
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = pal.textOnLine;
   ctx.lineWidth = 4;
   ctx.strokeRect(8, 8, 496, 112);
 
+  // Authentic Tokyo Station Numbering Line Badge (e.g. DT / TY / JN / OH / KO)
   const cx = 64;
   const cy = 64;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.roundRect(cx - 24, cy - 28, 48, 56, 8);
+  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#0284c7';
-  ctx.fillRect(cx - 20, cy - 20, 40, 18);
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(cx - 12, cy + 14, 4, 0, Math.PI * 2);
-  ctx.arc(cx + 12, cy + 14, 4, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.strokeStyle = pal.lineColorCss;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(pal.lineCode, cx, cy + 1);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('TRAIN STATION', 120, 48);
+  ctx.fillStyle = pal.textOnLine;
+  ctx.font = '900 40px sans-serif';
+  ctx.fillText('TRAIN STATION', 118, 46);
 
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#e0f2fe';
-  ctx.fillText('緑町駅 (MIDORI-MACHI STA.)', 122, 90);
+  ctx.font = 'bold 21px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
+  ctx.fillStyle = pal.subTextOnLine;
+  ctx.fillText(`緑町駅 • ${pal.lineNameJa}`, 120, 88);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedStationSignTex = texture;
+  cachedStationSignTexMap.set(pal.id, texture);
   return texture;
 }
 
 /**
- * Procedural texture for JR-Style Platform Hanging Station Name Sign (駅名標)
+ * Procedural texture for JR/Tokyu-Style Platform Hanging Station Name Sign (駅名標)
  */
-function createPlatformSignTexture(): THREE.CanvasTexture {
-  if (cachedPlatformSignTex) return cachedPlatformSignTex;
+function createPlatformSignTexture(pal: StationPalette): THREE.CanvasTexture {
+  const existing = cachedPlatformSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
@@ -67,22 +227,22 @@ function createPlatformSignTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, 512, 128);
 
-  ctx.fillStyle = '#0284c7';
-  ctx.fillRect(0, 82, 512, 26);
+  ctx.fillStyle = pal.lineColorCss;
+  ctx.fillRect(0, 82, 512, 28);
 
   ctx.fillStyle = '#0f172a';
   ctx.textAlign = 'center';
-  ctx.font = '900 38px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('みどりまち', 256, 42);
+  ctx.font = '900 36px "BIZ UDPGothic", sans-serif';
+  ctx.fillText(`みどりまち [${pal.lineCode}-07]`, 256, 44);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText('◀ SAKURA      MIDORI-MACHI      AOBA ▶', 256, 96);
+  ctx.fillStyle = pal.textOnLine;
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText(`◀ SAKURA      MIDORI-MACHI      AOBA ▶`, 256, 102);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedPlatformSignTex = texture;
+  cachedPlatformSignTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -158,6 +318,7 @@ export interface StationOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | StationPalette;
 }
 
 /**
@@ -165,7 +326,8 @@ export interface StationOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildStationMesh(options: StationOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0 } = options;
+  const { includeRoad = true, scale = 1.0, palette } = options;
+  const pal = resolveStationPalette(palette);
 
   const group = new THREE.Group();
   group.name = 'Station_hwg5_u19_03';
@@ -181,7 +343,7 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
     map: getBrickTileTexture(),
     roughness: 0.6,
   });
-  const railBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+  const railBlueMat = new THREE.MeshStandardMaterial({ color: pal.lineColorHex, roughness: 0.4 });
   const foundationMat = new THREE.MeshStandardMaterial({ color: 0xd8dde6, roughness: 0.85 });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
   const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
@@ -210,7 +372,7 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   const ballastMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.95 });
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
-  const lockerBlueMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.45, metalness: 0.25 });
+  const lockerBlueMat = new THREE.MeshStandardMaterial({ color: pal.accentHex, roughness: 0.45, metalness: 0.25 });
 
   const lotSize = 12.0;
 
@@ -371,7 +533,7 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   stationGroup.add(depMesh);
 
   // Prominent "TRAIN STATION" Signboard on Concourse Fascia
-  const signTexture = createStationSignTexture();
+  const signTexture = createStationSignTexture(pal);
   const signMat = new THREE.MeshStandardMaterial({
     map: signTexture,
     emissive: 0xffffff,
@@ -436,10 +598,11 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   canopy.castShadow = true;
   stationGroup.add(canopy);
 
+  const platSignTex = createPlatformSignTexture(pal);
   const platSignMat = new THREE.MeshStandardMaterial({
-    map: createPlatformSignTexture(),
+    map: platSignTex,
     emissive: 0xffffff,
-    emissiveMap: createPlatformSignTexture(),
+    emissiveMap: platSignTex,
     emissiveIntensity: 0.45,
     roughness: 0.35,
   });

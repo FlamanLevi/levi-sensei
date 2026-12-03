@@ -1,18 +1,97 @@
 import * as THREE from 'three';
 import { getBrickTileTexture, getClearShowcaseGlassMaterial } from './wallTextures';
 
-let cachedBusSignTex: THREE.CanvasTexture | null = null;
-let cachedTimetableTex: THREE.CanvasTexture | null = null;
+export interface BusStopPalette {
+  id: string;
+  label: string;
+  discBgCss: string;
+  headerBgCss: string;
+  headerSubCss: string;
+  wallHex: number;
+  roofHex: number;
+  chairHex: number;
+  binHex: number;
+}
+
+export const BUS_STOP_PALETTES: Record<string, BusStopPalette> = {
+  tokyu_bus: {
+    id: 'tokyu_bus',
+    label: 'Tokyu Bus Style',
+    discBgCss: '#facc15',
+    headerBgCss: '#dc2626',
+    headerSubCss: '#fecaca',
+    wallHex: 0xb56952,
+    roofHex: 0x334155,
+    chairHex: 0xdc2626,
+    binHex: 0xb91c1c,
+  },
+  odakyu_bus: {
+    id: 'odakyu_bus',
+    label: 'Odakyu Bus Style',
+    discBgCss: '#ef4444',
+    headerBgCss: '#0078c8',
+    headerSubCss: '#bae6fd',
+    wallHex: 0xc27a62,
+    roofHex: 0x1e293b,
+    chairHex: 0x0284c7,
+    binHex: 0x1d4ed8,
+  },
+  keio_bus: {
+    id: 'keio_bus',
+    label: 'Keio Bus Style',
+    discBgCss: '#38bdf8',
+    headerBgCss: '#1e3a8a',
+    headerSubCss: '#fde047',
+    wallHex: 0x94a3b8,
+    roofHex: 0x1e3a8a,
+    chairHex: 0x2563eb,
+    binHex: 0x1e40af,
+  },
+  toei_bus: {
+    id: 'toei_bus',
+    label: 'Toei Bus Style',
+    discBgCss: '#84cc16',
+    headerBgCss: '#15803d',
+    headerSubCss: '#fef08a',
+    wallHex: 0xa8a29e,
+    roofHex: 0x14532d,
+    chairHex: 0x16a34a,
+    binHex: 0x15803d,
+  },
+  yokohama_bus: {
+    id: 'yokohama_bus',
+    label: 'Yokohama Bus Style',
+    discBgCss: '#0284c7',
+    headerBgCss: '#0369a1',
+    headerSubCss: '#e0f2fe',
+    wallHex: 0xd6cfc2,
+    roofHex: 0x0c4a6e,
+    chairHex: 0x0284c7,
+    binHex: 0x0369a1,
+  },
+};
+
+export function resolveBusStopPalette(palette?: string | BusStopPalette): BusStopPalette {
+  if (!palette) return BUS_STOP_PALETTES.tokyu_bus;
+  if (typeof palette === 'string') {
+    return BUS_STOP_PALETTES[palette] ?? BUS_STOP_PALETTES.tokyu_bus;
+  }
+  return palette;
+}
+
+const cachedBusSignTexMap = new Map<string, THREE.CanvasTexture>();
+const cachedTimetableTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedVendingTex: THREE.CanvasTexture | null = null;
 let cachedRecycleTex: THREE.CanvasTexture | null = null;
-let cachedRouteMapTex: THREE.CanvasTexture | null = null;
+const cachedRouteMapTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedLedArrivalTex: THREE.CanvasTexture | null = null;
 
 /**
  * Procedural texture for the Japanese bus stop round head sign
  */
-function createBusSignTexture(): THREE.CanvasTexture {
-  if (cachedBusSignTex) return cachedBusSignTex;
+function createBusSignTexture(pal: BusStopPalette): THREE.CanvasTexture {
+  const existing = cachedBusSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -35,7 +114,7 @@ function createBusSignTexture(): THREE.CanvasTexture {
   ctx.arc(128, 128, 108, 0, Math.PI * 2);
   ctx.clip();
 
-  ctx.fillStyle = '#facc15';
+  ctx.fillStyle = pal.discBgCss;
   ctx.fillRect(0, 0, 256, 256);
 
   ctx.fillStyle = '#ffffff';
@@ -68,15 +147,16 @@ function createBusSignTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedBusSignTex = texture;
+  cachedBusSignTexMap.set(pal.id, texture);
   return texture;
 }
 
 /**
  * Procedural texture for the bus timetable schedule board
  */
-function createTimetableTexture(): THREE.CanvasTexture {
-  if (cachedTimetableTex) return cachedTimetableTex;
+function createTimetableTexture(pal: BusStopPalette): THREE.CanvasTexture {
+  const existing = cachedTimetableTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 384;
@@ -89,7 +169,7 @@ function createTimetableTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 8;
   ctx.strokeRect(4, 4, 248, 376);
 
-  ctx.fillStyle = '#1e3a8a';
+  ctx.fillStyle = pal.headerBgCss;
   ctx.fillRect(8, 8, 240, 52);
 
   ctx.fillStyle = '#ffffff';
@@ -98,10 +178,10 @@ function createTimetableTexture(): THREE.CanvasTexture {
   ctx.fillText('BUS STOP', 128, 30);
 
   ctx.font = 'bold 12px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#93c5fd';
+  ctx.fillStyle = pal.headerSubCss;
   ctx.fillText('バス停・時刻表', 128, 48);
 
-  ctx.strokeStyle = '#2563eb';
+  ctx.strokeStyle = pal.headerBgCss;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(80, 68);
@@ -115,7 +195,7 @@ function createTimetableTexture(): THREE.CanvasTexture {
   }
   ctx.stroke();
 
-  ctx.fillStyle = '#1d4ed8';
+  ctx.fillStyle = pal.headerBgCss;
   for (let y = 82; y <= 350; y += 24) {
     ctx.fillRect(25, y - 4, 38, 8);
     ctx.fillRect(95, y - 4, 55, 8);
@@ -125,15 +205,16 @@ function createTimetableTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedTimetableTex = texture;
+  cachedTimetableTexMap.set(pal.id, texture);
   return texture;
 }
 
 /**
  * Procedural texture for Illuminated Transit Route Map inside the shelter
  */
-function createRouteMapTexture(): THREE.CanvasTexture {
-  if (cachedRouteMapTex) return cachedRouteMapTex;
+function createRouteMapTexture(pal: BusStopPalette): THREE.CanvasTexture {
+  const existing = cachedRouteMapTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 384;
@@ -142,7 +223,7 @@ function createRouteMapTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, 256, 384);
 
-  ctx.fillStyle = '#0284c7';
+  ctx.fillStyle = pal.headerBgCss;
   ctx.fillRect(10, 10, 236, 48);
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 18px sans-serif';
@@ -152,7 +233,7 @@ function createRouteMapTexture(): THREE.CanvasTexture {
   ctx.fillText('市内循環バス路線図', 128, 49);
 
   // Colored transit loop lines & station nodes
-  ctx.strokeStyle = '#0284c7';
+  ctx.strokeStyle = pal.headerBgCss;
   ctx.lineWidth = 8;
   ctx.strokeRect(42, 90, 172, 180);
 
@@ -185,7 +266,7 @@ function createRouteMapTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedRouteMapTex = texture;
+  cachedRouteMapTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -361,13 +442,15 @@ export interface BusStopOptions {
   includeRoad?: boolean;
   includeHedge?: boolean;
   scale?: number;
+  palette?: string | BusStopPalette;
 }
 
 /**
  * Builds an authentic, low-poly 3D Bus Stop matching textbook card hwg5_u19_13
  */
 export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
-  const { includeRoad = true, includeHedge = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeHedge = true, scale = 1.0, palette } = options;
+  const pal = resolveBusStopPalette(palette);
   const group = new THREE.Group();
   group.name = 'BusStop_hwg5_u19_13';
 
@@ -394,7 +477,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   });
 
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xb56952, // Warm terracotta brick tile
+    color: pal.wallHex,
     map: getBrickTileTexture(),
     roughness: 0.7,
   });
@@ -410,7 +493,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   });
 
   const roofMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
+    color: pal.roofHex,
     roughness: 0.5,
   });
 
@@ -423,7 +506,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   });
 
   const chairMat = new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
+    color: pal.chairHex,
     roughness: 0.4,
   });
 
@@ -490,7 +573,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   });
 
   const recycleBinMat = new THREE.MeshStandardMaterial({
-    color: 0x1d4ed8,
+    color: pal.binHex,
     roughness: 0.5,
   });
 
@@ -569,7 +652,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   signGroup.add(pole);
 
   const boardGeo = new THREE.BoxGeometry(0.36, 0.54, 0.03);
-  const timetableTexture = createTimetableTexture();
+  const timetableTexture = createTimetableTexture(pal);
   const boardMat = new THREE.MeshStandardMaterial({
     map: timetableTexture,
     roughness: 0.6,
@@ -584,7 +667,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   // Round bus stop head disc (top)
   const signDiscGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.03, 36);
   signDiscGeo.rotateX(Math.PI / 2);
-  const signTexture = createBusSignTexture();
+  const signTexture = createBusSignTexture(pal);
   const signFaceMat = new THREE.MeshStandardMaterial({
     map: signTexture,
     roughness: 0.5,
@@ -607,7 +690,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   const shelterH = 2.0;
   const shelterD = 1.1;
 
-  // Back Wall (Textured Terracotta Brick)
+  // Back Wall (Textured Brick)
   const backWallLowerGeo = new THREE.BoxGeometry(shelterW, 0.85, 0.08);
   const backWallLower = new THREE.Mesh(backWallLowerGeo, wallMat);
   backWallLower.position.set(0, 0.425, -shelterD / 2);
@@ -660,7 +743,7 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
   leftWindFrame.position.set(-shelterW / 2 + 0.04, 1.05, 0.06);
   shelter.add(leftWindbreak, leftWindFrame);
 
-  const routeMapTex = createRouteMapTexture();
+  const routeMapTex = createRouteMapTexture(pal);
   const routeMapMat = new THREE.MeshStandardMaterial({
     map: routeMapTex,
     emissive: 0xffffff,

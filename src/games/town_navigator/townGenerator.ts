@@ -6,24 +6,24 @@ import { ActiveModel, TIER1_CATALOG, TIER2_CATALOG, TIER3_CATALOG, Tier1Model, T
 import { buildHouseMesh, HOUSE_PALETTES, generateTownHouseDeck, HouseDNA } from './models/house';
 import { buildApartmentMesh, generateTownApartmentDeck, ApartmentDNA } from './models/apartment';
 import { buildEmptyLotMesh, generateTownEmptyLotDeck, EmptyLotVariant } from './models/emptyLot';
-import { buildBusStopMesh } from './models/busStop';
+import { buildBusStopMesh, BUS_STOP_PALETTES } from './models/busStop';
 import { buildPostOfficeMesh } from './models/postOffice';
-import { buildConvenienceStoreMesh } from './models/convenienceStore';
+import { buildConvenienceStoreMesh, CONVENIENCE_STORE_PALETTES } from './models/convenienceStore';
 import { buildPoliceStationMesh, buildPoliceBoxMesh } from './models/policeStation';
-import { buildBookstoreMesh } from './models/bookstore';
-import { buildFlowerShopMesh } from './models/flowerShop';
-import { buildRestaurantMesh } from './models/restaurant';
+import { buildBookstoreMesh, BOOKSTORE_PALETTES } from './models/bookstore';
+import { buildFlowerShopMesh, FLOWER_SHOP_PALETTES } from './models/flowerShop';
+import { buildRestaurantMesh, RESTAURANT_PALETTES } from './models/restaurant';
 
 import { buildSchoolMesh } from './models/school';
 import { buildJuniorHighSchoolMesh } from './models/juniorHighSchool';
-import { buildDepartmentStoreMesh } from './models/departmentStore';
+import { buildDepartmentStoreMesh, DEPARTMENT_STORE_PALETTES } from './models/departmentStore';
 import { buildSwimmingPoolMesh } from './models/swimmingPool';
 import { buildFireStationMesh } from './models/fireStation';
 import { buildHospitalMesh } from './models/hospital';
 import { buildCityHallMesh } from './models/cityHall';
-import { buildStationMesh } from './models/station';
+import { buildStationMesh, STATION_PALETTES } from './models/station';
 import { buildLibraryMesh } from './models/library';
-import { buildSupermarketMesh } from './models/supermarket';
+import { buildSupermarketMesh, SUPERMARKET_PALETTES } from './models/supermarket';
 import { buildGymMesh } from './models/gym';
 import { buildMuseumMesh } from './models/museum';
 import { buildTempleMesh } from './models/temple';
@@ -31,10 +31,10 @@ import { buildShrineMesh } from './models/shrine';
 import { buildParkMesh } from './models/park';
 import { buildGardenMesh } from './models/garden';
 
-import { buildStadiumMesh } from './models/stadium';
+import { buildStadiumMesh, STADIUM_PALETTES } from './models/stadium';
 import { buildZooMesh } from './models/zoo';
 import { buildAquariumMesh } from './models/aquarium';
-import { buildCastleMesh } from './models/castle';
+import { buildCastleMesh, CASTLE_PALETTES } from './models/castle';
 import { buildAmusementParkMesh } from './models/amusementPark';
 
 import { buildRoadTile, RoadTileType, RoadTileOptions, IntersectionInfo } from './models/roadTiles';
@@ -307,6 +307,7 @@ export interface PlacedBuilding {
   features: string[];
   isOnCorner?: boolean;
   grade?: 5 | 6;
+  palette?: string;
 }
 
 export interface BuildingPlacementSpec {
@@ -394,6 +395,42 @@ export interface InstantiateModelCustomOptions {
 }
 
 /**
+ * Seeded palette pools for commercial, transit, and landmark buildings so every town seed
+ * gets an authentic mix of Japanese konbini chains, NPB stadiums, Tokyo commuter lines,
+ * supermarkets, family restaurants, depāto, bookstores, bus operators, florists, and castles.
+ */
+export const BUILDING_PALETTE_KEYS: Partial<Record<ActiveModel, string[]>> = {
+  CONVENIENCE_STORE: Object.keys(CONVENIENCE_STORE_PALETTES),
+  STADIUM: Object.keys(STADIUM_PALETTES),
+  SUPERMARKET: Object.keys(SUPERMARKET_PALETTES),
+  RESTAURANT: Object.keys(RESTAURANT_PALETTES),
+  STATION: Object.keys(STATION_PALETTES),
+  DEPARTMENT_STORE: Object.keys(DEPARTMENT_STORE_PALETTES),
+  BOOKSTORE: Object.keys(BOOKSTORE_PALETTES),
+  BUS_STOP: Object.keys(BUS_STOP_PALETTES),
+  FLOWER_SHOP: Object.keys(FLOWER_SHOP_PALETTES),
+  CASTLE: Object.keys(CASTLE_PALETTES),
+};
+
+/**
+ * Pure deterministic hash from (seed, buildingId) so adding palette variety never perturbs
+ * building coordinates or layout RNG ordering.
+ */
+export function pickSeededBuildingPalette(id: ActiveModel, seed: number): string | undefined {
+  const pool = BUILDING_PALETTE_KEYS[id];
+  if (!pool || pool.length === 0) return undefined;
+  let hash = (Math.floor(seed) ^ 0x811c9dc5) >>> 0;
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+  hash ^= hash >>> 13;
+  return pool[hash % pool.length];
+}
+
+/**
  * Builds the 3D model for any given ActiveModel
  */
 export function instantiateModelMesh(
@@ -412,25 +449,25 @@ export function instantiateModelMesh(
     case 'EMPTY_LOT':
       group = buildEmptyLotMesh({ includeRoad: false, variant: custom?.parkVariant });
       break;
-    case 'BUS_STOP': group = buildBusStopMesh({ includeRoad: false }); break;
+    case 'BUS_STOP': group = buildBusStopMesh({ includeRoad: false, palette }); break;
     case 'POST_OFFICE': group = buildPostOfficeMesh({ includeRoad: false }); break;
-    case 'CONVENIENCE_STORE': group = buildConvenienceStoreMesh({ includeRoad: false }); break;
+    case 'CONVENIENCE_STORE': group = buildConvenienceStoreMesh({ includeRoad: false, palette }); break;
     case 'POLICE_BOX': group = buildPoliceBoxMesh({ includeRoad: false }); break;
     case 'POLICE_STATION': group = buildPoliceStationMesh({ includeRoad: false }); break;
-    case 'BOOKSTORE': group = buildBookstoreMesh({ includeRoad: false }); break;
-    case 'FLOWER_SHOP': group = buildFlowerShopMesh({ includeRoad: false }); break;
-    case 'RESTAURANT': group = buildRestaurantMesh({ includeRoad: false }); break;
+    case 'BOOKSTORE': group = buildBookstoreMesh({ includeRoad: false, palette }); break;
+    case 'FLOWER_SHOP': group = buildFlowerShopMesh({ includeRoad: false, palette }); break;
+    case 'RESTAURANT': group = buildRestaurantMesh({ includeRoad: false, palette }); break;
 
     case 'SCHOOL': group = buildSchoolMesh({ includeRoad: false }); break;
     case 'JUNIOR_HIGH_SCHOOL': group = buildJuniorHighSchoolMesh({ includeRoad: false }); break;
-    case 'DEPARTMENT_STORE': group = buildDepartmentStoreMesh({ includeRoad: false }); break;
+    case 'DEPARTMENT_STORE': group = buildDepartmentStoreMesh({ includeRoad: false, palette }); break;
     case 'SWIMMING_POOL': group = buildSwimmingPoolMesh({ includeRoad: false }); break;
     case 'FIRE_STATION': group = buildFireStationMesh({ includeRoad: false }); break;
     case 'HOSPITAL': group = buildHospitalMesh({ includeRoad: false }); break;
     case 'CITY_HALL': group = buildCityHallMesh({ includeRoad: false }); break;
-    case 'STATION': group = buildStationMesh({ includeRoad: false }); break;
+    case 'STATION': group = buildStationMesh({ includeRoad: false, palette }); break;
     case 'LIBRARY': group = buildLibraryMesh({ includeRoad: false }); break;
-    case 'SUPERMARKET': group = buildSupermarketMesh({ includeRoad: false }); break;
+    case 'SUPERMARKET': group = buildSupermarketMesh({ includeRoad: false, palette }); break;
     case 'GYM': group = buildGymMesh({ includeRoad: false }); break;
     case 'MUSEUM': group = buildMuseumMesh({ includeRoad: false }); break;
     case 'TEMPLE': group = buildTempleMesh({ includeRoad: false }); break;
@@ -438,10 +475,10 @@ export function instantiateModelMesh(
     case 'PARK': group = buildParkMesh({ includeRoad: false }); break;
     case 'GARDEN': group = buildGardenMesh({ includeRoad: false }); break;
 
-    case 'STADIUM': group = buildStadiumMesh({ includeRoad: false }); break;
+    case 'STADIUM': group = buildStadiumMesh({ includeRoad: false, palette }); break;
     case 'ZOO': group = buildZooMesh({ includeRoad: false }); break;
     case 'AQUARIUM': group = buildAquariumMesh({ includeRoad: false }); break;
-    case 'CASTLE': group = buildCastleMesh({ includeRoad: false }); break;
+    case 'CASTLE': group = buildCastleMesh({ includeRoad: false, palette }); break;
     case 'AMUSEMENT_PARK': group = buildAmusementParkMesh({ includeRoad: false }); break;
 
     default: group = buildHouseMesh({ includeRoad: false, palette }); break;
@@ -539,6 +576,8 @@ export function generateTownLayout(
     palette?: string,
     custom?: InstantiateModelCustomOptions
   ) {
+    const resolvedPalette = palette ?? pickSeededBuildingPalette(id, seed);
+
     placements.push({
       id,
       tier,
@@ -547,7 +586,7 @@ export function generateTownLayout(
       wCells,
       dCells,
       rotationY,
-      palette,
+      palette: resolvedPalette,
       custom,
     });
 
@@ -603,6 +642,7 @@ export function generateTownLayout(
       features: def.features,
       isOnCorner,
       grade,
+      palette: resolvedPalette,
     });
   }
 

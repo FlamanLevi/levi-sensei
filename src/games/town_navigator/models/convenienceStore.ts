@@ -7,49 +7,226 @@ import {
   buildOutdoorAcUnit,
 } from './wallTextures';
 
-let cachedFasciaTex: THREE.CanvasTexture | null = null;
+export interface ConvenienceStorePalette {
+  id: string;
+  label: string;
+  /** Primary top fascia & side stripe */
+  topStripe: string;
+  /** Optional middle stripe (e.g. 7-Eleven tri-stripe) */
+  midStripe?: string;
+  /** Bottom fascia & side stripe */
+  bottomStripe: string;
+  /** Background of fascia header */
+  fasciaBg: string;
+  /** Main text & 24-hour badge color */
+  badgeBg: string;
+  badgeText: string;
+  titleColor: string;
+  subtitleColor: string;
+  /** Building wall tint */
+  wallHex: number;
+  /** Pylon accent & nobori colors */
+  pylonTop: string;
+  pylonMid: string;
+  noboriOuter: string;
+  noboriHeader: string;
+  posterA: number;
+  posterB: number;
+}
+
+export const CONVENIENCE_STORE_PALETTES: Record<string, ConvenienceStorePalette> = {
+  familymart: {
+    id: 'familymart',
+    label: 'FamilyMart Style',
+    topStripe: '#0284c7',
+    bottomStripe: '#16a34a',
+    fasciaBg: '#ffffff',
+    badgeBg: '#0284c7',
+    badgeText: '#ffffff',
+    titleColor: '#0f172a',
+    subtitleColor: '#0284c7',
+    wallHex: 0xf1f5f9,
+    pylonTop: '#0284c7',
+    pylonMid: '#16a34a',
+    noboriOuter: '#0284c7',
+    noboriHeader: '#16a34a',
+    posterA: 0x0284c7,
+    posterB: 0x16a34a,
+  },
+  seven_eleven: {
+    id: 'seven_eleven',
+    label: '7-Eleven Style',
+    topStripe: '#f97316',
+    midStripe: '#15803d',
+    bottomStripe: '#dc2626',
+    fasciaBg: '#ffffff',
+    badgeBg: '#15803d',
+    badgeText: '#ffffff',
+    titleColor: '#14532d',
+    subtitleColor: '#ea580c',
+    wallHex: 0xf8fafc,
+    pylonTop: '#f97316',
+    pylonMid: '#15803d',
+    noboriOuter: '#f97316',
+    noboriHeader: '#dc2626',
+    posterA: 0xf97316,
+    posterB: 0x15803d,
+  },
+  lawson: {
+    id: 'lawson',
+    label: 'Lawson Style',
+    topStripe: '#0068b7',
+    midStripe: '#e0f2fe',
+    bottomStripe: '#e11d48',
+    fasciaBg: '#0068b7',
+    badgeBg: '#ffffff',
+    badgeText: '#0068b7',
+    titleColor: '#ffffff',
+    subtitleColor: '#bae6fd',
+    wallHex: 0xf1f5f9,
+    pylonTop: '#0068b7',
+    pylonMid: '#0284c7',
+    noboriOuter: '#0068b7',
+    noboriHeader: '#e11d48',
+    posterA: 0x0068b7,
+    posterB: 0xe11d48,
+  },
+  ministop: {
+    id: 'ministop',
+    label: 'Ministop Style',
+    topStripe: '#1d4ed8',
+    bottomStripe: '#facc15',
+    fasciaBg: '#ffffff',
+    badgeBg: '#1d4ed8',
+    badgeText: '#facc15',
+    titleColor: '#1e3a8a',
+    subtitleColor: '#ca8a04',
+    wallHex: 0xfefce8,
+    pylonTop: '#1d4ed8',
+    pylonMid: '#eab308',
+    noboriOuter: '#facc15',
+    noboriHeader: '#1d4ed8',
+    posterA: 0x1d4ed8,
+    posterB: 0xfacc15,
+  },
+  seicomart: {
+    id: 'seicomart',
+    label: 'Seicomart Style',
+    topStripe: '#ea580c',
+    bottomStripe: '#fb923c',
+    fasciaBg: '#fff7ed',
+    badgeBg: '#ea580c',
+    badgeText: '#ffffff',
+    titleColor: '#9a3412',
+    subtitleColor: '#ea580c',
+    wallHex: 0xfffbeb,
+    pylonTop: '#ea580c',
+    pylonMid: '#f97316',
+    noboriOuter: '#ea580c',
+    noboriHeader: '#9a3412',
+    posterA: 0xea580c,
+    posterB: 0xfacc15,
+  },
+  daily_yamazaki: {
+    id: 'daily_yamazaki',
+    label: 'Daily Yamazaki Style',
+    topStripe: '#dc2626',
+    bottomStripe: '#facc15',
+    fasciaBg: '#ffffff',
+    badgeBg: '#dc2626',
+    badgeText: '#fef08a',
+    titleColor: '#991b1b',
+    subtitleColor: '#dc2626',
+    wallHex: 0xfef2f2,
+    pylonTop: '#dc2626',
+    pylonMid: '#eab308',
+    noboriOuter: '#dc2626',
+    noboriHeader: '#b91c1c',
+    posterA: 0xdc2626,
+    posterB: 0xfacc15,
+  },
+  newdays: {
+    id: 'newdays',
+    label: 'NewDays Style',
+    topStripe: '#16a34a',
+    bottomStripe: '#84cc16',
+    fasciaBg: '#ffffff',
+    badgeBg: '#16a34a',
+    badgeText: '#ffffff',
+    titleColor: '#14532d',
+    subtitleColor: '#15803d',
+    wallHex: 0xf0fdf4,
+    pylonTop: '#16a34a',
+    pylonMid: '#65a30d',
+    noboriOuter: '#16a34a',
+    noboriHeader: '#15803d',
+    posterA: 0x16a34a,
+    posterB: 0x84cc16,
+  },
+};
+
+export function resolveConvenienceStorePalette(
+  palette?: string | ConvenienceStorePalette
+): ConvenienceStorePalette {
+  if (!palette) return CONVENIENCE_STORE_PALETTES.familymart;
+  if (typeof palette === 'string') {
+    return CONVENIENCE_STORE_PALETTES[palette] ?? CONVENIENCE_STORE_PALETTES.familymart;
+  }
+  return palette;
+}
+
+const cachedFasciaTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedShelvesTex: THREE.CanvasTexture | null = null;
-let cachedBikeSignTex: THREE.CanvasTexture | null = null;
-let cachedPylonSignTex: THREE.CanvasTexture | null = null;
-let cachedNoboriTex: THREE.CanvasTexture | null = null;
+const cachedBikeSignTexMap = new Map<string, THREE.CanvasTexture>();
+const cachedPylonSignTexMap = new Map<string, THREE.CanvasTexture>();
+const cachedNoboriTexMap = new Map<string, THREE.CanvasTexture>();
 
 /**
  * Procedural texture for Japanese Convenience Store (Konbini) fascia header sign
  */
-function createKonbiniFasciaTexture(): THREE.CanvasTexture {
-  if (cachedFasciaTex) return cachedFasciaTex;
+function createKonbiniFasciaTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
+  const existing = cachedFasciaTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = pal.fasciaBg;
   ctx.fillRect(0, 0, 1024, 128);
 
-  ctx.fillStyle = '#0284c7';
-  ctx.fillRect(0, 0, 1024, 28);
+  if (pal.midStripe) {
+    ctx.fillStyle = pal.topStripe;
+    ctx.fillRect(0, 0, 1024, 18);
+    ctx.fillStyle = pal.midStripe;
+    ctx.fillRect(0, 18, 1024, 10);
+    ctx.fillStyle = pal.bottomStripe;
+    ctx.fillRect(0, 104, 1024, 24);
+  } else {
+    ctx.fillStyle = pal.topStripe;
+    ctx.fillRect(0, 0, 1024, 26);
+    ctx.fillStyle = pal.bottomStripe;
+    ctx.fillRect(0, 102, 1024, 26);
+  }
 
-  ctx.fillStyle = '#16a34a';
-  ctx.fillRect(0, 100, 1024, 28);
-
-  ctx.fillStyle = '#0284c7';
+  ctx.fillStyle = pal.badgeBg;
   ctx.beginPath();
   ctx.roundRect(32, 34, 76, 60, 12);
   ctx.fill();
 
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = pal.badgeText;
   ctx.font = '900 38px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('24', 70, 64);
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = pal.titleColor;
   ctx.font = '900 38px sans-serif';
   ctx.fillText('CONVENIENCE STORE', 135, 58);
 
   ctx.font = 'bold 18px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#0284c7';
+  ctx.fillStyle = pal.subtitleColor;
   ctx.fillText('コンビニ • 24時間営業', 138, 86);
 
   const badgeLabels = ['ATM', '☕ CAFE', 'FREE Wi-Fi'];
@@ -72,15 +249,16 @@ function createKonbiniFasciaTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedFasciaTex = texture;
+  cachedFasciaTexMap.set(pal.id, texture);
   return texture;
 }
 
 /**
  * Procedural texture for Freestanding Roadside Illuminated Pylon Sign (ポール看板)
  */
-function createPylonSignTexture(): THREE.CanvasTexture {
-  if (cachedPylonSignTex) return cachedPylonSignTex;
+function createPylonSignTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
+  const existing = cachedPylonSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
@@ -89,7 +267,7 @@ function createPylonSignTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, 128, 256);
 
-  ctx.fillStyle = '#0284c7';
+  ctx.fillStyle = pal.pylonTop;
   ctx.fillRect(0, 0, 128, 85);
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
@@ -98,7 +276,7 @@ function createPylonSignTexture(): THREE.CanvasTexture {
   ctx.font = 'bold 14px sans-serif';
   ctx.fillText('OPEN', 64, 74);
 
-  ctx.fillStyle = '#16a34a';
+  ctx.fillStyle = pal.pylonMid;
   ctx.fillRect(8, 96, 112, 48);
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 22px sans-serif';
@@ -106,7 +284,7 @@ function createPylonSignTexture(): THREE.CanvasTexture {
   ctx.font = 'bold 11px "BIZ UDPGothic", sans-serif';
   ctx.fillText('銀行・たばこ', 64, 136);
 
-  ctx.fillStyle = '#dc2626';
+  ctx.fillStyle = pal.bottomStripe;
   ctx.fillRect(8, 154, 112, 44);
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 26px sans-serif';
@@ -121,7 +299,7 @@ function createPylonSignTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedPylonSignTex = texture;
+  cachedPylonSignTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -163,13 +341,14 @@ function createInteriorShelvesTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-function createBikeParkingSignTexture(): THREE.CanvasTexture {
-  if (cachedBikeSignTex) return cachedBikeSignTex;
+function createBikeParkingSignTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
+  const existing = cachedBikeSignTexMap.get(pal.id);
+  if (existing) return existing;
   const signCanvas = document.createElement('canvas');
   signCanvas.width = 256;
   signCanvas.height = 64;
   const sCtx = signCanvas.getContext('2d')!;
-  sCtx.fillStyle = '#0284c7';
+  sCtx.fillStyle = pal.topStripe;
   sCtx.fillRect(0, 0, 256, 64);
   sCtx.strokeStyle = '#ffffff';
   sCtx.lineWidth = 3;
@@ -184,21 +363,22 @@ function createBikeParkingSignTexture(): THREE.CanvasTexture {
   const signTexture = new THREE.CanvasTexture(signCanvas);
   signTexture.colorSpace = THREE.SRGBColorSpace;
   signTexture.userData.isSharedResource = true;
-  cachedBikeSignTex = signTexture;
+  cachedBikeSignTexMap.set(pal.id, signTexture);
   return signTexture;
 }
 
-function createNoboriBannerTexture(): THREE.CanvasTexture {
-  if (cachedNoboriTex) return cachedNoboriTex;
+function createNoboriBannerTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
+  const existing = cachedNoboriTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 192;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#f97316';
+  ctx.fillStyle = pal.noboriOuter;
   ctx.fillRect(0, 0, 64, 192);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(6, 10, 52, 172);
-  ctx.fillStyle = '#ea580c';
+  ctx.fillStyle = pal.noboriHeader;
   ctx.fillRect(6, 10, 52, 34);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 14px sans-serif';
@@ -210,20 +390,20 @@ function createNoboriBannerTexture(): THREE.CanvasTexture {
   ['お', '弁', '当'].forEach((ch, idx) => {
     ctx.fillText(ch, 32, 74 + idx * 32);
   });
-  ctx.fillStyle = '#16a34a';
+  ctx.fillStyle = pal.bottomStripe;
   ctx.font = 'bold 12px sans-serif';
   ctx.fillText('24H', 32, 168);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.isSharedResource = true;
-  cachedNoboriTex = tex;
+  cachedNoboriTexMap.set(pal.id, tex);
   return tex;
 }
 
 /**
  * Builds a Japanese convenience store bicycle parking rack (駐輪場) with 2 parked bicycles
  */
-function buildBikeRack(): THREE.Group {
+function buildBikeRack(pal: ConvenienceStorePalette): THREE.Group {
   const rack = new THREE.Group();
   rack.name = 'BikeRack_Churinjo';
 
@@ -307,7 +487,7 @@ function buildBikeRack(): THREE.Group {
 
   const signGeo = new THREE.BoxGeometry(0.55, 0.14, 0.02);
   const signMat = new THREE.MeshStandardMaterial({
-    map: createBikeParkingSignTexture(),
+    map: createBikeParkingSignTexture(pal),
     roughness: 0.4,
   });
   const signMesh = new THREE.Mesh(signGeo, signMat);
@@ -321,20 +501,22 @@ export interface ConvenienceStoreOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | ConvenienceStorePalette;
 }
 
 /**
  * Builds an authentic, low-poly 3D Japanese Convenience Store (Konbini) matching hwg5_u19_24
  */
 export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {}): THREE.Group {
-  const { includeRoad = true, includeLandscaping = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeLandscaping = true, scale = 1.0, palette } = options;
+  const pal = resolveConvenienceStorePalette(palette);
 
   const group = new THREE.Group();
   group.name = 'ConvenienceStore_hwg5_u19_24';
 
   // Materials
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
+    color: pal.wallHex,
     map: getHorizontalSidingTexture(),
     roughness: 0.6,
   });
@@ -445,7 +627,7 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   storeGroup.add(parapet);
 
   // 3. ILLUMINATED FASCIA HEADER SIGN (Self-illuminating at dusk/night!)
-  const fasciaTexture = createKonbiniFasciaTexture();
+  const fasciaTexture = createKonbiniFasciaTexture(pal);
   const fasciaMat = new THREE.MeshStandardMaterial({
     map: fasciaTexture,
     emissive: 0xffffff,
@@ -468,14 +650,22 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   storeGroup.add(signPlane);
 
   // Side-wall wrap-around color bands so the konbini looks authentic from street corners
-  const blueBandMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
-  const greenBandMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 });
+  const topBandMat = new THREE.MeshStandardMaterial({ color: pal.topStripe, roughness: 0.4 });
+  const botBandMat = new THREE.MeshStandardMaterial({ color: pal.bottomStripe, roughness: 0.4 });
+  const midBandMat = pal.midStripe
+    ? new THREE.MeshStandardMaterial({ color: pal.midStripe, roughness: 0.4 })
+    : null;
   [-sW / 2 - 0.02, sW / 2 + 0.02].forEach((sx) => {
-    const topBand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, sD), blueBandMat);
+    const topBand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, sD), topBandMat);
     topBand.position.set(sx, sH + 0.12, 0);
-    const botBand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, sD), greenBandMat);
+    const botBand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, sD), botBandMat);
     botBand.position.set(sx, sH - 0.22, 0);
     storeGroup.add(topBand, botBand);
+    if (midBandMat) {
+      const midBand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, sD), midBandMat);
+      midBand.position.set(sx, sH - 0.05, 0);
+      storeGroup.add(midBand);
+    }
   });
 
   // Rooftop safety railing & solar equipment
@@ -530,8 +720,8 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   storeGroup.add(rightFixedGlass);
 
   // Lower-glass promo posters on left display panes
-  const posterMatA = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
-  const posterMatB = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.45 });
+  const posterMatA = new THREE.MeshStandardMaterial({ color: pal.posterA, roughness: 0.45 });
+  const posterMatB = new THREE.MeshStandardMaterial({ color: pal.posterB, roughness: 0.45 });
   const posterA = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.015), posterMatA);
   posterA.position.set(-frontGlassW / 2 + paneWidth * 0.5, 0.62, sD / 2 + 0.052);
   const posterB = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.015), posterMatB);
@@ -613,8 +803,8 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   // 5b. Storefront Stainless-Steel Dual-Slot Recycling Bins beside Magazine Stand
   const binSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.35 });
   const binHeaderMats = [
-    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 }),
-    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 }),
+    new THREE.MeshStandardMaterial({ color: pal.topStripe, roughness: 0.4 }),
+    new THREE.MeshStandardMaterial({ color: pal.bottomStripe, roughness: 0.4 }),
   ];
   [-2.35, -2.12].forEach((bx, idx) => {
     const sBin = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.56, 0.26), binSteelMat);
@@ -630,7 +820,7 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   });
 
   // 5c. Bicycle Parking Rack (駐輪場) on right side of apron: X = +1.4m, Z = 1.25m
-  const bikeRack = buildBikeRack();
+  const bikeRack = buildBikeRack(pal);
   bikeRack.position.set(1.4, 0.15, 1.25);
   group.add(bikeRack);
 
@@ -643,7 +833,7 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   pylonPole.castShadow = true;
   pylonGroup.add(pylonPole);
 
-  const pylonTex = createPylonSignTexture();
+  const pylonTex = createPylonSignTexture(pal);
   const pylonSignMat = new THREE.MeshStandardMaterial({
     map: pylonTex,
     emissive: 0xffffff,
@@ -660,7 +850,7 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   group.add(pylonGroup);
 
   // 5e. Sculpted Promotional Nobori Flags (のぼり旗) with yokobō arm & water-weight stand
-  const noboriTex = createNoboriBannerTexture();
+  const noboriTex = createNoboriBannerTexture(pal);
   const noboriMat = new THREE.MeshStandardMaterial({ map: noboriTex, roughness: 0.55 });
   const standBaseMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 });
   [

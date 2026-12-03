@@ -8,26 +8,84 @@ import {
   buildPerimeterRailing,
 } from './wallTextures';
 
+export interface CastlePalette {
+  id: string;
+  label: string;
+  wallHex: number;
+  roofHex: number;
+  timberHex: number;
+  bridgeHex: number;
+  goldHex: number;
+  plaqueBgCss: string;
+  plaqueBorderCss: string;
+}
+
+export const CASTLE_PALETTES: Record<string, CastlePalette> = {
+  himeji_white: {
+    id: 'himeji_white',
+    label: 'Himeji White Heron',
+    wallHex: 0xfafaf9,
+    roofHex: 0x334155,
+    timberHex: 0x292524,
+    bridgeHex: 0xb91c1c,
+    goldHex: 0xfacc15,
+    plaqueBgCss: '#292524',
+    plaqueBorderCss: '#eab308',
+  },
+  matsumoto_crow: {
+    id: 'matsumoto_crow',
+    label: 'Matsumoto Crow Castle',
+    wallHex: 0x3f3f46,
+    roofHex: 0x18181b,
+    timberHex: 0x09090b,
+    bridgeHex: 0xdc2626,
+    goldHex: 0xfde047,
+    plaqueBgCss: '#18181b',
+    plaqueBorderCss: '#f8fafc',
+  },
+  osaka_gold: {
+    id: 'osaka_gold',
+    label: 'Osaka Copper & Gold',
+    wallHex: 0xfefce8,
+    roofHex: 0x0f766e,
+    timberHex: 0x1c1917,
+    bridgeHex: 0x991b1b,
+    goldHex: 0xf59e0b,
+    plaqueBgCss: '#134e4a',
+    plaqueBorderCss: '#facc15',
+  },
+};
+
+export function resolveCastlePalette(palette?: string | CastlePalette): CastlePalette {
+  if (!palette) return CASTLE_PALETTES.himeji_white;
+  if (typeof palette === 'string') {
+    return CASTLE_PALETTES[palette] ?? CASTLE_PALETTES.himeji_white;
+  }
+  return palette;
+}
+
 export interface CastleOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | CastlePalette;
 }
 
-let cachedCastleMonumentTex: THREE.CanvasTexture | null = null;
+const cachedCastleMonumentTexMap = new Map<string, THREE.CanvasTexture>();
 
-function createCastleMonumentTexture(): THREE.CanvasTexture {
-  if (cachedCastleMonumentTex) return cachedCastleMonumentTex;
+function createCastleMonumentTexture(pal: CastlePalette): THREE.CanvasTexture {
+  const existing = cachedCastleMonumentTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.fillStyle = '#292524';
+    ctx.fillStyle = pal.plaqueBgCss;
     ctx.fillRect(0, 0, 512, 128);
 
-    ctx.strokeStyle = '#eab308';
+    ctx.strokeStyle = pal.plaqueBorderCss;
     ctx.lineWidth = 6;
     ctx.strokeRect(6, 6, 500, 116);
 
@@ -45,7 +103,7 @@ function createCastleMonumentTexture(): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.userData.isSharedResource = true;
-  cachedCastleMonumentTex = texture;
+  cachedCastleMonumentTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -96,7 +154,9 @@ export function buildCastleMesh(options: CastleOptions = {}): THREE.Group {
     includeRoad = true,
     includeLandscaping = true,
     scale = 1.0,
+    palette,
   } = options;
+  const pal = resolveCastlePalette(palette);
 
   const castle = new THREE.Group();
   castle.name = 'Tier3_Castle_hwg5_u19_22';
@@ -115,22 +175,22 @@ export function buildCastleMesh(options: CastleOptions = {}): THREE.Group {
     roughness: 0.88,
   });
   const whitePlasterMat = new THREE.MeshStandardMaterial({
-    color: 0xfafaf9,
+    color: pal.wallHex,
     map: getStuccoWallTexture(),
     bumpMap: bumpTex,
     bumpScale: 0.015,
     roughness: 0.45,
   });
   const roofTileMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
+    color: pal.roofHex,
     map: getKawaraTileTexture(),
     bumpMap: bumpTex,
     bumpScale: 0.025,
     roughness: 0.48,
   });
-  const darkTimberMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.68 });
-  const redLacqueredMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.42 });
-  const goldFinialMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.82 });
+  const darkTimberMat = new THREE.MeshStandardMaterial({ color: pal.timberHex, roughness: 0.68 });
+  const redLacqueredMat = new THREE.MeshStandardMaterial({ color: pal.bridgeHex, roughness: 0.42 });
+  const goldFinialMat = new THREE.MeshStandardMaterial({ color: pal.goldHex, roughness: 0.22, metalness: 0.82 });
   const lanternGlowMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
     emissive: 0xfde047,
@@ -483,7 +543,7 @@ export function buildCastleMesh(options: CastleOptions = {}): THREE.Group {
   monumentBase.position.set(4.2, 0.25, 0);
   monumentBase.castShadow = true;
 
-  const monumentSignTex = createCastleMonumentTexture();
+  const monumentSignTex = createCastleMonumentTexture(pal);
   const monumentSignMat = new THREE.MeshStandardMaterial({
     map: monumentSignTex,
     emissive: 0xffffff,

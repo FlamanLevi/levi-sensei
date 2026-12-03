@@ -6,25 +6,106 @@ import {
   buildPerimeterRailing,
 } from './wallTextures';
 
-let cachedBookstoreSignTex: THREE.CanvasTexture | null = null;
+export interface BookstorePalette {
+  id: string;
+  label: string;
+  signBg: string;
+  signBorder: string;
+  signTitle: string;
+  wallHex: number;
+  woodHex: number;
+  awningHex: number;
+  awningStripeHex: number;
+}
+
+export const BOOKSTORE_PALETTES: Record<string, BookstorePalette> = {
+  kinokuniya: {
+    id: 'kinokuniya',
+    label: 'Kinokuniya Style',
+    signBg: '#14532d',
+    signBorder: '#facc15',
+    signTitle: '#fde047',
+    wallHex: 0xfef3c7,
+    woodHex: 0x78350f,
+    awningHex: 0x15803d,
+    awningStripeHex: 0xfef08a,
+  },
+  tsutaya: {
+    id: 'tsutaya',
+    label: 'Tsutaya Style',
+    signBg: '#1d4ed8',
+    signBorder: '#facc15',
+    signTitle: '#facc15',
+    wallHex: 0xf1f5f9,
+    woodHex: 0x1e3a8a,
+    awningHex: 0x1d4ed8,
+    awningStripeHex: 0xfacc15,
+  },
+  maruzen: {
+    id: 'maruzen',
+    label: 'Maruzen Style',
+    signBg: '#7f1d1d',
+    signBorder: '#fde68a',
+    signTitle: '#fef3c7',
+    wallHex: 0xfffbeb,
+    woodHex: 0x451a03,
+    awningHex: 0x881337,
+    awningStripeHex: 0xfef3c7,
+  },
+  junkudo: {
+    id: 'junkudo',
+    label: 'Junkudo Style',
+    signBg: '#1e3a8a',
+    signBorder: '#93c5fd',
+    signTitle: '#ffffff',
+    wallHex: 0xf8fafc,
+    woodHex: 0x334155,
+    awningHex: 0x1e40af,
+    awningStripeHex: 0xffffff,
+  },
+  yurindo: {
+    id: 'yurindo',
+    label: 'Yurindo Style',
+    signBg: '#c2410c',
+    signBorder: '#fed7aa',
+    signTitle: '#fff7ed',
+    wallHex: 0xffedd5,
+    woodHex: 0x7c2d12,
+    awningHex: 0xea580c,
+    awningStripeHex: 0xffedd5,
+  },
+};
+
+export function resolveBookstorePalette(
+  palette?: string | BookstorePalette
+): BookstorePalette {
+  if (!palette) return BOOKSTORE_PALETTES.kinokuniya;
+  if (typeof palette === 'string') {
+    return BOOKSTORE_PALETTES[palette] ?? BOOKSTORE_PALETTES.kinokuniya;
+  }
+  return palette;
+}
+
+const cachedBookstoreSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedBookshelfTex: THREE.CanvasTexture | null = null;
-let cachedBladeSignTex: THREE.CanvasTexture | null = null;
+const cachedBladeSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedSalePlacardTex: THREE.CanvasTexture | null = null;
 
 /**
  * Procedural texture for Bookstore storefront sign (本 / BOOKSTORE)
  */
-function createBookstoreSignTexture(): THREE.CanvasTexture {
-  if (cachedBookstoreSignTex) return cachedBookstoreSignTex;
+function createBookstoreSignTexture(pal: BookstorePalette): THREE.CanvasTexture {
+  const existing = cachedBookstoreSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#14532d';
+  ctx.fillStyle = pal.signBg;
   ctx.fillRect(0, 0, 512, 128);
 
-  ctx.strokeStyle = '#facc15';
+  ctx.strokeStyle = pal.signBorder;
   ctx.lineWidth = 4;
   ctx.strokeRect(8, 8, 496, 112);
 
@@ -45,13 +126,13 @@ function createBookstoreSignTexture(): THREE.CanvasTexture {
   ctx.quadraticCurveTo(bx + 16, by + 18, bx + 32, by + 22);
   ctx.fill();
 
-  ctx.fillStyle = '#eab308';
+  ctx.fillStyle = pal.signBorder;
   ctx.fillRect(bx - 3, by - 22, 6, 46);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = '900 38px sans-serif';
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = pal.signTitle;
   ctx.fillText('BOOKSTORE', 120, 48);
 
   ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
@@ -61,27 +142,28 @@ function createBookstoreSignTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedBookstoreSignTex = texture;
+  cachedBookstoreSignTexMap.set(pal.id, texture);
   return texture;
 }
 
 /**
  * Procedural texture for projecting vertical blade sign (袖看板)
  */
-function createBladeSignTexture(): THREE.CanvasTexture {
-  if (cachedBladeSignTex) return cachedBladeSignTex;
+function createBladeSignTexture(pal: BookstorePalette): THREE.CanvasTexture {
+  const existing = cachedBladeSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#14532d';
+  ctx.fillStyle = pal.signBg;
   ctx.fillRect(0, 0, 128, 256);
-  ctx.strokeStyle = '#facc15';
+  ctx.strokeStyle = pal.signBorder;
   ctx.lineWidth = 5;
   ctx.strokeRect(6, 6, 116, 244);
 
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = pal.signTitle;
   ctx.textAlign = 'center';
   ctx.font = '900 54px "BIZ UDPGothic", serif';
   ctx.fillText('本', 64, 78);
@@ -90,14 +172,14 @@ function createBladeSignTexture(): THREE.CanvasTexture {
   ctx.font = 'bold 22px "BIZ UDPGothic", sans-serif';
   ctx.fillText('書 店', 64, 138);
 
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = pal.signTitle;
   ctx.font = '900 24px sans-serif';
   ctx.fillText('BOOKS', 64, 205);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedBladeSignTex = texture;
+  cachedBladeSignTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -177,6 +259,7 @@ export interface BookstoreOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | BookstorePalette;
 }
 
 /**
@@ -184,30 +267,31 @@ export interface BookstoreOptions {
  * Standard 6.0m × 6.0m Lot (1U) within strict 6.0m height envelope
  */
 export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group {
-  const { includeRoad = true, includeLandscaping = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeLandscaping = true, scale = 1.0, palette } = options;
+  const pal = resolveBookstorePalette(palette);
 
   const group = new THREE.Group();
   group.name = 'Bookstore_hwg5_u19_02';
 
   // Materials
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
+    color: pal.wallHex,
     map: getHorizontalSidingTexture(),
     roughness: 0.8,
   });
 
   const woodTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x78350f,
+    color: pal.woodHex,
     roughness: 0.6,
   });
 
   const awningMat = new THREE.MeshStandardMaterial({
-    color: 0x15803d,
+    color: pal.awningHex,
     roughness: 0.65,
   });
 
   const awningStripeMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
+    color: pal.awningStripeHex,
     roughness: 0.65,
   });
 
@@ -356,7 +440,7 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   });
 
   // Projecting Illuminated Vertical Blade Sign (袖看板) on Right Front Corner with Struts
-  const bladeTex = createBladeSignTexture();
+  const bladeTex = createBladeSignTexture(pal);
   const bladeMat = new THREE.MeshStandardMaterial({
     map: bladeTex,
     emissive: 0xffffff,
@@ -377,7 +461,7 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
     bGroup.add(strut);
   });
 
-  // 3. STOREFRONT STRIPED FABRIC AWNING (Forest Green & Cream) + Wrought-Iron Brackets
+  // 3. STOREFRONT STRIPED FABRIC AWNING + Wrought-Iron Brackets
   const awningW = 3.4;
   const awningD = 1.1;
   const awningGroup = new THREE.Group();
@@ -415,7 +499,7 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   bGroup.add(awningGroup);
 
   // Official Bookstore Signboard mounted cleanly on 1F–2F cornice band above awning (clear of 2F windows)
-  const signTexture = createBookstoreSignTexture();
+  const signTexture = createBookstoreSignTexture(pal);
   const signMat = new THREE.MeshStandardMaterial({
     map: signTexture,
     emissive: 0xffffff,

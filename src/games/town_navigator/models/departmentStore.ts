@@ -6,32 +6,125 @@ import {
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
 
+export interface DepartmentStorePalette {
+  id: string;
+  label: string;
+  wallHex: number;
+  trimMetalHex: number;
+  primaryHex: number;
+  primaryCss: string;
+  carpetHex: number;
+  marqueeBgCss: string;
+  accentCss: string;
+}
+
+export const DEPARTMENT_STORE_PALETTES: Record<string, DepartmentStorePalette> = {
+  takashimaya: {
+    id: 'takashimaya',
+    label: 'Takashimaya Style',
+    wallHex: 0xffedd5,
+    trimMetalHex: 0xd97706,
+    primaryHex: 0xdc2626,
+    primaryCss: '#dc2626',
+    carpetHex: 0x991b1b,
+    marqueeBgCss: '#78350f',
+    accentCss: '#facc15',
+  },
+  isetan: {
+    id: 'isetan',
+    label: 'Isetan Style',
+    wallHex: 0xf5f5f4,
+    trimMetalHex: 0x3f3f46,
+    primaryHex: 0x15803d,
+    primaryCss: '#15803d',
+    carpetHex: 0x14532d,
+    marqueeBgCss: '#18181b',
+    accentCss: '#facc15',
+  },
+  mitsukoshi: {
+    id: 'mitsukoshi',
+    label: 'Mitsukoshi Style',
+    wallHex: 0xfef3c7,
+    trimMetalHex: 0xb45309,
+    primaryHex: 0x881337,
+    primaryCss: '#881337',
+    carpetHex: 0x4c0519,
+    marqueeBgCss: '#4c0519',
+    accentCss: '#fde047',
+  },
+  tokyu: {
+    id: 'tokyu',
+    label: 'Tokyu Dept. Style',
+    wallHex: 0xf1f5f9,
+    trimMetalHex: 0x94a3b8,
+    primaryHex: 0x1e3a8a,
+    primaryCss: '#1e3a8a',
+    carpetHex: 0x172554,
+    marqueeBgCss: '#0f172a',
+    accentCss: '#e2e8f0',
+  },
+  seibu: {
+    id: 'seibu',
+    label: 'Seibu Style',
+    wallHex: 0xf8fafc,
+    trimMetalHex: 0x0284c7,
+    primaryHex: 0x0369a1,
+    primaryCss: '#0369a1',
+    carpetHex: 0x0c4a6e,
+    marqueeBgCss: '#0c4a6e',
+    accentCss: '#bae6fd',
+  },
+  daimaru: {
+    id: 'daimaru',
+    label: 'Daimaru Style',
+    wallHex: 0xf0fdfa,
+    trimMetalHex: 0xd97706,
+    primaryHex: 0x0f766e,
+    primaryCss: '#0f766e',
+    carpetHex: 0x115e59,
+    marqueeBgCss: '#134e4a',
+    accentCss: '#fde047',
+  },
+};
+
+export function resolveDepartmentStorePalette(
+  palette?: string | DepartmentStorePalette
+): DepartmentStorePalette {
+  if (!palette) return DEPARTMENT_STORE_PALETTES.takashimaya;
+  if (typeof palette === 'string') {
+    return DEPARTMENT_STORE_PALETTES[palette] ?? DEPARTMENT_STORE_PALETTES.takashimaya;
+  }
+  return palette;
+}
+
 export interface DepartmentStoreOptions {
   includeRoad?: boolean;
   scale?: number;
+  palette?: string | DepartmentStorePalette;
 }
 
-let cachedDepatoBillboardTex: THREE.CanvasTexture | null = null;
-let cachedDepatoMarqueeTex: THREE.CanvasTexture | null = null;
+const cachedDepatoBillboardTexMap = new Map<string, THREE.CanvasTexture>();
+const cachedDepatoMarqueeTexMap = new Map<string, THREE.CanvasTexture>();
 
 /**
  * Procedural texture for Department Store Rooftop Billboard: "DEPARTMENT STORE / デパート"
  */
-function createBillboardTexture(): THREE.CanvasTexture {
-  if (cachedDepatoBillboardTex) return cachedDepatoBillboardTex;
+function createBillboardTexture(pal: DepartmentStorePalette): THREE.CanvasTexture {
+  const existing = cachedDepatoBillboardTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#dc2626';
+  ctx.fillStyle = pal.primaryCss;
   ctx.fillRect(0, 0, 512, 256);
 
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, 496, 240);
 
-  ctx.fillStyle = '#facc15';
+  ctx.fillStyle = pal.accentCss;
   ctx.beginPath();
   ctx.moveTo(256, 32);
   ctx.lineTo(290, 75);
@@ -47,33 +140,34 @@ function createBillboardTexture(): THREE.CanvasTexture {
   ctx.fillText('DEPARTMENT STORE', 256, 155);
 
   ctx.font = 'bold 36px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
+  ctx.fillStyle = pal.accentCss;
   ctx.fillText('デパート (百貨店)', 256, 208);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedDepatoBillboardTex = texture;
+  cachedDepatoBillboardTexMap.set(pal.id, texture);
   return texture;
 }
 
 /**
  * Procedural texture for the Grand Entrance Canopy Marquee
  */
-function createCanopyMarqueeTexture(): THREE.CanvasTexture {
-  if (cachedDepatoMarqueeTex) return cachedDepatoMarqueeTex;
+function createCanopyMarqueeTexture(pal: DepartmentStorePalette): THREE.CanvasTexture {
+  const existing = cachedDepatoMarqueeTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#78350f';
+  ctx.fillStyle = pal.marqueeBgCss;
   ctx.fillRect(0, 0, 512, 64);
-  ctx.strokeStyle = '#facc15';
+  ctx.strokeStyle = pal.accentCss;
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, 504, 56);
 
-  ctx.fillStyle = '#fef08a';
+  ctx.fillStyle = pal.accentCss;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '900 28px serif';
@@ -82,7 +176,7 @@ function createCanopyMarqueeTexture(): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedDepatoMarqueeTex = texture;
+  cachedDepatoMarqueeTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -91,19 +185,20 @@ function createCanopyMarqueeTexture(): THREE.CanvasTexture {
  * Matching MEXT Here We Go 6 Unit 11 p.9 card hwg6_u09_21.
  */
 export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): THREE.Group {
-  const { scale = 1.0 } = options;
+  const { scale = 1.0, palette } = options;
+  const pal = resolveDepartmentStorePalette(palette);
   const group = new THREE.Group();
   group.name = 'DepartmentStore_hwg6_u09_21';
 
   // Materials
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xffedd5,
+    color: pal.wallHex,
     map: getBrickTileTexture(),
     roughness: 0.58,
   });
 
   const accentGoldMat = new THREE.MeshStandardMaterial({
-    color: 0xd97706,
+    color: pal.trimMetalHex,
     metalness: 0.72,
     roughness: 0.25,
   });
@@ -119,7 +214,7 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   });
 
   const redMat = new THREE.MeshStandardMaterial({
-    color: 0xdc2626,
+    color: pal.primaryHex,
     roughness: 0.4,
   });
 
@@ -140,7 +235,7 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   const clearGlassMat = getClearShowcaseGlassMaterial();
 
   const balloonMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
+    color: pal.primaryHex,
     roughness: 0.3,
   });
 
@@ -308,10 +403,11 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   storeTower.add(canopy);
 
   // Illuminated Marquee Sign on Front Lip of Canopy
+  const marqueeTex = createCanopyMarqueeTexture(pal);
   const marqueeMat = new THREE.MeshStandardMaterial({
-    map: createCanopyMarqueeTexture(),
+    map: marqueeTex,
     emissive: 0xffffff,
-    emissiveMap: createCanopyMarqueeTexture(),
+    emissiveMap: marqueeTex,
     emissiveIntensity: 0.45,
     roughness: 0.3,
   });
@@ -342,9 +438,9 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   drumCap.position.set(0, 2.42, bD / 2 + 0.35);
   storeTower.add(doors, revolvingDrum, vane1, vane2, drumCap);
 
-  // Red Welcome Carpet Runner & Brass Velvet-Rope Stanchions
+  // Welcome Carpet Runner & Brass Velvet-Rope Stanchions
   const carpetGeo = new THREE.BoxGeometry(2.4, 0.02, 2.1);
-  const carpetMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.8 });
+  const carpetMat = new THREE.MeshStandardMaterial({ color: pal.carpetHex, roughness: 0.8 });
   const carpet = new THREE.Mesh(carpetGeo, carpetMat);
   carpet.position.set(0, 0.01, bD / 2 + 1.15);
   carpet.receiveShadow = true;
@@ -388,10 +484,11 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   });
 
   const boardGeo = new THREE.BoxGeometry(billW, billH, 0.18);
+  const billboardTex = createBillboardTexture(pal);
   const boardMat = new THREE.MeshStandardMaterial({
-    map: createBillboardTexture(),
+    map: billboardTex,
     emissive: 0xffffff,
-    emissiveMap: createBillboardTexture(),
+    emissiveMap: billboardTex,
     emissiveIntensity: 0.4,
     roughness: 0.35,
   });

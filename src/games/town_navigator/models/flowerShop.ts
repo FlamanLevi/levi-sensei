@@ -6,23 +6,110 @@ import {
   buildPerimeterRailing,
 } from './wallTextures';
 
-let cachedFlowerShopSignTex: THREE.CanvasTexture | null = null;
+export interface FlowerShopPalette {
+  id: string;
+  label: string;
+  signBg: string;
+  signBorder: string;
+  petalCss: string;
+  signSub: string;
+  wallHex: number;
+  woodHex: number;
+  awningPrimaryHex: number;
+  awningStripeHex: number;
+}
+
+export const FLOWER_SHOP_PALETTES: Record<string, FlowerShopPalette> = {
+  sakura_pink: {
+    id: 'sakura_pink',
+    label: 'Sakura Pink Boutique',
+    signBg: '#166534',
+    signBorder: '#fef08a',
+    petalCss: '#f472b6',
+    signSub: '#bbf7d0',
+    wallHex: 0xfdf4ff,
+    woodHex: 0x854d0e,
+    awningPrimaryHex: 0xec4899,
+    awningStripeHex: 0xffffff,
+  },
+  parisian_sage: {
+    id: 'parisian_sage',
+    label: 'Parisian Sage Florist',
+    signBg: '#0f766e',
+    signBorder: '#fde68a',
+    petalCss: '#fb7185',
+    signSub: '#ccfbf1',
+    wallHex: 0xf0fdfa,
+    woodHex: 0x44403c,
+    awningPrimaryHex: 0x15803d,
+    awningStripeHex: 0xfefce8,
+  },
+  sunflower_terracotta: {
+    id: 'sunflower_terracotta',
+    label: 'Sunflower Terracotta',
+    signBg: '#9a3412',
+    signBorder: '#facc15',
+    petalCss: '#facc15',
+    signSub: '#fed7aa',
+    wallHex: 0xfffbeb,
+    woodHex: 0x7c2d12,
+    awningPrimaryHex: 0xea580c,
+    awningStripeHex: 0xfef08a,
+  },
+  lavender_ivory: {
+    id: 'lavender_ivory',
+    label: 'Lavender & Ivory',
+    signBg: '#5b21b6',
+    signBorder: '#f5d0fe',
+    petalCss: '#c084fc',
+    signSub: '#ede9fe',
+    wallHex: 0xfaf5ff,
+    woodHex: 0x4c1d95,
+    awningPrimaryHex: 0x7c3aed,
+    awningStripeHex: 0xffffff,
+  },
+  crimson_garden: {
+    id: 'crimson_garden',
+    label: 'Rose Garden Crimson',
+    signBg: '#881337',
+    signBorder: '#fde047',
+    petalCss: '#f43f5e',
+    signSub: '#ffe4e6',
+    wallHex: 0xfff1f2,
+    woodHex: 0x57534e,
+    awningPrimaryHex: 0xbe123c,
+    awningStripeHex: 0xfef3c7,
+  },
+};
+
+export function resolveFlowerShopPalette(
+  palette?: string | FlowerShopPalette
+): FlowerShopPalette {
+  if (!palette) return FLOWER_SHOP_PALETTES.sakura_pink;
+  if (typeof palette === 'string') {
+    return FLOWER_SHOP_PALETTES[palette] ?? FLOWER_SHOP_PALETTES.sakura_pink;
+  }
+  return palette;
+}
+
+const cachedFlowerShopSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedFloralInteriorTex: THREE.CanvasTexture | null = null;
 
 /**
  * Procedural texture for Flower Shop storefront sign (花屋 / FLOWER SHOP)
  */
-function createFlowerShopSignTexture(): THREE.CanvasTexture {
-  if (cachedFlowerShopSignTex) return cachedFlowerShopSignTex;
+function createFlowerShopSignTexture(pal: FlowerShopPalette): THREE.CanvasTexture {
+  const existing = cachedFlowerShopSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#166534';
+  ctx.fillStyle = pal.signBg;
   ctx.fillRect(0, 0, 512, 128);
 
-  ctx.strokeStyle = '#fef08a';
+  ctx.strokeStyle = pal.signBorder;
   ctx.lineWidth = 4;
   ctx.strokeRect(8, 8, 496, 112);
 
@@ -31,7 +118,7 @@ function createFlowerShopSignTexture(): THREE.CanvasTexture {
   const numPetals = 6;
   const petalR = 15;
   const orbitR = 16;
-  ctx.fillStyle = '#f472b6';
+  ctx.fillStyle = pal.petalCss;
   for (let i = 0; i < numPetals; i++) {
     const angle = (i * Math.PI * 2) / numPetals;
     ctx.beginPath();
@@ -50,13 +137,13 @@ function createFlowerShopSignTexture(): THREE.CanvasTexture {
   ctx.fillText('FLOWER SHOP', 120, 48);
 
   ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#bbf7d0';
+  ctx.fillStyle = pal.signSub;
   ctx.fillText('花屋・フラワーショップ', 122, 88);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedFlowerShopSignTex = texture;
+  cachedFlowerShopSignTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -109,6 +196,7 @@ export interface FlowerShopOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | FlowerShopPalette;
 }
 
 /**
@@ -116,30 +204,31 @@ export interface FlowerShopOptions {
  * Standard 6.0m × 6.0m Lot (1U) within strict 6.0m height envelope
  */
 export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Group {
-  const { includeRoad = true, includeLandscaping = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeLandscaping = true, scale = 1.0, palette } = options;
+  const pal = resolveFlowerShopPalette(palette);
 
   const group = new THREE.Group();
   group.name = 'FlowerShop_hwg5_u19_11';
 
   // Materials
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xfdf4ff,
+    color: pal.wallHex,
     map: getHorizontalSidingTexture(),
     roughness: 0.75,
   });
 
   const woodTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x854d0e,
+    color: pal.woodHex,
     roughness: 0.6,
   });
 
   const awningPinkMat = new THREE.MeshStandardMaterial({
-    color: 0xec4899,
+    color: pal.awningPrimaryHex,
     roughness: 0.65,
   });
 
   const awningWhiteMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: pal.awningStripeHex,
     roughness: 0.65,
   });
 
@@ -344,7 +433,7 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
   bGroup.add(awningGroup);
 
   // Official Flower Shop Signboard mounted cleanly on 1F–2F cornice band above awning
-  const signTexture = createFlowerShopSignTexture();
+  const signTexture = createFlowerShopSignTexture(pal);
   const signMat = new THREE.MeshStandardMaterial({
     map: signTexture,
     emissive: 0xffffff,

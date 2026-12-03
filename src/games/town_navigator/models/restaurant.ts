@@ -7,30 +7,171 @@ import {
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
 
-let cachedRestaurantSignTex: THREE.CanvasTexture | null = null;
+export interface RestaurantPalette {
+  id: string;
+  label: string;
+  signBg: string;
+  signBorder: string;
+  signTitle: string;
+  signSub: string;
+  wallHex: number;
+  brickHex: number;
+  roofTintHex: number;
+  trimHex: number;
+  awningPrimaryHex: number;
+  awningStripeHex: number;
+}
+
+export const RESTAURANT_PALETTES: Record<string, RestaurantPalette> = {
+  royal_host: {
+    id: 'royal_host',
+    label: 'Royal Host Style',
+    signBg: '#7c2d12',
+    signBorder: '#f59e0b',
+    signTitle: '#fde047',
+    signSub: '#fed7aa',
+    wallHex: 0xffedd5,
+    brickHex: 0x9a3412,
+    roofTintHex: 0xffffff,
+    trimHex: 0x451a03,
+    awningPrimaryHex: 0xea580c,
+    awningStripeHex: 0xfef08a,
+  },
+  gusto: {
+    id: 'gusto',
+    label: 'Gusto Style',
+    signBg: '#dc2626',
+    signBorder: '#facc15',
+    signTitle: '#ffffff',
+    signSub: '#fef08a',
+    wallHex: 0xfff7ed,
+    brickHex: 0xb91c1c,
+    roofTintHex: 0xfef3c7,
+    trimHex: 0x7f1d1d,
+    awningPrimaryHex: 0xdc2626,
+    awningStripeHex: 0xfacc15,
+  },
+  jonathans: {
+    id: 'jonathans',
+    label: "Jonathan's Style",
+    signBg: '#0284c7',
+    signBorder: '#bae6fd',
+    signTitle: '#ffffff',
+    signSub: '#e0f2fe',
+    wallHex: 0xf8fafc,
+    brickHex: 0x0369a1,
+    roofTintHex: 0xcbd5e1,
+    trimHex: 0x0c4a6e,
+    awningPrimaryHex: 0x0284c7,
+    awningStripeHex: 0xffffff,
+  },
+  bamiyan: {
+    id: 'bamiyan',
+    label: 'Bamiyan Style',
+    signBg: '#991b1b',
+    signBorder: '#f59e0b',
+    signTitle: '#fef08a',
+    signSub: '#fda4af',
+    wallHex: 0xfef2f2,
+    brickHex: 0x7f1d1d,
+    roofTintHex: 0xfecaca,
+    trimHex: 0x450a0a,
+    awningPrimaryHex: 0xb91c1c,
+    awningStripeHex: 0xfde047,
+  },
+  saizeriya: {
+    id: 'saizeriya',
+    label: 'Saizeriya Style',
+    signBg: '#15803d',
+    signBorder: '#ef4444',
+    signTitle: '#ffffff',
+    signSub: '#bbf7d0',
+    wallHex: 0xfefce8,
+    brickHex: 0xb45309,
+    roofTintHex: 0xfde68a,
+    trimHex: 0x14532d,
+    awningPrimaryHex: 0x16a34a,
+    awningStripeHex: 0xef4444,
+  },
+  dennys: {
+    id: 'dennys',
+    label: "Denny's Style",
+    signBg: '#eab308',
+    signBorder: '#dc2626',
+    signTitle: '#991b1b',
+    signSub: '#7c2d12',
+    wallHex: 0xfffbeb,
+    brickHex: 0x92400e,
+    roofTintHex: 0xfed7aa,
+    trimHex: 0x78350f,
+    awningPrimaryHex: 0xfacc15,
+    awningStripeHex: 0xdc2626,
+  },
+  cocos: {
+    id: 'cocos',
+    label: "Coco's Style",
+    signBg: '#b45309',
+    signBorder: '#fef08a',
+    signTitle: '#fef08a',
+    signSub: '#fde68a',
+    wallHex: 0xfef3c7,
+    brickHex: 0x78350f,
+    roofTintHex: 0xfde68a,
+    trimHex: 0x451a03,
+    awningPrimaryHex: 0xd97706,
+    awningStripeHex: 0xfffbeb,
+  },
+  joyfull: {
+    id: 'joyfull',
+    label: 'Joyfull Style',
+    signBg: '#1d4ed8',
+    signBorder: '#facc15',
+    signTitle: '#facc15',
+    signSub: '#dbeafe',
+    wallHex: 0xf1f5f9,
+    brickHex: 0x1e40af,
+    roofTintHex: 0xbfdbfe,
+    trimHex: 0x1e3a8a,
+    awningPrimaryHex: 0x2563eb,
+    awningStripeHex: 0xfacc15,
+  },
+};
+
+export function resolveRestaurantPalette(
+  palette?: string | RestaurantPalette
+): RestaurantPalette {
+  if (!palette) return RESTAURANT_PALETTES.royal_host;
+  if (typeof palette === 'string') {
+    return RESTAURANT_PALETTES[palette] ?? RESTAURANT_PALETTES.royal_host;
+  }
+  return palette;
+}
+
+const cachedRestaurantSignTexMap = new Map<string, THREE.CanvasTexture>();
 let cachedMenuBoardTex: THREE.CanvasTexture | null = null;
 let cachedBistroInteriorTex: THREE.CanvasTexture | null = null;
 
 /**
  * Procedural texture for Restaurant storefront sign (レストラン / RESTAURANT)
  */
-function createRestaurantSignTexture(): THREE.CanvasTexture {
-  if (cachedRestaurantSignTex) return cachedRestaurantSignTex;
+function createRestaurantSignTexture(pal: RestaurantPalette): THREE.CanvasTexture {
+  const existing = cachedRestaurantSignTexMap.get(pal.id);
+  if (existing) return existing;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#7c2d12';
+  ctx.fillStyle = pal.signBg;
   ctx.fillRect(0, 0, 512, 128);
 
-  ctx.strokeStyle = '#f59e0b';
+  ctx.strokeStyle = pal.signBorder;
   ctx.lineWidth = 4;
   ctx.strokeRect(8, 8, 496, 112);
 
   const cx = 64;
   const cy = 64;
-  ctx.strokeStyle = '#fde047';
+  ctx.strokeStyle = pal.signTitle;
   ctx.lineWidth = 4;
 
   ctx.beginPath();
@@ -43,28 +184,28 @@ function createRestaurantSignTexture(): THREE.CanvasTexture {
   ctx.lineTo(cx - 24, cy + 24);
   ctx.stroke();
 
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = pal.signTitle;
   ctx.beginPath();
   ctx.ellipse(cx + 22, cy - 22, 10, 14, Math.PI / 4, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = pal.signTitle;
   ctx.fillRect(cx - 26, cy - 26, 8, 8);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = '900 38px sans-serif';
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = pal.signTitle;
   ctx.fillText('RESTAURANT', 120, 48);
 
   ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fed7aa';
-  ctx.fillText('洋食レストラン・カフェ', 122, 88);
+  ctx.fillStyle = pal.signSub;
+  ctx.fillText('ファミリーレストラン・カフェ', 122, 88);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.isSharedResource = true;
-  cachedRestaurantSignTex = texture;
+  cachedRestaurantSignTexMap.set(pal.id, texture);
   return texture;
 }
 
@@ -172,6 +313,7 @@ export interface RestaurantOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  palette?: string | RestaurantPalette;
 }
 
 /**
@@ -179,20 +321,21 @@ export interface RestaurantOptions {
  * Standard 6.0m × 6.0m Lot (1U) within strict 6.0m height envelope
  */
 export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Group {
-  const { includeRoad = true, includeLandscaping = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeLandscaping = true, scale = 1.0, palette } = options;
+  const pal = resolveRestaurantPalette(palette);
 
   const group = new THREE.Group();
   group.name = 'Restaurant_hwg5_u19_10';
 
   // Materials
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xffedd5,
+    color: pal.wallHex,
     map: getStuccoWallTexture(),
     roughness: 0.75,
   });
 
   const brickMat = new THREE.MeshStandardMaterial({
-    color: 0x9a3412,
+    color: pal.brickHex,
     map: getBrickTileTexture(),
     roughness: 0.8,
   });
@@ -200,23 +343,23 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
   const clearGlassMat = getClearShowcaseGlassMaterial();
 
   const roofTerracottaMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: pal.roofTintHex,
     map: getTerracottaRoofTexture(),
     roughness: 0.65,
   });
 
   const woodTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x451a03,
+    color: pal.trimHex,
     roughness: 0.6,
   });
 
   const awningOrangeMat = new THREE.MeshStandardMaterial({
-    color: 0xea580c,
+    color: pal.awningPrimaryHex,
     roughness: 0.65,
   });
 
   const awningCreamMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
+    color: pal.awningStripeHex,
     roughness: 0.65,
   });
 
@@ -425,7 +568,7 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
   bGroup.add(awningGroup);
 
   // Official Restaurant Signboard on facade
-  const signTexture = createRestaurantSignTexture();
+  const signTexture = createRestaurantSignTexture(pal);
   const signMat = new THREE.MeshStandardMaterial({
     map: signTexture,
     emissive: 0xffffff,

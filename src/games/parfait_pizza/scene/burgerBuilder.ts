@@ -180,7 +180,328 @@ function createPattyTexture(protein: BurgerProteinId): THREE.CanvasTexture {
   return tex;
 }
 
-export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
+function createLettuceLeafTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+  grad.addColorStop(0, '#e3f5b0');
+  grad.addColorStop(0.32, '#a7e05c');
+  grad.addColorStop(0.72, '#5cb834');
+  grad.addColorStop(1, '#3c8e22');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Crisp branching veins radiating from pale crunchy center rib
+  ctx.strokeStyle = 'rgba(235, 252, 188, 0.58)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.lineWidth = i % 3 === 0 ? 5.5 : 2.8;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    const mx = 128 + Math.cos(a + 0.14) * 62;
+    const my = 128 + Math.sin(a + 0.14) * 62;
+    const ex = 128 + Math.cos(a) * 116;
+    const ey = 128 + Math.sin(a) * 116;
+    ctx.quadraticCurveTo(mx, my, ex, ey);
+    ctx.stroke();
+
+    // Fine sub-veins
+    ctx.lineWidth = 1.4;
+    for (const side of [-0.35, 0.35]) {
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(mx + Math.cos(a + side) * 34, my + Math.sin(a + side) * 34);
+      ctx.stroke();
+    }
+  }
+
+  // Subtle dark-green organic crinkle mottling
+  let seed = 3107;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 120; i++) {
+    const r = 36 + rand() * 88;
+    const a = rand() * Math.PI * 2;
+    ctx.fillStyle = rand() > 0.45 ? 'rgba(42, 118, 22, 0.16)' : 'rgba(210, 250, 140, 0.16)';
+    ctx.beginPath();
+    ctx.arc(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 4 + rand() * 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createBeefsteakTomatoTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Glossy crimson outer skin rim
+  ctx.fillStyle = '#a81313';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Juicy outer red flesh wall
+  const fleshGrad = ctx.createRadialGradient(128, 128, 10, 128, 128, 120);
+  fleshGrad.addColorStop(0, '#f26a5b');
+  fleshGrad.addColorStop(0.28, '#e0352b');
+  fleshGrad.addColorStop(0.84, '#cf201b');
+  fleshGrad.addColorStop(0.95, '#b11614');
+  fleshGrad.addColorStop(1, '#8c0f0e');
+  ctx.fillStyle = fleshGrad;
+  ctx.beginPath();
+  ctx.arc(128, 128, 124, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 6 radial juicy seed gel pockets (locules)
+  const pockets = 6;
+  for (let i = 0; i < pockets; i++) {
+    const a = (i / pockets) * Math.PI * 2 + 0.18;
+    ctx.save();
+    ctx.translate(128, 128);
+    ctx.rotate(a);
+
+    ctx.fillStyle = 'rgba(155, 16, 18, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(58, 0, 32, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(246, 122, 108, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(56, -2, 24, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pale-gold teardrop tomato seeds nestled in each gel pocket
+    ctx.fillStyle = '#f8df92';
+    ctx.strokeStyle = 'rgba(195, 125, 42, 0.55)';
+    ctx.lineWidth = 0.8;
+    for (const [sx, sy, rot] of [
+      [44, -6, 0.25],
+      [62, -9, -0.15],
+      [74, 1, 0.1],
+      [58, 8, -0.3],
+      [44, 7, 0.35],
+    ]) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5.2, 2.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Pale-pink fleshy core & radial septa lines
+  ctx.fillStyle = '#f28b7c';
+  ctx.beginPath();
+  ctx.arc(128, 128, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 170, 154, 0.52)';
+  ctx.lineWidth = 5;
+  for (let i = 0; i < pockets; i++) {
+    const a = ((i + 0.5) / pockets) * Math.PI * 2 + 0.18;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.lineTo(128 + Math.cos(a) * 102, 128 + Math.sin(a) * 102);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createRedOnionTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  // Concentric pearlescent purple-to-white sliced red onion gradient
+  const grad = ctx.createRadialGradient(128, 128, 30, 128, 128, 128);
+  grad.addColorStop(0, '#fcf6fa');
+  grad.addColorStop(0.55, '#f2dfec');
+  grad.addColorStop(0.76, '#cfa0c5');
+  grad.addColorStop(0.9, '#8b2964');
+  grad.addColorStop(1, '#5d1441');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle concentric fibrous onion rings
+  for (let r = 42; r <= 122; r += 10) {
+    ctx.strokeStyle = r > 96 ? 'rgba(116, 24, 78, 0.45)' : 'rgba(175, 118, 160, 0.28)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(128, 128, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createDillPickleTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Deep pickled olive-green skin + translucent chartreuse interior
+  const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 126);
+  grad.addColorStop(0, '#c7da7c');
+  grad.addColorStop(0.45, '#a2bd54');
+  grad.addColorStop(0.78, '#6a8e32');
+  grad.addColorStop(0.92, '#3d631e');
+  grad.addColorStop(1, '#2a4714');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // 3-lobed translucent dill pickle seed chamber
+  ctx.fillStyle = 'rgba(222, 236, 152, 0.45)';
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(128, 128);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.ellipse(32, 0, 32, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pale translucent cucumber seeds
+    ctx.fillStyle = 'rgba(246, 250, 206, 0.78)';
+    for (const [sx, sy] of [
+      [22, -6],
+      [38, -7],
+      [48, 0],
+      [36, 8],
+      [22, 6],
+    ]) {
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 5.5, 2.8, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Subtle crinkle-cut shading bands across X
+  for (let x = 0; x < 256; x += 24) {
+    ctx.fillStyle = 'rgba(255, 255, 220, 0.08)';
+    ctx.fillRect(x, 0, 11, 256);
+    ctx.fillStyle = 'rgba(20, 45, 8, 0.09)';
+    ctx.fillRect(x + 11, 0, 11, 256);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createAvocadoTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  // Smooth creamy pale-yellow-green inner flesh -> vibrant green -> dark Hass skin edge
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, '#e9ec92');
+  grad.addColorStop(0.45, '#c7df65');
+  grad.addColorStop(0.8, '#7ab839');
+  grad.addColorStop(0.94, '#477f22');
+  grad.addColorStop(1, '#264415');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSauceTexture(sauceId: BurgerSauceId, baseHex: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const baseCol = new THREE.Color(baseHex);
+  ctx.fillStyle = `#${baseCol.getHexString()}`;
+  ctx.fillRect(0, 0, 128, 128);
+
+  let seed = sauceId.charCodeAt(0) * 997 + 31;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  if (sauceId === 'mustard') {
+    // Classic diner yellow mustard with tiny stone-ground mustard seed flecks
+    for (let i = 0; i < 110; i++) {
+      ctx.fillStyle = rand() > 0.4 ? 'rgba(128, 72, 10, 0.58)' : 'rgba(255, 232, 122, 0.35)';
+      ctx.beginPath();
+      ctx.arc(rand() * 128, rand() * 128, 1 + rand() * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (sauceId === 'teriyaki') {
+    // Glossy dark soy-ginger teriyaki glaze speckled with toasted sesame seeds!
+    for (let i = 0; i < 75; i++) {
+      ctx.save();
+      ctx.translate(rand() * 128, rand() * 128);
+      ctx.rotate(rand() * Math.PI);
+      ctx.fillStyle = '#fff3cf';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 2.8, 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (sauceId === 'bbq') {
+    // Rich hickory BBQ sauce with cracked black pepper & smoked paprika flecks
+    for (let i = 0; i < 120; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(26, 8, 4, 0.65)' : 'rgba(182, 54, 18, 0.45)';
+      ctx.beginPath();
+      ctx.arc(rand() * 128, rand() * 128, 1 + rand() * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (sauceId === 'ketchup') {
+    // Subtle rich tomato puree depth & tiny spice flecks
+    for (let i = 0; i < 65; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(145, 14, 10, 0.35)' : 'rgba(255, 104, 82, 0.22)';
+      ctx.beginPath();
+      ctx.arc(rand() * 128, rand() * 128, 1.2 + rand() * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Creamy satin mayo with subtle warm egg-emulsion richness
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = 'rgba(246, 232, 194, 0.25)';
+      ctx.beginPath();
+      ctx.arc(rand() * 128, rand() * 128, 3 + rand() * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
   const root = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -201,6 +522,11 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
 
   const checkerTex = trackTex(createCheckeredPaperTexture());
   const sesameTex = trackTex(createSesameBunTexture());
+  const lettuceTex = trackTex(createLettuceLeafTexture());
+  const tomatoTex = trackTex(createBeefsteakTomatoTexture());
+  const onionTex = trackTex(createRedOnionTexture());
+  const pickleTex = trackTex(createDillPickleTexture());
+  const avoTex = trackTex(createAvocadoTexture());
   const pattyTextures: Record<BurgerProteinId, THREE.CanvasTexture> = {
     beef: trackTex(createPattyTexture('beef')),
     chicken: trackTex(createPattyTexture('chicken')),
@@ -283,20 +609,21 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
   );
 
   const bottomBunGroup = new THREE.Group();
+  bottomBunGroup.position.y = 0.1;
   const bottomBunGeo = trackGeo(new THREE.CylinderGeometry(0.88, 0.82, 0.24, 36));
   const bottomBunMesh = new THREE.Mesh(bottomBunGeo, bunCrumbMat);
-  bottomBunMesh.position.y = 0.22;
+  bottomBunMesh.position.y = 0.12;
   bottomBunMesh.castShadow = true;
   bottomBunMesh.receiveShadow = true;
   bottomBunGroup.add(bottomBunMesh);
 
-  // Lighter toasted inner crumb top face
+  // Lighter toasted inner crumb top face (world y = 0.10 + 0.242 = 0.342)
   const crumbFace = new THREE.Mesh(
     trackGeo(new THREE.CircleGeometry(0.84, 32)),
     trackMat(new THREE.MeshStandardMaterial({ color: 0xf6d598, roughness: 0.82 })),
   );
   crumbFace.rotation.x = -Math.PI / 2;
-  crumbFace.position.y = BURGER_BOTTOM_BUN_TOP_Y + 0.002;
+  crumbFace.position.y = BURGER_BOTTOM_BUN_TOP_Y - 0.1 + 0.002;
   bottomBunGroup.add(crumbFace);
   burgerGroup.add(bottomBunGroup);
 
@@ -443,113 +770,312 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
     }),
   );
 
-  // Ruffled crisp lettuce leaf
-  const lettuceGeo = trackGeo(new THREE.CylinderGeometry(0.95, 0.92, 0.04, 28, 1, false));
+  // --- Realistic Sculpted Veggies & Viscous Sauces ---
+
+  // 1. Crisp Ruffled Romaine/Iceberg Lettuce (multi-layered cupped veined leaf blades)
+  const lettuceLeafGeo = trackGeo(new THREE.CircleGeometry(0.66, 36));
+  lettuceLeafGeo.rotateX(-Math.PI / 2);
   {
-    const pos = lettuceGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const a = Math.atan2(z, x);
-      const r = Math.hypot(x, z);
-      const ruffle = r > 0.4 ? Math.sin(a * 9) * 0.055 + Math.cos(a * 5) * 0.035 : 0;
-      const radMod = 1 + Math.sin(a * 7) * 0.08;
-      pos.setXYZ(i, x * radMod, pos.getY(i) + ruffle, z * radMod);
+    // Subdivide radial cup + ruffled curly edges using a custom radial disc grid
+    const radialRings = 5;
+    const segs = 32;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let rIdx = 0; rIdx <= radialRings; rIdx++) {
+      const frac = rIdx / radialRings;
+      for (let s = 0; s <= segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        const radMod = 1 + Math.sin(a * 5 + 0.6) * 0.1 + Math.cos(a * 9) * 0.06 * frac;
+        const rad = frac * 0.68 * radMod;
+        const x = Math.cos(a) * rad;
+        const z = Math.sin(a) * rad;
+        // Organic curling upward along outer frills + crisp radial wave ridges
+        const edgeFrill =
+          Math.pow(frac, 1.7) * (Math.sin(a * 11) * 0.065 + Math.cos(a * 7) * 0.04);
+        const cup = Math.pow(frac, 2.2) * 0.045;
+        positions.push(x, edgeFrill + cup - 0.015, z);
+        uvs.push(0.5 + (x / 1.48), 0.5 + (z / 1.48));
+      }
     }
-    lettuceGeo.computeVertexNormals();
+    const stride = segs + 1;
+    for (let rIdx = 0; rIdx < radialRings; rIdx++) {
+      for (let s = 0; s < segs; s++) {
+        const a = rIdx * stride + s;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    lettuceLeafGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    lettuceLeafGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    lettuceLeafGeo.setIndex(indices);
+    lettuceLeafGeo.computeVertexNormals();
   }
   const lettuceMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x6ec244,
-      roughness: 0.42,
-      clearcoat: 0.25,
+      color: 0xffffff,
+      map: lettuceTex,
+      roughness: 0.36,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.25,
+      side: THREE.DoubleSide,
     }),
   );
 
-  // Tomato, onion, pickle, avocado, jalapeno shared geometries/materials
-  const tomatoGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.075, 22));
-  const tomatoMat = trackMat(
+  // 2. Juicy Heirloom Beefsteak Tomato Slices (glossy crimson skin rim + detailed seeded cross-section)
+  const tomatoGeo = trackGeo(new THREE.CylinderGeometry(0.41, 0.41, 0.072, 28));
+  const tomatoSideMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xb81614,
+      roughness: 0.16,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.08,
+    }),
+  );
+  const tomatoFaceMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: textures.tomatoSlice,
-      roughness: 0.24,
-      clearcoat: 0.6,
+      map: tomatoTex,
+      roughness: 0.16,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.1,
     }),
   );
+  const tomatoMats = [tomatoSideMat, tomatoFaceMat, tomatoFaceMat];
 
-  const onionGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.046, 10, 24));
-  onionGeo.rotateX(Math.PI / 2);
+  // 3. Sliced Red Onion Rings (flat beveled concentric slices, NOT tubular O-rings!)
+  const makeOnionSliceGeo = (outerR: number, innerR: number, thickness: number): THREE.ExtrudeGeometry => {
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: true,
+      bevelSize: 0.008,
+      bevelThickness: 0.008,
+      bevelSegments: 2,
+      curveSegments: 28,
+    });
+    geo.rotateX(Math.PI / 2);
+    geo.center();
+    // Planar radial UVs so purple skin maps cleanly to outer circumference & pearly white inside!
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    const maxSpan = outerR * 2.02;
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, 0.5 + pos.getX(i) / maxSpan, 0.5 + pos.getZ(i) / maxSpan);
+    }
+    uv.needsUpdate = true;
+    return trackGeo(geo);
+  };
+  const onionOuterGeo = makeOnionSliceGeo(0.36, 0.27, 0.042);
+  const onionInnerGeo = makeOnionSliceGeo(0.24, 0.165, 0.04);
   const onionMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: textures.onionRing,
-      roughness: 0.28,
-      clearcoat: 0.35,
+      map: onionTex,
+      roughness: 0.22,
+      clearcoat: 0.58,
+      clearcoatRoughness: 0.14,
     }),
   );
 
-  const pickleGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.055, 18));
-  const pickleMat = trackMat(
+  // 4. Crinkle-Cut Dill Pickle Chips (sculpted corrugated ridges + bumpy dark-olive pickled rim)
+  const pickleGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.048, 28, 2));
+  {
+    const pos = pickleGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const r = Math.hypot(x, z);
+      const a = Math.atan2(z, x);
+      // Crinkle-cut sinusoidal corrugation across X + subtle scalloped pickle skin bumps
+      const crinkle = Math.sin(x * 46) * 0.011;
+      const skinBump = r > 0.24 ? 1 + Math.sin(a * 14) * 0.035 : 1;
+      pos.setXYZ(i, x * skinBump, y + crinkle, z * skinBump);
+    }
+    pickleGeo.computeVertexNormals();
+  }
+  const pickleRimMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x4b8e36,
-      map: textures.cucumberSlice,
-      roughness: 0.32,
-      clearcoat: 0.35,
+      color: 0x345919,
+      roughness: 0.3,
+      clearcoat: 0.52,
     }),
   );
+  const pickleFaceMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: pickleTex,
+      roughness: 0.24,
+      clearcoat: 0.58,
+    }),
+  );
+  const pickleMats = [pickleRimMat, pickleFaceMat, pickleFaceMat];
 
+  // 5. Creamy Hass Avocado Crescent Fan (beveled plump slices with creamy-to-emerald gradient)
   const avoShape = new THREE.Shape();
-  avoShape.absarc(0, 0, 0.44, -Math.PI * 0.28, Math.PI * 0.28, false);
-  avoShape.absarc(0, 0, 0.18, Math.PI * 0.24, -Math.PI * 0.24, true);
+  avoShape.absarc(0, 0, 0.45, -Math.PI * 0.26, Math.PI * 0.26, false);
+  avoShape.absarc(0, 0, 0.19, Math.PI * 0.23, -Math.PI * 0.23, true);
   avoShape.closePath();
   const avoGeo = trackGeo(
     new THREE.ExtrudeGeometry(avoShape, {
-      depth: 0.065,
+      depth: 0.056,
       bevelEnabled: true,
-      bevelSize: 0.015,
-      bevelThickness: 0.015,
+      bevelSize: 0.014,
+      bevelThickness: 0.014,
       bevelSegments: 2,
+      curveSegments: 22,
     }),
   );
   avoGeo.rotateX(Math.PI / 2);
   avoGeo.center();
+  {
+    // Map radial distance (inner pit curve -> outer dark skin edge) smoothly to U in [0..1]
+    const pos = avoGeo.attributes.position;
+    const uv = avoGeo.attributes.uv;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+    }
+    const spanX = Math.max(0.01, maxX - minX);
+    for (let i = 0; i < pos.count; i++) {
+      uv.setXY(i, (pos.getX(i) - minX) / spanX, 0.5);
+    }
+    uv.needsUpdate = true;
+  }
   const avoMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x91c94c, roughness: 0.48 }),
-  );
-
-  const jalapenoRingGeo = trackGeo(new THREE.TorusGeometry(0.19, 0.05, 10, 18));
-  jalapenoRingGeo.rotateX(Math.PI / 2);
-  const jalapenoCoreGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 14));
-  const jalapenoMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x267e30,
-      roughness: 0.25,
-      clearcoat: 0.55,
+      color: 0xffffff,
+      map: avoTex,
+      roughness: 0.36,
+      clearcoat: 0.25,
     }),
   );
-  const jalapenoCoreMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xd9e882, roughness: 0.45 }),
+
+  // 6. Pickled Jalapeño Pepper Rings (organic lobed outer wall + pale placenta ribs + golden seeds!)
+  const jalapenoShape = new THREE.Shape();
+  const jSegs = 24;
+  for (let s = 0; s <= jSegs; s++) {
+    const a = (s / jSegs) * Math.PI * 2;
+    const lobe = 0.22 + Math.sin(a * 3 + 0.4) * 0.02 + Math.cos(a * 5) * 0.012;
+    const x = Math.cos(a) * lobe;
+    const y = Math.sin(a) * lobe;
+    if (s === 0) jalapenoShape.moveTo(x, y);
+    else jalapenoShape.lineTo(x, y);
+  }
+  const jalapenoHole = new THREE.Path();
+  for (let s = 0; s <= jSegs; s++) {
+    const a = (s / jSegs) * Math.PI * 2;
+    const holeR = 0.145 + Math.sin(a * 3 + 0.4) * 0.014;
+    const x = Math.cos(-a) * holeR;
+    const y = Math.sin(-a) * holeR;
+    if (s === 0) jalapenoHole.moveTo(x, y);
+    else jalapenoHole.lineTo(x, y);
+  }
+  jalapenoShape.holes.push(jalapenoHole);
+  const jalapenoRingGeo = trackGeo(
+    new THREE.ExtrudeGeometry(jalapenoShape, {
+      depth: 0.044,
+      bevelEnabled: true,
+      bevelSize: 0.008,
+      bevelThickness: 0.008,
+      bevelSegments: 2,
+    }),
+  );
+  jalapenoRingGeo.rotateX(Math.PI / 2);
+  jalapenoRingGeo.center();
+
+  const jalapenoRibGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.024, 0.024));
+  const jalapenoSeedGeo = trackGeo(new THREE.SphereGeometry(0.022, 8, 6));
+  jalapenoSeedGeo.scale(1.25, 0.45, 0.9);
+  const jalapenoMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x2f7d2c,
+      roughness: 0.2,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.1,
+    }),
+  );
+  const jalapenoRibMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xdee89b, roughness: 0.42 }),
+  );
+  const jalapenoSeedMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe8c45e,
+      roughness: 0.25,
+      clearcoat: 0.6,
+    }),
   );
 
-  // Squirted glossy zigzag sauce ribbon geometry
-  const saucePoints: THREE.Vector3[] = [];
-  for (let i = 0; i <= 28; i++) {
-    const t = i / 28;
-    const x = -0.58 + t * 1.16;
-    const z = Math.sin(t * Math.PI * 5.0) * 0.44;
-    saucePoints.push(new THREE.Vector3(x, 0, z));
-  }
-  const sauceCurve = new THREE.CatmullRomCurve3(saucePoints);
-  const sauceRibbonGeo = trackGeo(new THREE.TubeGeometry(sauceCurve, 44, 0.042, 8, false));
+  // 7. Viscous Squeeze-Bottle Organic Sauce Swirl + Soft Dollops & Edge Drips
+  const makeSauceSwirlGeo = (variant: 0 | 1): THREE.BufferGeometry => {
+    const pts: THREE.Vector3[] = [];
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const theta = t * Math.PI * 4.35 + (variant === 1 ? 1.45 : 0);
+      // Organic Archimedean squeeze-bottle spiral with gentle hand-squeezed wobble
+      const r = 0.08 + t * 0.56 + Math.sin(t * Math.PI * 7) * 0.035;
+      const x = Math.cos(theta) * r;
+      const z = Math.sin(theta) * r;
+      pts.push(new THREE.Vector3(x, 0, z));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.TubeGeometry(curve, 64, 0.052, 8, false);
+    // Flatten vertically (viscous liquid hugging the patty/veggies!) & taper ends smoothly
+    const pos = tube.attributes.position;
+    const radialSegments = 8;
+    const tubularSegments = 64;
+    for (let i = 0; i <= tubularSegments; i++) {
+      const t = i / tubularSegments;
+      const center = curve.getPointAt(t);
+      // Pinch smoothly at squeeze start/end + natural gentle pulsing nozzle width
+      const endPinch = Math.sin(Math.min(1, t * 7) * (Math.PI / 2)) *
+        Math.sin(Math.min(1, (1 - t) * 7) * (Math.PI / 2));
+      const pulse = 0.78 + 0.28 * Math.sin(t * Math.PI * 9) + 0.15 * endPinch;
+      const widthScale = Math.max(0.28, endPinch * pulse);
+      for (let j = 0; j <= radialSegments; j++) {
+        const idx = i * (radialSegments + 1) + j;
+        if (idx >= pos.count) continue;
+        const dx = (pos.getX(idx) - center.x) * widthScale * 1.15;
+        const dy = pos.getY(idx) * widthScale * 0.44; // Flattened viscous ribbon!
+        const dz = (pos.getZ(idx) - center.z) * widthScale * 1.15;
+        pos.setXYZ(idx, center.x + dx, dy, center.z + dz);
+      }
+    }
+    tube.computeVertexNormals();
+    return trackGeo(tube);
+  };
+
+  const sauceSwirlPrimaryGeo = makeSauceSwirlGeo(0);
+  const sauceSwirlSecondaryGeo = makeSauceSwirlGeo(1);
+  const saucePoolGeo = trackGeo(new THREE.SphereGeometry(0.14, 14, 10));
+  saucePoolGeo.scale(1.2, 0.24, 1.0);
+  const sauceDropGeo = trackGeo(new THREE.SphereGeometry(0.055, 10, 8));
+  sauceDropGeo.scale(1.15, 0.42, 0.95);
 
   const sauceMats = {} as Record<BurgerSauceId, THREE.MeshPhysicalMaterial>;
   for (const s of BURGER_SAUCES) {
+    const tex = trackTex(createSauceTexture(s.id, s.colorHex));
+    const isMayo = s.id === 'mayo';
+    const isGlaze = s.id === 'teriyaki' || s.id === 'bbq';
     sauceMats[s.id] = trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: s.colorHex,
-        roughness: 0.14,
-        clearcoat: 0.92,
-        clearcoatRoughness: 0.08,
+        color: 0xffffff,
+        map: tex,
+        roughness: isMayo ? 0.24 : isGlaze ? 0.1 : 0.14,
+        clearcoat: isMayo ? 0.62 : 0.96,
+        clearcoatRoughness: isGlaze ? 0.06 : 0.1,
       }),
     );
   }
@@ -628,19 +1154,30 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
     }
 
     if (key === 'veggie_lettuce') {
-      const leaf = new THREE.Mesh(lettuceGeo, lettuceMat);
-      leaf.castShadow = true;
-      g.add(leaf);
+      // 3 overlapping crisp ruffled leaves spilling organically past the patty rim
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + 0.45;
+        const leaf = new THREE.Mesh(lettuceLeafGeo, lettuceMat);
+        leaf.position.set(Math.cos(a) * 0.32, k * 0.014 - 0.012, Math.sin(a) * 0.32);
+        leaf.rotation.set(Math.sin(a) * 0.07, a + 0.5, -Math.cos(a) * 0.07);
+        leaf.scale.set(1.06, 1, 0.96);
+        leaf.castShadow = true;
+        g.add(leaf);
+      }
       return g;
     }
 
     if (key === 'veggie_tomato') {
-      for (const [tx, tz] of [
-        [-0.28, 0.14],
-        [0.28, -0.12],
-      ]) {
-        const sl = new THREE.Mesh(tomatoGeo, tomatoMat);
-        sl.position.set(tx, 0, tz);
+      // 3 thick juicy heirloom tomato slices shingled naturally across the burger
+      const placements: Array<[number, number, number, number, number]> = [
+        [-0.31, -0.008, 0.22, 0.04, -0.05],
+        [0.32, 0.004, 0.12, -0.05, 0.04],
+        [-0.02, 0.016, -0.32, 0.06, 0.03],
+      ];
+      for (const [tx, ty, tz, rx, rz] of placements) {
+        const sl = new THREE.Mesh(tomatoGeo, tomatoMats);
+        sl.position.set(tx, ty, tz);
+        sl.rotation.set(rx, tx * 4, rz);
         sl.castShadow = true;
         g.add(sl);
       }
@@ -648,65 +1185,138 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
     }
 
     if (key === 'veggie_onion') {
-      for (const [ox, oz, sc] of [
-        [-0.24, 0.16, 1.0],
-        [0.26, -0.1, 0.92],
-        [0.02, -0.26, 0.78],
-      ]) {
-        const ring = new THREE.Mesh(onionGeo, onionMat);
-        ring.position.set(ox, 0, oz);
-        ring.scale.setScalar(sc);
-        g.add(ring);
+      // Overlapping nested flat-sliced red onion rings
+      const placements: Array<[number, number, number, number, number, boolean]> = [
+        [-0.25, -0.006, 0.2, 1.0, 0.05, true],
+        [0.27, 0.008, -0.1, 0.95, -0.05, true],
+        [-0.04, 0.016, -0.26, 0.88, 0.04, false],
+      ];
+      for (const [ox, oy, oz, sc, tilt, withInner] of placements) {
+        const outer = new THREE.Mesh(onionOuterGeo, onionMat);
+        outer.position.set(ox, oy, oz);
+        outer.rotation.set(tilt, ox * 3, -tilt * 0.6);
+        outer.scale.setScalar(sc);
+        outer.castShadow = true;
+        g.add(outer);
+        if (withInner) {
+          const inner = new THREE.Mesh(onionInnerGeo, onionMat);
+          inner.position.set(ox + 0.03, oy + 0.005, oz - 0.02);
+          inner.rotation.set(-tilt * 0.5, oz * 3, tilt);
+          inner.scale.setScalar(sc);
+          g.add(inner);
+        }
       }
       return g;
     }
 
     if (key === 'veggie_pickles') {
-      for (const [px, pz] of [
-        [-0.32, 0.16],
-        [0.32, 0.14],
-        [0.0, -0.32],
-      ]) {
-        const p = new THREE.Mesh(pickleGeo, pickleMat);
-        p.position.set(px, 0, pz);
-        g.add(p);
+      // 4 overlapping crinkle-cut dill pickle chips peeking out
+      const placements: Array<[number, number, number, number]> = [
+        [-0.36, -0.005, 0.22, 0.4],
+        [0.36, 0.006, 0.18, 1.2],
+        [-0.14, 0.012, -0.36, 2.1],
+        [0.26, 0.002, -0.28, 0.9],
+      ];
+      for (const [px, py, pz, ry] of placements) {
+        const chip = new THREE.Mesh(pickleGeo, pickleMats);
+        chip.position.set(px, py, pz);
+        chip.rotation.set(py * 2, ry, -py * 1.5);
+        chip.castShadow = true;
+        g.add(chip);
       }
       return g;
     }
 
     if (key === 'veggie_avocado') {
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * Math.PI * 2 + 0.3;
+      // 5 shingled creamy Hass avocado fan crescents
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.25;
         const sl = new THREE.Mesh(avoGeo, avoMat);
-        sl.position.set(Math.cos(a) * 0.28, 0, Math.sin(a) * 0.28);
-        sl.rotation.y = -a;
+        sl.position.set(Math.cos(a) * 0.31, k * 0.006 - 0.012, Math.sin(a) * 0.31);
+        sl.rotation.set(0.05, -a, -0.04);
+        sl.castShadow = true;
         g.add(sl);
       }
       return g;
     }
 
     if (key === 'veggie_jalapeno') {
-      for (const [jx, jz] of [
-        [-0.34, 0.18],
-        [0.34, 0.16],
-        [-0.14, -0.32],
-        [0.24, -0.28],
-      ]) {
+      // 5 pickled jalapeño rings with inner pale placenta ribs & tiny golden seeds!
+      const placements: Array<[number, number, number, number]> = [
+        [-0.38, -0.004, 0.22, 0.3],
+        [0.36, 0.006, 0.18, 1.4],
+        [-0.16, 0.012, -0.36, 2.5],
+        [0.24, 0.002, -0.3, 0.9],
+        [0.02, 0.008, 0.08, 1.9],
+      ];
+      for (const [jx, jy, jz, ry] of placements) {
+        const pepGroup = new THREE.Group();
+        pepGroup.position.set(jx, jy, jz);
+        pepGroup.rotation.set(jy * 2.5, ry, -jy * 2);
+
         const ring = new THREE.Mesh(jalapenoRingGeo, jalapenoMat);
-        ring.position.set(jx, 0, jz);
-        g.add(ring);
-        const core = new THREE.Mesh(jalapenoCoreGeo, jalapenoCoreMat);
-        core.position.set(jx, 0, jz);
-        g.add(core);
+        ring.castShadow = true;
+        pepGroup.add(ring);
+
+        // 3 radial cream placenta membranes + tiny seeds inside the hollow pepper ring
+        for (let r = 0; r < 3; r++) {
+          const ra = (r / 3) * Math.PI * 2 + 0.2;
+          const rib = new THREE.Mesh(jalapenoRibGeo, jalapenoRibMat);
+          rib.position.set(Math.cos(ra) * 0.07, 0, Math.sin(ra) * 0.07);
+          rib.rotation.y = -ra;
+          pepGroup.add(rib);
+
+          const seed = new THREE.Mesh(jalapenoSeedGeo, jalapenoSeedMat);
+          seed.position.set(Math.cos(ra + 0.32) * 0.075, 0.006, Math.sin(ra + 0.32) * 0.075);
+          seed.rotation.y = ra;
+          pepGroup.add(seed);
+        }
+        g.add(pepGroup);
       }
       return g;
     }
 
     if (key.startsWith('sauce_')) {
       const sauceId = key.replace('sauce_', '') as BurgerSauceId;
-      const ribbon = new THREE.Mesh(sauceRibbonGeo, sauceMats[sauceId] || sauceMats.ketchup);
-      ribbon.rotation.y = cfg.sauces.indexOf(sauceId) === 1 ? Math.PI * 0.45 : 0;
-      g.add(ribbon);
+      const mat = sauceMats[sauceId] || sauceMats.ketchup;
+      const isSecond = cfg.sauces.indexOf(sauceId) === 1;
+
+      // Flattened viscous squeeze-bottle spiral swirl
+      const swirl = new THREE.Mesh(
+        isSecond ? sauceSwirlSecondaryGeo : sauceSwirlPrimaryGeo,
+        mat,
+      );
+      swirl.rotation.y = isSecond ? Math.PI * 0.58 : 0.22;
+      g.add(swirl);
+
+      // Soft pooled center & outer dollop beads so it reads as real creamy/glossy sauce
+      const poolOffsets: Array<[number, number, number]> = isSecond
+        ? [
+            [-0.22, -0.18, 0.95],
+            [0.34, 0.14, 0.85],
+            [0.04, 0.38, 0.78],
+          ]
+        : [
+            [0.06, 0.04, 1.05],
+            [-0.38, 0.24, 0.82],
+            [0.32, -0.28, 0.88],
+          ];
+      for (const [px, pz, sc] of poolOffsets) {
+        const pool = new THREE.Mesh(saucePoolGeo, mat);
+        pool.position.set(px, -0.002, pz);
+        pool.scale.setScalar(sc);
+        g.add(pool);
+      }
+
+      // 5 glossy edge droplets peeking deliciously toward the bun rim
+      for (let d = 0; d < 5; d++) {
+        const a = (d / 5) * Math.PI * 2 + (isSecond ? 0.65 : 0.1);
+        const rad = 0.6 + (d % 2) * 0.12;
+        const drop = new THREE.Mesh(sauceDropGeo, mat);
+        drop.position.set(Math.cos(a) * rad, -0.004, Math.sin(a) * rad);
+        drop.rotation.y = a;
+        g.add(drop);
+      }
       return g;
     }
 
@@ -825,7 +1435,7 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
         [0.18, -0.1],
         [0.02, 0.22],
       ]) {
-        const tom = new THREE.Mesh(cherryTomGeo, tomatoMat);
+        const tom = new THREE.Mesh(cherryTomGeo, tomatoSideMat);
         tom.position.set(tx, 0.52, tz);
         g.add(tom);
       }
@@ -1043,8 +1653,8 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
       specs.push({
         key: `veggie_${v}`,
         kind: 'veggie',
-        halfHeight: v === 'lettuce' ? 0.042 : v === 'tomato' ? 0.04 : 0.036,
-        radius: v === 'lettuce' ? 0.92 : 0.74,
+        halfHeight: v === 'lettuce' ? 0.036 : v === 'tomato' ? 0.038 : 0.031,
+        radius: v === 'lettuce' ? 0.92 : 0.76,
         orderIndex: specs.length,
       });
     }
@@ -1052,8 +1662,8 @@ export function buildBurgerRig(textures: StudioTextureLibrary): BurgerRig {
       specs.push({
         key: `sauce_${s}`,
         kind: 'sauce',
-        halfHeight: 0.024,
-        radius: 0.62,
+        halfHeight: 0.017,
+        radius: 0.66,
         orderIndex: specs.length,
       });
     }

@@ -50,7 +50,7 @@ export interface BurgerLayerTransform {
   scaleY: number;
 }
 
-const GRAVITY_Y = -17.5;
+const GRAVITY_Y = -16.5;
 const FIXED_DT = 1 / 60;
 export const BURGER_BOTTOM_BUN_TOP_Y = 0.34;
 
@@ -68,30 +68,31 @@ function getLayerPhysicsParams(kind: BurgerLayerKind): {
 } {
   switch (kind) {
     case 'patty':
-      return { restitution: 0.24, density: 1.45, squishGain: 0.28 };
+      return { restitution: 0.2, density: 1.25, squishGain: 0.26 };
     case 'top_bun':
-      return { restitution: 0.2, density: 0.95, squishGain: 0.24 };
+      return { restitution: 0.18, density: 0.9, squishGain: 0.24 };
     case 'cheese':
-      return { restitution: 0.08, density: 0.75, squishGain: 0.14 };
+      return { restitution: 0.08, density: 0.72, squishGain: 0.14 };
     case 'bacon':
-      return { restitution: 0.16, density: 0.8, squishGain: 0.14 };
+      return { restitution: 0.14, density: 0.78, squishGain: 0.14 };
     case 'egg':
-      return { restitution: 0.18, density: 0.9, squishGain: 0.22 };
+      return { restitution: 0.16, density: 0.85, squishGain: 0.22 };
     case 'sauce':
-      return { restitution: 0.05, density: 0.5, squishGain: 0.12 };
+      return { restitution: 0.04, density: 0.45, squishGain: 0.14 };
     case 'veggie':
     default:
-      return { restitution: 0.22, density: 0.7, squishGain: 0.18 };
+      return { restitution: 0.2, density: 0.68, squishGain: 0.18 };
   }
 }
 
 /**
  * Local-space Rapier 3D Soft-Rail Stack Physics for the Retro Burger Diner.
  *
- * Every patty, cheese slice, bacon strip, egg, veggie, sauce ribbon, and the top sesame bun
+ * Every patty, cheese slice, bacon strip, egg, veggie, sauce swirl, and the top sesame bun
  * drops from above with real gravity, rigid-body collisions, and juicy elastic squish-and-bounce
- * on impact—while a soft vertical "diner skewer" rail keeps even towering triple-patty monster
- * burgers lively and slightly handcrafted without ever toppling sideways off the tray!
+ * on impact—while a deep impenetrable bun floor, post-step monotonic stack bounds, and a soft
+ * vertical "diner skewer" rail ensure patties never push lower patties through the bottom bun
+ * and towering triple-patty burgers stay deliciously centered!
  */
 export class BurgerPhysicsWorld {
   private RAPIER: RapierModule;
@@ -109,17 +110,19 @@ export class BurgerPhysicsWorld {
     this.RAPIER = RAPIER;
     this.world = new RAPIER.World({ x: 0, y: GRAVITY_Y, z: 0 });
     this.world.integrationParameters.dt = FIXED_DT;
+    this.world.integrationParameters.numSolverIterations = 10;
     this.buildBottomBunFloor();
   }
 
   private buildBottomBunFloor(): void {
     const RAPIER = this.RAPIER;
     const floorBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    const halfH = 0.14;
-    const floorDesc = RAPIER.ColliderDesc.cylinder(halfH, 1.05)
+    // Thick impenetrable slab whose top face sits cleanly at BURGER_BOTTOM_BUN_TOP_Y
+    const halfH = 1.2;
+    const floorDesc = RAPIER.ColliderDesc.cylinder(halfH, 1.35)
       .setTranslation(0, BURGER_BOTTOM_BUN_TOP_Y - halfH, 0)
       .setFriction(0.95)
-      .setRestitution(0.18);
+      .setRestitution(0.14);
     this.world.createCollider(floorDesc, floorBody);
   }
 
@@ -138,14 +141,27 @@ export class BurgerPhysicsWorld {
       }
     }
 
-    // 2. Compute current resting stack top for newly dropped layers
-    let currentTopY = BURGER_BOTTOM_BUN_TOP_Y;
-    for (const entry of this.layers.values()) {
-      const top = entry.body.translation().y + entry.halfHeight;
-      if (top > currentTopY) currentTopY = top;
+    // 2. Detect if a new layer is being inserted UNDER existing layers (e.g. Single -> Double/Triple
+    //    after cheese/veggies were already added) so upper layers lift cleanly instead of inverting!
+    let firstInsertedIndex = specs.length;
+    for (let i = 0; i < specs.length; i++) {
+      if (!this.layers.has(specs[i].key)) {
+        firstInsertedIndex = i;
+        break;
+      }
     }
 
-    // 3. Spawn new layers & update existing order indices
+    // Compute resting top of existing layers strictly below the insertion point
+    let belowTopY = BURGER_BOTTOM_BUN_TOP_Y;
+    for (let i = 0; i < firstInsertedIndex; i++) {
+      const existing = this.layers.get(specs[i].key);
+      if (existing) {
+        const top = existing.body.translation().y + existing.halfHeight;
+        if (top > belowTopY) belowTopY = top;
+      }
+    }
+
+    // 3. Spawn new layers & reposition any existing layers that belong ABOVE a newly inserted layer
     let dropOffset = 0;
     let stackedCursorY = BURGER_BOTTOM_BUN_TOP_Y;
     const RAPIER = this.RAPIER;
@@ -155,8 +171,23 @@ export class BurgerPhysicsWorld {
       const existing = this.layers.get(spec.key);
       if (existing) {
         existing.orderIndex = i;
+        const targetFloorCenterY = stackedCursorY + existing.halfHeight;
         stackedCursorY += existing.halfHeight * 2;
-        if (removedAny) {
+
+        if (i > firstInsertedIndex) {
+          // Existing upper layer sits above a newly inserted lower layer (e.g. cheese above patty_1):
+          // Lift it cleanly above the drop column so it settles right on top of the new patty!
+          const curP = existing.body.translation();
+          const liftY = snap
+            ? targetFloorCenterY + 0.015
+            : Math.max(curP.y, belowTopY + 0.95 + dropOffset * 0.28 + existing.halfHeight);
+          dropOffset++;
+          existing.body.setTranslation({ x: curP.x, y: liftY, z: curP.z }, true);
+          existing.body.setLinvel({ x: 0, y: -0.25, z: 0 }, true);
+          existing.prevVy = -0.25;
+          existing.settleTimer = 0;
+          existing.body.wakeUp();
+        } else if (removedAny || firstInsertedIndex < specs.length) {
           existing.settleTimer = 0;
           existing.body.wakeUp();
         }
@@ -167,49 +198,49 @@ export class BurgerPhysicsWorld {
       const h2 = hash01(i * 311 + spec.key.length * 67 + 29);
       const h3 = hash01(i * 419 + spec.key.length * 89 + 53);
 
-      // Tiny handcrafted horizontal micro-offset (kept tight so burger looks delicious, not sloppy)
-      const jitterR = spec.kind === 'top_bun' || spec.kind === 'patty' ? 0.025 : 0.055;
+      // Tiny handcrafted horizontal micro-offset (kept tight so burger looks appetizing, not sloppy)
+      const jitterR = spec.kind === 'top_bun' || spec.kind === 'patty' ? 0.022 : 0.045;
       const targetX = (h1 - 0.5) * jitterR * 2;
       const targetZ = (h2 - 0.5) * jitterR * 2;
       const targetYaw = h3 * Math.PI * 2;
 
       const spawnY = snap
-        ? stackedCursorY + spec.halfHeight + 0.015
-        : Math.max(currentTopY, stackedCursorY) + spec.halfHeight + 1.45 + dropOffset * 0.34;
+        ? stackedCursorY + spec.halfHeight + 0.012
+        : Math.max(belowTopY, stackedCursorY) + spec.halfHeight + 0.92 + dropOffset * 0.28;
       dropOffset++;
       stackedCursorY += spec.halfHeight * 2;
 
       const params = getLayerPhysicsParams(spec.kind);
-      const tiltMag = snap ? 0.02 : spec.kind === 'veggie' ? 0.24 : 0.12;
+      const tiltMag = snap ? 0.015 : spec.kind === 'veggie' ? 0.2 : 0.09;
       _euler.set((h1 - 0.5) * tiltMag, targetYaw, (h2 - 0.5) * tiltMag);
       _targetQ.setFromEuler(_euler);
 
       const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(
-          targetX + (snap ? 0 : (h2 - 0.5) * 0.06),
+          targetX + (snap ? 0 : (h2 - 0.5) * 0.04),
           spawnY,
-          targetZ + (snap ? 0 : (h1 - 0.5) * 0.06),
+          targetZ + (snap ? 0 : (h1 - 0.5) * 0.04),
         )
         .setRotation({ x: _targetQ.x, y: _targetQ.y, z: _targetQ.z, w: _targetQ.w })
-        .setLinvel(0, snap ? -0.2 : -1.4, 0)
+        .setLinvel(0, snap ? -0.15 : -0.55, 0)
         .setAngvel(
           snap
             ? { x: 0, y: 0, z: 0 }
             : {
-                x: (h1 - 0.5) * (spec.kind === 'veggie' ? 3.5 : 1.6),
-                y: (h3 - 0.5) * 2.2,
-                z: (h2 - 0.5) * (spec.kind === 'veggie' ? 3.5 : 1.6),
+                x: (h1 - 0.5) * (spec.kind === 'veggie' ? 2.8 : 1.1),
+                y: (h3 - 0.5) * 1.8,
+                z: (h2 - 0.5) * (spec.kind === 'veggie' ? 2.8 : 1.1),
               },
         )
-        .setLinearDamping(1.35)
-        .setAngularDamping(3.8)
+        .setLinearDamping(1.45)
+        .setAngularDamping(4.2)
         .setCcdEnabled(true)
         .setCanSleep(true);
 
       const body = this.world.createRigidBody(bodyDesc);
       const colliderDesc = RAPIER.ColliderDesc.cylinder(
-        Math.max(0.018, spec.halfHeight * 0.94),
-        Math.max(0.35, spec.radius * 0.88),
+        Math.max(0.016, spec.halfHeight),
+        Math.max(0.36, spec.radius * 0.9),
       )
         .setFriction(0.92)
         .setRestitution(params.restitution)
@@ -227,7 +258,7 @@ export class BurgerPhysicsWorld {
         targetX,
         targetZ,
         targetYaw,
-        prevVy: snap ? 0 : -1.4,
+        prevVy: snap ? 0 : -0.55,
         squishAmp: 0,
         squishTime: 0,
         settleTimer: 0,
@@ -259,17 +290,17 @@ export class BurgerPhysicsWorld {
       entry.body.wakeUp();
       entry.body.setLinvel(
         {
-          x: (h1 - 0.5) * 0.45 * intensity,
-          y: (2.35 + i * 0.36) * intensity,
-          z: (h2 - 0.5) * 0.45 * intensity,
+          x: (h1 - 0.5) * 0.35 * intensity,
+          y: (2.1 + i * 0.34) * intensity,
+          z: (h2 - 0.5) * 0.35 * intensity,
         },
         true,
       );
       entry.body.setAngvel(
         {
-          x: (h1 - 0.5) * 3.8 * intensity,
-          y: (h2 - 0.5) * 2.5 * intensity,
-          z: (h1 - 0.5) * 3.8 * intensity,
+          x: (h1 - 0.5) * 3.0 * intensity,
+          y: (h2 - 0.5) * 2.0 * intensity,
+          z: (h1 - 0.5) * 3.0 * intensity,
         },
         true,
       );
@@ -284,8 +315,8 @@ export class BurgerPhysicsWorld {
     target.squishTime = 0;
     target.settleTimer = 0;
     target.body.wakeUp();
-    target.body.setLinvel({ x: 0, y: 2.2, z: 0 }, true);
-    target.body.setAngvel({ x: 0.9, y: 2.8, z: -0.9 }, true);
+    target.body.setLinvel({ x: 0, y: 2.0, z: 0 }, true);
+    target.body.setAngvel({ x: 0.8, y: 2.4, z: -0.8 }, true);
   }
 
   public step(dt: number): void {
@@ -305,6 +336,7 @@ export class BurgerPhysicsWorld {
     while (this.accumulator >= FIXED_DT) {
       this.applySoftRailForces(FIXED_DT);
       this.world.step();
+      this.enforceFloorAndStackBounds();
       this.detectImpacts(FIXED_DT);
       this.accumulator -= FIXED_DT;
     }
@@ -315,12 +347,42 @@ export class BurgerPhysicsWorld {
     for (let i = 0; i < steps; i++) {
       this.applySoftRailForces(FIXED_DT);
       this.world.step();
+      this.enforceFloorAndStackBounds();
     }
     for (const entry of this.layers.values()) {
       entry.squishAmp = 0;
       entry.prevVy = 0;
     }
     this.bottomBunSquishAmp = 0;
+  }
+
+  /**
+   * Post-step non-penetration guard: guarantees bottom-most patty can NEVER be pushed down
+   * into the toasted bottom bun, and no upper patty/topping can crush through layers below it!
+   */
+  private enforceFloorAndStackBounds(): void {
+    let minBaseY = BURGER_BOTTOM_BUN_TOP_Y;
+
+    for (let i = 0; i < this.orderedKeys.length; i++) {
+      const entry = this.layers.get(this.orderedKeys[i]);
+      if (!entry) continue;
+
+      const pos = entry.body.translation();
+      const minCenterY = minBaseY + entry.halfHeight * 0.97;
+      let resolvedY = pos.y;
+
+      if (resolvedY < minCenterY) {
+        resolvedY = minCenterY;
+        const vel = entry.body.linvel();
+        entry.body.setTranslation({ x: pos.x, y: resolvedY, z: pos.z }, true);
+        if (vel.y < 0) {
+          entry.body.setLinvel({ x: vel.x * 0.85, y: 0, z: vel.z * 0.85 }, true);
+        }
+      }
+
+      // Advance floor envelope so the next layer rests cleanly atop this one without sinking through
+      minBaseY = resolvedY + entry.halfHeight * 0.94;
+    }
   }
 
   private applySoftRailForces(dt: number): void {
@@ -341,27 +403,25 @@ export class BurgerPhysicsWorld {
       // Soft horizontal centering rail ("invisible diner skewer") so towering stacks never topple
       const dx = entry.targetX - pos.x;
       const dz = entry.targetZ - pos.z;
-      const springK = 36.0;
-      const dampK = 4.2;
+      const springK = 40.0;
+      const dampK = 4.6;
       let vx = vel.x + (dx * springK - vel.x * dampK) * dt;
       let vz = vel.z + (dz * springK - vel.z * dampK) * dt;
 
-      // Hard radial safety clamp at r <= 0.14
+      // Hard radial safety clamp at r <= 0.12
       const radial = Math.hypot(pos.x, pos.z);
-      if (radial > 0.14) {
-        const s = 0.14 / radial;
+      if (radial > 0.12) {
+        const s = 0.12 / radial;
         entry.body.setTranslation({ x: pos.x * s, y: pos.y, z: pos.z * s }, true);
         vx *= 0.4;
         vz *= 0.4;
       }
 
-      // Safety floor guard
+      // Floor guard using bottom face (centerY - halfHeight)
       let vy = vel.y;
-      if (pos.y < BURGER_BOTTOM_BUN_TOP_Y) {
-        entry.body.setTranslation(
-          { x: pos.x, y: BURGER_BOTTOM_BUN_TOP_Y + entry.halfHeight, z: pos.z },
-          true,
-        );
+      const minCenterY = BURGER_BOTTOM_BUN_TOP_Y + entry.halfHeight * 0.97;
+      if (pos.y < minCenterY) {
+        entry.body.setTranslation({ x: pos.x, y: minCenterY, z: pos.z }, true);
         vy = Math.max(0, vy);
       }
       entry.body.setLinvel({ x: vx, y: vy, z: vz }, true);
@@ -377,7 +437,7 @@ export class BurgerPhysicsWorld {
         _deltaQ.set(-_deltaQ.x, -_deltaQ.y, -_deltaQ.z, -_deltaQ.w);
       }
       const angVel = entry.body.angvel();
-      const rotK = 22.0;
+      const rotK = 24.0;
       entry.body.setAngvel(
         {
           x: angVel.x + _deltaQ.x * rotK * dt * 2.0,
@@ -403,23 +463,35 @@ export class BurgerPhysicsWorld {
   }
 
   private detectImpacts(_dt: number): void {
-    for (const entry of this.layers.values()) {
-      if (entry.body.isSleeping()) continue;
+    for (let i = 0; i < this.orderedKeys.length; i++) {
+      const entry = this.layers.get(this.orderedKeys[i]);
+      if (!entry || entry.body.isSleeping()) continue;
+
       const curVy = entry.body.linvel().y;
       const deltaVy = curVy - entry.prevVy;
       // Sharp upward velocity change while falling -> impact! Trigger juicy squash-and-stretch!
-      if (entry.prevVy < -1.05 && deltaVy > 0.95) {
+      if (entry.prevVy < -0.95 && deltaVy > 0.85) {
         const params = getLayerPhysicsParams(entry.kind);
-        const impactStrength = Math.min(1.0, Math.abs(entry.prevVy) / 6.2);
-        const newAmp = params.squishGain * (0.45 + impactStrength * 0.55);
+        const impactStrength = Math.min(1.0, Math.abs(entry.prevVy) / 5.4);
+        const newAmp = params.squishGain * (0.48 + impactStrength * 0.52);
         if (newAmp > entry.squishAmp * 0.7) {
           entry.squishAmp = newAmp;
           entry.squishTime = 0;
         }
-        // Heavy patty or top bun impact sends a satisfying cushion squish into the toasted bottom bun!
+        // Sympathetic cushion squish ripple into lower patties & toasted bottom bun!
         if (entry.kind === 'patty' || entry.kind === 'top_bun') {
-          this.bottomBunSquishAmp = Math.max(this.bottomBunSquishAmp, 0.12 * impactStrength);
+          this.bottomBunSquishAmp = Math.max(this.bottomBunSquishAmp, 0.13 * impactStrength);
           this.bottomBunSquishTime = 0;
+          for (let j = 0; j < i; j++) {
+            const below = this.layers.get(this.orderedKeys[j]);
+            if (below && below.kind === 'patty') {
+              const rippleAmp = 0.15 * impactStrength * Math.pow(0.75, i - 1 - j);
+              if (rippleAmp > below.squishAmp * 0.7) {
+                below.squishAmp = rippleAmp;
+                below.squishTime = 0;
+              }
+            }
+          }
         }
       }
     }
@@ -430,8 +502,8 @@ export class BurgerPhysicsWorld {
     const t = this.bottomBunSquishTime;
     const wave = Math.sin(t * 24) * Math.exp(-t * 7.5) * this.bottomBunSquishAmp;
     return {
-      scaleY: Math.max(0.75, 1 - wave),
-      scaleXZ: 1 + wave * 0.42,
+      scaleY: Math.max(0.82, 1 - wave),
+      scaleXZ: 1 + wave * 0.38,
     };
   }
 
@@ -448,8 +520,8 @@ export class BurgerPhysicsWorld {
       if (entry.squishAmp > 0.002) {
         const t = entry.squishTime;
         const wave = Math.sin(t * 26) * Math.exp(-t * 7.2) * entry.squishAmp;
-        scaleY = Math.max(0.68, 1 - wave);
-        scaleXZ = 1 + wave * 0.45;
+        scaleY = Math.max(0.72, 1 - wave);
+        scaleXZ = 1 + wave * 0.42;
       }
 
       out.push({

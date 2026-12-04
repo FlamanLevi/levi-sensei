@@ -412,3 +412,37 @@ export function executeDirectionCommand(
     hitEdge,
   };
 }
+
+/**
+ * Compacts a list of 1-tap commands into natural MEXT English steps:
+ * e.g. [TURN_LEFT (0), GO_STRAIGHT (2)] -> [TURN_LEFT (2)] ("Turn left and go straight for two blocks."),
+ * and [GO_STRAIGHT (1), GO_STRAIGHT (1)] -> [GO_STRAIGHT (2)] (up to 4 blocks).
+ */
+export function compactDirectionQueue(
+  commands: MextDirectionCommand[]
+): MextDirectionCommand[] {
+  const out: MextDirectionCommand[] = [];
+  for (const cmd of commands) {
+    const prev = out[out.length - 1];
+    if (
+      prev &&
+      cmd.kind === 'GO_STRAIGHT' &&
+      (prev.kind === 'GO_STRAIGHT' ||
+        prev.kind === 'TURN_LEFT' ||
+        prev.kind === 'TURN_RIGHT' ||
+        prev.kind === 'TURN_AROUND')
+    ) {
+      const prevBlocks = prev.blocks ?? (prev.kind === 'GO_STRAIGHT' ? 1 : 0);
+      const addBlocks = cmd.blocks ?? 1;
+      if (prevBlocks + addBlocks <= 4) {
+        out[out.length - 1] = {
+          ...prev,
+          blocks: (prevBlocks + addBlocks) as 0 | 1 | 2 | 3 | 4,
+        };
+        continue;
+      }
+    }
+    out.push({ ...cmd });
+  }
+  return out;
+}

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clampToWalkableCorridor,
+  compactDirectionQueue,
   executeDirectionCommand,
   formatMextCommand,
   turnHeadingLeft,
@@ -118,5 +119,23 @@ test('formatMextCommand generates Azure-compatible MEXT English phrases', () => 
   assert.equal(
     formatMextCommand({ kind: 'ARRIVE', side: 'right' }).textEn,
     'You can see it on your right.'
+  );
+});
+
+test('compactDirectionQueue merges 1-tap turns and straight blocks into natural MEXT steps', () => {
+  const merged = compactDirectionQueue([
+    { kind: 'GO_STRAIGHT', blocks: 1 },
+    { kind: 'GO_STRAIGHT', blocks: 1 },
+    { kind: 'TURN_LEFT', blocks: 0 },
+    { kind: 'GO_STRAIGHT', blocks: 2 },
+    { kind: 'ARRIVE', side: 'right' },
+  ]);
+  assert.equal(merged.length, 3);
+  assert.deepEqual(merged[0], { kind: 'GO_STRAIGHT', blocks: 2 });
+  assert.deepEqual(merged[1], { kind: 'TURN_LEFT', blocks: 2 });
+  assert.deepEqual(merged[2], { kind: 'ARRIVE', side: 'right' });
+  assert.equal(
+    formatMextCommand(merged[1]).textEn,
+    'Turn left and go straight for two blocks.'
   );
 });

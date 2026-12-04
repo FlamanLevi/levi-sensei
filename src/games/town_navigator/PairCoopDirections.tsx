@@ -41,8 +41,8 @@ import {
   turnHeadingLeft,
   turnHeadingRight,
   type MextDirectionCommand,
-  type MextCommandKind,
 } from './roadMovement';
+import { DirectionTapPad } from './DirectionTapPad';
 import { usePairRoom, type PairCommMode, type PairRadioMessage } from './multiplayer/usePairRoom';
 
 interface PairCoopDirectionsProps {
@@ -162,10 +162,7 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
   const [showJapanese, setShowJapanese] = useState<boolean>(true);
   const [respawnTrigger, setRespawnTrigger] = useState<number>(0);
 
-  // Guide command builder state (CHIPS mode)
-  const [selectedKind, setSelectedKind] = useState<MextCommandKind>('GO_STRAIGHT');
-  const [selectedBlocks, setSelectedBlocks] = useState<0 | 1 | 2 | 3 | 4>(1);
-  const [selectedSide, setSelectedSide] = useState<'left' | 'right'>('left');
+  // Guide 1-tap radio send lock (CHIPS mode)
   const [sendingChip, setSendingChip] = useState<boolean>(false);
 
   // Traveler local driving state
@@ -457,31 +454,17 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
     }
   };
 
-  // Guide MEXT chip builder preview
-  const activeCommand = useMemo<MextDirectionCommand>(() => {
-    if (selectedKind === 'GO_STRAIGHT') {
-      return { kind: 'GO_STRAIGHT', blocks: Math.max(1, selectedBlocks) as 1 | 2 | 3 | 4 };
-    }
-    if (selectedKind === 'TURN_LEFT') {
-      return { kind: 'TURN_LEFT', blocksAfter: selectedBlocks };
-    }
-    if (selectedKind === 'TURN_RIGHT') {
-      return { kind: 'TURN_RIGHT', blocksAfter: selectedBlocks };
-    }
-    return { kind: 'ARRIVE', side: selectedSide };
-  }, [selectedKind, selectedBlocks, selectedSide]);
-
-  const formattedPreview = useMemo(() => formatMextCommand(activeCommand), [activeCommand]);
-
-  const handleSendRadioChip = async () => {
+  // 1-Tap instant radio send to Traveler's iPad
+  const handleSendRadioCommand = async (cmd: MextDirectionCommand) => {
     if (!isPlaying || myRole !== 'GUIDE' || sendingChip) return;
+    const fmt = formatMextCommand(cmd);
     setSendingChip(true);
     try {
       await pair.sendRadioDirection({
-        textEn: formattedPreview.textEn,
-        textJa: formattedPreview.textJa,
-        voiceStepsEn: formattedPreview.voiceStepsEn,
-        kind: activeCommand.kind,
+        textEn: fmt.textEn,
+        textJa: fmt.textJa,
+        voiceStepsEn: fmt.voiceStepsEn,
+        kind: cmd.kind,
       });
       soundEffects.playTick();
     } finally {
@@ -1389,106 +1372,14 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
 
               {room.commMode === 'CHIPS' ? (
                 <>
-                  {/* MEXT Direction Chip Builder */}
-                  <div className="space-y-2 shrink-0">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {(
-                        [
-                          { kind: 'GO_STRAIGHT', label: 'Go straight', icon: ArrowUp },
-                          { kind: 'TURN_LEFT', label: 'Turn left', icon: CornerUpLeft },
-                          { kind: 'TURN_RIGHT', label: 'Turn right', icon: CornerUpRight },
-                          { kind: 'ARRIVE', label: 'You can see it...', icon: CheckCircle2 },
-                        ] as const
-                      ).map((opt) => {
-                        const Icon = opt.icon;
-                        const active = selectedKind === opt.kind;
-                        return (
-                          <button
-                            key={opt.kind}
-                            onClick={() => {
-                              setSelectedKind(opt.kind);
-                              if (opt.kind === 'GO_STRAIGHT' && selectedBlocks === 0) {
-                                setSelectedBlocks(1);
-                              }
-                            }}
-                            className={`px-2.5 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 border-2 transition ${
-                              active
-                                ? 'bg-emerald-600 text-white border-emerald-500 shadow'
-                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4 shrink-0" />
-                            <span className="truncate">{opt.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Modifier row */}
-                    {selectedKind === 'ARRIVE' ? (
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {(['left', 'right'] as const).map((side) => (
-                          <button
-                            key={side}
-                            onClick={() => setSelectedSide(side)}
-                            className={`py-2 rounded-xl font-black text-xs border-2 transition ${
-                              selectedSide === side
-                                ? 'bg-sky-600 text-white border-sky-500 shadow'
-                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            {side === 'left' ? '← on your left' : 'on your right →'}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 shrink-0">
-                          {selectedKind === 'GO_STRAIGHT' ? 'Blocks:' : 'Then go:'}
-                        </span>
-                        <div className="grid grid-cols-5 gap-1 flex-1">
-                          {(selectedKind === 'GO_STRAIGHT'
-                            ? ([1, 2, 3, 4] as const)
-                            : ([0, 1, 2, 3, 4] as const)
-                          ).map((n) => (
-                            <button
-                              key={n}
-                              onClick={() => setSelectedBlocks(n)}
-                              className={`py-1.5 rounded-lg font-black text-xs border transition ${
-                                selectedBlocks === n
-                                  ? 'bg-indigo-600 text-white border-indigo-500'
-                                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                              }`}
-                            >
-                              {n === 0 ? 'Turn' : `${n}`}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Live Preview + Send to Partner */}
-                    <div className="rounded-2xl bg-slate-100 dark:bg-slate-800/80 p-2.5 border border-slate-200 dark:border-slate-700 space-y-2">
-                      <div>
-                        <p className="font-black text-sm text-slate-900 dark:text-white leading-snug">
-                          “{formattedPreview.textEn}”
-                        </p>
-                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                          {formattedPreview.textJa}
-                        </p>
-                      </div>
-                      <button
-                        onClick={handleSendRadioChip}
-                        disabled={sendingChip || !isPlaying}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow flex items-center justify-center gap-2 transition disabled:opacity-50"
-                      >
-                        <Send className="w-4 h-4" />
-                        <span>
-                          {lang === 'ja' ? 'パートナーに送る！' : 'Send Direction to Partner'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+                  {/* 1-Tap Instant Radio Direction Pad */}
+                  <DirectionTapPad
+                    onTapCommand={handleSendRadioCommand}
+                    disabled={sendingChip || !isPlaying}
+                    lang={lang}
+                    showJapanese={showJapanese}
+                    compact
+                  />
 
                   {/* Sent Radio Log */}
                   <div className="flex-1 min-h-0 flex flex-col">

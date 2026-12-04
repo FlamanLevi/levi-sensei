@@ -2,20 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   CheckCircle2,
   Compass,
   Eye,
-  Flag,
   HelpCircle,
   MessageCircle,
+  Play,
   RefreshCw,
-  RotateCcw,
-  Send,
-  Sparkles,
+  Trash2,
   Trophy,
   Undo2,
   Volume2,
+  Zap,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
@@ -25,15 +23,16 @@ import { generateTownLayout, PlacedBuilding } from './townGenerator';
 import { buildRaceRoundPlan } from './multiplayer/roundBuilder';
 import type { HostSecretRoundPlan, TownDifficulty } from './multiplayer/types';
 import { Town2DMap } from './Town2DMap';
-import { Town3DStage, GuideTravelerPose, Guide3DCameraStyle, TownViewMode } from './Town3DStage';
+import { Town3DStage, GuideTravelerPose, TownViewMode } from './Town3DStage';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import {
+  compactDirectionQueue,
   executeDirectionCommand,
   formatMextCommand,
-  MextCommandKind,
   MextDirectionCommand,
 } from './roadMovement';
 import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer';
+import { DirectionTapPad } from './DirectionTapPad';
 import type { Point2D } from './navigationLogic';
 
 interface SoloGiveDirectionsProps {
@@ -70,7 +69,7 @@ function speakBriefPhrase(text: string, isMuted: boolean): void {
 }
 
 export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
-  initialViewMode = '2D',
+  initialViewMode = '3D_ISO',
   initialSeed,
   onBackToHub,
 }) => {
@@ -90,10 +89,10 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   const [score, setScore] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
 
-  // Command builder selections
-  const [selectedKind, setSelectedKind] = useState<MextCommandKind>('GO_STRAIGHT');
-  const [selectedBlocks, setSelectedBlocks] = useState<0 | 1 | 2 | 3 | 4>(1);
-  const [selectedSide, setSelectedSide] = useState<'left' | 'right'>('left');
+  // Control mode: 'LIVE' = 1-tap instant (with tap-ahead!), 'ROUTE' = chain full directions then Go!
+  const [controlMode, setControlMode] = useState<'LIVE' | 'ROUTE'>('LIVE');
+  const [plannedRoute, setPlannedRoute] = useState<MextDirectionCommand[]>([]);
+  const [queuedCount, setQueuedCount] = useState<number>(0);
 
   const usedTargetsRef = useRef<Set<string>>(new Set());
   const roundVoiceRef = useRef<string | undefined>(undefined);
@@ -149,10 +148,23 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   });
 
   const animCancelRef = useRef<number>(0);
+  const isAnimatingRef = useRef<boolean>(false);
+  const missionStatusRef = useRef<'PLAYING' | 'SUCCESS'>('PLAYING');
+  const commandCountRef = useRef<number>(0);
+  const pendingQueueRef = useRef<MextDirectionCommand[]>([]);
+  const runningFullRouteRef = useRef<boolean>(false);
+
+  missionStatusRef.current = missionStatus;
 
   // Reset CPU tourist when mission changes
   useEffect(() => {
     cancelAnimationFrame(animCancelRef.current);
+    pendingQueueRef.current = [];
+    runningFullRouteRef.current = false;
+    isAnimatingRef.current = false;
+    commandCountRef.current = 0;
+    setQueuedCount(0);
+    setPlannedRoute([]);
     const startPose: GuideTravelerPose = {
       x: mission.spawnPos[0],
       z: mission.spawnPos[1],
@@ -165,8 +177,6 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
     setCommandLog([]);
     setIsAnimating(false);
     setMissionStatus('PLAYING');
-    setSelectedKind('GO_STRAIGHT');
-    setSelectedBlocks(1);
     roundVoiceRef.current = undefined;
     setTouristReply({
       textEn: `Excuse me. Where is the ${mission.targetNameEn.toLowerCase()}?`,
@@ -184,25 +194,11 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
 
   useEffect(() => () => stopDirectionVoice(), []);
 
-  // Build current command preview
-  const activeCommand: MextDirectionCommand = useMemo(() => {
-    if (selectedKind === 'ARRIVE') {
-      return { kind: 'ARRIVE', side: selectedSide };
-    }
-    if (selectedKind === 'GO_STRAIGHT') {
-      return { kind: 'GO_STRAIGHT', blocks: (selectedBlocks === 0 ? 1 : selectedBlocks) as 1 | 2 | 3 | 4 };
-    }
-    return { kind: selectedKind, blocks: selectedBlocks };
-  }, [selectedKind, selectedBlocks, selectedSide]);
-
-  const formattedPreview = useMemo(() => formatMextCommand(activeCommand), [activeCommand]);
-
   // Smoothly animate CPU traveler along road waypoints
   const animateWaypoints = useCallback(
     (waypoints: Point2D[], finalHeading: number, onComplete: () => void) => {
       cancelAnimationFrame(animCancelRef.current);
 
-      // Build cumulative segment lengths
       const segs: Array<{ a: Point2D; b: Point2D; len: number; yaw: number }> = [];
       let totalLen = 0;
       for (let i = 0; i < waypoints.length - 1; i++) {
@@ -215,15 +211,16 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
         }
       }
 
-      // Turn-in-place (no walking distance)
+      // Snappy turn-in-place (220ms)
       if (segs.length === 0 || totalLen < 0.2) {
         const startYaw = guidePoseRef.current.yaw;
         let diff = finalHeading - startYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        const turnDuration = 320;
+        const turnDuration = 220;
         const startTime = performance.now();
 
+        isAnimatingRef.current = true;
         setIsAnimating(true);
         const tickTurn = (now: number) => {
           const t = Math.min(1, (now - startTime) / turnDuration);
@@ -242,6 +239,7 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
             const settled = { ...next, yaw: finalHeading, isMoving: false };
             guidePoseRef.current = settled;
             setCpuPose(settled);
+            isAnimatingRef.current = false;
             setIsAnimating(false);
             onComplete();
           }
@@ -250,9 +248,10 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
         return;
       }
 
-      const speedMps = 22.0; // Brisk classroom pace (~1.35s per 30m block)
+      const speedMps = 25.0; // Crisp classroom pace (~1.2s per 30m block)
       const durationMs = (totalLen / speedMps) * 1000;
       const startTime = performance.now();
+      isAnimatingRef.current = true;
       setIsAnimating(true);
 
       const tickWalk = (now: number) => {
@@ -302,6 +301,7 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
           };
           guidePoseRef.current = settled;
           setCpuPose(settled);
+          isAnimatingRef.current = false;
           setIsAnimating(false);
           onComplete();
         }
@@ -312,84 +312,103 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
     []
   );
 
-  // Execute the student's constructed MEXT direction!
-  const handleSendDirection = () => {
-    if (!targetBuilding || isAnimating || missionStatus !== 'PLAYING') return;
-
-    const { textEn, textJa, voiceStepsEn } = formattedPreview;
-
-    // Speak the student's exact English direction (uses Azure Neural voice when clip exists!)
-    if (!isMuted) {
-      if (voiceStepsEn.length > 0) {
-        speakDirectionSuite({
-          stepsEn: voiceStepsEn,
-          isMuted,
-          voiceId: roundVoiceRef.current,
-        }).then((v) => {
-          if (v) roundVoiceRef.current = v;
-        });
-      } else {
-        speakBriefPhrase(textEn, isMuted);
+  // Execute a single command and automatically drain any queued tap-ahead / full-route commands!
+  const runCommandStep = useCallback(
+    (cmd: MextDirectionCommand, skipVoice = false) => {
+      if (!targetBuilding || missionStatusRef.current !== 'PLAYING') {
+        pendingQueueRef.current = [];
+        setQueuedCount(0);
+        runningFullRouteRef.current = false;
+        return;
       }
-    }
 
-    const result = executeDirectionCommand(
-      {
-        x: guidePoseRef.current.x,
-        z: guidePoseRef.current.z,
-        heading: guidePoseRef.current.yaw,
-      },
-      activeCommand,
-      layout.buildingsList,
-      targetBuilding
-    );
+      const { textEn, textJa, voiceStepsEn } = formatMextCommand(cmd);
 
-    const entryId = Date.now();
-    animateWaypoints(result.waypoints, result.endPose.heading, () => {
-      if (activeCommand.kind === 'ARRIVE') {
-        if (result.arrivedSuccess) {
-          soundEffects.playCorrect();
-          const stepsUsed = commandLog.length + 1;
-          const efficiencyBonus = stepsUsed <= mission.stepsEn.length + 1 ? 100 : 0;
-          setScore((s) => s + 200 + efficiencyBonus);
-          setStreak((st) => st + 1);
-          setMissionStatus('SUCCESS');
-          setTouristReply({
-            textEn: `Thank you! I found the ${mission.targetNameEn.toLowerCase()}!`,
-            textJa: `ありがとう！${mission.targetNameJa}に着いたよ！`,
-            building: targetBuilding,
-            tone: 'SUCCESS',
+      if (!skipVoice && !isMuted) {
+        if (voiceStepsEn.length > 0) {
+          speakDirectionSuite({
+            stepsEn: voiceStepsEn,
+            isMuted,
+            voiceId: roundVoiceRef.current,
+          }).then((v) => {
+            if (v) roundVoiceRef.current = v;
           });
-          setCommandLog((prev) => [
-            ...prev,
-            { id: entryId, textEn, textJa, replyEn: 'Thank you!', isSuccess: true },
-          ]);
         } else {
-          soundEffects.playIncorrect();
-          setStreak(0);
-          let replyEn = `Hmm, I don't see the ${mission.targetNameEn.toLowerCase()} there!`;
-          let replyJa = `うーん、そこに${mission.targetNameJa}は見えないよ！`;
-
-          if (result.targetOnOppositeSide) {
-            const other = activeCommand.side === 'left' ? 'right' : 'left';
-            const otherJa = other === 'left' ? '左' : '右';
-            replyEn = `Wait! Is it on my ${other}? Look closely!`;
-            replyJa = `あれ？もしかして${otherJa}側じゃないかな？`;
-          } else if (result.spottedBuilding) {
-            replyEn = `That's the ${result.spottedBuilding.nameEn.toLowerCase()}! I want the ${mission.targetNameEn.toLowerCase()}.`;
-            replyJa = `そこは${result.spottedBuilding.nameJa}だよ！${mission.targetNameJa}に行きたいんだ。`;
-          }
-
-          setTouristReply({
-            textEn: replyEn,
-            textJa: replyJa,
-            building: result.spottedBuilding,
-            tone: 'HINT',
-          });
-          setCommandLog((prev) => [...prev, { id: entryId, textEn, textJa, replyEn }]);
+          speakBriefPhrase(textEn, isMuted);
         }
-      } else {
+      }
+
+      const result = executeDirectionCommand(
+        {
+          x: guidePoseRef.current.x,
+          z: guidePoseRef.current.z,
+          heading: guidePoseRef.current.yaw,
+        },
+        cmd,
+        layout.buildingsList,
+        targetBuilding
+      );
+
+      const entryId = Date.now() + Math.floor(Math.random() * 1000);
+      commandCountRef.current += 1;
+
+      animateWaypoints(result.waypoints, result.endPose.heading, () => {
+        if (cmd.kind === 'ARRIVE') {
+          if (result.arrivedSuccess) {
+            pendingQueueRef.current = [];
+            setQueuedCount(0);
+            soundEffects.playCorrect();
+            const efficiencyBonus = commandCountRef.current <= mission.stepsEn.length + 2 ? 100 : 0;
+            const fullRouteBonus = runningFullRouteRef.current ? 50 : 0;
+            runningFullRouteRef.current = false;
+            setScore((s) => s + 200 + efficiencyBonus + fullRouteBonus);
+            setStreak((st) => st + 1);
+            setMissionStatus('SUCCESS');
+            setTouristReply({
+              textEn: `Thank you! I found the ${mission.targetNameEn.toLowerCase()}!`,
+              textJa: `ありがとう！${mission.targetNameJa}に着いたよ！`,
+              building: targetBuilding,
+              tone: 'SUCCESS',
+            });
+            setCommandLog((prev) => [
+              ...prev,
+              { id: entryId, textEn, textJa, replyEn: 'Thank you!', isSuccess: true },
+            ]);
+            return;
+          } else {
+            pendingQueueRef.current = [];
+            setQueuedCount(0);
+            runningFullRouteRef.current = false;
+            soundEffects.playIncorrect();
+            setStreak(0);
+            let replyEn = `Hmm, I don't see the ${mission.targetNameEn.toLowerCase()} there!`;
+            let replyJa = `うーん、そこに${mission.targetNameJa}は見えないよ！`;
+
+            if (result.targetOnOppositeSide) {
+              const other = cmd.side === 'left' ? 'right' : 'left';
+              const otherJa = other === 'left' ? '左' : '右';
+              replyEn = `Wait! Is it on my ${other}? Look closely!`;
+              replyJa = `あれ？もしかして${otherJa}側じゃないかな？`;
+            } else if (result.spottedBuilding) {
+              replyEn = `That's the ${result.spottedBuilding.nameEn.toLowerCase()}! I want the ${mission.targetNameEn.toLowerCase()}.`;
+              replyJa = `そこは${result.spottedBuilding.nameJa}だよ！${mission.targetNameJa}に行きたいんだ。`;
+            }
+
+            setTouristReply({
+              textEn: replyEn,
+              textJa: replyJa,
+              building: result.spottedBuilding,
+              tone: 'HINT',
+            });
+            setCommandLog((prev) => [...prev, { id: entryId, textEn, textJa, replyEn }]);
+            return;
+          }
+        }
+
         if (result.hitEdge) {
+          pendingQueueRef.current = [];
+          setQueuedCount(0);
+          runningFullRouteRef.current = false;
           soundEffects.playIncorrect();
           const replyEn = 'Oops! I reached the edge of town. Which way now?';
           setTouristReply({
@@ -398,20 +417,123 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
             tone: 'HINT',
           });
           setCommandLog((prev) => [...prev, { id: entryId, textEn, textJa, replyEn }]);
+          return;
+        }
+
+        setCommandLog((prev) => [...prev, { id: entryId, textEn, textJa }]);
+
+        // Drain next queued command automatically (tap-ahead in LIVE mode or next step in FULL ROUTE!)
+        const nextCmd = pendingQueueRef.current.shift();
+        setQueuedCount(pendingQueueRef.current.length);
+        if (nextCmd) {
+          runCommandStep(nextCmd, runningFullRouteRef.current);
         } else {
+          runningFullRouteRef.current = false;
           setTouristReply({
             textEn: `Okay! Now what? Where is the ${mission.targetNameEn.toLowerCase()}?`,
             textJa: `オッケー！次はどうすればいい？`,
             tone: 'ASK',
           });
-          setCommandLog((prev) => [...prev, { id: entryId, textEn, textJa }]);
         }
+      });
+    },
+    [targetBuilding, isMuted, layout.buildingsList, animateWaypoints, mission]
+  );
+
+  // Unified 1-tap handler for DirectionTapPad
+  const handlePadTap = useCallback(
+    (cmd: MextDirectionCommand) => {
+      if (missionStatus !== 'PLAYING') return;
+      soundEffects.playTick();
+
+      if (controlMode === 'ROUTE') {
+        if (isAnimatingRef.current) return;
+        setPlannedRoute((prev) => compactDirectionQueue([...prev, cmd]));
+        return;
       }
-    });
-  };
+
+      // LIVE 1-tap mode: run immediately, or buffer smoothly if currently walking/turning!
+      if (!isAnimatingRef.current) {
+        runningFullRouteRef.current = false;
+        runCommandStep(cmd, false);
+      } else if (pendingQueueRef.current.length < 6) {
+        pendingQueueRef.current.push(cmd);
+        setQueuedCount(pendingQueueRef.current.length);
+      }
+    },
+    [missionStatus, controlMode, runCommandStep]
+  );
+
+  // Execute the entire chained Full Route in one continuous voice + walk!
+  const handleRunFullRoute = useCallback(() => {
+    if (missionStatus !== 'PLAYING' || isAnimatingRef.current || plannedRoute.length === 0) return;
+    const steps = [...plannedRoute];
+    setPlannedRoute([]);
+
+    // Speak the full natural MEXT script with Azure Neural voice!
+    if (!isMuted) {
+      const allVoiceSteps = steps.flatMap((s) => formatMextCommand(s).voiceStepsEn);
+      if (allVoiceSteps.length > 0) {
+        speakDirectionSuite({
+          stepsEn: allVoiceSteps,
+          isMuted,
+          voiceId: roundVoiceRef.current,
+        }).then((v) => {
+          if (v) roundVoiceRef.current = v;
+        });
+      }
+    }
+
+    const [first, ...rest] = steps;
+    runningFullRouteRef.current = true;
+    pendingQueueRef.current = rest;
+    setQueuedCount(rest.length);
+    runCommandStep(first, true);
+  }, [missionStatus, plannedRoute, isMuted, runCommandStep]);
+
+  // Helpful keyboard shortcuts (1-4, WASD/Arrows, Enter for Full Route, Backspace to undo)
+  useEffect(() => {
+    if (missionStatus !== 'PLAYING') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '1' || e.key === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        handlePadTap({ kind: 'GO_STRAIGHT', blocks: 1 });
+      } else if (e.key === '2') {
+        handlePadTap({ kind: 'GO_STRAIGHT', blocks: 2 });
+      } else if (e.key === '3') {
+        handlePadTap({ kind: 'GO_STRAIGHT', blocks: 3 });
+      } else if (e.key === '4') {
+        handlePadTap({ kind: 'GO_STRAIGHT', blocks: 4 });
+      } else if (e.key === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        handlePadTap({ kind: 'TURN_LEFT', blocks: 0 });
+      } else if (e.key === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        handlePadTap({ kind: 'TURN_RIGHT', blocks: 0 });
+      } else if (e.key === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        handlePadTap({ kind: 'TURN_AROUND', blocks: 0 });
+      } else if (e.key === 'Enter' && controlMode === 'ROUTE') {
+        e.preventDefault();
+        handleRunFullRoute();
+      } else if (e.key === 'Backspace' && controlMode === 'ROUTE') {
+        setPlannedRoute((prev) => prev.slice(0, -1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [missionStatus, controlMode, handlePadTap, handleRunFullRoute]);
 
   const handleResetTourist = () => {
     cancelAnimationFrame(animCancelRef.current);
+    stopDirectionVoice();
+    pendingQueueRef.current = [];
+    runningFullRouteRef.current = false;
+    isAnimatingRef.current = false;
+    commandCountRef.current = 0;
+    setQueuedCount(0);
+    setPlannedRoute([]);
     const startPose: GuideTravelerPose = {
       x: mission.spawnPos[0],
       z: mission.spawnPos[1],
@@ -687,170 +809,180 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
             </button>
           </div>
 
-          {/* Step 1: Choose Action */}
-          <div className="shrink-0 space-y-1.5">
-            <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              1. {lang === 'ja' ? '動きをえらぶ' : 'Choose Direction'}
-            </p>
-            <div className="grid grid-cols-5 gap-1.5">
-              {(
-                [
-                  { kind: 'GO_STRAIGHT', label: 'Straight', icon: ArrowUp, color: 'bg-emerald-600' },
-                  { kind: 'TURN_LEFT', label: 'Left', icon: ArrowLeft, color: 'bg-sky-600' },
-                  { kind: 'TURN_RIGHT', label: 'Right', icon: ArrowRight, color: 'bg-orange-600' },
-                  { kind: 'TURN_AROUND', label: 'U-Turn', icon: RotateCcw, color: 'bg-purple-600' },
-                  { kind: 'ARRIVE', label: 'See It!', icon: Flag, color: 'bg-rose-600' },
-                ] as const
-              ).map(({ kind, label, icon: Icon, color }) => (
-                <button
-                  key={kind}
-                  disabled={missionStatus !== 'PLAYING'}
-                  onClick={() => {
-                    setSelectedKind(kind);
-                    if (kind === 'GO_STRAIGHT' && selectedBlocks === 0) setSelectedBlocks(1);
-                  }}
-                  className={`py-2 px-1 rounded-xl font-black text-[11px] flex flex-col items-center justify-center gap-1 border transition ${
-                    selectedKind === kind
-                      ? `${color} text-white border-transparent shadow-md scale-[1.02]`
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Step 2: Choose Distance or Left/Right Side */}
-          <div className="shrink-0 space-y-1.5">
-            <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              2.{' '}
-              {selectedKind === 'ARRIVE'
-                ? lang === 'ja'
-                  ? 'どちら側に見える？'
-                  : 'Which side is it on?'
-                : lang === 'ja'
-                ? '何ブロック進む？'
-                : 'How many blocks?'}
-            </p>
-            {selectedKind === 'ARRIVE' ? (
-              <div className="grid grid-cols-2 gap-2">
-                {(['left', 'right'] as const).map((side) => (
-                  <button
-                    key={side}
-                    disabled={missionStatus !== 'PLAYING'}
-                    onClick={() => setSelectedSide(side)}
-                    className={`py-2.5 rounded-xl font-black text-sm border transition flex items-center justify-center gap-1.5 ${
-                      selectedSide === side
-                        ? side === 'left'
-                          ? 'bg-sky-600 text-white border-sky-500 shadow-md'
-                          : 'bg-orange-600 text-white border-orange-500 shadow-md'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {side === 'left' ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-                    <span>on your {side}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div
-                className={`grid gap-1.5 ${
-                  selectedKind === 'GO_STRAIGHT' ? 'grid-cols-4' : 'grid-cols-4'
-                }`}
-              >
-                {(selectedKind === 'GO_STRAIGHT'
-                  ? ([1, 2, 3, 4] as const)
-                  : ([0, 1, 2, 3] as const)
-                ).map((n) => (
-                  <button
-                    key={n}
-                    disabled={missionStatus !== 'PLAYING'}
-                    onClick={() => setSelectedBlocks(n)}
-                    className={`py-2 rounded-xl font-black text-xs border transition ${
-                      selectedBlocks === n
-                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {n === 0 ? 'Turn only' : n === 1 ? '1 block' : `${n} blocks`}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Live Sentence Preview + Guide Button */}
-          <div className="rounded-2xl bg-slate-900 dark:bg-slate-950 text-white p-3 border border-slate-700 space-y-2 shrink-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-black uppercase tracking-wider text-sky-400">
-                  YOUR ENGLISH DIRECTION:
-                </p>
-                <p className="font-black text-base leading-snug text-amber-300">
-                  “{formattedPreview.textEn}”
-                </p>
-                {showJapanese && (
-                  <p className="text-xs text-slate-300 font-bold mt-0.5">
-                    {formattedPreview.textJa}
-                  </p>
-                )}
-              </div>
-            </div>
-
+          {/* Control Mode Toggle: 1-Tap Live vs Full Route */}
+          <div className="grid grid-cols-2 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 shrink-0">
             <button
-              onClick={handleSendDirection}
-              disabled={isAnimating || missionStatus !== 'PLAYING'}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg transition"
+              type="button"
+              onClick={() => {
+                setControlMode('LIVE');
+                setPlannedRoute([]);
+              }}
+              className={`py-1.5 px-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                controlMode === 'LIVE'
+                  ? 'bg-emerald-600 text-white shadow'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
             >
-              <Send className="w-4 h-4" />
-              <span>
-                {isAnimating
-                  ? lang === 'ja'
-                    ? '移動中…'
-                    : 'Walking…'
-                  : lang === 'ja'
-                  ? '英語で案内する！(Speak & Guide)'
-                  : 'Speak & Guide Tourist!'}
-              </span>
+              <Zap className="w-3.5 h-3.5" />
+              <span>{lang === 'ja' ? '1タップ即案内' : '1-Tap Live'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setControlMode('ROUTE')}
+              className={`py-1.5 px-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                controlMode === 'ROUTE'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>{lang === 'ja' ? 'まとめて案内 (+50)' : 'Full Route (+50)'}</span>
             </button>
           </div>
 
-          {/* Compact History Log */}
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
-            {commandLog.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-center text-xs font-bold text-slate-400 px-4">
-                <Compass className="w-4 h-4 mr-1.5 shrink-0" />
-                {lang === 'ja'
-                  ? '上のボタンで道案内を組み立てて、観光客をゴールへ導こう！'
-                  : 'Build a direction above and watch the tourist follow your exact words!'}
-              </div>
-            ) : (
-              commandLog.map((entry, idx) => (
-                <div
-                  key={entry.id}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs border flex items-center gap-2 ${
-                    entry.isSuccess
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400'
-                      : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-black text-[10px] flex items-center justify-center shrink-0">
-                    {entry.isSuccess ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-black truncate">{entry.textEn}</p>
-                    {entry.replyEn && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        ↳ {entry.replyEn}
-                      </p>
-                    )}
+          {/* 9-Button 1-Tap Direction Pad */}
+          <DirectionTapPad
+            onTapCommand={handlePadTap}
+            disabled={missionStatus !== 'PLAYING' || (controlMode === 'ROUTE' && isAnimating)}
+            lang={lang}
+            showJapanese={showJapanese}
+            compact={controlMode === 'ROUTE'}
+          />
+
+          {/* Full Route Queue Builder OR Live History Log */}
+          {controlMode === 'ROUTE' ? (
+            <div className="flex-1 min-h-0 flex flex-col rounded-2xl bg-slate-900 dark:bg-slate-950 text-white p-3 border border-slate-700 gap-2 overflow-hidden">
+              <div className="flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-black uppercase tracking-wider text-sky-400">
+                  {lang === 'ja'
+                    ? `ルート予定 (${plannedRoute.length}ステップ)`
+                    : `PLANNED ROUTE (${plannedRoute.length})`}
+                </span>
+                {plannedRoute.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPlannedRoute((prev) => prev.slice(0, -1))}
+                      disabled={isAnimating}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-[11px] flex items-center gap-1"
+                    >
+                      <Undo2 className="w-3 h-3" />
+                      {lang === 'ja' ? '1つ戻す' : 'Undo'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPlannedRoute([])}
+                      disabled={isAnimating}
+                      className="p-1 rounded-lg bg-slate-800 hover:bg-rose-900 text-slate-300 hover:text-white"
+                      title="Clear"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </div>
-              ))
-            )}
-          </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+                {plannedRoute.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-center text-xs font-bold text-slate-400 px-3">
+                    {lang === 'ja'
+                      ? '上のボタンを順番にタップして、道案内をまとめて作ろう！(曲がる＋まっすぐは自動で1文になります)'
+                      : 'Tap directions above in order! Turns + straight blocks auto-merge into natural English.'}
+                  </div>
+                ) : (
+                  plannedRoute.map((cmd, idx) => {
+                    const fmt = formatMextCommand(cmd);
+                    return (
+                      <div
+                        key={idx}
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 flex items-start gap-2 text-xs"
+                      >
+                        <span className="w-5 h-5 rounded-full bg-indigo-500 text-white font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-black text-amber-300 leading-snug">{fmt.textEn}</p>
+                          {showJapanese && (
+                            <p className="text-[10px] text-slate-400 font-semibold">{fmt.textJa}</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRunFullRoute}
+                disabled={isAnimating || plannedRoute.length === 0 || missionStatus !== 'PLAYING'}
+                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-45 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg transition shrink-0 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>
+                  {isAnimating
+                    ? lang === 'ja'
+                      ? '案内中…'
+                      : 'Guiding…'
+                    : lang === 'ja'
+                    ? 'まとめて英語で案内する！'
+                    : 'Speak & Guide Full Route!'}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between mb-1 shrink-0">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                  {lang === 'ja' ? 'あなたの道案内' : 'YOUR DIRECTIONS'}
+                </span>
+                {queuedCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black text-[10px]">
+                    +{queuedCount} queued
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+                {commandLog.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-center text-xs font-bold text-slate-400 px-4">
+                    <Compass className="w-4 h-4 mr-1.5 shrink-0" />
+                    {lang === 'ja'
+                      ? '上のボタンを1タップすると、すぐ英語で案内して観光客が歩きます！'
+                      : 'Tap any button above — the tourist immediately obeys your English!'}
+                  </div>
+                ) : (
+                  [...commandLog].reverse().map((entry, revIdx) => (
+                    <div
+                      key={entry.id}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs border flex items-center gap-2 ${
+                        entry.isSuccess
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400'
+                          : revIdx === 0
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
+                          : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-black text-[10px] flex items-center justify-center shrink-0">
+                        {entry.isSuccess ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : (
+                          commandLog.length - revIdx
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-black truncate">{entry.textEn}</p>
+                        {entry.replyEn && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            ↳ {entry.replyEn}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </aside>
       </main>
     </div>

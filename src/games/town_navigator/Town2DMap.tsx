@@ -37,8 +37,8 @@ interface Town2DMapProps {
   className?: string;
 }
 
-const WORLD_MIN = -73;
-const WORLD_SPAN = 146;
+const WORLD_MIN = -78;
+const WORLD_SPAN = 156;
 
 const TIER_COLORS: Record<number, { fill: string; stroke: string; badge: string }> = {
   3: { fill: '#fef3c7', stroke: '#d97706', badge: '#b45309' },
@@ -162,6 +162,58 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
             height={WORLD_SPAN + 40}
             className="fill-emerald-100 dark:fill-slate-900"
           />
+
+          {/* Full Perimeter Japanese Double-Track Railway Loop (classic checkered map line!) */}
+          <g pointerEvents="none">
+            {/* Ballast bed */}
+            <rect
+              x={-74.2}
+              y={-74.2}
+              width={148.4}
+              height={148.4}
+              rx={10}
+              fill="none"
+              className="stroke-stone-400/70 dark:stroke-stone-700/80"
+              strokeWidth={5.2}
+            />
+            {/* Dark base rail stroke */}
+            <rect
+              x={-74.2}
+              y={-74.2}
+              width={148.4}
+              height={148.4}
+              rx={10}
+              fill="none"
+              className="stroke-slate-800 dark:stroke-slate-300"
+              strokeWidth={2.0}
+            />
+            {/* Classic white alternating dashes (Japanese map railway symbol) */}
+            <rect
+              x={-74.2}
+              y={-74.2}
+              width={148.4}
+              height={148.4}
+              rx={10}
+              fill="none"
+              className="stroke-white dark:stroke-slate-900"
+              strokeWidth={1.3}
+              strokeDasharray="3.2 3.2"
+            />
+
+            {/* 20 Fumikiri Crossing Markers (X) at every road exit */}
+            {ROAD_COORDS.flatMap((rc) => [
+              { key: `fx-n-${rc}`, x: rc, z: -70.4 },
+              { key: `fx-s-${rc}`, x: rc, z: 70.4 },
+              { key: `fx-w-${rc}`, x: -70.4, z: rc },
+              { key: `fx-e-${rc}`, x: 70.4, z: rc },
+            ]).map((pt) => (
+              <g key={pt.key} transform={`translate(${pt.x}, ${pt.z})`}>
+                <circle r={1.8} className="fill-amber-400 stroke-slate-900" strokeWidth={0.35} />
+                <line x1={-0.9} y1={-0.9} x2={0.9} y2={0.9} stroke="#0f172a" strokeWidth={0.55} />
+                <line x1={0.9} y1={-0.9} x2={-0.9} y2={0.9} stroke="#0f172a" strokeWidth={0.55} />
+              </g>
+            ))}
+          </g>
 
           {/* Subtle Superblock Sidewalk Pads (16 blocks between roads) */}
           {[-48, -18, 18, 48].map((bx) =>

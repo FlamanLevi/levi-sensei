@@ -4,6 +4,8 @@ import { createClassroomRenderer } from '../../utils/classroom3d';
 import { generateRandomTown, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
 import { clampToWalkableCorridor } from './roadMovement';
+import { createPerimeterRailwayController } from './perimeterRailway';
+import { soundEffects } from '@/services/soundEffects';
 import type { TownCameraMode, TownReplayRecording, TownReplayFrame } from './multiplayer/types';
 
 export type Town3DStageMode = 'STUDENT_DRIVE' | 'HOST_BROADCAST' | 'HOST_REPLAY' | 'GUIDE_FOLLOW';
@@ -253,6 +255,12 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     });
     scene.add(town.buildingsGroup);
 
+    // Full perimeter double-track railway loop + 20 fumikiri crossings + 2+2 animated commuter trains
+    const perimeterRailway = createPerimeterRailwayController(town.buildingsList, {
+      lowPower: isLowPower,
+    });
+    scene.add(perimeterRailway.group);
+
     // Detailed articulated student avatar (used for local player in STUDENT_DRIVE & Gold winner in HOST_REPLAY)
     const detailedAvatar = buildPlayerAvatar();
     detailedAvatar.group.scale.set(1.25, 1.25, 1.25);
@@ -355,6 +363,19 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       }
 
       const activeMode = modeRef.current;
+
+      // Advance perimeter double-track commuter trains, flashing fumikiri lamps & spatial bell
+      const listenerPos =
+        activeMode === 'STUDENT_DRIVE'
+          ? localPoseRef.current
+          : activeMode === 'GUIDE_FOLLOW' && guidePoseRef?.current
+          ? guidePoseRef.current
+          : camera.position;
+      const allowCrossingBell =
+        !soundEffects.isMuted() &&
+        !soundEffects.isQuietClassroomMode() &&
+        activeMode !== 'HOST_REPLAY';
+      perimeterRailway.update(now * 0.001, listenerPos.x, listenerPos.z, allowCrossingBell);
 
       if (activeMode === 'STUDENT_DRIVE') {
         detailedAvatar.group.visible = true;
@@ -831,6 +852,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      perimeterRailway.dispose();
       renderer.dispose();
     };
   }, [townSeed, schoolId, lowPower]);

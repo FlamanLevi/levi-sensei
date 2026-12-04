@@ -650,13 +650,49 @@ export function generateTownLayout(
   const colCoords = [2, 7, 13, 18];
   const rowCoords = [2, 7, 13, 18];
 
-  const placeQuadInBlock = (bx: number, bz: number, buildings: Array<Exclude<Tier2Model, 'BOULEVARD_13'>>) => {
+  const placeQuadInBlock = (
+    block: { colIdx: number; rowIdx: number; bx: number; bz: number },
+    buildings: Array<Exclude<Tier2Model, 'BOULEVARD_13'>>
+  ) => {
+    const { colIdx, rowIdx, bx, bz } = block;
     const quads = [
-      { cx: bx + 0.5, cz: bz + 0.5, rot: Math.PI },      // faces North road
-      { cx: bx + 2.5, cz: bz + 0.5, rot: Math.PI / 2 },  // faces East road
-      { cx: bx + 0.5, cz: bz + 2.5, rot: -Math.PI / 2 }, // faces West road
-      { cx: bx + 2.5, cz: bz + 2.5, rot: 0 },            // faces South road
+      { cx: bx + 0.5, cz: bz + 0.5, rot: Math.PI, isOuter: rowIdx === 0 || colIdx === 0 },      // NW (faces North road)
+      { cx: bx + 2.5, cz: bz + 0.5, rot: Math.PI / 2, isOuter: rowIdx === 0 || colIdx === 3 },  // NE (faces East road)
+      { cx: bx + 0.5, cz: bz + 2.5, rot: -Math.PI / 2, isOuter: rowIdx === 3 || colIdx === 0 }, // SW (faces West road)
+      { cx: bx + 2.5, cz: bz + 2.5, rot: 0, isOuter: rowIdx === 3 || colIdx === 3 },            // SE (faces South road)
     ];
+
+    // If STATION is in this district, anchor it onto a perimeter-facing quadrant facing the rail edge!
+    const hasStation = buildings.includes('STATION');
+    if (hasStation) {
+      const outerCandidates: Array<{ quadIdx: number; rot: number }> = [];
+      if (rowIdx === 0) {
+        outerCandidates.push({ quadIdx: 0, rot: Math.PI }, { quadIdx: 1, rot: Math.PI });
+      }
+      if (rowIdx === 3) {
+        outerCandidates.push({ quadIdx: 2, rot: 0 }, { quadIdx: 3, rot: 0 });
+      }
+      if (colIdx === 0) {
+        outerCandidates.push({ quadIdx: 0, rot: -Math.PI / 2 }, { quadIdx: 2, rot: -Math.PI / 2 });
+      }
+      if (colIdx === 3) {
+        outerCandidates.push({ quadIdx: 1, rot: Math.PI / 2 }, { quadIdx: 3, rot: Math.PI / 2 });
+      }
+      if (outerCandidates.length > 0) {
+        const chosen = outerCandidates[Math.floor(rng() * outerCandidates.length)];
+        const stQuad = quads[chosen.quadIdx];
+        placeBuilding('STATION', 2, stQuad.cx, stQuad.cz, 2, 2, chosen.rot);
+        const others = shuffle(buildings.filter((b) => b !== 'STATION'));
+        const remainingQuads = quads.filter((_, qIdx) => qIdx !== chosen.quadIdx);
+        others.forEach((bId, i) => {
+          if (i < remainingQuads.length) {
+            placeBuilding(bId, 2, remainingQuads[i].cx, remainingQuads[i].cz, 2, 2, remainingQuads[i].rot);
+          }
+        });
+        return;
+      }
+    }
+
     // District-scoped shuffle: randomize building lots and street frontages within this quad
     const shuffledBuildings = shuffle(buildings);
     shuffledBuildings.forEach((bId, idx) => {
@@ -731,9 +767,9 @@ export function generateTownLayout(
     placeLandmarkInBlock(block.bx, block.bz, shuffledLandmarks[i]);
   }
 
-  // 2) Place all 4 Civic District Quads (16 facilities) across randomly selected superblocks:
+  // 2) Place all 4 Civic District Quads (16 facilities), ensuring the Station district sits on an outer-ring block!
   const civicDistrictQuads: Array<Array<Exclude<Tier2Model, 'BOULEVARD_13'>>> = [
-    // Downtown Civic Core
+    // Downtown Civic Core (contains STATION -> pinned to perimeter railway edge!)
     ['STATION', 'CITY_HALL', 'DEPARTMENT_STORE', 'MUSEUM'],
     // Public Services & Market Hub
     ['LIBRARY', 'SUPERMARKET', 'HOSPITAL', 'FIRE_STATION'],
@@ -743,10 +779,31 @@ export function generateTownLayout(
     ['TEMPLE', 'SHRINE', 'GARDEN', 'PARK'],
   ];
 
+  const isOuterRing = (b: SuperblockInfo) =>
+    b.colIdx === 0 || b.colIdx === 3 || b.rowIdx === 0 || b.rowIdx === 3;
+
   const shuffledQuads = shuffle(civicDistrictQuads);
+  const quadBlocks = shuffledBlocks.slice(5, 9);
+  const stationQuadIdx = shuffledQuads.findIndex((q) => q.includes('STATION'));
+  if (stationQuadIdx >= 0 && !isOuterRing(quadBlocks[stationQuadIdx])) {
+    // Swap with an outer-ring block among quadBlocks (or further in shuffledBlocks[9..15])
+    const outerInQuad = quadBlocks.findIndex((b) => isOuterRing(b));
+    if (outerInQuad >= 0) {
+      [quadBlocks[stationQuadIdx], quadBlocks[outerInQuad]] = [
+        quadBlocks[outerInQuad],
+        quadBlocks[stationQuadIdx],
+      ];
+    } else {
+      const outerLater = shuffledBlocks.findIndex((b, idx) => idx >= 9 && isOuterRing(b));
+      if (outerLater >= 0) {
+        const swapped = shuffledBlocks[outerLater];
+        shuffledBlocks[outerLater] = quadBlocks[stationQuadIdx];
+        quadBlocks[stationQuadIdx] = swapped;
+      }
+    }
+  }
   for (let i = 0; i < 4; i++) {
-    const block = shuffledBlocks[5 + i];
-    placeQuadInBlock(block.bx, block.bz, shuffledQuads[i]);
+    placeQuadInBlock(quadBlocks[i], shuffledQuads[i]);
   }
 
   // 3) Place 1 District Police Station in a randomly selected neighborhood block:

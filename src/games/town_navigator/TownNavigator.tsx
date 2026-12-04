@@ -61,6 +61,10 @@ import {
   updatePerimeterSceneryLighting,
 } from './environmentScenery';
 import {
+  createPerimeterRailwayController,
+  type PerimeterRailwayController,
+} from './perimeterRailway';
+import {
   TimeOfDay,
   WeatherMode,
   TIME_OF_DAY_ORDER,
@@ -381,6 +385,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   const swingSeat1Ref = useRef<THREE.Object3D | null>(null);
   const mantaRayRef = useRef<THREE.Object3D | null>(null);
   const livingTownRef = useRef<LivingTownController | null>(null);
+  const perimeterRailwayRef = useRef<PerimeterRailwayController | null>(null);
   const streetlightLevelRef = useRef<number>(0);
 
   // Deduplicated HUD & proximity state trackers (zero idle React re-renders)
@@ -721,6 +726,18 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     });
     scene.add(livingTown.group);
     livingTownRef.current = livingTown;
+
+    // Mount Full Perimeter Double-Track Railway + 20 Fumikiri Crossings + 2+2 Commuter Trains
+    if (perimeterRailwayRef.current) {
+      scene.remove(perimeterRailwayRef.current.group);
+      perimeterRailwayRef.current.dispose();
+      perimeterRailwayRef.current = null;
+    }
+    const railway = createPerimeterRailwayController(nextMap.buildingsList, {
+      lowPower: gpuProfileRef.current?.isLowPower ?? false,
+    });
+    scene.add(railway.group);
+    perimeterRailwayRef.current = railway;
     const currentTarget = questTargetRef.current;
     livingTown.setTargetBeacon(
       currentTarget?.entrancePos ?? null,
@@ -890,6 +907,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     const perimeterScenery = buildPerimeterScenery({
       boundaryHalfSize: 74.0,
       includeBoundaryFence: true,
+      includeRoadBarricades: false,
       lowPower: gpuProfileRef.current?.isLowPower ?? false,
     });
     perimeterSceneryRef.current = perimeterScenery;
@@ -1092,6 +1110,12 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       }
 
       livingTownRef.current?.update(delta, elapsed, playerPosRef.current, streetlightLevelRef.current);
+      perimeterRailwayRef.current?.update(
+        elapsed,
+        playerPosRef.current.x,
+        playerPosRef.current.z,
+        !soundEffects.isMuted() && !soundEffects.isQuietClassroomMode()
+      );
 
       // Pulse pooled 3D Road Route Chevrons in-place (1 draw call, zero allocations)
       const routeMesh = routeInstancedRef.current;
@@ -1461,6 +1485,8 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       envHandle.dispose();
       livingTownRef.current?.dispose();
       livingTownRef.current = null;
+      perimeterRailwayRef.current?.dispose();
+      perimeterRailwayRef.current = null;
       disposeObject3D(scene);
       ctx3d.cleanup();
       mountedTownRef.current = null;

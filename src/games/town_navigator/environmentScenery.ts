@@ -604,9 +604,15 @@ function createSkyscraperCylinderGeometry(
 export function buildPerimeterScenery(options: {
   boundaryHalfSize?: number;
   includeBoundaryFence?: boolean;
+  includeRoadBarricades?: boolean;
   lowPower?: boolean;
 } = {}): THREE.Group {
-  const { boundaryHalfSize = 40.5, includeBoundaryFence = true, lowPower = false } = options;
+  const {
+    boundaryHalfSize = 40.5,
+    includeBoundaryFence = true,
+    includeRoadBarricades = true,
+    lowPower = false,
+  } = options;
 
   const scenery = new THREE.Group();
   scenery.name = 'PerimeterVistaScenery';
@@ -725,8 +731,8 @@ export function buildPerimeterScenery(options: {
   // 1. TOWN BOUNDARY STONE EMBANKMENT CURB, FENCE POSTS, BARRICADES & GATEWAYS
   // ============================================================================
   if (includeBoundaryFence) {
-    const B = boundaryHalfSize;
-    const isExpanded = B > 50;
+    const isExpanded = boundaryHalfSize > 50;
+    const B = isExpanded && !includeRoadBarricades ? 69.8 : boundaryHalfSize;
     // Road openings at perimeter (12m grand boulevard in center + 6m side streets)
     const wallSegments: Array<[number, number]> = isExpanded
       ? [
@@ -855,51 +861,54 @@ export function buildPerimeterScenery(options: {
       scenery.add(bg);
     };
 
-    // 16 Side-Street Perimeter Road-End Barricades
-    const sideStreetOffsets = isExpanded ? [-63, -33, 33, 63] : [-30, 30];
-    sideStreetOffsets.forEach((coord) => {
-      buildRoadEndBarricade(coord, -B + 0.35, 0);
-      buildRoadEndBarricade(coord, B - 0.35, Math.PI);
-      buildRoadEndBarricade(-B + 0.35, coord, Math.PI / 2);
-      buildRoadEndBarricade(B - 0.35, coord, -Math.PI / 2);
-    });
-
-    // 4 Grand Boulevard Town Welcome Gateway Piers + Removable Traffic Bollards
-    const buildBoulevardGateway = (wx: number, wz: number, rotY: number) => {
-      const gw = new THREE.Group();
-      gw.position.set(wx, 0, wz);
-      gw.rotation.y = rotY;
-
-      [-5.1, 5.1].forEach((px) => {
-        const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 1.1), copingStoneMat);
-        base.position.set(px, 0.225, 0);
-        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.85), brickPierMat);
-        shaft.position.set(px, 1.375, 0);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 1.05), copingStoneMat);
-        cap.position.set(px, 2.38, 0);
-        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), warmLanternMat);
-        globe.position.set(px, 2.66, 0);
-        const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.32, 0.04), darkIronMat);
-        plaque.position.set(px, 1.55, 0.44);
-        gw.add(base, shaft, cap, globe, plaque);
+    // 16 Side-Street Perimeter Road-End Barricades & 4 Grand Boulevard Gateways
+    // (Omitted when the full perimeter railway + 20 fumikiri level crossings replace them!)
+    if (includeRoadBarricades) {
+      const sideStreetOffsets = isExpanded ? [-63, -33, 33, 63] : [-30, 30];
+      sideStreetOffsets.forEach((coord) => {
+        buildRoadEndBarricade(coord, -B + 0.35, 0);
+        buildRoadEndBarricade(coord, B - 0.35, Math.PI);
+        buildRoadEndBarricade(-B + 0.35, coord, Math.PI / 2);
+        buildRoadEndBarricade(B - 0.35, coord, -Math.PI / 2);
       });
 
-      // Sleek white/red removable traffic bollards across the asphalt boundary
-      [-3.4, -1.7, 0, 1.7, 3.4].forEach((bx) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.78, 8), barricadeWhiteMat);
-        post.position.set(bx, 0.44, 0);
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), barricadeRedMat);
-        band.position.set(bx, 0.68, 0);
-        gw.add(post, band);
-      });
+      // 4 Grand Boulevard Town Welcome Gateway Piers + Removable Traffic Bollards
+      const buildBoulevardGateway = (wx: number, wz: number, rotY: number) => {
+        const gw = new THREE.Group();
+        gw.position.set(wx, 0, wz);
+        gw.rotation.y = rotY;
 
-      scenery.add(gw);
-    };
+        [-5.1, 5.1].forEach((px) => {
+          const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 1.1), copingStoneMat);
+          base.position.set(px, 0.225, 0);
+          const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.85), brickPierMat);
+          shaft.position.set(px, 1.375, 0);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 1.05), copingStoneMat);
+          cap.position.set(px, 2.38, 0);
+          const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), warmLanternMat);
+          globe.position.set(px, 2.66, 0);
+          const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.32, 0.04), darkIronMat);
+          plaque.position.set(px, 1.55, 0.44);
+          gw.add(base, shaft, cap, globe, plaque);
+        });
 
-    buildBoulevardGateway(0, -B + 0.35, 0);
-    buildBoulevardGateway(0, B - 0.35, Math.PI);
-    buildBoulevardGateway(-B + 0.35, 0, Math.PI / 2);
-    buildBoulevardGateway(B - 0.35, 0, -Math.PI / 2);
+        // Sleek white/red removable traffic bollards across the asphalt boundary
+        [-3.4, -1.7, 0, 1.7, 3.4].forEach((bx) => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.78, 8), barricadeWhiteMat);
+          post.position.set(bx, 0.44, 0);
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), barricadeRedMat);
+          band.position.set(bx, 0.68, 0);
+          gw.add(post, band);
+        });
+
+        scenery.add(gw);
+      };
+
+      buildBoulevardGateway(0, -B + 0.35, 0);
+      buildBoulevardGateway(0, B - 0.35, Math.PI);
+      buildBoulevardGateway(-B + 0.35, 0, Math.PI / 2);
+      buildBoulevardGateway(B - 0.35, 0, -Math.PI / 2);
+    }
   }
 
   // ============================================================================

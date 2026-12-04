@@ -522,7 +522,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
   const awardsStep = nextSetupStep++;
 
   return (
-    <div className="w-full max-w-6xl xl:max-w-7xl mx-auto my-1 sm:my-3 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border-2 border-slate-200 dark:border-slate-800 px-4 pt-4 pb-0 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6 animate-in fade-in zoom-in-95 duration-200">
+    <div className="w-full max-w-6xl xl:max-w-7xl mx-auto mt-1 sm:mt-3 mb-24 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border-2 border-slate-200 dark:border-slate-800 px-4 pt-4 pb-6 sm:px-6 sm:pt-5 sm:pb-7 lg:px-8 lg:pt-6 lg:pb-8">
       {/* Compact Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800 mb-4">
         <div className="flex items-center gap-2.5 min-w-0">

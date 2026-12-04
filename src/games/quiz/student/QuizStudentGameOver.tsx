@@ -604,7 +604,14 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                           const maxLaps = is3DRace ? targetLaps : totalQuestions;
                           return t(`DNF (Lap ${lapNum}/${maxLaps})`, <><ruby>完走<rt>かんそう</rt></ruby>ならず ({lapNum}/{maxLaps}<ruby>周<rt>しゅう</rt></ruby>)</>);
                         })()
-                      : player.finishTimeMs ? `${(player.finishTimeMs / 1000).toFixed(1)}s (${t('Finished', <><ruby>完走<rt>かんそう</rt></ruby></>)})` : '—'
+                      : player.finishTimeMs ? (
+                          <>
+                            {formatRaceClockMs(player.finishTimeMs)} (
+                            {t('Finished', <><ruby>完走<rt>かんそう</rt></ruby></>)})
+                          </>
+                        ) : (
+                          '—'
+                        )
                     : `${player.correctCount} ${t('correct', '問正解')}`}
                 </span>
               </div>

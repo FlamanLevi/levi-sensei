@@ -154,6 +154,8 @@ export interface QuizPlayer {
   speedKmh?: number;
   distanceMeters?: number;
   inPitStop?: boolean;
+  audioChecked?: boolean;
+  audioCheckedAt?: number;
 }
 
 export interface TroubleWordEntry {
@@ -1585,6 +1587,63 @@ export function shouldShowSuzukaPromptHero(
   const hasPromptHero = Boolean(!isEnPromptType && question.promptImage && !hasChoiceImages);
   return { isEnPromptType, hasChoiceImages, hasPromptHero };
 }
+
+/**
+ * Returns true if the room explicitly signals audio prompts, configures AUDIO_ONLY promptTypes,
+ * or includes at least one generated AUDIO_ONLY question.
+ */
+export function roomHasAudioPrompts(params: {
+  hasAudioPrompt?: boolean;
+  promptTypes?: readonly PromptType[];
+  questions?: readonly Pick<QuizQuestion, 'promptType'>[];
+}): boolean {
+  if (params.hasAudioPrompt === true) return true;
+  if (params.promptTypes?.includes('AUDIO_ONLY')) return true;
+  if (params.questions?.some((q) => q.promptType === 'AUDIO_ONLY')) return true;
+  return false;
+}
+
+/**
+ * Computes real-human iPad sound-check readiness across connected players.
+ * Excludes bots (bot_*) and teacher/tester seat 00. Counts guests (attendanceNumber undefined).
+ */
+export function computeAudioCheckProgress(
+  players: Record<string, Pick<QuizPlayer, 'id' | 'attendanceNumber' | 'audioChecked'>>
+): {
+  checkedCount: number;
+  humanCount: number;
+  uncheckedCount: number;
+  allChecked: boolean;
+} {
+  const humans = Object.values(players || {}).filter(
+    (p) => !p.id.startsWith('bot_') && p.attendanceNumber !== 0
+  );
+  const humanCount = humans.length;
+  const checkedCount = humans.filter((p) => p.audioChecked === true).length;
+  const uncheckedCount = Math.max(0, humanCount - checkedCount);
+  const allChecked = humanCount > 0 && checkedCount === humanCount;
+  return { checkedCount, humanCount, uncheckedCount, allChecked };
+}
+
+/**
+ * Guards SuzukaStudentDeck AUDIO_ONLY auto-playback so Q1 does not speak over the 2.4s F1 countdown
+ * red-light beeps while disabled=true, and fires once when green flag drops.
+ */
+export function shouldAutoPlaySuzukaAudioPrompt(params: {
+  disabled?: boolean;
+  promptType?: PromptType;
+  isMuted?: boolean;
+  questionAudioKey: string;
+  lastAutoPlayedKey: string | null;
+}): boolean {
+  return Boolean(
+    !params.disabled &&
+      params.promptType === 'AUDIO_ONLY' &&
+      !params.isMuted &&
+      params.lastAutoPlayedKey !== params.questionAudioKey
+  );
+}
+
 
 
 

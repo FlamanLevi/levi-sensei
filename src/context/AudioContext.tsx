@@ -5,6 +5,7 @@ import { speechService } from '@/services/speechService';
 
 interface AudioContextType {
   isMuted: boolean;
+  setMuted: (muted: boolean) => void;
   toggleMute: () => void;
   volume: number;
   setVolume: (v: number) => void;
@@ -290,8 +291,16 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, []);
 
+  const setMuted = useCallback((muted: boolean) => {
+    isMutedRef.current = muted;
+    soundEffects.setMuted(muted);
+    townAudio.setMuted(muted);
+    setIsMuted(muted);
+  }, []);
+
   const contextValue = useMemo<AudioContextType>(() => ({
     isMuted,
+    setMuted,
     toggleMute,
     volume,
     setVolume,
@@ -307,6 +316,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isPlayingWord
   }), [
     isMuted,
+    setMuted,
     toggleMute,
     volume,
     isQuietClassroomMode,

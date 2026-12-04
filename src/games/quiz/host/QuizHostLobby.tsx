@@ -11,7 +11,7 @@ import {
   subscribeOpenSeating,
   SeatUnlockRequest,
 } from '@/services/studentProfile';
-import { Users, Play, X, QrCode, School, RefreshCw, Settings, Bot, Lock, Unlock, Smartphone, CheckCircle2 } from 'lucide-react';
+import { Users, Play, X, QrCode, School, RefreshCw, Settings, Bot, Lock, Unlock, Smartphone, CheckCircle2, Volume2, VolumeX, Megaphone } from 'lucide-react';
 import { BgmControlPill } from '@/components/common';
 import { useLanguage } from '@/context/LanguageContext';
 import QRCode from 'qrcode';
@@ -20,6 +20,7 @@ import { getTrackTheme, TIME_OF_DAY_LIST, PRECIPITATION_LIST } from '@/games/suz
 import { BotDifficulty } from '../hooks/useQuizBotSimulator';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { ClassVaultState, subscribeClassVault, getNextTierTarget } from '@/services/classVault';
+import { computeAudioCheckProgress } from '../core/quizEngine';
 
 interface QuizHostLobbyProps {
   roomCode: string;
@@ -40,6 +41,8 @@ interface QuizHostLobbyProps {
   selectedUnits?: string[];
   totalQuestions?: number;
   hasAudioPrompt?: boolean;
+  soundPingAt?: number;
+  onPingClassSound?: () => Promise<void> | void;
   players: Record<string, QuizPlayer>;
   botCount?: number;
   onAddBots?: (count: number, difficulty?: BotDifficulty | 'mixed') => void;
@@ -82,6 +85,8 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   selectedUnits,
   totalQuestions,
   hasAudioPrompt = false,
+  soundPingAt,
+  onPingClassSound,
   players,
   botCount = 0,
   onAddBots,
@@ -102,6 +107,45 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const playerList = Object.values(players);
+  const audioProgress = useMemo(() => computeAudioCheckProgress(players), [players]);
+  const [soundPingCooldown, setSoundPingCooldown] = useState(false);
+  const soundPingTimerRef = useRef<number | null>(null);
+  const lastSoundPingAtRef = useRef<number>(soundPingAt || 0);
+
+  useEffect(() => {
+    return () => {
+      if (soundPingTimerRef.current !== null) {
+        window.clearTimeout(soundPingTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (soundPingAt && soundPingAt > lastSoundPingAtRef.current) {
+      lastSoundPingAtRef.current = soundPingAt;
+      setSoundPingCooldown(true);
+      if (soundPingTimerRef.current !== null) {
+        window.clearTimeout(soundPingTimerRef.current);
+      }
+      soundPingTimerRef.current = window.setTimeout(() => {
+        setSoundPingCooldown(false);
+        soundPingTimerRef.current = null;
+      }, 3000);
+    }
+  }, [soundPingAt]);
+
+  const handlePingClassSound = () => {
+    if (!onPingClassSound || soundPingCooldown) return;
+    onPingClassSound();
+    setSoundPingCooldown(true);
+    if (soundPingTimerRef.current !== null) {
+      window.clearTimeout(soundPingTimerRef.current);
+    }
+    soundPingTimerRef.current = window.setTimeout(() => {
+      setSoundPingCooldown(false);
+      soundPingTimerRef.current = null;
+    }, 3000);
+  };
   const schoolConfig = schoolId ? SCHOOL_CONFIGS[schoolId] : null;
   const isLiveClassRoom = Boolean(!isPreview && !isStudentHost && schoolId && classId && classId !== 'TEST');
 
@@ -625,6 +669,79 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
             </div>
           </div>
 
+          {/* High-Contrast Back-Row Volume Readiness Banner (shown whenever listening questions are enabled) */}
+          {hasAudioPrompt && (
+            <div
+              className={`mb-1.5 px-3 py-2 rounded-2xl border-2 flex items-center justify-between gap-2 shadow-sm shrink-0 flex-nowrap ${
+                audioProgress.allChecked
+                  ? 'bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/75 dark:to-teal-950/75 border-emerald-400 dark:border-emerald-600'
+                  : 'bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 dark:from-amber-950/85 dark:via-amber-900/75 dark:to-orange-950/85 border-amber-400 dark:border-amber-600'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {/* Inline SVG: Landscape iPad Corner with Highlighted + Volume Button */}
+                <svg
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  className="w-8 h-8 shrink-0 drop-shadow-xs"
+                >
+                  <rect x="6" y="10" width="24" height="20" rx="4" fill="#1e293b" stroke="#f59e0b" strokeWidth="2" />
+                  <rect x="10" y="13" width="16" height="14" rx="2" fill="#38bdf8" fillOpacity="0.25" />
+                  <rect x="20" y="5" width="9" height="6" rx="2.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.2" />
+                  <path d="M24.5 6.4v3.2M22.9 8h3.2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+                  <path d="M13 7.5l2.5-3 2.5 3M15.5 4.5v4.5" stroke="#ea580c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <div className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-snug truncate">
+                  {language === 'ja' ? (
+                    <>
+                      <ruby>音<rt>おと</rt></ruby>の<ruby>問題<rt>もんだい</rt></ruby>あり！ iPadの<ruby>音量<rt>おんりょう</rt></ruby>ボタン（＋）を<ruby>上<rt>あ</rt></ruby>げよう！
+                    </>
+                  ) : (
+                    'Listening Questions ON! Turn iPad Volume UP (+ button)!'
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+                {audioProgress.humanCount > 0 ? (
+                  <span
+                    className={`px-2.5 py-1 rounded-xl font-black text-[11px] sm:text-xs border flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      audioProgress.allChecked
+                        ? 'bg-emerald-500 text-white border-emerald-600 shadow-xs'
+                        : 'bg-amber-200/90 dark:bg-amber-900/90 text-amber-950 dark:text-amber-100 border-amber-400 dark:border-amber-600'
+                    }`}
+                  >
+                    {!audioProgress.allChecked && (
+                      <span className="w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-300 animate-ping shrink-0" />
+                    )}
+                    <Volume2 size={13} className="shrink-0" />
+                    <span className="font-mono">
+                      {language === 'ja'
+                        ? `音OK: ${audioProgress.checkedCount}/${audioProgress.humanCount}`
+                        : `Ready: ${audioProgress.checkedCount}/${audioProgress.humanCount}`}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-xl font-black text-[11px] bg-white/85 dark:bg-slate-900/80 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <Volume2 size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>{t('Sound Check Ready', '音テスト待機中')}</span>
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handlePingClassSound}
+                  disabled={soundPingCooldown || !onPingClassSound}
+                  className="px-2.5 py-1 rounded-xl font-black text-[11px] sm:text-xs bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-400 text-white border border-indigo-700 shadow-xs active:scale-95 transition-all cursor-pointer disabled:cursor-default flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  title={t('Play a synchronized test voice on all student iPads', '全員のiPadでいっせいに音テストを鳴らす')}
+                >
+                  <Megaphone size={13} className="shrink-0" />
+                  <span>{soundPingCooldown ? t('Pinged!', '送信済み！') : t('Ping All iPads', '全員で音テスト')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Missing Seats Visibility Strip with 1-Tap Mark Absent */}
           {isLiveClassRoom && allExpectedSeatNumbers.length > 0 && (
             <div className="mb-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/85 border border-slate-200/90 dark:border-slate-700/80 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar shadow-2xs">
@@ -909,6 +1026,23 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
                                 );
                               })()}
                               <div className="flex items-center gap-1 shrink-0">
+                                {hasAudioPrompt && !isBot && p.attendanceNumber !== 0 && (
+                                  p.audioChecked ? (
+                                    <span
+                                      title={t('Sound checked!', '音テストOK')}
+                                      className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 shrink-0"
+                                    >
+                                      <Volume2 size={11} />
+                                    </span>
+                                  ) : (
+                                    <span
+                                      title={t('Has not tested sound yet', 'まだ音テストしていません')}
+                                      className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 shrink-0 animate-pulse"
+                                    >
+                                      <VolumeX size={11} />
+                                    </span>
+                                  )
+                                )}
                                 {onChangePlayerTeam && (
                                   <button
                                     onClick={() => onChangePlayerTeam(p.id, cycleTeam(p.teamId))}
@@ -988,13 +1122,32 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
                             );
                           })()}
                         </div>
-                        <button
-                          onClick={() => onKickPlayer(p.id)}
-                          title={t('Kick player', '退室させる')}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-slate-400 hover:text-rose-500 rounded cursor-pointer shrink-0"
-                        >
-                          <X size={12} />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {hasAudioPrompt && !isBot && p.attendanceNumber !== 0 && (
+                            p.audioChecked ? (
+                              <span
+                                title={t('Sound checked!', '音テストOK')}
+                                className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 shrink-0"
+                              >
+                                <Volume2 size={11} />
+                              </span>
+                            ) : (
+                              <span
+                                title={t('Has not tested sound yet', 'まだ音テストしていません')}
+                                className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 shrink-0 animate-pulse"
+                              >
+                                <VolumeX size={11} />
+                              </span>
+                            )
+                          )}
+                          <button
+                            onClick={() => onKickPlayer(p.id)}
+                            title={t('Kick player', '退室させる')}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-slate-400 hover:text-rose-500 rounded cursor-pointer shrink-0"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

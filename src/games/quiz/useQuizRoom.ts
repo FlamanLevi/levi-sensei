@@ -41,6 +41,7 @@ import {
   reconcileTeamScores,
   assignTeamsForNewRound,
   isTeamSelectionFull,
+  roomHasAudioPrompts,
   ThrottlerController
 } from './core/quizEngine';
 
@@ -72,6 +73,7 @@ interface UseQuizRoomReturn {
   kickPlayer: (playerId: string) => Promise<void>;
   changePlayerTeam: (playerId: string, newTeamId: TeamId) => Promise<void>;
   toggleEyesUp: (forcedState?: boolean) => Promise<void>;
+  pingClassSound: () => Promise<void>;
   resetRoomForNewRound: (newQuestions: QuizQuestion[], keepSettings?: boolean, updatedSettings?: Partial<QuizHostSettings> & { grade?: string; unit?: string }) => Promise<boolean>;
   // Student functions
   joinRoom: (code: string, nickname: string, teamId?: TeamId, attendanceNumber?: number) => Promise<{ success: boolean; playerId?: string; error?: string }>;
@@ -83,6 +85,7 @@ interface UseQuizRoomReturn {
     title?: string;
     callsign?: string;
     greeting?: string;
+    audioChecked?: boolean;
   }) => Promise<void>;
   submitAnswer: (playerId: string, optionId: string, clientTimeTakenMs?: number) => Promise<void>;
   submitSprintAnswer: (
@@ -604,6 +607,7 @@ export function useQuizRoom(
         choiceImageMode: settings.choiceImageMode,
         englishReadingAid: settings.englishReadingAid,
         timeLimitSeconds: settings.timeLimitSeconds,
+        hasAudioPrompt: roomHasAudioPrompts({ promptTypes: settings.promptTypes, questions }),
         questions: sanitizeQuestionsForPublicRoom(questions, settings.gamePlayType),
         bgm: settings.bgm,
         vocabularyScope: settings.vocabularyScope,
@@ -1493,7 +1497,8 @@ export function useQuizRoom(
           finishTimeMs: undefined,
           finishRank: undefined,
           isFinished: false,
-          isDnf: false
+          isDnf: false,
+          ...(p.audioChecked ? { audioChecked: true, audioCheckedAt: p.audioCheckedAt } : {}),
         };
       });
 
@@ -1586,6 +1591,11 @@ export function useQuizRoom(
         troubleWords: {},
         questions: sanitizeQuestionsForPublicRoom(newQuestions, resolvedGamePlayType),
         totalQuestions: newQuestions.length,
+        hasAudioPrompt: roomHasAudioPrompts({
+          promptTypes: updatedSettings?.promptTypes,
+          questions: newQuestions,
+        }),
+        soundPingAt: null,
         raceStartTime: null,
         raceDurationSeconds: null,
         raceFinishGraceStartTime: null,
@@ -1818,6 +1828,17 @@ export function useQuizRoom(
     }
   }, [roomCode]);
 
+  // Host: Broadcast a synchronized classroom Sound Ping to all student iPads in the lobby
+  const pingClassSound = useCallback(async () => {
+    if (!roomCode) return;
+    try {
+      await ensureAnonymousAuth();
+      await safeUpdate(`rooms/${roomCode}`, { soundPingAt: getServerTime() });
+    } catch (err: any) {
+      console.error("Error pinging class sound:", err);
+    }
+  }, [roomCode]);
+
   // Student: Join an existing room
   const joinRoom = useCallback(async (
     code: string, 
@@ -1998,7 +2019,7 @@ export function useQuizRoom(
     }
   }, [roomCode, options?.playerId]);
 
-  // Student: Update profile identity (nickname, avatar, frame, title, callsign) in active room
+  // Student: Update profile identity (nickname, avatar, frame, title, callsign, audioChecked) in active room
   const updatePlayerProfile = useCallback(async (updates: {
     nickname?: string;
     avatar?: string;
@@ -2006,6 +2027,7 @@ export function useQuizRoom(
     title?: string;
     callsign?: string;
     greeting?: string;
+    audioChecked?: boolean;
   }) => {
     if (!roomCode || !options?.playerId) return;
     try {
@@ -2019,6 +2041,12 @@ export function useQuizRoom(
       if (updates.greeting !== undefined) {
         payload.greeting = updates.greeting;
         payload.greetingTimestamp = getServerTime();
+      }
+      if (updates.audioChecked !== undefined) {
+        payload.audioChecked = updates.audioChecked;
+        if (updates.audioChecked) {
+          payload.audioCheckedAt = getServerTime();
+        }
       }
 
       await safeUpdate(`rooms/${roomCode}/players/${options.playerId}`, payload);
@@ -2262,6 +2290,7 @@ export function useQuizRoom(
     kickPlayer,
     changePlayerTeam,
     toggleEyesUp,
+    pingClassSound,
     resetRoomForNewRound,
     joinRoom,
     updateKartTheme,

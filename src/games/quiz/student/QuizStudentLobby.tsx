@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { QuizPlayer, TEAM_PRESETS, SprintSettings, TugOfWarSettings, TamaireSettings, GamePlayType, PRE_GAME_GREETINGS } from '../types';
-import { LogOut, Volume2, CheckCircle2, Edit3, ShoppingBag, Award, MessageSquare } from 'lucide-react';
+import { LogOut, Volume2, VolumeX, CheckCircle2, Edit3, ShoppingBag, Award, MessageSquare, RotateCcw, Megaphone } from 'lucide-react';
 import { useLanguage, LanguageToggle } from '@/context/LanguageContext';
+import { useAudio } from '@/context/AudioContext';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
@@ -42,6 +43,7 @@ interface QuizStudentLobbyProps {
   tamaireSettings?: TamaireSettings;
   totalQuestions?: number;
   hasAudioPrompt?: boolean;
+  soundPingAt?: number;
   totalStudents?: number;
   onLeave: () => void;
   onUpdateKartTheme?: (themeId: string) => void;
@@ -52,6 +54,7 @@ interface QuizStudentLobbyProps {
     title?: string;
     callsign?: string;
     greeting?: string;
+    audioChecked?: boolean;
   }) => void;
 }
 
@@ -65,25 +68,44 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
   tugOfWarSettings,
   tamaireSettings,
   totalQuestions = 20,
+  hasAudioPrompt = false,
+  soundPingAt,
   totalStudents,
   onLeave,
   onUpdateKartTheme,
   onUpdatePlayerProfile,
 }) => {
   const { t, language } = useLanguage();
-  const [audioTested, setAudioTested] = useState<boolean>(false);
+  const { isMuted, setMuted, playWordAudio } = useAudio();
+  const [audioChecked, setAudioChecked] = useState<boolean>(!!player.audioChecked);
+  const [audioCheckStep, setAudioCheckStep] = useState<'IDLE' | 'AWAITING_CONFIRM'>('IDLE');
+  const [audioTestFlash, setAudioTestFlash] = useState<boolean>(false);
+  const [pingBannerVisible, setPingBannerVisible] = useState<boolean>(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState<boolean>(false);
   const [isShopOpen, setIsShopOpen] = useState<boolean>(false);
   const [isPassportOpen, setIsPassportOpen] = useState<boolean>(false);
   const [selectedGreeting, setSelectedGreeting] = useState<string | null>(player.greeting || null);
   const [savedProfile, setSavedProfile] = useState<StudentProfile | null>(() => getSavedStudentProfile());
   const audioTestTimerRef = useRef<number | null>(null);
+  const pingBannerTimerRef = useRef<number | null>(null);
+  const lastHandledPingRef = useRef<number>(soundPingAt || 0);
+
+  useEffect(() => {
+    if (player.audioChecked) {
+      setAudioChecked(true);
+      setAudioCheckStep('IDLE');
+    }
+  }, [player.audioChecked]);
 
   useEffect(() => {
     return () => {
       if (audioTestTimerRef.current !== null) {
         clearTimeout(audioTestTimerRef.current);
         audioTestTimerRef.current = null;
+      }
+      if (pingBannerTimerRef.current !== null) {
+        clearTimeout(pingBannerTimerRef.current);
+        pingBannerTimerRef.current = null;
       }
     };
   }, []);
@@ -121,17 +143,66 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
     onUpdateKartTheme?.(themeId);
   };
 
-  const handleTestAudio = () => {
+  const playLobbyVoiceSample = () => {
+    if (isMuted) {
+      setMuted(false);
+    }
     soundEffects.playReveal();
-    setAudioTested(true);
+    playWordAudio(
+      undefined,
+      isSprint ? "Are you ready? Let's race!" : "Are you ready? Let's go!"
+    ).catch(() => {});
+    if (isSprint) {
+      import('@/games/suzuka_grand_prix/services/suzukaAudio')
+        .then((m) => {
+          m.suzukaAudio.setMuted(false);
+          m.suzukaAudio.playBoostSputter(0.9);
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleTestAudio = () => {
+    playLobbyVoiceSample();
+    if (!audioChecked) {
+      setAudioCheckStep('AWAITING_CONFIRM');
+      return;
+    }
+    setAudioTestFlash(true);
     if (audioTestTimerRef.current !== null) {
       clearTimeout(audioTestTimerRef.current);
     }
     audioTestTimerRef.current = window.setTimeout(() => {
-      setAudioTested(false);
+      setAudioTestFlash(false);
       audioTestTimerRef.current = null;
-    }, 2500);
+    }, 1800);
   };
+
+  const handleConfirmHeard = () => {
+    soundEffects.playCorrect();
+    setAudioChecked(true);
+    setAudioCheckStep('IDLE');
+    setPingBannerVisible(false);
+    onUpdatePlayerProfile?.({ audioChecked: true });
+  };
+
+  useEffect(() => {
+    if (soundPingAt && soundPingAt > lastHandledPingRef.current) {
+      lastHandledPingRef.current = soundPingAt;
+      if (!isMuted) {
+        soundEffects.playReveal();
+        playWordAudio(undefined, 'Hello! Can you hear me?').catch(() => {});
+      }
+      setPingBannerVisible(true);
+      if (pingBannerTimerRef.current !== null) {
+        clearTimeout(pingBannerTimerRef.current);
+      }
+      pingBannerTimerRef.current = window.setTimeout(() => {
+        setPingBannerVisible(false);
+        pingBannerTimerRef.current = null;
+      }, 6000);
+    }
+  }, [soundPingAt, isMuted, playWordAudio]);
 
   const currentProfile: StudentProfile = savedProfile || {
     schoolId: schoolId || 'futakotamagawa',
@@ -166,7 +237,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
   };
 
   return (
-    <div className="w-full h-full max-w-[1440px] mx-auto flex flex-col justify-between select-none animate-in fade-in duration-200 pointer-events-none px-1 sm:px-2 py-1">
+    <div className="relative w-full h-full max-w-[1440px] mx-auto flex flex-col justify-between select-none animate-in fade-in duration-200 pointer-events-none px-1 sm:px-2 py-1">
       {/* 1. De-Crowded Top HUD Bar */}
       <div className="w-full flex flex-nowrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl border-2 border-slate-200/90 dark:border-slate-800 pointer-events-auto shrink-0 overflow-x-auto no-scrollbar">
         {/* Left: Consolidated Clickable Player Identity & Edit Profile Pill */}
@@ -261,20 +332,22 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             type="button"
             onClick={handleTestAudio}
             className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black transition-all active:scale-95 border cursor-pointer whitespace-nowrap shrink-0 ${
-              audioTested
-                ? 'bg-emerald-500 text-white border-emerald-600'
+              audioChecked
+                ? `bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-600 shadow-xs ${audioTestFlash ? 'ring-2 ring-amber-300 scale-105' : ''}`
+                : hasAudioPrompt
+                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-500 animate-pulse shadow-md'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
             }`}
             title={t('Tap to test iPad sound', 'タップして音テスト')}
           >
-            {audioTested ? (
+            {audioChecked ? (
               <>
                 <CheckCircle2 size={13} />
                 <span>{t('OK! ♫', <><ruby>音<rt>おと</rt></ruby>OK!</>)}</span>
               </>
             ) : (
               <>
-                <Volume2 size={13} className="text-indigo-500" />
+                <Volume2 size={13} className={hasAudioPrompt ? 'text-slate-950' : 'text-indigo-500'} />
                 <span>{t('Sound', <><ruby>音<rt>おと</rt></ruby>テスト</>)}</span>
               </>
             )}
@@ -290,6 +363,37 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Synchronized Teacher Sound Ping Floating Toast */}
+      {pingBannerVisible && (
+        <div className="absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-indigo-600 border-2 border-amber-300 shadow-2xl text-white flex items-center gap-2.5 pointer-events-auto whitespace-nowrap animate-in fade-in slide-in-from-top-2 duration-200">
+          <Megaphone size={16} className="text-amber-300 animate-bounce shrink-0" />
+          <span className="text-xs sm:text-sm font-black">
+            {language === 'ja' ? (
+              <><ruby>先生<rt>せんせい</rt></ruby>からの<ruby>音<rt>おと</rt></ruby>テスト！きこえた？</>
+            ) : (
+              'Teacher Sound Ping! Can you hear it?'
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={playLobbyVoiceSample}
+            className="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95"
+          >
+            <Volume2 size={12} />
+            <span>{t('Replay', 'もういちど')}</span>
+          </button>
+          {!audioChecked && (
+            <button
+              type="button"
+              onClick={handleConfirmHeard}
+              className="px-2.5 py-1 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black cursor-pointer active:scale-95 shadow-xs"
+            >
+              👍 {t('Yes!', 'きこえた！')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 2. Balanced Twin-Wing Showroom Layout for 1180x820 iPad Viewport:
              - Left Wing (375px): 15-Kart Pit Garage (5x3 grid, generous buttons)
@@ -361,8 +465,78 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             </p>
           </div>
 
-          {/* CENTER SHOWROOM WINDOW: Unobstructed 3D Orbiting Kart + Bottom Nameplate Pill */}
+          {/* CENTER SHOWROOM WINDOW: Pit Crew Sound Check + Unobstructed 3D Orbiting Kart + Bottom Nameplate Pill */}
           <div className="flex-1 min-w-[170px] flex flex-col items-center justify-end pb-1 pointer-events-none">
+            {hasAudioPrompt && !audioChecked && (
+              <div className="w-full max-w-[275px] mb-2.5 p-3 rounded-3xl bg-slate-950/92 backdrop-blur-md border-2 border-amber-400 shadow-[0_0_28px_rgba(245,158,11,0.35)] text-center pointer-events-auto animate-in fade-in zoom-in-95 duration-200">
+                <div className="flex items-center justify-center gap-2 mb-1">
+                  <svg viewBox="0 0 36 36" aria-hidden="true" className="w-6 h-6 shrink-0">
+                    <rect x="6" y="10" width="24" height="20" rx="4" fill="#0f172a" stroke="#f59e0b" strokeWidth="2" />
+                    <rect x="10" y="13" width="16" height="14" rx="2" fill="#38bdf8" fillOpacity="0.25" />
+                    <rect x="20" y="5" width="9" height="6" rx="2.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.2" />
+                    <path d="M24.5 6.4v3.2M22.9 8h3.2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 font-black text-[10px] tracking-wider uppercase">
+                    🔊 {t('SOUND CHECK', <><ruby>音<rt>おと</rt></ruby>チェック</>)}
+                  </span>
+                </div>
+
+                {audioCheckStep === 'IDLE' ? (
+                  <>
+                    <p className="text-[11px] font-bold text-slate-200 leading-snug mb-2">
+                      {language === 'ja' ? (
+                        <>iPadの ＋ボタンで <ruby>音量<rt>おんりょう</rt></ruby>を<ruby>上<rt>あ</rt></ruby>げてタップ！</>
+                      ) : (
+                        'Turn iPad volume UP (+), then tap!'
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleTestAudio}
+                      className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                      <span>
+                        {language === 'ja' ? (
+                          <>タップして <ruby>英語<rt>えいご</rt></ruby>の<ruby>音<rt>おと</rt></ruby>テスト！</>
+                        ) : (
+                          'Tap to Test English Sound!'
+                        )}
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-black text-amber-300 mb-2">
+                      {language === 'ja' ? (
+                        <><ruby>英語<rt>えいご</rt></ruby>のこえは きこえた？</>
+                      ) : (
+                        'Did you hear the English voice?'
+                      )}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleConfirmHeard}
+                        className="py-2 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                      >
+                        <span>👍</span>
+                        <span>{t('Heard it!', 'きこえた！')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={playLobbyVoiceSample}
+                        className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/50 font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                      >
+                        <RotateCcw size={12} />
+                        <span>{t('Replay', 'もういちど')}</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             <div className="px-4 py-2 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-amber-400/50 text-center shadow-2xl">
               <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black text-white">
                 <span>{activeTheme.emoji}</span>
@@ -531,8 +705,53 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
           </div>
         </div>
       ) : (
-        /* Non-Sprint Modes (Kahoot / Tug of War / Tamaire): Centered Lobby Card with Wrapped Greetings */
+        /* Non-Sprint Modes (Kahoot / Tug of War / Tamaire): Centered Lobby Card with Sound Check + Wrapped Greetings */
         <div className="w-full max-w-3xl mx-auto my-auto bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 shadow-2xl border-4 border-slate-100 dark:border-slate-800 flex flex-col gap-3 pointer-events-auto">
+          {hasAudioPrompt && !audioChecked && (
+            <div className="w-full px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 dark:from-amber-950/85 dark:via-amber-900/75 dark:to-orange-950/85 border-2 border-amber-400 dark:border-amber-600 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 shadow-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-lg shrink-0">🔊</span>
+                <div className="text-left min-w-0">
+                  <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight">
+                    {language === 'ja' ? (
+                      <>iPadの ＋ボタンで <ruby>音量<rt>おんりょう</rt></ruby>を<ruby>上<rt>あ</rt></ruby>げて 音テストしよう！</>
+                    ) : (
+                      'Listening Mode! Turn iPad Volume UP (+) & Test Sound!'
+                    )}
+                  </div>
+                </div>
+              </div>
+              {audioCheckStep === 'IDLE' ? (
+                <button
+                  type="button"
+                  onClick={handleTestAudio}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Volume2 size={14} />
+                  <span>{t('Tap to Test Sound!', 'タップして音テスト！')}</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleConfirmHeard}
+                    className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    👍 {t('Heard it!', 'きこえた！')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={playLobbyVoiceSample}
+                    className="px-2.5 py-2 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-amber-300 border border-amber-400 font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <RotateCcw size={12} />
+                    <span>{t('Replay', 'もういちど')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="w-full bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-3 border border-slate-200 dark:border-slate-700/80 flex flex-col gap-2 text-left">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-slate-600 dark:text-slate-300 flex items-center gap-1.5">

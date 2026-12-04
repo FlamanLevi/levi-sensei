@@ -40,6 +40,7 @@ interface QuizStudentGrandPrix3DProps {
   sprintSettings?: SprintSettings;
   raceStartTime: number;
   raceFinishGraceStartTime?: number;
+  hasAudioPrompt?: boolean;
   isLobby?: boolean;
   onAnswer: (
     questionIndex: number,
@@ -63,12 +64,14 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
   sprintSettings,
   raceStartTime,
   raceFinishGraceStartTime,
+  hasAudioPrompt,
   isLobby = false,
   onAnswer,
   onLeave,
 }) => {
-  const { t } = useLanguage();
-  const { playWordAudio } = useAudio();
+  const { t, language } = useLanguage();
+  const { playWordAudio, isMuted, setMuted } = useAudio();
+  const isAudioRace = hasAudioPrompt ?? questions.some((q) => q.promptType === 'AUDIO_ONLY');
   const isTimeTrial = sprintSettings?.sprintMode === 'TIME_TRIAL';
   const targetLaps = sprintSettings?.targetLaps3D || 1;
   const graceSeconds = sprintSettings?.graceCountdownSeconds || 15;
@@ -876,10 +879,18 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
             </div>
 
             {currentQuestion?.promptType === 'AUDIO_ONLY' && !localIsFinished && (
-              <div className="px-3 py-1 rounded-full bg-blue-600/95 border border-white/40 text-white font-black text-xs shadow-lg flex items-center gap-1 pointer-events-auto shrink-0 animate-pulse">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isMuted) setMuted(false);
+                  playWordAudio(currentQuestion.promptSound, currentQuestion.targetWordEnglish);
+                }}
+                className="px-3 py-1 rounded-full bg-blue-600/95 hover:bg-blue-500 border border-white/40 text-white font-black text-xs shadow-lg flex items-center gap-1 pointer-events-auto shrink-0 animate-pulse cursor-pointer active:scale-95"
+                title={t('Tap to replay & turn volume up', 'タップして音声を聞く（音量を大きくしてね）')}
+              >
                 <Volume2 size={12} />
                 <span>{t('Volume UP!', 'おとを おおきく！')}</span>
-              </div>
+              </button>
             )}
 
             {raceFinishGraceStartTime && !isTimeTrial && (
@@ -914,17 +925,6 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         {/* Floating Telemetry HUD over bottom edge of 3D Track (Fixed height, no wrapping shifts) */}
         {!isLobby && (
           <div className="absolute bottom-2 sm:bottom-2.5 left-3 right-3 z-30 pointer-events-none flex items-center justify-between gap-2 sm:gap-3">
-            {!localIsFinished && currentQuestion?.promptType === 'AUDIO_ONLY' && (
-              <button
-                type="button"
-                onClick={() => playWordAudio(currentQuestion.promptSound, currentQuestion.targetWordEnglish)}
-                aria-label={t('Listen to prompt audio again', '英語の音声をもういちど聞く')}
-                className="h-[64px] px-4 sm:px-5 rounded-2xl bg-blue-600/95 hover:bg-blue-500 border-2 border-white/45 text-white shadow-2xl flex items-center gap-2 text-sm sm:text-base font-black active:scale-95 transition-all cursor-pointer touch-manipulation pointer-events-auto shrink-0"
-              >
-                <Volume2 size={22} />
-                <span>{t('Listen Again', 'もういちど きく')}</span>
-              </button>
-            )}
             <div className="w-full max-w-2xl mx-auto bg-slate-950/92 border border-white/20 rounded-2xl px-3 py-1.5 shadow-2xl flex flex-col gap-1 pointer-events-auto h-[58px] justify-center">
               {/* Row 1: Race Telemetry & Nitro Streak (Fixed single row, never wraps) */}
               <div className="flex items-center justify-between gap-2 flex-nowrap shrink-0">
@@ -1009,17 +1009,6 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
                 </div>
               </div>
             </div>
-            {!localIsFinished && currentQuestion?.promptType === 'AUDIO_ONLY' && (
-              <button
-                type="button"
-                onClick={() => playWordAudio(currentQuestion.promptSound, currentQuestion.targetWordEnglish)}
-                aria-label={t('Listen to prompt audio again', '英語の音声をもういちど聞く')}
-                className="h-[64px] px-4 sm:px-5 rounded-2xl bg-blue-600/95 hover:bg-blue-500 border-2 border-white/45 text-white shadow-2xl flex items-center gap-2 text-sm sm:text-base font-black active:scale-95 transition-all cursor-pointer touch-manipulation pointer-events-auto shrink-0"
-              >
-                <Volume2 size={22} />
-                <span>{t('Listen Again', 'もういちど きく')}</span>
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -1128,7 +1117,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
             </div>
           ) : (
             currentQuestion && (
-              <div className="w-full px-2 sm:px-4 py-1 sm:py-1.5 flex flex-col">
+              <div className="relative w-full px-2 sm:px-4 py-1 sm:py-1.5 flex flex-col">
                 <SuzukaStudentDeck
                   question={currentQuestion}
                   questionNumber={questionIdx + 1}
@@ -1143,6 +1132,62 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
                   disabled={!raceActive}
                   hideTelemetryHeader={true}
                 />
+
+                {!raceActive && !localIsFinished && (
+                  <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-[2px] px-3">
+                    {isAudioRace ? (
+                      player.audioChecked ? (
+                        <div className="px-5 py-3.5 rounded-2xl bg-slate-950/95 border-2 border-emerald-400 shadow-[0_0_24px_rgba(16,185,129,0.35)] flex items-center gap-3 text-center">
+                          <span className="text-xl shrink-0">🔊</span>
+                          <span className="text-sm sm:text-base font-black text-emerald-300">
+                            {language === 'ja' ? (
+                              <>
+                                <ruby>音<rt>おと</rt></ruby>OK！ シグナルに ちゅうもく！
+                              </>
+                            ) : (
+                              'Sound Ready! Watch the Lights!'
+                            )}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="px-4 sm:px-5 py-3.5 rounded-2xl bg-slate-950/95 border-2 border-amber-400 shadow-[0_0_28px_rgba(245,158,11,0.45)] flex items-center gap-3">
+                          <svg viewBox="0 0 36 36" aria-hidden="true" className="w-8 h-8 shrink-0">
+                            <rect x="6" y="10" width="24" height="20" rx="4" fill="#0f172a" stroke="#f59e0b" strokeWidth="2" />
+                            <rect x="10" y="13" width="16" height="14" rx="2" fill="#38bdf8" fillOpacity="0.25" />
+                            <rect x="20" y="5" width="9" height="6" rx="2.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.2" />
+                            <path d="M24.5 6.4v3.2M22.9 8h3.2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+                          </svg>
+                          <div className="text-left">
+                            <div className="text-sm sm:text-base font-black text-amber-300 leading-tight">
+                              {t('Turn iPad Volume UP! Race Starting!', 'おとを おおきく！ まもなくスタート！')}
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-300 mt-0.5">
+                              {t('Press the + volume button on your iPad now!', 'iPadの（＋）ボタンで音量を上げよう！')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isMuted) setMuted(false);
+                              soundEffects.playReveal();
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center gap-1 shrink-0 whitespace-nowrap"
+                          >
+                            <Volume2 size={14} />
+                            <span>{t('Sound ON', '音ON')}</span>
+                          </button>
+                        </div>
+                      )
+                    ) : (
+                      <div className="px-5 py-3 rounded-2xl bg-slate-950/92 border border-slate-700 shadow-xl flex items-center gap-2.5 text-center">
+                        <span className="text-lg">🚦</span>
+                        <span className="text-sm sm:text-base font-black text-white">
+                          {t('Watch the Lights! Get Ready!', 'シグナルに ちゅうもく！ まもなくスタート！')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )
           )}

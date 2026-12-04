@@ -6,6 +6,7 @@ import {
   isEnglishPromptType,
   resolveLockoutPenaltySeconds,
   shouldShowSuzukaPromptHero,
+  shouldAutoPlaySuzukaAudioPrompt,
 } from '@/games/quiz/core/quizEngine';
 import { soundEffects } from '@/services/soundEffects';
 import { suzukaAudio } from './services/suzukaAudio';
@@ -16,6 +17,7 @@ import {
   Flame,
   Flag,
   Volume2,
+  VolumeX,
   Sparkles,
   AlertTriangle,
   Zap,
@@ -59,8 +61,8 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   disabled = false,
   hideTelemetryHeader = false,
 }) => {
-  const { t } = useLanguage();
-  const { playWordAudio, speakText, isMuted } = useAudio();
+  const { t, language } = useLanguage();
+  const { playWordAudio, speakText, isMuted, setMuted, isPlayingWord } = useAudio();
 
   const defaultScaffolding: 'FULL' | 'PHONICS' =
     question.englishReadingAid === 'WITH_KATAKANA' ? 'FULL' : 'PHONICS';
@@ -82,6 +84,8 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   const penaltyEndTimeRef = useRef<number>(0);
   const [eliminatedOptionIds, setEliminatedOptionIds] = useState<Set<string>>(new Set());
   const [activeTouchId, setActiveTouchId] = useState<string | null>(null);
+  const [manualReplayCount, setManualReplayCount] = useState<number>(0);
+  const [hesitationNudge, setHesitationNudge] = useState<boolean>(false);
   const correctTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrongTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAutoPlayedQuestionKeyRef = useRef<string>('');
@@ -107,18 +111,55 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
     setIsAnswering(false);
     setEliminatedOptionIds(new Set());
     setLastWrongOption(null);
+    setManualReplayCount(0);
+    setHesitationNudge(false);
     penaltyEndTimeRef.current = 0;
     setPenaltySecondsLeft(0);
   }, [questionNumber, question.targetWordId]);
 
-  // 2. Auto-play prompt audio on AUDIO_ONLY questions without resetting active guesses/timers
+  // 2. Auto-play prompt audio on AUDIO_ONLY questions (waiting until !disabled so Q1 doesn't overlap F1 red lights)
   useEffect(() => {
     const questionAudioKey = `${questionNumber}:${question.targetWordId}`;
-    if (question.promptType === 'AUDIO_ONLY' && !isMuted && lastAutoPlayedQuestionKeyRef.current !== questionAudioKey) {
+    if (
+      shouldAutoPlaySuzukaAudioPrompt({
+        disabled,
+        promptType: question.promptType,
+        isMuted,
+        questionAudioKey,
+        lastAutoPlayedKey: lastAutoPlayedQuestionKeyRef.current,
+      })
+    ) {
       lastAutoPlayedQuestionKeyRef.current = questionAudioKey;
       playWordAudio(question.promptSound, question.targetWordEnglish);
     }
-  }, [questionNumber, question.targetWordId, question.promptType, question.promptSound, question.targetWordEnglish, playWordAudio, isMuted]);
+  }, [disabled, questionNumber, question.targetWordId, question.promptType, question.promptSound, question.targetWordEnglish, playWordAudio, isMuted]);
+
+  // 3. Smart 4.5s hesitation nudge on AUDIO_ONLY questions when a student may have muted hardware volume
+  useEffect(() => {
+    if (disabled || question.promptType !== 'AUDIO_ONLY' || feedback?.isCorrect) {
+      setHesitationNudge(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setHesitationNudge(true);
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [disabled, questionNumber, question.targetWordId, question.promptType, feedback?.isCorrect]);
+
+  const showAudioRescueNudge =
+    question.promptType === 'AUDIO_ONLY' &&
+    !disabled &&
+    !feedback?.isCorrect &&
+    (hesitationNudge || manualReplayCount >= 2);
+
+  const handleTapAudioPromptBar = () => {
+    if (disabled) return;
+    if (isMuted) {
+      setMuted(false);
+    }
+    playWordAudio(question.promptSound, question.targetWordEnglish);
+    setManualReplayCount((c) => c + 1);
+  };
 
   // Cap sound volume to subtle whisper while playing on student iPad deck
   useEffect(() => {
@@ -546,51 +587,117 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
         ) : (
           <>
             {/* Standard Full-Width Layout: Top Prompt Bar */}
-            <div
-              className="w-full shrink-0 min-h-11 sm:min-h-12 px-3 sm:px-4 py-1 mb-1 sm:mb-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 flex items-center justify-between gap-2 text-center shadow-md relative"
-            >
-              <div className="w-8 shrink-0" />
-              <div className="flex-1 flex items-center justify-center min-w-0">
-                {question.isMath ? (
-                  <h4 className="text-xl sm:text-2xl md:text-3xl font-black text-amber-300 tracking-tight leading-tight text-center drop-shadow-sm font-display truncate">
-                    {question.promptText}
-                  </h4>
-                ) : question.promptType === 'JA_MEANING' ? (
-                  <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
-                    <RubyText
-                      ruby={question.targetWordRuby}
-                      kanji={question.targetWordJa}
-                      hiragana={question.targetWordHiragana}
-                      className="text-xl sm:text-2xl md:text-3xl font-black text-white text-center leading-tight break-words"
-                      rtClassName="text-cyan-300 font-semibold select-none"
-                    />
-                    <span className="text-sm sm:text-base md:text-lg font-bold text-slate-300 whitespace-nowrap shrink-0">
-                      {t('in English?', 'は英語で？')}
-                    </span>
-                  </div>
-                ) : (
-                  <h4
-                    className={`${
-                      (question.promptText?.length || 0) > 42
-                        ? 'text-xs sm:text-sm md:text-base'
-                        : (question.promptText?.length || 0) > 24
-                        ? 'text-sm sm:text-base md:text-lg'
-                        : 'text-base sm:text-lg md:text-xl'
-                    } font-black text-white tracking-tight leading-snug text-center line-clamp-2 break-words`}
-                  >
-                    {question.promptText}
-                  </h4>
-                )}
+            {question.promptType === 'AUDIO_ONLY' ? (
+              <button
+                type="button"
+                onClick={handleTapAudioPromptBar}
+                disabled={disabled}
+                className={`w-full shrink-0 min-h-11 sm:min-h-12 px-3 sm:px-4 py-1 mb-1 sm:mb-1.5 rounded-xl border-2 flex items-center justify-between gap-2 text-center shadow-lg transition-all active:scale-[0.99] cursor-pointer touch-manipulation relative ${
+                  isMuted
+                    ? 'bg-gradient-to-r from-rose-600 to-red-600 border-rose-300 text-white animate-pulse'
+                    : showAudioRescueNudge
+                    ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 border-yellow-200 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.55)] animate-pulse'
+                    : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 border-cyan-300/75 text-white shadow-[0_0_16px_rgba(59,130,246,0.45)]'
+                }`}
+              >
+                <div className="flex items-center gap-2 shrink-0">
+                  {isMuted ? (
+                    <VolumeX size={20} className="shrink-0" />
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Volume2 size={20} className="shrink-0" />
+                      <span className="flex items-end gap-0.5 h-4" aria-hidden="true">
+                        <span
+                          className={`w-1 rounded-full bg-current transition-all ${
+                            isPlayingWord ? 'h-4 animate-pulse' : 'h-2 opacity-80'
+                          }`}
+                        />
+                        <span
+                          className={`w-1 rounded-full bg-current transition-all ${
+                            isPlayingWord ? 'h-2.5 animate-pulse' : 'h-3.5 opacity-95'
+                          }`}
+                        />
+                        <span
+                          className={`w-1 rounded-full bg-current transition-all ${
+                            isPlayingWord ? 'h-4 animate-pulse' : 'h-2.5 opacity-85'
+                          }`}
+                        />
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-                {feedback?.isCorrect && question.exampleSentenceEn && (
-                  <span className="hidden sm:inline-block ml-2 text-xs font-black text-emerald-300 truncate shrink-0">
-                    ✓ {question.exampleSentenceEn}
+                <div className="flex-1 flex items-center justify-center min-w-0">
+                  <span className="text-sm sm:text-base md:text-lg font-black tracking-tight truncate">
+                    {isMuted ? (
+                      t('App Muted! Tap to Unmute & Listen', 'アプリの音がミュート中！タップして音をONにしてきく')
+                    ) : showAudioRescueNudge ? (
+                      t('🔊 Can’t hear? Press iPad Volume + & tap!', '🔊 きこえない？ iPadの＋ボタンで音量を上げてタップ！')
+                    ) : language === 'ja' ? (
+                      'タップして もういちど きく'
+                    ) : (
+                      'Tap to Listen Again'
+                    )}
                   </span>
-                )}
-              </div>
+                </div>
 
-              <div className="w-8 shrink-0" />
-            </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full font-black text-[10px] sm:text-xs whitespace-nowrap shrink-0 border ${
+                    showAudioRescueNudge
+                      ? 'bg-slate-950/90 text-amber-300 border-slate-800'
+                      : 'bg-white/20 text-white border-white/30'
+                  }`}
+                >
+                  {isMuted ? '🔇 → 🔊' : t('Vol +', '＋音量UP')}
+                </span>
+              </button>
+            ) : (
+              <div
+                className="w-full shrink-0 min-h-11 sm:min-h-12 px-3 sm:px-4 py-1 mb-1 sm:mb-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 flex items-center justify-between gap-2 text-center shadow-md relative"
+              >
+                <div className="w-8 shrink-0" />
+                <div className="flex-1 flex items-center justify-center min-w-0">
+                  {question.isMath ? (
+                    <h4 className="text-xl sm:text-2xl md:text-3xl font-black text-amber-300 tracking-tight leading-tight text-center drop-shadow-sm font-display truncate">
+                      {question.promptText}
+                    </h4>
+                  ) : question.promptType === 'JA_MEANING' ? (
+                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
+                      <RubyText
+                        ruby={question.targetWordRuby}
+                        kanji={question.targetWordJa}
+                        hiragana={question.targetWordHiragana}
+                        className="text-xl sm:text-2xl md:text-3xl font-black text-white text-center leading-tight break-words"
+                        rtClassName="text-cyan-300 font-semibold select-none"
+                      />
+                      <span className="text-sm sm:text-base md:text-lg font-bold text-slate-300 whitespace-nowrap shrink-0">
+                        {t('in English?', 'は英語で？')}
+                      </span>
+                    </div>
+                  ) : (
+                    <h4
+                      className={`${
+                        (question.promptText?.length || 0) > 42
+                          ? 'text-xs sm:text-sm md:text-base'
+                          : (question.promptText?.length || 0) > 24
+                          ? 'text-sm sm:text-base md:text-lg'
+                          : 'text-base sm:text-lg md:text-xl'
+                      } font-black text-white tracking-tight leading-snug text-center line-clamp-2 break-words`}
+                    >
+                      {question.promptText}
+                    </h4>
+                  )}
+
+                  {feedback?.isCorrect && question.exampleSentenceEn && (
+                    <span className="hidden sm:inline-block ml-2 text-xs font-black text-emerald-300 truncate shrink-0">
+                      ✓ {question.exampleSentenceEn}
+                    </span>
+                  )}
+                </div>
+
+                <div className="w-8 shrink-0" />
+              </div>
+            )}
 
         {/* 4 Touch Choice Buttons: Interlocking L-Pods when options contain illustrations, or standard 2x2 grid for text */}
         {hasChoiceImages && question.options.length === 4 ? (

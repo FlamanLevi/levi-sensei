@@ -45,7 +45,7 @@ interface QuizHostContainerProps {
   isStudentHost?: boolean;
 }
 
-import { computeTroubleWordsMap } from '../core/quizEngine';
+import { computeTroubleWordsMap, roomHasAudioPrompts } from '../core/quizEngine';
 
 export type HostStep = 'SETUP' | 'LOBBY' | 'QUESTION' | 'REVEAL' | 'LEADERBOARD' | 'GAME_OVER' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL';
 
@@ -111,6 +111,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
     kickPlayer,
     changePlayerTeam,
     toggleEyesUp,
+    pingClassSound,
     resetRoomForNewRound,
     releaseRoomAttendanceNumber
   } = useQuizRoom(roomCode || undefined, { isHost: true });
@@ -690,6 +691,13 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
             activeTeams={room?.activeTeams || settings?.activeTeams}
             vocabularyScope={room?.vocabularyScope || settings?.vocabularyScope}
             selectedUnits={room?.selectedUnits || settings?.selectedUnits}
+            hasAudioPrompt={roomHasAudioPrompts({
+              hasAudioPrompt: room?.hasAudioPrompt,
+              promptTypes: settings?.promptTypes,
+              questions,
+            })}
+            soundPingAt={room?.soundPingAt}
+            onPingClassSound={pingClassSound}
             players={room?.players || {}}
             botCount={botCount}
             onAddBots={addBots}

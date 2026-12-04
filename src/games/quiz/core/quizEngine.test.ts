@@ -29,6 +29,9 @@ import {
   formatRaceClockMs,
   formatStudentStandingMetric,
   shouldShowSuzukaPromptHero,
+  roomHasAudioPrompts,
+  computeAudioCheckProgress,
+  shouldAutoPlaySuzukaAudioPrompt,
   QuizQuestion,
   QuizPlayer,
 } from './quizEngine';
@@ -723,5 +726,125 @@ test('formatStudentStandingMetric aligns Student Game Over standings with race m
     { value: '4,250', unit: 'pts', tone: 'amber' }
   );
 });
+
+test('roomHasAudioPrompts detects audio readiness requirement from flag, promptTypes, or questions', () => {
+  assert.equal(roomHasAudioPrompts({ hasAudioPrompt: true }), true);
+  assert.equal(roomHasAudioPrompts({ promptTypes: ['JA_MEANING', 'AUDIO_ONLY'] }), true);
+  assert.equal(
+    roomHasAudioPrompts({ questions: [{ promptType: 'IMAGE_ONLY' }, { promptType: 'AUDIO_ONLY' }] }),
+    true
+  );
+
+  assert.equal(roomHasAudioPrompts({}), false);
+  assert.equal(
+    roomHasAudioPrompts({
+      hasAudioPrompt: false,
+      promptTypes: ['JA_MEANING', 'EN_TO_JA', 'IMAGE_ONLY'],
+      questions: [{ promptType: 'JA_MEANING' }, { promptType: 'EN_TO_JA' }],
+    }),
+    false
+  );
+});
+
+test('computeAudioCheckProgress counts real students & guests while excluding bots and seat 00', () => {
+  // Empty room
+  assert.deepEqual(computeAudioCheckProgress({}), {
+    checkedCount: 0,
+    humanCount: 0,
+    uncheckedCount: 0,
+    allChecked: false,
+  });
+
+  // Mixed bots, seat 00 teacher, checked student, unchecked student, and guest tester
+  const partial = computeAudioCheckProgress({
+    bot_1: { id: 'bot_1', audioChecked: false },
+    bot_2: { id: 'bot_2', audioChecked: true },
+    teacher_0: { id: 'teacher_0', attendanceNumber: 0, audioChecked: false },
+    stu_1: { id: 'stu_1', attendanceNumber: 3, audioChecked: true },
+    stu_2: { id: 'stu_2', attendanceNumber: 12, audioChecked: false },
+    guest_1: { id: 'guest_1', audioChecked: false },
+  });
+  assert.deepEqual(partial, {
+    checkedCount: 1,
+    humanCount: 3,
+    uncheckedCount: 2,
+    allChecked: false,
+  });
+
+  // Everyone checked (bots still excluded even if false)
+  const ready = computeAudioCheckProgress({
+    bot_1: { id: 'bot_1', audioChecked: false },
+    teacher_0: { id: 'teacher_0', attendanceNumber: 0, audioChecked: false },
+    stu_1: { id: 'stu_1', attendanceNumber: 3, audioChecked: true },
+    guest_1: { id: 'guest_1', audioChecked: true },
+  });
+  assert.deepEqual(ready, {
+    checkedCount: 2,
+    humanCount: 2,
+    uncheckedCount: 0,
+    allChecked: true,
+  });
+});
+
+test('shouldAutoPlaySuzukaAudioPrompt blocks Q1 speech during disabled red-light countdown and fires cleanly on green flag', () => {
+  // Blocked during F1 red-light countdown (disabled=true)
+  assert.equal(
+    shouldAutoPlaySuzukaAudioPrompt({
+      disabled: true,
+      promptType: 'AUDIO_ONLY',
+      isMuted: false,
+      questionAudioKey: '1:w_apple',
+      lastAutoPlayedKey: '',
+    }),
+    false
+  );
+
+  // Fires once green flag drops (disabled=false)
+  assert.equal(
+    shouldAutoPlaySuzukaAudioPrompt({
+      disabled: false,
+      promptType: 'AUDIO_ONLY',
+      isMuted: false,
+      questionAudioKey: '1:w_apple',
+      lastAutoPlayedKey: '',
+    }),
+    true
+  );
+
+  // Does not double-fire on same question key
+  assert.equal(
+    shouldAutoPlaySuzukaAudioPrompt({
+      disabled: false,
+      promptType: 'AUDIO_ONLY',
+      isMuted: false,
+      questionAudioKey: '1:w_apple',
+      lastAutoPlayedKey: '1:w_apple',
+    }),
+    false
+  );
+
+  // Respects muted state and ignores non-AUDIO_ONLY prompts
+  assert.equal(
+    shouldAutoPlaySuzukaAudioPrompt({
+      disabled: false,
+      promptType: 'AUDIO_ONLY',
+      isMuted: true,
+      questionAudioKey: '2:w_banana',
+      lastAutoPlayedKey: '1:w_apple',
+    }),
+    false
+  );
+  assert.equal(
+    shouldAutoPlaySuzukaAudioPrompt({
+      disabled: false,
+      promptType: 'JA_MEANING',
+      isMuted: false,
+      questionAudioKey: '2:w_banana',
+      lastAutoPlayedKey: '1:w_apple',
+    }),
+    false
+  );
+});
+
 
 

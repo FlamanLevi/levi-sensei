@@ -11,6 +11,7 @@ import { Trophy, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { soundEffects } from '@/services/soundEffects';
 import { personalizeQuestion } from '../optionOrder';
+import { roomHasAudioPrompts } from '../core/quizEngine';
 
 const QuizStudentGrandPrix3D = React.lazy(() =>
   import('./QuizStudentGrandPrix3D').then((m) => ({ default: m.QuizStudentGrandPrix3D }))
@@ -431,6 +432,11 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
   const is3DGrandPrixMode =
     room.gamePlayType === 'GRAND_PRIX_3D' || room.gamePlayType === 'SPRINT_RACE';
 
+  const studentHasAudioPrompt = roomHasAudioPrompts({
+    hasAudioPrompt: room.hasAudioPrompt,
+    questions: studentQuestions.length > 0 ? studentQuestions : room.questions,
+  });
+
   const lazyModeFallback = (
     <div className="w-full h-full flex items-center justify-center p-6 text-center select-none">
       <div className="bg-white/95 dark:bg-slate-900/95 rounded-3xl p-6 shadow-2xl border-2 border-indigo-300 dark:border-indigo-800 flex items-center gap-3">
@@ -467,6 +473,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
             sprintSettings={room.sprintSettings}
             raceStartTime={room.raceStartTime || 0}
             raceFinishGraceStartTime={room.raceFinishGraceStartTime}
+            hasAudioPrompt={studentHasAudioPrompt}
             isLobby={room.status === 'LOBBY'}
             onAnswer={handleArcadeAnswer}
             onLeave={handleLeave}
@@ -487,6 +494,8 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
             tugOfWarSettings={room.tugOfWarSettings}
             tamaireSettings={room.tamaireSettings || room.volleyballSettings}
             totalQuestions={room.totalQuestions}
+            hasAudioPrompt={studentHasAudioPrompt}
+            soundPingAt={room.soundPingAt}
             totalStudents={Object.keys(room.players || {}).length}
             onLeave={handleLeave}
             onUpdateKartTheme={handleSelectKartTheme}
@@ -689,6 +698,8 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
           tugOfWarSettings={room.tugOfWarSettings}
           tamaireSettings={room.tamaireSettings || room.volleyballSettings}
           totalQuestions={room.totalQuestions}
+          hasAudioPrompt={studentHasAudioPrompt}
+          soundPingAt={room.soundPingAt}
           onLeave={handleLeave}
         />
       )}

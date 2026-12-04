@@ -240,6 +240,8 @@ export interface QuizPlayer {
   title?: string;
   greeting?: string;
   greetingTimestamp?: number;
+  audioChecked?: boolean;
+  audioCheckedAt?: number;
   botDifficulty?: 'chill' | 'normal' | 'fast';
 }
 
@@ -306,6 +308,8 @@ export interface QuizRoomState {
   createdAt?: number;
   updatedAt?: number;
   eyesUp?: boolean;
+  hasAudioPrompt?: boolean;
+  soundPingAt?: number;
   grade: string;
   unit: string;
   schoolId?: SchoolId;

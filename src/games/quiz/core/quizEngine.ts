@@ -1507,4 +1507,84 @@ export function normalizePromptTypesForGamePlay(
   return ['JA_MEANING', 'EN_TO_JA', 'IMAGE_ONLY'];
 }
 
+/**
+ * Returns an authentic attendance/seat number ONLY when explicitly present on the player
+ * or encoded in their nickname (e.g. "14番", "#14"). Prevents bots/guests from all receiving "#1".
+ */
+export function resolveAuthenticSeatNumber(
+  player: { nickname?: string; attendanceNumber?: number; id?: string; playerId?: string }
+): number | null {
+  if (typeof player.attendanceNumber === 'number' && player.attendanceNumber >= 0) {
+    return player.attendanceNumber;
+  }
+  const trimmed = (player.nickname || '').trim();
+  if (trimmed) {
+    const jaMatch = trimmed.match(/^(\d+)番/);
+    if (jaMatch?.[1]) {
+      const n = parseInt(jaMatch[1], 10);
+      if (n >= 0 && n <= 99) return n;
+    }
+    const hashMatch = trimmed.match(/(?:#|no\.?\s*)(\d+)/i);
+    if (hashMatch?.[1]) {
+      const n = parseInt(hashMatch[1], 10);
+      if (n >= 0 && n <= 99) return n;
+    }
+  }
+  return null;
+}
+
+export function formatRaceClockMs(ms?: number): string {
+  if (!ms || ms <= 0) return '—';
+  const totalSeconds = ms / 1000;
+  if (totalSeconds >= 60) {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = (totalSeconds % 60).toFixed(1).padStart(4, '0');
+    return `${mins}:${secs}s`;
+  }
+  return `${totalSeconds.toFixed(1)}s`;
+}
+
+/**
+ * Formats the right-hand ranking metric on the Student Game Over leaderboard so it always
+ * matches the actual ranking criteria (finish time / DNF for Grand Prix Lap Race, correct count for Time Trial, pts for Classic).
+ */
+export function formatStudentStandingMetric(
+  p: Pick<QuizPlayer, 'score' | 'correctCount' | 'isFinished' | 'finishTimeMs'>,
+  opts: { isSprint: boolean; isLapRace: boolean; language: 'en' | 'ja' }
+): { value: string; unit?: string; tone: 'emerald' | 'rose' | 'indigo' | 'amber' } {
+  if (opts.isSprint && opts.isLapRace) {
+    if (p.isFinished && p.finishTimeMs) {
+      return { value: formatRaceClockMs(p.finishTimeMs), tone: 'emerald' };
+    }
+    return { value: opts.language === 'ja' ? '完走ならず' : 'DNF', tone: 'rose' };
+  }
+  if (opts.isSprint && !opts.isLapRace) {
+    return {
+      value: String(p.correctCount || 0),
+      unit: opts.language === 'ja' ? '問' : 'Q',
+      tone: 'indigo',
+    };
+  }
+  return { value: (p.score || 0).toLocaleString(), unit: 'pts', tone: 'amber' };
+}
+
+/**
+ * GEMINI.md §2 Quiz Integrity invariant for SuzukaStudentDeck:
+ * Never render the target prompt illustration hero on EN_TO_JA / EN_WORD prompts,
+ * which would leak the answer via picture matching.
+ */
+export function shouldShowSuzukaPromptHero(
+  question: Pick<QuizQuestion, 'promptType' | 'promptImage' | 'options'>
+): { isEnPromptType: boolean; hasChoiceImages: boolean; hasPromptHero: boolean } {
+  const isEnPromptType = isEnglishPromptType(question.promptType);
+  const hasChoiceImages =
+    !isEnPromptType &&
+    !question.promptImage &&
+    question.promptType !== 'IMAGE_ONLY' &&
+    question.options.some((o) => !!o.image);
+  const hasPromptHero = Boolean(!isEnPromptType && question.promptImage && !hasChoiceImages);
+  return { isEnPromptType, hasChoiceImages, hasPromptHero };
+}
+
+
 

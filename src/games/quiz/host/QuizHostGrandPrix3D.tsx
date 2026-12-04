@@ -19,6 +19,8 @@ import {
   Tv,
   CheckCircle2,
   Sparkles,
+  Eye,
+  X,
 } from 'lucide-react';
 
 const TEAM_HEX_MAP: Record<TeamId, number> = {
@@ -197,7 +199,7 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         inPitStop: !!p.inPitStop,
         laneOffset: idx % 2 === 0 ? LANE_DRIVING : LANE_PASSING,
         isBoosting: speedKmh >= 145 || streak >= 3,
-        authoritativeDistanceMeters: p.id.startsWith('bot_') ? undefined : p.distanceMeters,
+        authoritativeDistanceMeters: p.distanceMeters,
       };
     });
   }, [playerList]);
@@ -407,14 +409,30 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
             )}
           </div>
 
-          {/* Right: Host Action Controls (+5 Bots, Eyes Up, BGM, Finish Race, Exit) */}
+          {/* Right: Host Action Controls (Eyes Up, Test Bots, BGM, Finish Race, Cancel) */}
           <div className="flex items-center gap-2 shrink-0 flex-nowrap">
-            {onAddBots && (
+            {onToggleEyesUp && (
+              <button
+                type="button"
+                onClick={onToggleEyesUp}
+                className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 whitespace-nowrap border shadow-sm ${
+                  eyesUp
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 animate-pulse'
+                    : 'bg-slate-800/90 hover:bg-slate-700 text-amber-300 border-amber-500/40'
+                }`}
+                title={t('Freeze all student iPads for classroom attention', '全員のiPad画面を一時停止して前を向かせる') as string}
+              >
+                <Eye size={13} />
+                <span>{eyesUp ? t('Eyes Up ON', '注目中！') : t('Eyes Up', '注目')}</span>
+              </button>
+            )}
+
+            {onAddBots && (roomCode.startsWith('9') || playerList.length === 0 || playerList.some((p) => p.id.startsWith('bot_'))) && (
               <button
                 type="button"
                 onClick={() => onAddBots(5)}
                 className="px-2.5 py-1.5 rounded-xl bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-700/80 text-indigo-300 font-bold text-xs flex items-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
-                title={t('Add 5 AI Bot Racers', 'AIレーサーを5台追加') as string}
+                title={t('Add 5 AI Bot Racers (Test Mode)', 'AIレーサーを5台追加（テスト用）') as string}
               >
                 <Users size={13} />
                 <span>{t('+5 Bots', '+5 ボット')}</span>
@@ -441,17 +459,22 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
               className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 shadow-md whitespace-nowrap"
             >
               <Flag size={13} />
-              <span>{t('Finish Race', 'レース終了・表彰台へ')}</span>
+              <span>{t('Finish & Podium', 'レース終了・表彰台へ')}</span>
             </button>
 
             {onExit && (
-              <button
-                type="button"
-                onClick={onExit}
-                className="px-2.5 py-1.5 rounded-xl bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 font-black text-xs cursor-pointer transition-all active:scale-95 whitespace-nowrap"
-              >
-                {t('Exit', '終了')}
-              </button>
+              <>
+                <div className="h-5 w-px bg-slate-700/80 mx-0.5 shrink-0" />
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="px-2 py-1.5 rounded-xl bg-slate-900/80 hover:bg-rose-950 border border-slate-700 hover:border-rose-700 text-slate-400 hover:text-rose-300 font-bold text-xs flex items-center gap-1 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                  title={t('Cancel race and close room without podium', '表彰台を出さずにレースを中断・解散') as string}
+                >
+                  <X size={13} />
+                  <span>{t('Cancel', '中断')}</span>
+                </button>
+              </>
             )}
           </div>
         </header>
@@ -459,7 +482,7 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
 
       {/* Main 3D Broadcast Stage */}
       <main className="flex-1 w-full h-full min-h-0 flex relative overflow-hidden">
-        {/* Top-Left & Top-Right Floating Camera & Start Lights Bar */}
+        {/* Top-Left & Top-Right Floating Camera & Start Lights / Finisher Pill */}
         {!isLobby && (
           <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
             <div className="flex items-center flex-nowrap overflow-x-auto no-scrollbar max-w-full gap-1 p-1 rounded-xl bg-slate-950/92 border border-slate-800 pointer-events-auto shadow-xl text-xs font-black">
@@ -544,37 +567,48 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
               <button
                 type="button"
                 onClick={() => setPerformanceProfile((p) => (p === 'MOBILE' ? 'DESKTOP_HD' : 'MOBILE'))}
-                className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center gap-1 ${
+                className={`px-2 py-1 rounded-lg text-xs font-black transition-all cursor-pointer flex items-center justify-center shrink-0 ${
                   performanceProfile === 'MOBILE'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-slate-800 text-slate-300 hover:text-white'
+                    ? 'bg-slate-800/90 text-emerald-400 hover:bg-slate-700'
+                    : 'bg-slate-800/90 text-sky-400 hover:bg-slate-700'
                 }`}
-                title={performanceProfile === 'MOBILE' ? t('Smooth 60 FPS iPad/TV Mode (Active)', '滑らか60FPS軽量モード（有効）') as string : t('HD 3D Mode (Active)', '高画質3Dモード（有効）') as string}
+                aria-label={performanceProfile === 'MOBILE' ? 'Switch to HD 3D Mode' : 'Switch to Smooth Performance Mode'}
+                title={performanceProfile === 'MOBILE' ? t('Graphics: Smooth Eco Mode (click for HD)', '画質: 滑らか軽量モード（クリックでHD）') as string : t('Graphics: HD 3D Mode (click for Eco)', '画質: 高画質3Dモード（クリックで軽量）') as string}
               >
-                <span>{performanceProfile === 'MOBILE' ? '⚡ 60 FPS' : '💎 HD'}</span>
+                <span>{performanceProfile === 'MOBILE' ? '⚡' : '💎'}</span>
               </button>
             </div>
 
-            {/* Start Lights Pill */}
-            <div className="px-3 py-1.5 rounded-xl bg-slate-950/92 border border-slate-800 shadow-xl flex items-center gap-2 pointer-events-auto">
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((idx) => (
-                  <div
-                    key={idx}
-                    className={`w-3 h-3 rounded-full border transition-all ${
-                      lightsCount === 6
-                        ? 'bg-emerald-500 border-emerald-300 shadow-[0_0_8px_#10b981]'
-                        : lightsCount >= idx
-                        ? 'bg-rose-600 border-rose-400 shadow-[0_0_6px_#ef4444]'
-                        : 'bg-slate-900 border-slate-800'
-                    }`}
-                  />
-                ))}
+            {/* Start Lights Pill (auto-morphs into live Finisher Counter 4s after Green Flag) */}
+            {elapsedSinceStart < 6400 ? (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-950/92 border border-slate-800 shadow-xl flex items-center gap-2 pointer-events-auto">
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((idx) => (
+                    <div
+                      key={idx}
+                      className={`w-3 h-3 rounded-full border transition-all ${
+                        lightsCount === 6
+                          ? 'bg-emerald-500 border-emerald-300 shadow-[0_0_8px_#10b981]'
+                          : lightsCount >= idx
+                          ? 'bg-rose-600 border-rose-400 shadow-[0_0_6px_#ef4444]'
+                          : 'bg-slate-900 border-slate-800'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-xs font-black text-white whitespace-nowrap">
+                  {lightsCount === 6 ? t('🟢 GREEN FLAG', '🟢 スタート！') : t('START PROCEDURE', 'スタート準備')}
+                </span>
               </div>
-              <span className="text-xs font-black text-white">
-                {lightsCount === 6 ? t('🟢 GREEN FLAG', '🟢 スタート！') : t('START PROCEDURE', 'スタート準備')}
-              </span>
-            </div>
+            ) : !isTimeTrial ? (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700/90 shadow-xl flex items-center gap-2 pointer-events-auto text-xs font-black text-slate-200 whitespace-nowrap">
+                <Flag size={13} className="text-emerald-400 shrink-0" />
+                <span>
+                  {sortedStandings.filter((s) => s.player.isFinished || s.progress >= targetLaps).length} / {playerList.length}{' '}
+                  {t('FINISHED', 'ゴール')}
+                </span>
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -592,6 +626,8 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
           targetLaps={targetLaps}
           timeTrialLimitSeconds={isTimeTrial ? timeLimitSeconds : undefined}
           hideSectorBadge={isLobby}
+          isLobbyPreview={isLobby}
+          language={language}
           performanceProfile={performanceProfile}
           onTelemetryUpdate={isLobby ? undefined : setLiveTelemetry}
           className="flex-1 w-full h-full min-h-0"
@@ -599,33 +635,33 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
 
         {/* Live Broadcast Leaderboard Ticker (Bottom-Left) */}
         {!isLobby && (
-          <div className="absolute bottom-3 left-3 z-20 w-80 bg-slate-950/92 border border-slate-800 rounded-2xl p-3 shadow-2xl pointer-events-none">
+          <div className="absolute bottom-3 left-3 z-20 w-[340px] bg-slate-950/92 border border-slate-700/90 rounded-2xl p-3 shadow-2xl pointer-events-none">
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-2 text-xs font-black">
               <span className="text-amber-400 flex items-center gap-1.5">
                 <Trophy size={13} />
                 <span>{t('LIVE STANDINGS', 'リアルタイム順位')}</span>
               </span>
-              <span className="text-slate-400 text-[11px]">{playerList.length} {t('Racers', '台')}</span>
+              <span className="text-slate-300 text-xs font-mono">{playerList.length} {t('Racers', '台')}</span>
             </div>
 
-            <div className="space-y-1 max-h-[360px] overflow-hidden">
+            <div className="space-y-1 max-h-[372px] overflow-hidden">
               {sortedStandings.slice(0, 10).map((item, rank) => {
                 const racePct = item.player.isFinished
                   ? 100
                   : Math.min(100, Math.max(0, Math.floor((item.progress / Math.max(1, targetLaps)) * 100)));
                 const rowStyle =
                   rank === 0
-                    ? 'bg-amber-500/20 border border-amber-400/80 text-amber-300 font-black'
+                    ? 'bg-amber-500/20 border border-amber-400/80 text-amber-200 font-black'
                     : rank === 1
                     ? 'bg-slate-300/20 border border-slate-300/75 text-slate-100 font-black'
                     : rank === 2
                     ? 'bg-orange-500/20 border border-amber-600/80 text-orange-200 font-black'
-                    : 'bg-slate-900/70 border border-transparent text-slate-200';
+                    : 'bg-slate-900/75 border border-slate-800/80 text-slate-100';
                 const rankBadgeColor =
                   rank === 0
                     ? 'text-amber-300 font-black'
                     : rank === 1
-                    ? 'text-slate-200 font-black'
+                    ? 'text-slate-100 font-black'
                     : rank === 2
                     ? 'text-orange-300 font-black'
                     : 'text-slate-400';
@@ -633,31 +669,39 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
                 return (
                   <div
                     key={item.player.id}
-                    className={`flex items-center justify-between px-2 py-1 rounded-lg text-xs font-bold ${rowStyle}`}
+                    className={`relative overflow-hidden flex items-center justify-between px-2.5 py-1 rounded-lg text-[13px] font-bold ${rowStyle}`}
                   >
-                    <div className="flex items-center gap-1.5 truncate min-w-0">
-                      <span className={`font-mono text-[10px] w-6 shrink-0 ${rankBadgeColor}`}>P{rank + 1}</span>
+                    {!isTimeTrial && racePct > 0 && (
                       <div
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        className={`absolute inset-y-0 left-0 pointer-events-none transition-all duration-300 ${
+                          item.player.isFinished ? 'bg-emerald-500/20' : 'bg-cyan-400/12'
+                        }`}
+                        style={{ width: `${racePct}%` }}
+                      />
+                    )}
+                    <div className="relative z-10 flex items-center gap-2 truncate min-w-0">
+                      <span className={`font-mono text-[11px] w-6 shrink-0 ${rankBadgeColor}`}>P{rank + 1}</span>
+                      <div
+                        className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/55 shadow-xs"
                         style={{ backgroundColor: `#${item.colorHex.toString(16).padStart(6, '0')}` }}
                       />
                       <span className="truncate">#{item.number} {item.player.nickname}</span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
+                    <div className="relative z-10 flex items-center gap-2 shrink-0 font-mono text-xs tabular-nums">
                       {item.player.isFinished ? (
-                        <span className="text-emerald-400 font-black flex items-center gap-0.5">
-                          <CheckCircle2 size={11} />
+                        <span className="text-emerald-300 font-black flex items-center gap-0.5">
+                          <CheckCircle2 size={12} />
                           <span>FIN</span>
                         </span>
                       ) : (
                         <>
-                          <span className="text-cyan-400">{item.speedKmh}km/h</span>
-                          <span className="text-slate-300">
+                          <span className="text-cyan-300">{item.speedKmh}km/h</span>
+                          <span className="text-slate-200 min-w-[34px] text-right">
                             {isTimeTrial
                               ? `${item.player.correctCount || 0}Q`
                               : targetLaps === 1
                               ? `${racePct}%`
-                              : `L${item.lap}/${targetLaps} · ${racePct}%`}
+                              : `L${item.lap}/${targetLaps}·${racePct}%`}
                           </span>
                         </>
                       )}

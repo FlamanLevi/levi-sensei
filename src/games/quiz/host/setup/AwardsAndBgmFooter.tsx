@@ -243,26 +243,38 @@ export const AwardsAndBgmFooter: React.FC<AwardsAndBgmFooterProps> = ({
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center justify-end gap-3 mt-8 pt-6 border-t border-slate-200 dark:border-slate-800">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-6 py-3 rounded-2xl font-bold text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          {t('Cancel', 'キャンセル')}
-        </button>
-        <button
-          type="button"
-          disabled={subject === 'ENGLISH' && wordsInPoolLength < 4}
-          onClick={onLaunch}
-          className="px-8 py-3.5 rounded-2xl font-black text-sm text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-xl shadow-blue-500/20 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
-        >
-          <Play size={16} fill="white" />
-          <span>
-            {gamePlayType === 'GRAND_PRIX_3D' ? t('START GRAND PRIX ROOM', 'グランプリ部屋を作成') : t('CREATE ROOM', '部屋を作成')}
+      {/* Sticky Launch Action Bar */}
+      <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 mt-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t-2 border-slate-200 dark:border-slate-800 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] flex items-center justify-between gap-3 rounded-b-3xl">
+        <div className="hidden sm:flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 min-w-0">
+          <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-slate-800 dark:text-slate-100 shrink-0">
+            {gamePlayType === 'GRAND_PRIX_3D' ? '🏎️ 3D Suzuka GP' : gamePlayType === 'TUG_OF_WAR' ? '🪢 Tug of War' : gamePlayType === 'TAMAIRE' ? '🧺 Tamaire' : '🏆 Arena'}
           </span>
-        </button>
+          {subject === 'ENGLISH' && (
+            <span className="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-black shrink-0">
+              {wordsInPoolLength}{language === 'ja' ? '語' : ' words'}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2.5 ml-auto">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-5 py-2.5 rounded-2xl font-bold text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            {t('Cancel', 'キャンセル')}
+          </button>
+          <button
+            type="button"
+            disabled={subject === 'ENGLISH' && wordsInPoolLength < 4}
+            onClick={onLaunch}
+            className="px-7 py-3 rounded-2xl font-black text-sm text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-xl shadow-blue-500/25 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <Play size={16} fill="white" />
+            <span>
+              {gamePlayType === 'GRAND_PRIX_3D' ? t('START GRAND PRIX ROOM', 'グランプリ部屋を作成') : t('CREATE ROOM', '部屋を作成')}
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Sound Pack Selection & Audition Modal */}

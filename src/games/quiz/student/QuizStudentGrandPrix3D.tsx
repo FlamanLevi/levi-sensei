@@ -908,6 +908,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
           onTelemetryUpdate={isLobby ? undefined : handleTelemetryUpdate}
           className="w-full h-full"
           hideSectorBadge={true}
+          isLobbyPreview={isLobby}
         />
 
         {/* Floating Telemetry HUD over bottom edge of 3D Track (Fixed height, no wrapping shifts) */}
@@ -959,9 +960,9 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
               </div>
 
               {/* Row 2: Throttle & Momentum Progress Bar */}
-              <div className="w-full flex flex-col gap-0.5 shrink-0">
-                <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-mono font-bold text-slate-300 px-0.5 leading-none">
-                  <span className="flex items-center gap-1 truncate">
+              <div className="w-full flex flex-col gap-1 shrink-0">
+                <div className="flex items-center justify-between text-[11px] sm:text-xs font-mono font-bold text-slate-200 px-0.5 leading-tight">
+                  <span className="flex items-center gap-1.5 truncate">
                     <span className="text-amber-400 font-black">{t('THROTTLE:', 'スロットル:')}</span>
                     <span className="font-mono tabular-nums">{Math.round(studentSpeed)} / {currentCornerSpeedLimit} KM/H</span>
                   </span>

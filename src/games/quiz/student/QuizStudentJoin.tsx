@@ -567,8 +567,8 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
                         <div className="text-[11px] font-black text-slate-500 dark:text-slate-400 mb-1.5 text-center">
                           {t('Tap your attendance number (1-35):', '自分の出席番号をタップしてください (1〜35):')}
                         </div>
-                        <div className="grid grid-cols-6 gap-1.5 max-h-72 sm:max-h-80 overflow-y-auto overscroll-contain p-0.5">
-                          {[0, ...Array.from({ length: Math.max(35, getClassSize(roomInfo?.schoolId || savedProfile?.schoolId, roomInfo?.classId || savedProfile?.classId)) }, (_, i) => i + 1)].map((num) => {
+                        <div className="grid grid-cols-6 gap-1.5 max-h-80 overflow-y-auto overscroll-contain p-0.5">
+                          {[0, ...Array.from({ length: Math.min(35, Math.max(35, getClassSize(roomInfo?.schoolId || savedProfile?.schoolId, roomInfo?.classId || savedProfile?.classId))) }, (_, i) => i + 1)].map((num) => {
                             const isSelected = selectedAttendanceNumber === num;
                             const isTeacherSeat = num === 0;
                             return (
@@ -577,7 +577,7 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
                                 type="button"
                                 onClick={() => handleSelectSeatNumber(num)}
                                 title={isTeacherSeat ? (language === 'ja' ? '00番 (先生・テスター席)' : '#00 (Teacher Seat)') : undefined}
-                                className={`h-10 sm:h-11 rounded-xl text-sm font-black transition-all flex flex-col items-center justify-center cursor-pointer ${
+                                className={`h-9 sm:h-10 rounded-xl text-sm font-black transition-all flex flex-col items-center justify-center cursor-pointer ${
                                   isSelected
                                     ? 'bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-lg ring-3 ring-purple-400 scale-105'
                                     : isTeacherSeat

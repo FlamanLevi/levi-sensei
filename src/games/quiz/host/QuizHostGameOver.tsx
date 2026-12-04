@@ -41,20 +41,20 @@ import { speechService } from '@/services/speechService';
 import { useClassroomClicker } from '@/hooks/useClassroomClicker';
 import { ClassroomBlackoutShutter } from '@/components/common/ClassroomBlackoutShutter';
 import { RubyText } from '@/components/common/RubyText';
-import { resolveRacerNumber } from '@/games/suzuka_grand_prix/kartPresets';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { getShopItemById } from '@/services/shopCatalog';
 import { ClassVaultState, subscribeClassVault, getNextTierTarget } from '@/services/classVault';
 import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
+import { resolveAuthenticSeatNumber } from '../core/quizEngine';
+
+export { resolveAuthenticSeatNumber };
 
 function renderPlayerIdentity(
   player: { nickname?: string; attendanceNumber?: number; id?: string; playerId?: string; avatar?: string; frame?: string; title?: string },
   size: 'sm' | 'md' | 'lg' = 'md',
   language: 'en' | 'ja' = 'ja'
 ) {
-  const num = (player.attendanceNumber !== undefined && player.attendanceNumber !== null)
-    ? player.attendanceNumber
-    : resolveRacerNumber(player);
+  const num = resolveAuthenticSeatNumber(player);
   const nick = player.nickname || 'Student';
   const hasNumInNick = nick.includes('番') || nick.startsWith('#');
   const avatar = player.avatar || '🇯🇵';
@@ -67,7 +67,7 @@ function renderPlayerIdentity(
   return (
     <div className="inline-flex items-center justify-center gap-1.5 min-w-0 max-w-full">
       <AvatarDisplay avatar={avatar} frameId={frame} sizeClassName={avatarSize} />
-      {num >= 0 && !hasNumInNick && (
+      {num !== null && num >= 0 && !hasNumInNick && (
         <span
           className={`shrink-0 font-mono font-black rounded-lg bg-indigo-600 text-white shadow-xs ${
             size === 'lg'
@@ -511,35 +511,37 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
   return (
     <div className="flex flex-col h-full max-w-[92vw] max-h-[92dvh] mx-auto w-full p-2 sm:p-4 text-slate-900 dark:text-white select-none overflow-y-auto relative print:max-h-none print:max-w-none print:overflow-visible print:p-0 print:h-auto">
       {/* Top Header */}
-      <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800 shrink-0 print:hidden flex-nowrap">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0 print:hidden">
+        <div className="flex items-center gap-3 min-w-[220px] flex-1">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center shadow-lg text-white font-black text-xl shrink-0">
             {isSprint ? '🏎️' : isTamaire ? '🧺' : isTug ? '🚩' : '🏆'}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2 truncate">
+            <h2 className="text-lg sm:text-xl xl:text-2xl font-black tracking-tight flex items-center gap-2 min-w-0">
               <span className="truncate">
                 {isSprint
-                  ? (isTimeTrial ? t('F1 Time Trial Results', 'タイムアタック 結果発表！') : t('F1 Grand Prix Podium', 'グランプリ 最終結果発表！'))
+                  ? (isTimeTrial
+                      ? t('F1 Time Trial Results', <>タイムアタック <ruby>結果発表<rt>けっかはっぴょう</rt></ruby>！</>)
+                      : t('F1 Grand Prix Podium', <>グランプリ <ruby>結果発表<rt>けっかはっぴょう</rt></ruby>！</>))
                   : isTamaire
-                    ? t('Bean Bag Toss (Tamaire) Results', '運動会 玉入れ合戦 結果発表！')
+                    ? t('Bean Bag Toss (Tamaire) Results', <><ruby>運動会<rt>うんどうかい</rt></ruby> <ruby>玉入<rt>たまい</rt></ruby>れ<ruby>合戦<rt>がっせん</rt></ruby> <ruby>結果発表<rt>けっかはっぴょう</rt></ruby>！</>)
                     : isTug
-                      ? t('Tug of War Results', '綱引きバトル 結果発表！')
+                      ? t('Tug of War Results', <><ruby>綱引<rt>つなひ</rt></ruby>きバトル <ruby>結果発表<rt>けっかはっぴょう</rt></ruby>！</>)
                       : gameMode === 'TEAM'
-                        ? t('Team Battle Over', 'チーム対抗戦 結果発表！')
-                        : t('Game Over', '最終結果発表！')}
+                        ? t('Team Battle Over', <>チーム<ruby>対抗戦<rt>たいこうせん</rt></ruby> <ruby>結果発表<rt>けっかはっぴょう</rt></ruby>！</>)
+                        : t('Game Over', <><ruby>最終結果発表<rt>さいしゅうけっかはっぴょう</rt></ruby>！</>)}
               </span>
               {isSprint && (
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose-500 text-white font-black tracking-wider shrink-0 whitespace-nowrap">
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500 text-white font-black tracking-wider shrink-0 whitespace-nowrap">
                   🏁 {isTimeTrial ? 'TIME TRIAL' : 'GRAND PRIX'}
                 </span>
               )}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium truncate">
               {isSprint
                 ? (isTimeTrial
                     ? t(`Time Trial finished! Honoring drivers with the most correct answers in ${sprintSettings?.timeLimitSeconds || 60} seconds.`, `タイムアタック終了！${sprintSettings?.timeLimitSeconds || 60}秒間で最も多く正解したドライバーを表彰します。`)
-                    : t(`Lap race of ${totalLaps} laps finished! Announcing the podium winners and official classification.`, `全${totalLaps}ラップの激闘終了！チェッカーフラッグを受けた勝者と公式リザルトを発表します。`))
+                    : t(`Lap race of ${totalLaps} laps finished! Official podium & classification below.`, `全${totalLaps}ラップ完走！表彰台と全ドライバー公式順位を発表します。`))
                 : isTug
                   ? (isUndokaiDraw
                       ? t('Tug of War ended in an even draw! Incredible effort by both teams.', 'つなひき対決終了！両チーム譲らぬ大接戦の引き分けでした！')
@@ -558,38 +560,6 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap overflow-x-auto no-scrollbar">
-          {/* Class Co-Op Vault Banner */}
-          {classVault && vaultTierInfo && (
-            <div
-              className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 shadow-2xs shrink-0"
-              title={t(
-                `Class Energy Vault: ${classVault.totalEnergy.toLocaleString()} pts. 10% of class scores are deposited here toward shared milestones!`,
-                `クラス団結エナジー: ${classVault.totalEnergy.toLocaleString()} pts。全員のクイズ得点の10%がここに貯まり、クラス合同のマスコットが解放されます！`
-              )}
-            >
-              <span className="text-xl animate-bounce">{vaultTierInfo.currentTier.badge}{vaultTierInfo.currentTier.mascotEmoji}</span>
-              <div className="text-left">
-                <div className="flex items-center gap-1.5 text-[10px] font-black text-amber-900 dark:text-amber-200 leading-none mb-0.5">
-                  <span>⚡ {language === 'ja' ? 'クラス団結エナジー' : 'Class Co-Op Energy'}</span>
-                  <span className="font-mono font-black text-amber-600 dark:text-amber-400">
-                    +{Math.floor(Object.values(players).reduce((s, p) => s + (p.score || 0), 0) * 0.1).toLocaleString()} pts
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-20 sm:w-28 h-1.5 rounded-full bg-amber-200 dark:bg-amber-900/60 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full bg-gradient-to-r ${vaultTierInfo.currentTier.accentGradient}`}
-                      style={{ width: `${vaultTierInfo.progressPct}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300">
-                    Tier {vaultTierInfo.currentTier.tier}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-
           {onTroubleWordsRematch && troubleList.length > 0 && (
             <button
               onClick={onTroubleWordsRematch}
@@ -1156,126 +1126,164 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
         </div>
       )}
 
-      {/* 1C. F1 GRAND PRIX SPRINT PODIUM */}
+      {/* 1C. F1 GRAND PRIX SPRINT PODIUM & OFFICIAL CLASSIFICATION (16:9 Landscape 2-Column Ceremony) */}
       {isSprint && sortedPlayers.length > 0 && (
-        <div className="py-6 flex flex-col items-center">
-          {p1 && (
-            <div className="flex justify-center items-end gap-2 sm:gap-5 shrink-0 mb-8 pt-2">
-              {p2 && (
-                <div className="flex flex-col items-center animate-in slide-in-from-bottom duration-500 delay-150">
-                  <div className="flex items-center justify-center gap-1 mb-1 max-w-[180px] text-center">
-                    {p2.teamId && TEAM_PRESETS[p2.teamId] && (
-                      <span className="text-xs shrink-0">{TEAM_PRESETS[p2.teamId].emoji}</span>
-                    )}
-                    <span className="text-sm sm:text-base font-black text-slate-800 dark:text-slate-100 truncate text-center">
-                      {renderPlayerIdentity(p2, 'md', language)}
-                    </span>
+        <div className="py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT WING (lg:col-span-7): 3-Step Grand Prix Podium + Class Co-Op Energy Vault */}
+          <div className="lg:col-span-7 flex flex-col items-center justify-center bg-gradient-to-b from-slate-50/90 to-white dark:from-slate-900/90 dark:to-slate-950 rounded-3xl border-2 border-slate-200 dark:border-slate-800 px-3 sm:px-5 pt-5 pb-4 shadow-lg">
+            {p1 && (
+              <div className="w-full flex justify-center items-end gap-2 sm:gap-4 shrink-0 pt-1">
+                {p2 && (
+                  <div className="flex flex-col items-center flex-1 max-w-[195px] animate-in slide-in-from-bottom duration-500 delay-150">
+                    <div className="flex items-center justify-center gap-1 mb-1 max-w-full text-center">
+                      {p2.teamId && TEAM_PRESETS[p2.teamId] && (
+                        <span className="text-xs shrink-0">{TEAM_PRESETS[p2.teamId].emoji}</span>
+                      )}
+                      <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate text-center">
+                        {renderPlayerIdentity(p2, 'md', language)}
+                      </span>
+                    </div>
+                    <div className="text-xs sm:text-sm font-mono font-black text-slate-700 dark:text-slate-200 mb-2 flex items-center justify-center gap-1 flex-wrap">
+                      <span>{isTimeTrial ? `${p2.correctCount} ${t('Q', '問')}` : p2.finishTimeMs ? formatFinishTime(p2.finishTimeMs) : `Lap ${getPlayerLap(players[p2.playerId])}/${totalLaps}`}</span>
+                      {!isTimeTrial && p1.finishTimeMs && p2.finishTimeMs && (
+                        <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">(+{((p2.finishTimeMs - p1.finishTimeMs) / 1000).toFixed(1)}s)</span>
+                      )}
+                    </div>
+                    <div className="w-full h-36 sm:h-44 bg-gradient-to-t from-slate-400 to-slate-200 dark:from-slate-700 dark:to-slate-600 rounded-t-3xl shadow-xl flex flex-col items-center justify-start pt-4 px-2 border-2 border-slate-300 dark:border-slate-500 text-center">
+                      <span className="text-3xl sm:text-4xl font-black">🥈</span>
+                      <span className="text-sm sm:text-base font-black text-slate-950 dark:text-white mt-1">2nd</span>
+                      <span className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 font-black mt-1">
+                        {p2.correctCount}/{p2.totalAnswered} {t('correct', <><ruby>正解<rt>せいかい</rt></ruby></>)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-[11px] font-mono font-black text-slate-500 dark:text-slate-400 mb-2 flex items-center justify-center gap-1.5">
-                    <span>{isTimeTrial ? `${p2.correctCount} ${t('correct', '問正解')}` : p2.finishTimeMs ? formatFinishTime(p2.finishTimeMs) : `Lap ${getPlayerLap(players[p2.playerId])}/${totalLaps}`}</span>
-                    {!isTimeTrial && p1.finishTimeMs && p2.finishTimeMs && (
-                      <span className="text-[10px] text-slate-400">(+{((p2.finishTimeMs - p1.finishTimeMs) / 1000).toFixed(1)}s)</span>
-                    )}
-                  </div>
-                  <div className="w-36 sm:w-48 md:w-52 h-36 sm:h-46 bg-gradient-to-t from-slate-400 to-slate-300 dark:from-slate-700 dark:to-slate-600 rounded-t-3xl shadow-xl flex flex-col items-center justify-start pt-4 px-2 border-2 border-slate-300 text-center">
-                    <span className="text-3xl sm:text-4xl font-black">🥈</span>
-                    <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white mt-1">2nd</span>
-                    <span className="text-[10px] sm:text-xs text-slate-700 dark:text-slate-300 font-bold mt-1">
-                      {p2.correctCount}/{p2.totalAnswered} {t('correct', '正解')}
-                    </span>
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div className="flex flex-col items-center animate-in slide-in-from-bottom duration-700">
-                <div className="animate-bounce mb-1">
-                  <span className="text-3xl sm:text-4xl">👑</span>
+                <div className="flex flex-col items-center flex-1 max-w-[240px] animate-in slide-in-from-bottom duration-700">
+                  <div className="animate-bounce mb-1">
+                    <span className="text-3xl sm:text-4xl">👑</span>
+                  </div>
+                  <div className="flex items-center justify-center gap-1.5 mb-1 max-w-full text-center">
+                    {p1.teamId && TEAM_PRESETS[p1.teamId] && (
+                      <span className="text-sm shrink-0">{TEAM_PRESETS[p1.teamId].emoji}</span>
+                    )}
+                    <span className="text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400 truncate text-center">
+                      {renderPlayerIdentity(p1, 'lg', language)}
+                    </span>
+                  </div>
+                  <div className="text-sm sm:text-base font-mono font-black text-slate-900 dark:text-white mb-2 flex items-center justify-center gap-1.5">
+                    <Flag size={14} className="text-amber-500" />
+                    <span>{isTimeTrial ? `${p1.correctCount} ${t('correct', '問正解')}` : formatFinishTime(p1.finishTimeMs)}</span>
+                  </div>
+                  <div className="w-full h-48 sm:h-56 bg-gradient-to-t from-amber-500 to-yellow-400 rounded-t-3xl shadow-2xl shadow-amber-500/35 flex flex-col items-center justify-start pt-4 px-3 border-4 border-yellow-300 text-center">
+                    <span className="text-4xl sm:text-5xl font-black text-amber-950">🥇</span>
+                    <span className="text-sm sm:text-base font-black text-amber-950 tracking-wider mt-1 text-center w-full block">
+                      {isTimeTrial
+                        ? t('SPEED CHAMPION', <><ruby>最速<rt>さいそく</rt></ruby>チャンピオン</>)
+                        : t('GRAND PRIX WINNER', <>グランプリ<ruby>優勝<rt>ゆうしょう</rt></ruby></>)}
+                    </span>
+                    <span className="text-sm sm:text-base text-yellow-950 font-black mt-1 text-center w-full block">
+                      {t('Accuracy: ', <><ruby>正解率<rt>せいかいりつ</rt></ruby>: </>)}{p1.totalAnswered > 0 ? Math.round((p1.correctCount / p1.totalAnswered) * 100) : 0}%
+                    </span>
+                    <span className="text-xs sm:text-sm text-yellow-950 font-extrabold text-center w-full block">
+                      ({p1.correctCount}/{p1.totalAnswered} {t('correct', <><ruby>正解<rt>せいかい</rt></ruby></>)})
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-center gap-1.5 mb-1 max-w-[240px] text-center">
-                  {p1.teamId && TEAM_PRESETS[p1.teamId] && (
-                    <span className="text-sm shrink-0">{TEAM_PRESETS[p1.teamId].emoji}</span>
-                  )}
-                  <span className="text-base sm:text-2xl font-black text-amber-500 dark:text-amber-400 truncate text-center">
-                    {renderPlayerIdentity(p1, 'lg', language)}
-                  </span>
-                </div>
-                <div className="text-xs sm:text-sm font-mono font-black text-slate-700 dark:text-slate-200 mb-2 flex items-center justify-center gap-1">
-                  <Flag size={13} className="text-amber-500" />
-                  <span>{isTimeTrial ? `${p1.correctCount} ${t('correct', '問正解')}` : formatFinishTime(p1.finishTimeMs)}</span>
-                </div>
-                <div className="w-56 sm:w-64 md:w-72 h-48 sm:h-60 bg-gradient-to-t from-amber-500 to-yellow-400 rounded-t-3xl shadow-2xl shadow-amber-500/40 flex flex-col items-center justify-start pt-5 px-3 border-4 border-yellow-300 text-center">
-                  <span className="text-4xl sm:text-5xl font-black text-amber-950">🥇</span>
-                  <span className="text-xs sm:text-sm md:text-base font-black text-amber-950 tracking-wider mt-1 text-center w-full block">
-                    {isTimeTrial ? t('SPEED CHAMPION', '最速チャンピオン') : t('GRAND PRIX WINNER', 'グランプリ優勝')}
-                  </span>
-                  <span className="text-xs sm:text-sm text-yellow-950 font-black mt-1 text-center w-full block">
-                    {t('Accuracy: ', '正解率: ')}{p1.totalAnswered > 0 ? Math.round((p1.correctCount / p1.totalAnswered) * 100) : 0}%
-                  </span>
-                  <span className="text-[11px] sm:text-xs text-yellow-950 font-bold text-center w-full block">
-                    ({p1.correctCount}/{p1.totalAnswered} {t('correct', '正解')})
-                  </span>
+
+                {p3 && (
+                  <div className="flex flex-col items-center flex-1 max-w-[195px] animate-in slide-in-from-bottom duration-500 delay-300">
+                    <div className="flex items-center justify-center gap-1 mb-1 max-w-full text-center">
+                      {p3.teamId && TEAM_PRESETS[p3.teamId] && (
+                        <span className="text-xs shrink-0">{TEAM_PRESETS[p3.teamId].emoji}</span>
+                      )}
+                      <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate text-center">
+                        {renderPlayerIdentity(p3, 'md', language)}
+                      </span>
+                    </div>
+                    <div className="text-xs sm:text-sm font-mono font-black text-slate-700 dark:text-slate-200 mb-2 flex items-center justify-center gap-1 flex-wrap">
+                      <span>{isTimeTrial ? `${p3.correctCount} ${t('Q', '問')}` : p3.finishTimeMs ? formatFinishTime(p3.finishTimeMs) : `Lap ${getPlayerLap(players[p3.playerId])}/${totalLaps}`}</span>
+                      {!isTimeTrial && p1.finishTimeMs && p3.finishTimeMs && (
+                        <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">(+{((p3.finishTimeMs - p1.finishTimeMs) / 1000).toFixed(1)}s)</span>
+                      )}
+                    </div>
+                    <div className="w-full h-28 sm:h-34 bg-gradient-to-t from-amber-800 to-amber-600 rounded-t-3xl shadow-lg flex flex-col items-center justify-start pt-3 px-2 border-2 border-amber-500 text-center">
+                      <span className="text-2xl sm:text-3xl font-black text-white">🥉</span>
+                      <span className="text-sm sm:text-base font-black text-white mt-0.5">3rd</span>
+                      <span className="text-xs sm:text-sm text-amber-100 font-black mt-0.5">
+                        {p3.correctCount}/{p3.totalAnswered} {t('correct', <><ruby>正解<rt>せいかい</rt></ruby></>)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Class Co-Op Energy Vault Ribbon (Real classes only — hidden in TEST mode) */}
+            {classId && classId !== 'TEST' && schoolId && classVault && vaultTierInfo && (
+              <div
+                className="mt-4 w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-700 shadow-2xs"
+                title={t(
+                  `Class Energy Vault: ${classVault.totalEnergy.toLocaleString()} pts. 10% of class scores are deposited here toward shared milestones!`,
+                  `クラス団結エナジー: ${classVault.totalEnergy.toLocaleString()} pts。全員のクイズ得点の10%がここに貯まり、クラス合同のマスコットが解放されます！`
+                )}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-2xl shrink-0">{vaultTierInfo.currentTier.badge}{vaultTierInfo.currentTier.mascotEmoji}</span>
+                  <div className="text-left min-w-0">
+                    <div className="flex items-center gap-2 text-xs font-black text-amber-950 dark:text-amber-200 leading-tight">
+                      <span>⚡ {language === 'ja' ? 'クラス団結エナジー' : 'Class Co-Op Energy'}</span>
+                      <span className="font-mono font-black text-amber-600 dark:text-amber-400">
+                        +{Math.floor(Object.values(players).reduce((s, p) => s + (p.score || 0), 0) * 0.1).toLocaleString()} pts
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className="w-32 sm:w-44 h-2 rounded-full bg-amber-200 dark:bg-amber-900/60 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${vaultTierInfo.currentTier.accentGradient}`}
+                          style={{ width: `${vaultTierInfo.progressPct}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-mono font-black text-amber-800 dark:text-amber-300">
+                        Tier {vaultTierInfo.currentTier.tier}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
+            )}
+          </div>
 
-              {p3 && (
-                <div className="flex flex-col items-center animate-in slide-in-from-bottom duration-500 delay-300">
-                  <div className="flex items-center justify-center gap-1 mb-1 max-w-[180px] text-center">
-                    {p3.teamId && TEAM_PRESETS[p3.teamId] && (
-                      <span className="text-xs shrink-0">{TEAM_PRESETS[p3.teamId].emoji}</span>
-                    )}
-                    <span className="text-sm sm:text-base font-black text-slate-800 dark:text-slate-100 truncate text-center">
-                      {renderPlayerIdentity(p3, 'md', language)}
-                    </span>
-                  </div>
-                  <div className="text-[11px] font-mono font-black text-slate-500 dark:text-slate-400 mb-2 flex items-center justify-center gap-1.5">
-                    <span>{isTimeTrial ? `${p3.correctCount} ${t('correct', '問正解')}` : p3.finishTimeMs ? formatFinishTime(p3.finishTimeMs) : `Lap ${getPlayerLap(players[p3.playerId])}/${totalLaps}`}</span>
-                    {!isTimeTrial && p1.finishTimeMs && p3.finishTimeMs && (
-                      <span className="text-[10px] text-slate-400">(+{((p3.finishTimeMs - p1.finishTimeMs) / 1000).toFixed(1)}s)</span>
-                    )}
-                  </div>
-                  <div className="w-36 sm:w-48 md:w-52 h-26 sm:h-34 bg-gradient-to-t from-amber-700 to-amber-600 rounded-t-3xl shadow-lg flex flex-col items-center justify-start pt-3 px-2 border-2 border-amber-600 text-center">
-                    <span className="text-2xl sm:text-3xl font-black text-white">🥉</span>
-                    <span className="text-xs sm:text-sm font-black text-amber-100 mt-0.5">3rd</span>
-                    <span className="text-[10px] sm:text-xs text-amber-200 font-bold mt-0.5">
-                      {p3.correctCount}/{p3.totalAnswered} {t('correct', '正解')}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Official F1 Classification & Results Board */}
-          <div className="w-full bg-white dark:bg-slate-900 rounded-3xl border-2 border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden mb-6">
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">🏁</span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black tracking-tight">
-                    {t('OFFICIAL RACE CLASSIFICATION', '全ドライバー公式順位')}
+          {/* RIGHT WING (lg:col-span-5): Official F1 Classification & Results Board (Immediately visible above the fold!) */}
+          <div className="lg:col-span-5 w-full bg-white dark:bg-slate-900 rounded-3xl border-2 border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden flex flex-col">
+            <div className="px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-xl shrink-0">🏁</span>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black tracking-tight truncate">
+                    {t('OFFICIAL CLASSIFICATION', <>全ドライバー<ruby>公式順位<rt>こうしきじゅんい</rt></ruby></>)}
                   </h3>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-[11px] text-slate-300 truncate">
                     {isTimeTrial
-                      ? `${t('Time Trial', 'タイムアタック')} (${sprintSettings?.timeLimitSeconds || 60}s) • ${classifiedRacers.length} ${t('Racers Competed', '名参戦')}`
-                      : `${t('Lap Race', '周回レース')} (${totalLaps} ${totalLaps === 1 ? t('Lap', '周') : t('Laps', '周')}) • ${classifiedRacers.filter(r => r.isFinished).length} ${t('Finished', '名完走')} / ${classifiedRacers.filter(r => !r.isFinished).length} DNF`}
+                      ? `${t('Time Trial', 'タイムアタック')} (${sprintSettings?.timeLimitSeconds || 60}s) • ${classifiedRacers.length} ${t('Racers', '名')}`
+                      : `${t('Lap Race', '周回')} (${totalLaps}${t('L', '周')}) • ${classifiedRacers.filter(r => r.isFinished).length} ${t('Fin', '完走')} / ${classifiedRacers.filter(r => !r.isFinished).length} DNF`}
                   </p>
                 </div>
               </div>
-              <div className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-slate-800 border border-slate-700 text-emerald-400 flex items-center gap-1.5">
-                <Clock size={13} />
-                <span>{t('OFFICIAL TIMING', '公式タイム')}</span>
+              <div className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700 text-emerald-400 flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <Clock size={12} />
+                <span>{t('TIMING', '公式タイム')}</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-800/80 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-              <span className="col-span-2 sm:col-span-1 text-center">{t('POS', '順位')}</span>
-              <span className="col-span-4 sm:col-span-4">{t('DRIVER', 'ドライバー')}</span>
-              <span className="col-span-3 sm:col-span-3 text-center">{t('RESULT / TIME', '記録 / タイム')}</span>
-              <span className="hidden sm:block sm:col-span-2 text-center">{t('ACCURACY', '正解率')}</span>
-              <span className="col-span-3 sm:col-span-2 text-right">{t('SCORE', 'スコア')}</span>
+            <div className="grid grid-cols-12 gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800/80 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+              <span className="col-span-2 text-center">{t('POS', '順位')}</span>
+              <span className="col-span-5">{t('DRIVER', 'ドライバー')}</span>
+              <span className="col-span-3 text-center">{t('TIME', 'タイム')}</span>
+              <span className="col-span-2 text-right">{t('ACC', '正解率')}</span>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[385px] overflow-y-auto">
               {classifiedRacers.map((racer, idx) => {
                 const isRacerWinner = idx === 0;
                 const isRacerDnf = !isTimeTrial && !racer.isFinished;
@@ -1285,25 +1293,25 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                 return (
                   <div
                     key={racer.id}
-                    className={`grid grid-cols-12 gap-2 items-center px-4 py-3 text-xs transition-colors ${
-                      idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/50 dark:bg-slate-800/30'
-                    } hover:bg-amber-50/30 dark:hover:bg-slate-800/50`}
+                    className={`grid grid-cols-12 gap-1.5 items-center px-3 py-2 text-xs transition-colors ${
+                      idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/60 dark:bg-slate-800/30'
+                    } hover:bg-amber-50/40 dark:hover:bg-slate-800/50`}
                   >
-                    <div className="col-span-2 sm:col-span-1 flex justify-center">
+                    <div className="col-span-2 flex justify-center">
                       <span className={`px-2 py-0.5 rounded-lg font-black font-mono text-xs ${
                         idx === 0
-                          ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-400'
+                          ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-400'
                           : idx === 1
-                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600'
+                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
                           : idx === 2
-                          ? 'bg-amber-900/20 text-amber-800 dark:text-amber-400 border border-amber-700/50'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                          ? 'bg-amber-900/20 text-amber-900 dark:text-amber-400 border border-amber-700/50'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                       }`}>
                         P{idx + 1}
                       </span>
                     </div>
 
-                    <div className="col-span-4 sm:col-span-4 flex items-center gap-1.5 min-w-0">
+                    <div className="col-span-5 flex items-center gap-1 min-w-0">
                       {teamInfo && (
                         <span className="text-xs shrink-0" title={language === 'ja' ? teamInfo.jaName : teamInfo.name}>
                           {teamInfo.emoji}
@@ -1313,46 +1321,37 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                         {renderPlayerIdentity(racer, 'sm', language)}
                       </div>
                       {racer.maxStreak >= 3 && (
-                        <span className="hidden sm:inline-flex items-center text-[10px] font-bold text-amber-500 shrink-0">
+                        <span className="hidden xl:inline-flex items-center text-[10px] font-bold text-amber-500 shrink-0">
                           🔥{racer.maxStreak}
                         </span>
                       )}
                     </div>
 
-                    <div className="col-span-3 sm:col-span-3 flex justify-center items-center gap-1 text-center">
+                    <div className="col-span-3 flex justify-center items-center text-center">
                       {isTimeTrial ? (
-                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono font-black text-xs">
-                          {racer.correctCount} {t('correct', '問正解')}
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono font-black text-xs whitespace-nowrap">
+                          {racer.correctCount} {t('Q', '問')}
                         </span>
                       ) : isRacerDnf ? (
-                        <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-mono font-black text-[11px]">
-                          DNF (Lap {getPlayerLap(racer)}/{totalLaps})
+                        <span className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-mono font-black text-[11px] whitespace-nowrap">
+                          DNF
                         </span>
                       ) : (
-                        <div className="flex items-center gap-1 font-mono font-black">
-                          <span className="text-emerald-600 dark:text-emerald-400">
+                        <div className="flex flex-col items-center leading-tight font-mono font-black">
+                          <span className="text-emerald-700 dark:text-emerald-400 text-xs">
                             {formatFinishTime(racer.finishTimeMs)}
                           </span>
                           {!isRacerWinner && p1?.finishTimeMs && racer.finishTimeMs && (
-                            <span className="hidden sm:inline text-[10px] text-slate-400">
-                              (+{(((racer.finishTimeMs - p1.finishTimeMs)) / 1000).toFixed(1)}s)
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                              +{(((racer.finishTimeMs - p1.finishTimeMs)) / 1000).toFixed(1)}s
                             </span>
                           )}
                         </div>
                       )}
                     </div>
 
-                    <div className="hidden sm:flex sm:col-span-2 justify-center items-center gap-1">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">
-                        {accuracy}%
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        ({racer.correctCount}/{racer.totalAnswered})
-                      </span>
-                    </div>
-
-                    <div className="col-span-3 sm:col-span-2 text-right font-mono font-black text-amber-600 dark:text-amber-400">
-                      {racer.score.toLocaleString()} pts
+                    <div className="col-span-2 text-right font-mono font-black text-slate-700 dark:text-slate-200 text-xs">
+                      {accuracy}%
                     </div>
                   </div>
                 );

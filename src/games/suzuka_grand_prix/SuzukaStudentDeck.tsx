@@ -5,6 +5,7 @@ import {
   DEFAULT_LOCKOUT_SECONDS,
   isEnglishPromptType,
   resolveLockoutPenaltySeconds,
+  shouldShowSuzukaPromptHero,
 } from '@/games/quiz/core/quizEngine';
 import { soundEffects } from '@/services/soundEffects';
 import { suzukaAudio } from './services/suzukaAudio';
@@ -255,13 +256,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   }
 
   const targetOnsetHint = (question.targetWordEnglish || '').slice(0, 2);
-  const isEnPromptType = isEnglishPromptType(question.promptType);
-  const hasChoiceImages =
-    !isEnPromptType &&
-    !question.promptImage &&
-    question.promptType !== 'IMAGE_ONLY' &&
-    question.options.some((o) => !!o.image);
-  const hasPromptHero = Boolean(question.promptImage && !hasChoiceImages);
+  const { isEnPromptType, hasChoiceImages, hasPromptHero } = shouldShowSuzukaPromptHero(question);
 
   return (
     <div

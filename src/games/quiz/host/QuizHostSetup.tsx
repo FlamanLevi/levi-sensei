@@ -522,54 +522,41 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
   const awardsStep = nextSetupStep++;
 
   return (
-    <div className="w-full max-w-6xl xl:max-w-7xl mx-auto my-2 sm:my-6 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border-2 border-slate-200 dark:border-slate-800 p-5 sm:p-8 lg:p-10 animate-in fade-in zoom-in-95 duration-200">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800 mb-6">
-        <div className="flex items-center gap-3">
+    <div className="w-full max-w-6xl xl:max-w-7xl mx-auto my-1 sm:my-3 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border-2 border-slate-200 dark:border-slate-800 px-4 pt-4 pb-0 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6 animate-in fade-in zoom-in-95 duration-200">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800 mb-4">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-12 h-12 rounded-2xl ${
+            className={`w-10 h-10 rounded-2xl ${
               subject === 'MATH'
                 ? 'bg-gradient-to-tr from-emerald-500 to-teal-600'
                 : 'bg-gradient-to-tr from-amber-400 to-orange-500'
-            } flex items-center justify-center shadow-lg text-white font-black text-2xl shrink-0 transition-colors`}
+            } flex items-center justify-center shadow-md text-white font-black text-xl shrink-0 transition-colors`}
           >
             {subject === 'MATH' ? '📐' : '🏆'}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-nowrap min-w-0">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight truncate min-w-0">
-                {subject === 'MATH' ? t('Keisan Arena', 'けいさんアリーナ') : t('Eigo Arena', '英語アリーナ')}
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight truncate min-w-0">
+                {subject === 'MATH' ? t('Keisan Arena', 'けいさんアリーナ') : t('Eigo Arena Setup', '英語アリーナ 設定')}
               </h2>
               <span
-                className={`text-xs font-black px-2.5 py-0.5 rounded-full shrink-0 whitespace-nowrap ${
+                className={`text-[11px] font-black px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap ${
                   subject === 'MATH'
                     ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
                     : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300'
                 }`}
               >
                 {subject === 'MATH'
-                  ? t('Elementary Math Battle (MEXT)', '小学校 算数バトル (指導要領準拠)')
+                  ? t('Elementary Math (MEXT)', '小学校 算数バトル')
                   : t('Live 4-Choice Battle', 'ライブ4択バトル')}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              {subject === 'MATH'
-                ? t(
-                    'Infinite procedural math problems across all 6 grades and MEXT domains.',
-                    '全6学年・4領域を網羅した自動生成算数バトル。'
-                  )
-                : isStudentHost
-                  ? t('Set up a game for your tablemates and friends!', '班の友だちと遊ぶゲームを設定しよう！')
-                  : t('Configure your classroom live quiz game.', 'クラスのライブクイズゲームを設定してください。')}
-            </p>
           </div>
         </div>
         {isStudentHost ? (
-          <div className="text-left sm:text-right shrink-0 bg-teal-50 dark:bg-teal-950/60 px-3.5 py-2 rounded-2xl border border-teal-200 dark:border-teal-800">
-            <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 block uppercase tracking-wider">
-              {t('Table Leader Game', '班のリーダー対戦')}
-            </span>
-            <span className="text-xs sm:text-sm font-black text-teal-700 dark:text-teal-300">
+          <div className="text-left sm:text-right shrink-0 bg-teal-50 dark:bg-teal-950/60 px-3 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800">
+            <span className="text-xs font-black text-teal-700 dark:text-teal-300">
               👑 Stream 🅲 • {activeGrade}{' '}
               {globalSelectedUnits.length > 1
                 ? `(📦 ${globalSelectedUnits.length} Units)`
@@ -579,11 +566,8 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
             </span>
           </div>
         ) : (
-          <div className="text-left sm:text-right shrink-0 bg-slate-100 dark:bg-slate-800/80 px-3.5 py-2 rounded-2xl border border-slate-200 dark:border-slate-700">
-            <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block uppercase tracking-wider">
-              {t('Active Classroom', '選択中のクラス')}
-            </span>
-            <span className="text-xs sm:text-sm font-black text-indigo-600 dark:text-indigo-400">
+          <div className="text-left sm:text-right shrink-0 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
               {activeSchool === 'toyogaoka'
                 ? language === 'ja'
                   ? '豊ヶ丘小'
@@ -602,7 +586,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
         )}
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         {!isStudentHost && (
           <SetupRosterCard
             activeSchool={activeSchool}

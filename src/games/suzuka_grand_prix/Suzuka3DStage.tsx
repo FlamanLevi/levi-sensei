@@ -112,6 +112,10 @@ export interface Suzuka3DStageProps {
   onTelemetryUpdate?: (telemetry: RacerTelemetry[]) => void;
   className?: string;
   hideSectorBadge?: boolean;
+  /** Throttles WebGL animation loop (~8fps) while pre-warmed behind Lobby UI to save laptop/iPad GPU & fan noise */
+  isLobbyPreview?: boolean;
+  /** UI language for localized broadcast director pills */
+  language?: 'en' | 'ja';
 }
 
 export type Desk3DStageProps = Suzuka3DStageProps;
@@ -674,6 +678,8 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
   onTelemetryUpdate,
   className = '',
   hideSectorBadge = false,
+  isLobbyPreview = false,
+  language = 'en',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -718,6 +724,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
   const onTelemetryRef = useRef(onTelemetryUpdate);
   onTelemetryRef.current = onTelemetryUpdate;
+
+  const isLobbyPreviewRef = useRef<boolean>(isLobbyPreview);
+  isLobbyPreviewRef.current = isLobbyPreview;
+
+  const languageRef = useRef<'en' | 'ja'>(language);
+  languageRef.current = language;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const precipSystemRef = useRef<PrecipitationSystem | null>(null);
@@ -2027,7 +2039,25 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
       if (timeOfDayRef.current === 'LE_MANS_CYCLE' && nextBadgeText) {
         const lmBadge = getLeMansPhaseBadge(smoothedLeMansProgress);
-        nextBadgeText = `${lmBadge.emoji} ${lmBadge.labelEn} · ${nextBadgeText}`;
+        const lmLabel = languageRef.current === 'ja' ? lmBadge.labelJa : lmBadge.labelEn;
+        nextBadgeText = `${lmBadge.emoji} ${lmLabel} · ${nextBadgeText}`;
+      }
+
+      if (languageRef.current === 'ja' && nextBadgeText) {
+        nextBadgeText = nextBadgeText
+          .replace(/AI DIRECTOR/g, 'AI自動カメラ')
+          .replace(/Starting Grid & Main Grandstand/g, 'スタートグリッド・メインストレート')
+          .replace(/Main Straight & Grandstand/g, 'メインストレート・観客席')
+          .replace(/S-Curves \(Esses\)/g, 'S字カーブ')
+          .replace(/Degner Underpass/g, 'デグナー下立体交差')
+          .replace(/180° Hairpin/g, '180° ヘアピン')
+          .replace(/Spoon Curve/g, 'スプーンカーブ')
+          .replace(/Overpass Bridge/g, '立体交差ブリッジ')
+          .replace(/130R High-Speed/g, '130R 高速コーナー')
+          .replace(/Casio Chicane & Ferris Wheel/g, 'シケイン・大観覧車')
+          .replace(/PACK HELI/g, '空撮ヘリ')
+          .replace(/BATTLE CAM/g, 'バトル追跡')
+          .replace(/LEADER CAM/g, '先頭追跡');
       }
 
       if (mode === 'BROADCAST' && directorBadgeContainerRef.current && directorBadgeTextRef.current) {
@@ -2099,7 +2129,10 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
       renderer.render(scene, camera);
 
-      if (isSoftwareGl) {
+      if (isLobbyPreviewRef.current && !isGreenFlag) {
+        // Low-power ~8fps backdrop cadence while sitting behind blurred Lobby UI (saves laptop/iPad GPU & fan noise)
+        timeoutId = window.setTimeout(tick, 125);
+      } else if (isSoftwareGl) {
         afterDraw(tick);
       } else {
         rafId = requestAnimationFrame(tick);
@@ -2111,7 +2144,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     return () => {
       isDisposed = true;
       cancelAnimationFrame(rafId);
-      clearTimeout(timeoutId);
+      window.clearTimeout(timeoutId);
 
       kartMap.clear();
       kartLayer.dispose();

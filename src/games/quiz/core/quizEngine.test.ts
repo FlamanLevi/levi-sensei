@@ -25,6 +25,10 @@ import {
   ACTION_SIX_PROMPT_TYPES,
   isPromptTypeAllowedInGamePlay,
   normalizePromptTypesForGamePlay,
+  resolveAuthenticSeatNumber,
+  formatRaceClockMs,
+  formatStudentStandingMetric,
+  shouldShowSuzukaPromptHero,
   QuizQuestion,
   QuizPlayer,
 } from './quizEngine';
@@ -624,4 +628,100 @@ test('PromptType compatibility automatically strips Kahoot-only varieties outsid
     );
   }
 });
+
+test('SuzukaStudentDeck EN_TO_JA / EN_WORD picture-cheating guard hides prompt hero & choice images', () => {
+  const enToJaWithHero = shouldShowSuzukaPromptHero({
+    ...sampleQuestion,
+    promptType: 'EN_TO_JA',
+    promptImage: '/cards/apple_1_c.png',
+  });
+  assert.equal(enToJaWithHero.isEnPromptType, true);
+  assert.equal(enToJaWithHero.hasChoiceImages, false);
+  assert.equal(enToJaWithHero.hasPromptHero, false);
+
+  const enWordWithHero = shouldShowSuzukaPromptHero({
+    ...sampleQuestion,
+    promptType: 'EN_WORD',
+    promptImage: '/cards/apple_1_c.png',
+  });
+  assert.equal(enWordWithHero.isEnPromptType, true);
+  assert.equal(enWordWithHero.hasPromptHero, false);
+
+  const imageOnlyWithHero = shouldShowSuzukaPromptHero({
+    ...sampleQuestion,
+    promptType: 'IMAGE_ONLY',
+    promptImage: '/cards/apple_1_c.png',
+  });
+  assert.equal(imageOnlyWithHero.isEnPromptType, false);
+  assert.equal(imageOnlyWithHero.hasChoiceImages, false);
+  assert.equal(imageOnlyWithHero.hasPromptHero, true);
+
+  const jaMeaningNoHero = shouldShowSuzukaPromptHero({
+    ...sampleQuestion,
+    promptType: 'JA_MEANING',
+    promptImage: undefined,
+  });
+  assert.equal(jaMeaningNoHero.isEnPromptType, false);
+  assert.equal(jaMeaningNoHero.hasChoiceImages, true);
+  assert.equal(jaMeaningNoHero.hasPromptHero, false);
+});
+
+test('resolveAuthenticSeatNumber prevents bots and guests from getting duplicate #1 badges', () => {
+  assert.equal(resolveAuthenticSeatNumber({ id: 'bot_1', nickname: 'Kenji 🏎️' }), null);
+  assert.equal(resolveAuthenticSeatNumber({ id: 'bot_2', nickname: 'Hana 🌸' }), null);
+  assert.equal(resolveAuthenticSeatNumber({ id: 'p_guest', nickname: 'TestRacer' }), null);
+
+  assert.equal(resolveAuthenticSeatNumber({ id: 'p_teacher', nickname: 'Levi-Sensei', attendanceNumber: 0 }), 0);
+  assert.equal(resolveAuthenticSeatNumber({ id: 'p_student', nickname: 'Yuto', attendanceNumber: 14 }), 14);
+  assert.equal(resolveAuthenticSeatNumber({ id: 'p_nick_ja', nickname: '7番 たろう' }), 7);
+  assert.equal(resolveAuthenticSeatNumber({ id: 'p_nick_hash', nickname: '#23 Sakura' }), 23);
+});
+
+test('formatStudentStandingMetric aligns Student Game Over standings with race mode criteria', () => {
+  assert.equal(formatRaceClockMs(83400), '1:23.4s');
+  assert.equal(formatRaceClockMs(42500), '42.5s');
+  assert.equal(formatRaceClockMs(0), '—');
+
+  // Grand Prix Lap Race: finished -> time, unfinished -> DNF / 完走ならず (never raw pts)
+  assert.deepEqual(
+    formatStudentStandingMetric(
+      { score: 900, correctCount: 9, isFinished: true, finishTimeMs: 74200 },
+      { isSprint: true, isLapRace: true, language: 'ja' }
+    ),
+    { value: '1:14.2s', tone: 'emerald' }
+  );
+  assert.deepEqual(
+    formatStudentStandingMetric(
+      { score: 450, correctCount: 4, isFinished: false, finishTimeMs: undefined },
+      { isSprint: true, isLapRace: true, language: 'ja' }
+    ),
+    { value: '完走ならず', tone: 'rose' }
+  );
+  assert.deepEqual(
+    formatStudentStandingMetric(
+      { score: 450, correctCount: 4, isFinished: false, finishTimeMs: undefined },
+      { isSprint: true, isLapRace: true, language: 'en' }
+    ),
+    { value: 'DNF', tone: 'rose' }
+  );
+
+  // Time Trial: correct count
+  assert.deepEqual(
+    formatStudentStandingMetric(
+      { score: 1200, correctCount: 15, isFinished: false },
+      { isSprint: true, isLapRace: false, language: 'ja' }
+    ),
+    { value: '15', unit: '問', tone: 'indigo' }
+  );
+
+  // Classic Quiz: pts
+  assert.deepEqual(
+    formatStudentStandingMetric(
+      { score: 4250, correctCount: 6, isFinished: false },
+      { isSprint: false, isLapRace: false, language: 'en' }
+    ),
+    { value: '4,250', unit: 'pts', tone: 'amber' }
+  );
+});
+
 

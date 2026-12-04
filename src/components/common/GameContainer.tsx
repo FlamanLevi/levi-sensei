@@ -132,7 +132,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
             className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white font-black text-xs flex items-center gap-1.5 transition-none active:scale-95 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft size={16} />
-            <span className="hidden xs:inline">{t('BACK TO HUB', 'ハブに戻る')}</span>
+            <span className="hidden sm:inline">{t('BACK TO HUB', 'ハブに戻る')}</span>
           </button>
           <div className="flex items-center gap-2 min-w-0 flex-1 flex-nowrap">
             <h2 className="text-base sm:text-lg font-black tracking-tight truncate min-w-0">{title}</h2>

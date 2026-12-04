@@ -18,6 +18,9 @@ import { EditProfileModal } from '@/components/student/EditProfileModal';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import { getShopItemById } from '@/services/shopCatalog';
 import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
+import { formatRaceClockMs, formatStudentStandingMetric } from '../core/quizEngine';
+
+export { formatRaceClockMs, formatStudentStandingMetric };
 
 interface QuizStudentGameOverProps {
   player: QuizPlayer;
@@ -440,14 +443,27 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
 
   const getRankBadge = () => {
     if (isDnf) {
-      return { icon: '⏱️', title: language === 'ja' ? 'タイムアップ (完走ならず)' : 'DNF (Time Expired)', color: 'text-rose-500' };
+      return {
+        icon: '⏱️',
+        title: language === 'ja' ? (
+          <span className="inline-flex items-baseline gap-1.5 flex-wrap">
+            <span className="whitespace-nowrap">タイムアップ</span>
+            <span className="text-sm font-black text-rose-400 whitespace-nowrap">
+              (<ruby>完走<rt>かんそう</rt></ruby>ならず)
+            </span>
+          </span>
+        ) : (
+          'Time Up (DNF)'
+        ),
+        color: 'text-rose-500',
+      };
     }
-    if (effectiveRank === 1) return { icon: '🥇', title: isSprint ? (language === 'ja' ? '第1位 (グランプリ王者)' : '1st Place! (Grand Prix Champion)') : (language === 'ja' ? '第1位 (優勝)' : '1st Place!'), color: 'text-amber-500' };
-    if (effectiveRank === 2) return { icon: '🥈', title: isSprint ? (language === 'ja' ? '第2位 (表彰台)' : '2nd Place! (Podium Finisher)') : (language === 'ja' ? '第2位 (準優勝)' : '2nd Place!'), color: 'text-slate-600 dark:text-slate-300' };
-    if (effectiveRank === 3) return { icon: '🥉', title: isSprint ? (language === 'ja' ? '第3位 (表彰台)' : '3rd Place! (Podium Finisher)') : (language === 'ja' ? '第3位' : '3rd Place!'), color: 'text-amber-700' };
+    if (effectiveRank === 1) return { icon: '🥇', title: isSprint ? (language === 'ja' ? <><ruby>第<rt>だい</rt></ruby>1<ruby>位<rt>い</rt></ruby> (グランプリ<ruby>王者<rt>おうじゃ</rt></ruby>)</> : '1st Place! (Grand Prix Champion)') : (language === 'ja' ? <><ruby>第<rt>だい</rt></ruby>1<ruby>位<rt>い</rt></ruby> (<ruby>優勝<rt>ゆうしょう</rt></ruby>)</> : '1st Place!'), color: 'text-amber-500' };
+    if (effectiveRank === 2) return { icon: '🥈', title: isSprint ? (language === 'ja' ? <><ruby>第<rt>だい</rt></ruby>2<ruby>位<rt>い</rt></ruby> (<ruby>表彰台<rt>ひょうしょうだい</rt></ruby>)</> : '2nd Place! (Podium Finisher)') : (language === 'ja' ? <><ruby>第<rt>だい</rt></ruby>2<ruby>位<rt>い</rt></ruby> (<ruby>準優勝<rt>じゅんゆうしょう</rt></ruby>)</> : '2nd Place!'), color: 'text-slate-600 dark:text-slate-300' };
+    if (effectiveRank === 3) return { icon: '🥉', title: isSprint ? (language === 'ja' ? <><ruby>第<rt>だい</rt></ruby>3<ruby>位<rt>い</rt></ruby> (<ruby>表彰台<rt>ひょうしょうだい</rt></ruby>)</> : '3rd Place! (Podium Finisher)') : (language === 'ja' ? <><ruby>第<rt>だい</rt></ruby>3<ruby>位<rt>い</rt></ruby></> : '3rd Place!'), color: 'text-amber-700' };
     return { 
       icon: isSprint ? '🏎️' : isTugOfWar ? '🪢' : isVolleyball ? '🧺' : '🌟', 
-      title: language === 'ja' ? `${effectiveRank}位 / ${totalPlayers}人` : `#${effectiveRank} of ${totalPlayers}`, 
+      title: language === 'ja' ? <>{effectiveRank}<ruby>位<rt>い</rt></ruby> / {totalPlayers}<ruby>人<rt>にん</rt></ruby></> : `#${effectiveRank} of ${totalPlayers}`, 
       color: 'text-purple-500' 
     };
   };
@@ -487,12 +503,14 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                 })()}
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-400 block leading-tight">
                   {isSprint 
-                    ? t('GRAND PRIX FINISHED!', 'グランプリ完走！') 
+                    ? isDnf
+                      ? t('GRAND PRIX ENDED!', <>グランプリ<ruby>終了<rt>しゅうりょう</rt></ruby>！</>)
+                      : t('GRAND PRIX FINISHED!', <>グランプリ<ruby>完走<rt>かんそう</rt></ruby>！</>)
                     : isTugOfWar 
-                    ? t('TUG OF WAR SHOWDOWN FINISHED!', '綱引き決着！ 🪢') 
+                    ? t('TUG OF WAR SHOWDOWN FINISHED!', <><ruby>綱引<rt>つなひ</rt></ruby>き<ruby>決着<rt>けっちゃく</rt></ruby>！ 🪢</>) 
                     : isVolleyball 
-                    ? t('BEAN BAG TOSS FINISHED!', '玉入れ合戦 終了！ 🔴⚪') 
-                    : t('GAME COMPLETED!', 'ゲーム終了！')}
+                    ? t('BEAN BAG TOSS FINISHED!', <><ruby>玉入<rt>たまい</rt></ruby>れ<ruby>合戦<rt>がっせん</rt></ruby> <ruby>終了<rt>しゅうりょう</rt></ruby>！ 🔴⚪</>) 
+                    : t('GAME COMPLETED!', <>ゲーム<ruby>終了<rt>しゅうりょう</rt></ruby>！</>)}
                 </span>
                 <h2 className={`text-xl sm:text-2xl font-black ${rankBadge.color} tracking-tight leading-tight`}>
                   {rankBadge.title}
@@ -518,7 +536,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
 
               <div>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block">
-                  {t('Final Rank', '最終順位')}
+                  {t('Final Rank', <><ruby>最終順位<rt>さいしゅうじゅんい</rt></ruby></>)}
                 </span>
                 <span className="text-xl sm:text-2xl font-black text-amber-500">
                   #{effectiveRank} <span className="text-xs font-bold text-slate-600 dark:text-slate-400">/ {totalPlayers}</span>
@@ -534,7 +552,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                   {accuracyPct}%
                 </span>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block leading-tight">
-                  {t('Accuracy', '正解率')} ({player.correctCount}/{displayTotalQ})
+                  {t('Accuracy', <><ruby>正解率<rt>せいかいりつ</rt></ruby></>)} ({player.correctCount}/{displayTotalQ})
                 </span>
               </div>
 
@@ -544,7 +562,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                   {maxStreakVal}
                 </span>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block leading-tight">
-                  {t('Max Streak', '最高連続')}
+                  {t('Max Streak', <><ruby>最高連続<rt>さいこうれんぞく</rt></ruby></>)}
                 </span>
               </div>
 
@@ -554,7 +572,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                   {fastestSpeedVal}
                 </span>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block leading-tight">
-                  {t('Fastest', '最速タイム')}
+                  {t('Fastest', <><ruby>最速<rt>さいそく</rt></ruby>タイム</>)}
                 </span>
               </div>
 
@@ -564,7 +582,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                   {avgSpeedVal}
                 </span>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block leading-tight">
-                  {t('Average', '平均タイム')}
+                  {t('Average', <><ruby>平均<rt>へいきん</rt></ruby>タイム</>)}
                 </span>
               </div>
             </div>
@@ -573,7 +591,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
             {isSprint && (
               <div className="w-full px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 mb-2.5 flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-500 dark:text-slate-400">
-                  {isLapRace ? t('Sprint Result', 'スプリント結果') : t('Time Trial Result', 'タイムアタック結果')}:
+                  {isLapRace ? t('Sprint Result', <>スプリント<ruby>結果<rt>けっか</rt></ruby></>) : t('Time Trial Result', <>タイムアタック<ruby>結果<rt>けっか</rt></ruby></>)}:
                 </span>
                 <span className="font-black text-slate-900 dark:text-white">
                   {isLapRace
@@ -584,9 +602,9 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                             ? Math.min(targetLaps, Math.max(1, Math.floor((player.distanceMeters || 0) / SUZUKA_CIRCUIT_LENGTH_METERS) + 1))
                             : (player.sprintProgress || 0);
                           const maxLaps = is3DRace ? targetLaps : totalQuestions;
-                          return t(`DNF (Lap ${lapNum}/${maxLaps})`, `完走ならず (${lapNum}/${maxLaps}周)`);
+                          return t(`DNF (Lap ${lapNum}/${maxLaps})`, <><ruby>完走<rt>かんそう</rt></ruby>ならず ({lapNum}/{maxLaps}<ruby>周<rt>しゅう</rt></ruby>)</>);
                         })()
-                      : player.finishTimeMs ? `${(player.finishTimeMs / 1000).toFixed(1)}s (${t('Finished', 'チェッカー完走')})` : '—'
+                      : player.finishTimeMs ? `${(player.finishTimeMs / 1000).toFixed(1)}s (${t('Finished', <><ruby>完走<rt>かんそう</rt></ruby></>)})` : '—'
                     : `${player.correctCount} ${t('correct', '問正解')}`}
                 </span>
               </div>
@@ -596,7 +614,7 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
             <div className="w-full p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 border border-amber-200 dark:border-amber-800/80 mb-2.5">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">
-                  {t('EARNED REWARDS 🎁', '獲得報酬 🎁')}
+                  {t('EARNED REWARDS 🎁', <><ruby>獲得報酬<rt>かくとくほうしゅう</rt></ruby> 🎁</>)}
                 </span>
                 {savedProfile && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full">
@@ -806,23 +824,32 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
             )}
           </div>
 
-          {/* Top 5 Class Leaderboard / Podium Summary */}
+          {/* Top Class Leaderboard / Podium Summary */}
           {sortedPlayers.length > 0 && (
-            <div className="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 text-left shrink-0">
-              <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-2.5 flex items-center justify-between">
+            <div className="w-full flex-1 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 text-left flex flex-col min-h-0">
+              <h3 className="text-xs font-black uppercase tracking-widest text-slate-600 dark:text-slate-400 mb-2.5 flex items-center justify-between shrink-0">
                 <span className="flex items-center gap-1.5">
                   <Trophy size={14} className="text-amber-500" />
-                  <span>{t('Top Class Standings', 'クラス上位ランキング')}</span>
+                  <span>{t('Top Class Standings', <>クラス<ruby>上位<rt>じょうい</rt></ruby>ランキング</>)}</span>
                 </span>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                  {totalPlayers} {t('students', '人参加')}
+                  {totalPlayers} {t('students', <><ruby>人参加<rt>にんさんか</rt></ruby></>)}
                 </span>
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {sortedPlayers.slice(0, 6).map((p, idx) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+                {sortedPlayers.slice(0, 8).map((p, idx) => {
                   const rankNum = idx + 1;
                   const isMe = p.id === player.id;
                   const medal = rankNum === 1 ? '🥇' : rankNum === 2 ? '🥈' : rankNum === 3 ? '🥉' : `#${rankNum}`;
+                  const metric = formatStudentStandingMetric(p, { isSprint, isLapRace, language });
+                  const metricColor =
+                    metric.tone === 'emerald'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : metric.tone === 'rose'
+                      ? 'text-rose-500 dark:text-rose-400'
+                      : metric.tone === 'indigo'
+                      ? 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-amber-600 dark:text-amber-400';
                   return (
                     <div
                       key={p.id}
@@ -843,8 +870,13 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
                           {p.nickname}
                         </span>
                       </div>
-                      <span className="text-xs font-black text-amber-600 dark:text-amber-400 shrink-0">
-                        {p.score.toLocaleString()} <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400">pts</span>
+                      <span className={`text-xs font-mono font-black shrink-0 whitespace-nowrap ${metricColor}`}>
+                        {metric.value}
+                        {metric.unit && (
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 ml-0.5">
+                            {metric.unit}
+                          </span>
+                        )}
                       </span>
                     </div>
                   );

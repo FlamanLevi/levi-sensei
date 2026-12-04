@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { QuizPlayer, TEAM_PRESETS, SprintSettings, TugOfWarSettings, TamaireSettings, GamePlayType, PRE_GAME_GREETINGS } from '../types';
 import { LogOut, Volume2, CheckCircle2, Edit3, ShoppingBag, Award, MessageSquare } from 'lucide-react';
-import { useLanguage } from '@/context/LanguageContext';
+import { useLanguage, LanguageToggle } from '@/context/LanguageContext';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
@@ -208,7 +208,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             </div>
             <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 flex items-center gap-1 leading-none mt-0.5 whitespace-nowrap">
               <Edit3 size={10} />
-              <span>{t('Edit Name / Icon', '名前・アイコン変更')}</span>
+              <span>{t('Edit Name / Icon', <><ruby>名前<rt>なまえ</rt></ruby>・アイコン<ruby>変更<rt>へんこう</rt></ruby></>)}</span>
             </span>
           </div>
         </button>
@@ -220,12 +220,16 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
           </span>
           <div className="w-2 h-2 rounded-full bg-purple-600 dark:bg-purple-400 animate-ping shrink-0" />
           <span className="text-xs font-black text-purple-900 dark:text-purple-200 whitespace-nowrap">
-            {t('Waiting for teacher to start!', '先生がスタートするのを待ってね！')}
+            {t('Waiting for teacher to start!', <><ruby>先生<rt>せんせい</rt></ruby>がスタートするのを<ruby>待<rt>ま</rt></ruby>ってね！</>)}
           </span>
         </div>
 
-        {/* Right: Clean 4-Action Utility Cluster */}
+        {/* Right: Clean Utility Cluster + Language Toggle */}
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          <div className="shrink-0">
+            <LanguageToggle />
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -250,7 +254,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             className="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 text-xs font-black flex items-center gap-1 transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Award size={13} />
-            <span>{t('Passport', '実績')}</span>
+            <span>{t('Passport', <><ruby>実績<rt>じっせき</rt></ruby></>)}</span>
           </button>
 
           <button
@@ -261,18 +265,17 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
                 ? 'bg-emerald-500 text-white border-emerald-600'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
             }`}
-            title={t('Quiet Classroom Mode active — tap to test sound', '教室静音モード中 — タップで音テスト')}
+            title={t('Tap to test iPad sound', 'タップして音テスト')}
           >
             {audioTested ? (
               <>
                 <CheckCircle2 size={13} />
-                <span>{t('OK! ♫', '音OK!')}</span>
+                <span>{t('OK! ♫', <><ruby>音<rt>おと</rt></ruby>OK!</>)}</span>
               </>
             ) : (
               <>
-                <span>🤫</span>
                 <Volume2 size={13} className="text-indigo-500" />
-                <span>{t('Sound', '音テスト')}</span>
+                <span>{t('Sound', <><ruby>音<rt>おと</rt></ruby>テスト</>)}</span>
               </>
             )}
           </button>
@@ -283,7 +286,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             className="flex items-center gap-1 text-xs font-black text-rose-600 dark:text-rose-400 hover:text-white hover:bg-rose-600 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 px-2.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
           >
             <LogOut size={13} />
-            <span>{t('Leave', '退出')}</span>
+            <span>{t('Leave', <><ruby>退出<rt>たいしゅつ</rt></ruby></>)}</span>
           </button>
         </div>
       </div>
@@ -390,7 +393,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                   <MessageSquare size={13} className="text-amber-500" />
-                  <span>{t('Send Greeting to TV:', '黒板に英語メッセージを送ろう！')}</span>
+                  <span>{t('Send Greeting to TV:', <><ruby>黒板<rt>こくばん</rt></ruby>に<ruby>英語<rt>えいご</rt></ruby>メッセージを<ruby>送<rt>おく</rt></ruby>ろう！</>)}</span>
                 </span>
                 {selectedGreeting && (
                   <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 font-mono truncate max-w-[110px]">
@@ -407,7 +410,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
                       key={g.id}
                       type="button"
                       onClick={() => handleSelectGreeting(g.text)}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition-all active:scale-95 cursor-pointer border text-left truncate flex items-center justify-between gap-1 ${
+                      className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-black transition-all active:scale-95 cursor-pointer border text-left truncate flex items-center justify-between gap-1 ${
                         isSelected
                           ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs ring-2 ring-amber-300'
                           : 'bg-slate-50 hover:bg-amber-50/60 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-700'
@@ -415,7 +418,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
                     >
                       <span className="truncate">{g.text}</span>
                       {language === 'ja' && (
-                        <span className="text-[10px] font-normal opacity-75 shrink-0">
+                        <span className="text-[10px] font-normal opacity-80 shrink-0">
                           {g.jaText}
                         </span>
                       )}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlacedBuilding } from './townGenerator';
 import { STATION_PALETTES, type StationPalette } from './models/station';
 import { ROAD_COORDS } from './navigationLogic';
@@ -18,6 +19,34 @@ const TRAIN_DECEL_SEC = 3.0;
 const CARS_PER_TRAIN = 4;
 const CAR_LENGTH = 4.6;
 const CAR_SPACING = 4.95;
+const CONTACT_WIRE_Y = 4.28;
+
+// Fumikiri gate timing: lamps + bell start at the warning radius, arms begin lowering a beat
+// later (like real Japanese crossings), hold while the train passes, then raise once clear.
+export const CROSSING_WARN_RADIUS = 50;
+export const CROSSING_ARM_RAISED_RAD = 1.38; // ~79° upright beside the mast
+export const CROSSING_ARM_LOWER_DELAY_SEC = 0.8;
+export const CROSSING_ARM_LOWER_RAD_PER_SEC = 1.35; // ~1.0s to lower
+export const CROSSING_ARM_RAISE_RAD_PER_SEC = 1.15; // ~1.2s to raise
+
+/**
+ * Advances a crossing arm's linear angle toward lowered (0) or raised (CROSSING_ARM_RAISED_RAD)
+ * at a constant, frame-rate independent angular speed. Never overshoots.
+ */
+export function stepCrossingArmAngle(currentRad: number, shouldClose: boolean, dtSec: number): number {
+  const target = shouldClose ? 0 : CROSSING_ARM_RAISED_RAD;
+  const rate = shouldClose ? CROSSING_ARM_LOWER_RAD_PER_SEC : CROSSING_ARM_RAISE_RAD_PER_SEC;
+  const maxStep = rate * Math.max(0, dtSec);
+  const diff = target - currentRad;
+  if (Math.abs(diff) <= maxStep) return target;
+  return currentRad + Math.sign(diff) * maxStep;
+}
+
+/** Smoothstep ease applied to the displayed arm angle so gates start and stop gently. */
+export function easeCrossingArmAngle(linearRad: number): number {
+  const u = Math.min(1, Math.max(0, linearRad / CROSSING_ARM_RAISED_RAD));
+  return CROSSING_ARM_RAISED_RAD * u * u * (3 - 2 * u);
+}
 
 export interface TrackSample {
   x: number;
@@ -53,6 +82,17 @@ export function getRoundedLoopLength(halfSize: number, cornerRadius: number): nu
  *   North (+X) -> NE arc -> East (+Z) -> SE arc -> South (-X) -> SW arc -> West (-Z) -> NW arc.
  */
 export function sampleRoundedLoop(
+  distanceMeters: number,
+  halfSize: number,
+  cornerRadius: number,
+  clockwise: boolean
+): TrackSample {
+  return sampleRoundedLoopInto({ x: 0, z: 0, yaw: 0 }, distanceMeters, halfSize, cornerRadius, clockwise);
+}
+
+/** Allocation-free variant of {@link sampleRoundedLoop} that writes into `out` (used every frame). */
+export function sampleRoundedLoopInto(
+  out: TrackSample,
   distanceMeters: number,
   halfSize: number,
   cornerRadius: number,
@@ -135,7 +175,10 @@ export function sampleRoundedLoop(
     tz = -tz;
   }
 
-  return { x, z, yaw: Math.atan2(tx, tz) };
+  out.x = x;
+  out.z = z;
+  out.yaw = Math.atan2(tx, tz);
+  return out;
 }
 
 /**
@@ -258,8 +301,10 @@ export interface PerimeterRailwayController {
  * (2 clockwise inner + 2 counter-clockwise outer, 90° phase offset), and gentle spatial
  * kan-kan-kan crossing bell audio.
  *
- * Total runtime WebGL footprint: ~10-12 draw calls total (static infrastructure batched +
- * 2 InstancedMeshes for all 40 flashing red lamps + 3 InstancedMeshes for all 16 train cars).
+ * Total runtime WebGL footprint: ~16 draw calls total (static infrastructure batched +
+ * 2 InstancedMeshes for all 40 flashing red lamps + 1 InstancedMesh for all 24 animated boom
+ * arms + 7 InstancedMeshes for 16 detailed cars: lead/mid/tail bodies sharing one atlas,
+ * roof HVAC, bogies, pantographs and gangway bellows).
  */
 export function createPerimeterRailwayController(
   buildingsList: PlacedBuilding[],
@@ -405,6 +450,37 @@ export function createPerimeterRailwayController(
     }
   }
 
+  // Overhead contact wire above each track centreline (pantograph bows kiss this at 4.28m)
+  const wireT = 0.04;
+  const wireNS = new THREE.BoxGeometry(straightSpan, wireT, wireT);
+  const wireEW = new THREE.BoxGeometry(wireT, wireT, straightSpan);
+  for (const tr of tracks) {
+    [-tr.half, tr.half].forEach((v) => {
+      const mNS = new THREE.Mesh(wireNS, catenaryMat);
+      mNS.position.set(0, CONTACT_WIRE_Y, v);
+      const mEW = new THREE.Mesh(wireEW, catenaryMat);
+      mEW.position.set(v, CONTACT_WIRE_Y, 0);
+      staticGroup.add(mNS, mEW);
+    });
+    const wireSegs = 6;
+    const wSegAngle = (Math.PI / 2) / wireSegs;
+    const wSegGeo = new THREE.BoxGeometry(wireT, wireT, 2 * tr.r * Math.sin(wSegAngle / 2) + 0.05);
+    for (const cs of [
+      { cx: cornerCenter, cz: -cornerCenter, a0: -Math.PI / 2 },
+      { cx: cornerCenter, cz: cornerCenter, a0: 0 },
+      { cx: -cornerCenter, cz: cornerCenter, a0: Math.PI / 2 },
+      { cx: -cornerCenter, cz: -cornerCenter, a0: Math.PI },
+    ]) {
+      for (let k = 0; k < wireSegs; k++) {
+        const aMid = cs.a0 + (k + 0.5) * wSegAngle;
+        const seg = new THREE.Mesh(wSegGeo, catenaryMat);
+        seg.position.set(cs.cx + Math.cos(aMid) * tr.r, CONTACT_WIRE_Y, cs.cz + Math.sin(aMid) * tr.r);
+        seg.rotation.y = Math.atan2(-Math.sin(aMid), Math.cos(aMid));
+        staticGroup.add(seg);
+      }
+    }
+  }
+
   // Overhead Steel Catenary Portals spanning both tracks every ~26m
   const midLoopLen = getRoundedLoopLength(midTrackHalf, midCornerR);
   const portalStep = lowPower ? 34 : 26;
@@ -501,20 +577,18 @@ export function createPerimeterRailwayController(
   const lampOnColor = new THREE.Color(0xff1f1f);
   const lampDummy = new THREE.Object3D();
 
-  const buildStripedBoom = (length: number): THREE.Group => {
-    const boom = new THREE.Group();
-    const segCount = Math.max(4, Math.round(length / 0.72));
-    const segLen = length / segCount;
-    for (let i = 0; i < segCount; i++) {
-      const seg = new THREE.Mesh(
-        new THREE.BoxGeometry(segLen, 0.11, 0.08),
-        i % 2 === 0 ? hazardYellowMat : hazardBlackMat
-      );
-      seg.position.set((i + 0.5) * segLen, 0, 0);
-      boom.add(seg);
-    }
-    return boom;
-  };
+  // Hinged boom-arm descriptors (all 24 arms animate through ONE InstancedMesh)
+  const ARM_PIVOT_Y = 0.98;
+  const ARM_PIVOT_Z = 0.32; // just in front of the motor housing face -> zero clipping when raised
+  const armCrossingIdx: number[] = [];
+  const armPivotX: number[] = [];
+  const armPivotY: number[] = [];
+  const armPivotZ: number[] = [];
+  const armYaw: number[] = [];
+  const armLength: number[] = [];
+
+  const hubGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10);
+  hubGeo.rotateX(Math.PI / 2);
 
   crossings.forEach((c, idx) => {
     const cg = new THREE.Group();
@@ -559,38 +633,14 @@ export function createPerimeterRailwayController(
     lampBack.position.set(mastX, 2.28, 0.09);
     cg.add(lampBack);
 
-    // Gate motor housing + permanently-down crossing boom arm(s)
+    // Gate motor housing + black pivot hub (the striped boom itself is animated below)
     const motorBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.42), hazardYellowMat);
     motorBox.position.set(mastX + 0.18, 0.65, 0.08);
-    cg.add(motorBox);
+    const hub = new THREE.Mesh(hubGeo, hazardBlackMat);
+    hub.position.set(mastX + 0.22, ARM_PIVOT_Y, ARM_PIVOT_Z - 0.04);
+    cg.add(motorBox, hub);
 
-    if (c.isBoulevard) {
-      // Twin meeting arms spanning 11.4m Grand Boulevard!
-      const armL = buildStripedBoom(roadW * 0.5 + 0.2);
-      armL.position.set(mastX + 0.22, 0.92, 0.16);
-      cg.add(armL);
-
-      const oppMastX = roadW * 0.5 + 0.45;
-      const motorBoxR = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.42), hazardYellowMat);
-      motorBoxR.position.set(oppMastX - 0.18, 0.65, 0.08);
-      const armR = buildStripedBoom(roadW * 0.5 + 0.2);
-      armR.position.set(oppMastX - 0.22, 0.92, 0.16);
-      armR.rotation.y = Math.PI;
-      cg.add(motorBoxR, armR);
-    } else {
-      const arm = buildStripedBoom(roadW + 0.4);
-      arm.position.set(mastX + 0.22, 0.92, 0.16);
-      cg.add(arm);
-
-      // Opposite catch post
-      const catchPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), crossWhiteMat);
-      catchPost.position.set(roadW * 0.5 + 0.35, 0.525, 0.16);
-      cg.add(catchPost);
-    }
-
-    staticGroup.add(cg);
-
-    // Compute world positions for the two flashing red lamps on this crossing's mast
+    // Local -> world helper (matches Group rotation.y = rotY)
     const cosY = Math.cos(c.rotY);
     const sinY = Math.sin(c.rotY);
     const toWorld = (lx: number, ly: number, lz: number) => ({
@@ -598,6 +648,37 @@ export function createPerimeterRailwayController(
       wy: ly,
       wz: c.z - lx * sinY + lz * cosY,
     });
+
+    const registerArm = (lx: number, length: number, flipped: boolean) => {
+      const p = toWorld(lx, ARM_PIVOT_Y, ARM_PIVOT_Z);
+      armCrossingIdx.push(idx);
+      armPivotX.push(p.wx);
+      armPivotY.push(p.wy);
+      armPivotZ.push(p.wz);
+      // Flipped (right-hand) arms point back across the road; Ry(yaw)·Rz(+θ) still lifts them skyward.
+      armYaw.push(c.rotY + (flipped ? Math.PI : 0));
+      armLength.push(length);
+    };
+
+    if (c.isBoulevard) {
+      // Twin meeting arms spanning the 11.4m Grand Boulevard!
+      const oppMastX = roadW * 0.5 + 0.45;
+      const motorBoxR = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.42), hazardYellowMat);
+      motorBoxR.position.set(oppMastX - 0.18, 0.65, 0.08);
+      const hubR = new THREE.Mesh(hubGeo, hazardBlackMat);
+      hubR.position.set(oppMastX - 0.22, ARM_PIVOT_Y, ARM_PIVOT_Z - 0.04);
+      cg.add(motorBoxR, hubR);
+      registerArm(mastX + 0.22, roadW * 0.5 + 0.2, false);
+      registerArm(oppMastX - 0.22, roadW * 0.5 + 0.2, true);
+    } else {
+      registerArm(mastX + 0.22, roadW + 0.4, false);
+      // Opposite forked catch post that the lowered arm rests on
+      const catchPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.92, 0.14), crossWhiteMat);
+      catchPost.position.set(roadW * 0.5 + 0.35, 0.46, ARM_PIVOT_Z);
+      cg.add(catchPost);
+    }
+
+    staticGroup.add(cg);
 
     const pL = toWorld(mastX - 0.22, 2.28, 0.18);
     lampDummy.position.set(pL.wx, pL.wy, pL.wz);
@@ -624,8 +705,37 @@ export function createPerimeterRailwayController(
   });
   root.add(staticGroup, flashLampsL, flashLampsR);
 
+  // Animated striped boom arms: 24 arms -> 1 InstancedMesh -> 1 draw call.
+  // Geometry is pivot-shifted (+0.5 X) so scale.x = arm length and rotation.z = lift angle.
+  const boomStripeTex = createBoomStripeTexture();
+  const boomGeo = new THREE.BoxGeometry(1, 0.12, 0.09);
+  boomGeo.translate(0.5, 0, 0);
+  const boomMat = new THREE.MeshStandardMaterial({ map: boomStripeTex, roughness: 0.45, metalness: 0.05 });
+  const instBoomArms = new THREE.InstancedMesh(boomGeo, boomMat, armCrossingIdx.length);
+  instBoomArms.name = 'FumikiriBoomArms';
+  instBoomArms.frustumCulled = false;
+  instBoomArms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(instBoomArms);
+
+  const armDummy = new THREE.Object3D();
+  const crossingArmAngle = new Float32Array(crossings.length).fill(CROSSING_ARM_RAISED_RAD);
+  const crossingWarnSec = new Float32Array(crossings.length);
+  const crossingNear = new Uint8Array(crossings.length);
+
+  const writeBoomMatrices = () => {
+    for (let j = 0; j < armCrossingIdx.length; j++) {
+      const shown = easeCrossingArmAngle(crossingArmAngle[armCrossingIdx[j]]);
+      armDummy.position.set(armPivotX[j], armPivotY[j], armPivotZ[j]);
+      armDummy.rotation.set(0, armYaw[j], shown);
+      armDummy.scale.set(armLength[j], 1, 1);
+      armDummy.updateMatrix();
+      instBoomArms.setMatrixAt(j, armDummy.matrix);
+    }
+    instBoomArms.instanceMatrix.needsUpdate = true;
+  };
+
   // =========================================================================
-  // 4. 4 ARTICULATED 4-CAR COMMUTER TRAINS (3 InstancedMeshes = 3 Draw Calls!)
+  // 4. 4 DETAILED 4-CAR TOKYO COMMUTER TRAINS (7 InstancedMeshes = 7 Draw Calls!)
   // =========================================================================
   interface TrainConfig {
     trackHalf: number;
@@ -674,35 +784,53 @@ export function createPerimeterRailwayController(
   ];
 
   const totalCars = trains.length * CARS_PER_TRAIN; // 16 cars
-  const carBodyGeo = new THREE.BoxGeometry(2.15, 2.35, CAR_LENGTH);
-  const carBodyMat = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0,
-    roughness: 0.35,
-    metalness: 0.55,
-  });
-  const carStripeGeo = new THREE.BoxGeometry(2.21, 0.36, CAR_LENGTH + 0.02);
-  const carStripeMat = new THREE.MeshStandardMaterial({
-    color: stationPalette.lineColorHex,
-    roughness: 0.32,
-    metalness: 0.15,
-  });
-  const carWindowGeo = new THREE.BoxGeometry(2.19, 0.72, CAR_LENGTH - 0.35);
-  const carWindowMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.2,
-    metalness: 0.65,
-  });
+  const totalMotorCars = trains.length * 2; // cars 1 & 2 carry pantographs
+  const totalGangways = trains.length * (CARS_PER_TRAIN - 1); // 12 bellows
 
-  const instCarBodies = new THREE.InstancedMesh(carBodyGeo, carBodyMat, totalCars);
-  const instCarStripes = new THREE.InstancedMesh(carStripeGeo, carStripeMat, totalCars);
-  const instCarWindows = new THREE.InstancedMesh(carWindowGeo, carWindowMat, totalCars);
-  instCarBodies.frustumCulled = false;
-  instCarStripes.frustumCulled = false;
-  instCarWindows.frustumCulled = false;
-  root.add(instCarBodies, instCarStripes, instCarWindows);
+  // One shared albedo + emissive atlas (stainless sides, LED headsign cabs, gangway ends, roof)
+  const carAtlas = createCommuterCarAtlas(stationPalette);
+  const carBodyMat = new THREE.MeshStandardMaterial({
+    map: carAtlas.map,
+    emissiveMap: carAtlas.emissiveMap,
+    emissive: 0xffffff,
+    emissiveIntensity: 1.0,
+    roughness: 0.42,
+    metalness: 0.28,
+  });
+  const R = CAR_ATLAS_RECTS;
+  const leadCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.frontCab, R.gangway]);
+  const midCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.gangway]);
+  const tailCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.rearCab]);
+
+  const roofDetailGeo = makeRoofDetailGeometry();
+  const roofDetailMat = new THREE.MeshStandardMaterial({ color: 0xc4cad3, roughness: 0.55, metalness: 0.3 });
+  const underframeGeo = makeUnderframeGeometry(lowPower ? 7 : 12);
+  const underframeMat = new THREE.MeshStandardMaterial({ color: 0x27303b, roughness: 0.75, metalness: 0.35 });
+  const pantographGeo = makePantographGeometry();
+  const pantographMat = new THREE.MeshStandardMaterial({ color: 0x3f4855, roughness: 0.5, metalness: 0.55 });
+  const bellowsGeo = new THREE.BoxGeometry(1.7, 1.85, 0.52);
+  bellowsGeo.translate(0, CAR_BODY_BOTTOM_Y + 0.98, 0);
+  const bellowsMat = new THREE.MeshStandardMaterial({ color: 0x1f1f23, roughness: 0.92, metalness: 0.0 });
+
+  const makeInst = (geo: THREE.BufferGeometry, mat: THREE.Material, count: number, name: string) => {
+    const m = new THREE.InstancedMesh(geo, mat, count);
+    m.name = name;
+    m.frustumCulled = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    root.add(m);
+    return m;
+  };
+  const instLeadCars = makeInst(leadCarGeo, carBodyMat, trains.length, 'TrainLeadCars');
+  const instMidCars = makeInst(midCarGeo, carBodyMat, trains.length * 2, 'TrainMidCars');
+  const instTailCars = makeInst(tailCarGeo, carBodyMat, trains.length, 'TrainTailCars');
+  const instRoofDetails = makeInst(roofDetailGeo, roofDetailMat, totalCars, 'TrainRoofHVAC');
+  const instUnderframes = makeInst(underframeGeo, underframeMat, totalCars, 'TrainBogies');
+  const instPantographs = makeInst(pantographGeo, pantographMat, totalMotorCars, 'TrainPantographs');
+  const instBellows = makeInst(bellowsGeo, bellowsMat, totalGangways, 'TrainGangways');
 
   // Scratch buffers (zero per-frame allocations)
   const carDummy = new THREE.Object3D();
+  const trackScratch: TrackSample = { x: 0, z: 0, yaw: 0 };
   const trainCentersX = new Float32Array(trains.length);
   const trainCentersZ = new Float32Array(trains.length);
 
@@ -710,6 +838,7 @@ export function createPerimeterRailwayController(
   let bellAudioCtx: AudioContext | null = null;
   let lastBellBeat = -1;
   let lastFlashPhase = -1;
+  let lastUpdateSec = -1;
 
   const ringFumikiriBell = (volume: number) => {
     if (volume <= 0.005 || typeof window === 'undefined') return;
@@ -747,9 +876,20 @@ export function createPerimeterRailwayController(
     }
   };
 
-  // Initial pose placement at t=0
   const update = (nowSec: number, listenerX: number, listenerZ: number, allowAudio: boolean) => {
+    // Frame-rate independent dt derived from absolute time. Large gaps (first frame,
+    // background tab) snap gates straight to their correct pose instead of animating.
+    const rawDt = lastUpdateSec < 0 ? 0 : nowSec - lastUpdateSec;
+    const snap = lastUpdateSec < 0 || rawDt < 0 || rawDt > 1.0;
+    const dt = snap ? 0 : Math.min(0.1, rawDt);
+    lastUpdateSec = nowSec;
+
+    let leadIdx = 0;
+    let midIdx = 0;
+    let tailIdx = 0;
     let carIdx = 0;
+    let pantoIdx = 0;
+    let gangIdx = 0;
     for (let ti = 0; ti < trains.length; ti++) {
       const tr = trains[ti];
       const motion = computeTrainArcPosition(
@@ -761,44 +901,90 @@ export function createPerimeterRailwayController(
         TRAIN_DWELL_SEC
       );
 
-      const centerSample = sampleRoundedLoop(motion.distance, tr.trackHalf, tr.cornerR, tr.clockwise);
-      trainCentersX[ti] = centerSample.x;
-      trainCentersZ[ti] = centerSample.z;
+      sampleRoundedLoopInto(trackScratch, motion.distance, tr.trackHalf, tr.cornerR, tr.clockwise);
+      trainCentersX[ti] = trackScratch.x;
+      trainCentersZ[ti] = trackScratch.z;
 
       for (let ci = 0; ci < CARS_PER_TRAIN; ci++) {
         // Offset each car along the track spline so the 4 cars curve smoothly around corners!
-        const offsetFromCenter = (1.5 - ci) * CAR_SPACING;
-        const carSample = sampleRoundedLoop(
-          motion.distance + offsetFromCenter,
+        sampleRoundedLoopInto(
+          trackScratch,
+          motion.distance + (1.5 - ci) * CAR_SPACING,
           tr.trackHalf,
           tr.cornerR,
           tr.clockwise
         );
-
-        // Main stainless car body
-        carDummy.position.set(carSample.x, 1.52, carSample.z);
-        carDummy.rotation.set(0, carSample.yaw, 0);
+        carDummy.position.set(trackScratch.x, 0, trackScratch.z);
+        carDummy.rotation.set(0, trackScratch.yaw, 0);
         carDummy.scale.set(1, 1, 1);
         carDummy.updateMatrix();
-        instCarBodies.setMatrixAt(carIdx, carDummy.matrix);
 
-        // Line-color livery stripe
-        carDummy.position.set(carSample.x, 1.24, carSample.z);
-        carDummy.updateMatrix();
-        instCarStripes.setMatrixAt(carIdx, carDummy.matrix);
-
-        // Tinted passenger window band
-        carDummy.position.set(carSample.x, 1.88, carSample.z);
-        carDummy.updateMatrix();
-        instCarWindows.setMatrixAt(carIdx, carDummy.matrix);
-
+        if (ci === 0) instLeadCars.setMatrixAt(leadIdx++, carDummy.matrix);
+        else if (ci === CARS_PER_TRAIN - 1) instTailCars.setMatrixAt(tailIdx++, carDummy.matrix);
+        else {
+          instMidCars.setMatrixAt(midIdx++, carDummy.matrix);
+          instPantographs.setMatrixAt(pantoIdx++, carDummy.matrix);
+        }
+        instRoofDetails.setMatrixAt(carIdx, carDummy.matrix);
+        instUnderframes.setMatrixAt(carIdx, carDummy.matrix);
         carIdx++;
+
+        // Rubber gangway bellows bridging car ci -> ci+1 (sampled at the exact spline midpoint)
+        if (ci < CARS_PER_TRAIN - 1) {
+          sampleRoundedLoopInto(
+            trackScratch,
+            motion.distance + (1.0 - ci) * CAR_SPACING,
+            tr.trackHalf,
+            tr.cornerR,
+            tr.clockwise
+          );
+          carDummy.position.set(trackScratch.x, 0, trackScratch.z);
+          carDummy.rotation.set(0, trackScratch.yaw, 0);
+          carDummy.updateMatrix();
+          instBellows.setMatrixAt(gangIdx++, carDummy.matrix);
+        }
       }
     }
 
-    instCarBodies.instanceMatrix.needsUpdate = true;
-    instCarStripes.instanceMatrix.needsUpdate = true;
-    instCarWindows.instanceMatrix.needsUpdate = true;
+    instLeadCars.instanceMatrix.needsUpdate = true;
+    instMidCars.instanceMatrix.needsUpdate = true;
+    instTailCars.instanceMatrix.needsUpdate = true;
+    instRoofDetails.instanceMatrix.needsUpdate = true;
+    instUnderframes.instanceMatrix.needsUpdate = true;
+    instPantographs.instanceMatrix.needsUpdate = true;
+    instBellows.instanceMatrix.needsUpdate = true;
+
+    // Per-crossing train proximity -> warning lamps/bell first, then arms lower after a short delay
+    let armsMoved = snap;
+    const warnR2 = CROSSING_WARN_RADIUS * CROSSING_WARN_RADIUS;
+    for (let i = 0; i < crossings.length; i++) {
+      const c = crossings[i];
+      let near = 0;
+      for (let ti = 0; ti < trains.length; ti++) {
+        const dx = trainCentersX[ti] - c.x;
+        const dz = trainCentersZ[ti] - c.z;
+        if (dx * dx + dz * dz <= warnR2) {
+          near = 1;
+          break;
+        }
+      }
+      crossingNear[i] = near;
+      crossingWarnSec[i] = near ? (snap ? CROSSING_ARM_LOWER_DELAY_SEC : crossingWarnSec[i] + dt) : 0;
+      const shouldClose = near === 1 && crossingWarnSec[i] >= CROSSING_ARM_LOWER_DELAY_SEC;
+
+      const prev = crossingArmAngle[i];
+      const next = snap
+        ? shouldClose
+          ? 0
+          : CROSSING_ARM_RAISED_RAD
+        : stepCrossingArmAngle(prev, shouldClose, dt);
+      if (next !== prev) {
+        crossingArmAngle[i] = next;
+        armsMoved = true;
+      }
+    }
+    // Only re-upload the 24 boom matrices while at least one gate is actually moving
+    if (armsMoved) writeBoomMatrices();
 
     // Update flashing crossing signals at ~2.1 Hz (only push color buffers when phase flips!)
     const flashBeat = Math.floor(nowSec * 2.15);
@@ -810,17 +996,7 @@ export function createPerimeterRailwayController(
 
       for (let i = 0; i < crossings.length; i++) {
         const c = crossings[i];
-        let trainNear = false;
-        for (let ti = 0; ti < trains.length; ti++) {
-          const dx = trainCentersX[ti] - c.x;
-          const dz = trainCentersZ[ti] - c.z;
-          if (dx * dx + dz * dz <= 42 * 42) {
-            trainNear = true;
-            break;
-          }
-        }
-
-        if (trainNear) {
+        if (crossingNear[i]) {
           flashLampsL.setColorAt(i, flashPhase === 0 ? lampOnColor : lampOffColor);
           flashLampsR.setColorAt(i, flashPhase === 1 ? lampOnColor : lampOffColor);
           const lDist = Math.hypot(listenerX - c.x, listenerZ - c.z);
@@ -843,7 +1019,7 @@ export function createPerimeterRailwayController(
     }
   };
 
-  // Place trains cleanly at t=0 before first render
+  // Place trains & gates cleanly at t=0 before first render
   update(0, 0, 0, false);
 
   const dispose = () => {
@@ -851,6 +1027,10 @@ export function createPerimeterRailwayController(
       bellAudioCtx.close().catch(() => {});
       bellAudioCtx = null;
     }
+    carAtlas.map.dispose();
+    carAtlas.emissiveMap.dispose();
+    boomStripeTex.dispose();
+    hubGeo.dispose();
     root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -865,4 +1045,636 @@ export function createPerimeterRailwayController(
   };
 
   return { group: root, update, dispose };
+}
+
+// =============================================================================
+// PROCEDURAL TRAIN & CROSSING ART (CanvasTexture atlases + merged instanced geometry)
+// =============================================================================
+
+interface AtlasRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const CAR_ATLAS_W = 1024;
+const CAR_ATLAS_H = 768;
+const CAR_ATLAS_RECTS = {
+  side: { x: 0, y: 0, w: 1024, h: 476 },
+  frontCab: { x: 0, y: 488, w: 252, h: 252 },
+  rearCab: { x: 256, y: 488, w: 252, h: 252 },
+  gangway: { x: 512, y: 488, w: 252, h: 252 },
+  roof: { x: 768, y: 488, w: 252, h: 252 },
+  under: { x: 8, y: 750, w: 112, h: 12 },
+} satisfies Record<string, AtlasRect>;
+
+const CAR_WIDTH = 2.15;
+const CAR_BODY_HEIGHT = 2.15;
+const CAR_BODY_BOTTOM_Y = 0.72;
+const CAR_ROOF_Y = CAR_BODY_BOTTOM_Y + CAR_BODY_HEIGHT; // 2.87
+const PANTOGRAPH_Z = 1.35;
+
+const LED_FONT = '"BIZ UDPGothic", "Zen Maru Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
+
+function hexToCss(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number, basePx: number, weight = 800) {
+  let px = basePx;
+  ctx.font = `${weight} ${px}px ${LED_FONT}`;
+  while (px > 8 && ctx.measureText(text).width > maxW) {
+    px -= 1;
+    ctx.font = `${weight} ${px}px ${LED_FONT}`;
+  }
+}
+
+/** Tinted passenger glass with warm cabin glow, seat backs, hanging straps & a sky reflection. */
+function paintPassengerWindow(
+  ctx: CanvasRenderingContext2D,
+  emi: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
+  roundRectPath(ctx, x, y, w, h, 7);
+  const glass = ctx.createLinearGradient(0, y, 0, y + h);
+  glass.addColorStop(0, '#13233a');
+  glass.addColorStop(0.55, '#22374f');
+  glass.addColorStop(1, '#3a3a33');
+  ctx.fillStyle = glass;
+  ctx.fill();
+
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, 7);
+  ctx.clip();
+  // Warm interior ceiling light strip
+  ctx.fillStyle = 'rgba(254, 240, 190, 0.32)';
+  ctx.fillRect(x, y + 4, w, 6);
+  // Hanging straps
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+  ctx.lineWidth = 2;
+  for (let sx = x + 12; sx < x + w - 6; sx += 22) {
+    ctx.beginPath();
+    ctx.moveTo(sx, y + 10);
+    ctx.lineTo(sx, y + 26);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sx, y + 31, 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Seat backs (line-colour moquette hint is handled by the warm tone)
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
+  ctx.fillRect(x, y + h * 0.74, w, h * 0.26);
+  // Diagonal sky reflection
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.15, y);
+  ctx.lineTo(x + w * 0.45, y);
+  ctx.lineTo(x + w * 0.2, y + h);
+  ctx.lineTo(x - w * 0.1, y + h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  roundRectPath(ctx, x, y, w, h, 7);
+  ctx.strokeStyle = '#5b6675';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Emissive: soft warm cabin glow so trains read as "lit" even at dusk
+  roundRectPath(emi, x + 2, y + 2, w - 4, h - 4, 6);
+  emi.fillStyle = '#3d2f18';
+  emi.fill();
+  emi.fillStyle = '#7a6338';
+  emi.fillRect(x + 2, y + 4, w - 4, 6);
+}
+
+function paintCarSide(
+  ctx: CanvasRenderingContext2D,
+  emi: CanvasRenderingContext2D,
+  r: AtlasRect,
+  palette: StationPalette
+): void {
+  const W = r.w;
+  const H = r.h;
+  const accentCss = hexToCss(palette.accentHex);
+  ctx.save();
+  emi.save();
+  ctx.translate(r.x, r.y);
+  emi.translate(r.x, r.y);
+
+  // Brushed stainless steel body
+  const steel = ctx.createLinearGradient(0, 0, 0, H);
+  steel.addColorStop(0, '#f1f3f6');
+  steel.addColorStop(0.42, '#d8dde3');
+  steel.addColorStop(0.5, '#eceef1');
+  steel.addColorStop(1, '#c6ccd4');
+  ctx.fillStyle = steel;
+  ctx.fillRect(0, 0, W, H);
+  let seed = 1337;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 180; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.09)';
+    ctx.fillRect(0, Math.floor(rnd() * H), W, 1);
+  }
+  // Subtle lower-body corrugation beads (classic Tokyu stainless)
+  ctx.fillStyle = 'rgba(148,163,184,0.18)';
+  for (let by = 312; by < 446; by += 14) ctx.fillRect(0, by, W, 2);
+
+  // Roof gutter + upper roofline livery stripe
+  ctx.fillStyle = '#9aa4b1';
+  ctx.fillRect(0, 0, W, 8);
+  ctx.fillStyle = '#6b7684';
+  ctx.fillRect(0, 8, W, 2);
+  ctx.fillStyle = palette.lineColorCss;
+  ctx.fillRect(0, 16, W, 14);
+
+  const winTop = 64;
+  const winBot = 214;
+  const doorCenters = [168, 512, 856];
+  const doorHalf = 68;
+  const doorTop = 44;
+  const doorBot = 446;
+
+  // Passenger windows between doors (middle bays split by a mullion)
+  const bays: Array<[number, number, boolean]> = [
+    [10, 84, false],
+    [252, 428, true],
+    [596, 772, true],
+    [940, 1014, false],
+  ];
+  for (const [x0, x1, split] of bays) {
+    if (split) {
+      const mid = (x0 + x1) * 0.5;
+      paintPassengerWindow(ctx, emi, x0, winTop, mid - x0 - 4, winBot - winTop);
+      paintPassengerWindow(ctx, emi, mid + 4, winTop, x1 - mid - 4, winBot - winTop);
+    } else {
+      paintPassengerWindow(ctx, emi, x0, winTop, x1 - x0, winBot - winTop);
+    }
+  }
+  // Priority-seat (優先席) stickers on the end windows
+  ctx.fillStyle = '#2563eb';
+  ctx.fillRect(18, winBot - 30, 20, 20);
+  ctx.fillRect(986, winBot - 30, 20, 20);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(25, winBot - 26, 6, 12);
+  ctx.fillRect(993, winBot - 26, 6, 12);
+
+  // Double sliding doors
+  for (const cx of doorCenters) {
+    const doorGrad = ctx.createLinearGradient(cx - doorHalf, 0, cx + doorHalf, 0);
+    doorGrad.addColorStop(0, '#cfd5dc');
+    doorGrad.addColorStop(0.5, '#e4e8ec');
+    doorGrad.addColorStop(1, '#cfd5dc');
+    ctx.fillStyle = doorGrad;
+    ctx.fillRect(cx - doorHalf, doorTop, doorHalf * 2, doorBot - doorTop);
+    // Door recess frame
+    ctx.strokeStyle = '#6b7280';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(cx - doorHalf, doorTop, doorHalf * 2, doorBot - doorTop);
+    // Tall door windows (one per leaf)
+    paintPassengerWindow(ctx, emi, cx - doorHalf + 12, 70, doorHalf - 22, 140);
+    paintPassengerWindow(ctx, emi, cx + 10, 70, doorHalf - 22, 140);
+    // Orange door-open indicator lamp above each doorway
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(cx - 9, doorTop - 10, 18, 6);
+    emi.fillStyle = '#6b3d00';
+    emi.fillRect(cx - 9, doorTop - 10, 18, 6);
+  }
+
+  // Waist livery stripe (continues across doors like real wrap decals) + accent pinstripe
+  ctx.fillStyle = palette.lineColorCss;
+  ctx.fillRect(0, 238, W, 44);
+  ctx.fillStyle = accentCss;
+  ctx.fillRect(0, 282, W, 8);
+
+  // Door seams & leaf edges drawn over the stripe so the doors still read clearly
+  for (const cx of doorCenters) {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(cx - 1.5, doorTop, 3, doorBot - doorTop);
+    ctx.strokeStyle = 'rgba(71,85,105,0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - doorHalf + 2, doorTop + 2, doorHalf * 2 - 4, doorBot - doorTop - 4);
+    // Door handles / step plate
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(cx - doorHalf, doorBot - 6, doorHalf * 2, 6);
+  }
+
+  // Line-code roundel badge + Japanese line name on the lower body panels
+  for (const bx of [340, 684]) {
+    roundRectPath(ctx, bx - 46, 322, 92, 46, 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = palette.lineColorCss;
+    ctx.stroke();
+    ctx.fillStyle = palette.lineColorCss;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitText(ctx, palette.lineCode, 76, 30, 900);
+    ctx.fillText(palette.lineCode, bx, 346);
+    ctx.fillStyle = '#475569';
+    fitText(ctx, palette.lineNameJa, 150, 22, 700);
+    ctx.fillText(palette.lineNameJa, bx, 398);
+  }
+
+  // Dark underfloor skirt
+  ctx.fillStyle = '#4b5563';
+  ctx.fillRect(0, 452, W, H - 452);
+  ctx.fillStyle = '#9ca3af';
+  ctx.fillRect(0, 450, W, 2);
+
+  ctx.restore();
+  emi.restore();
+}
+
+function paintCabFace(
+  ctx: CanvasRenderingContext2D,
+  emi: CanvasRenderingContext2D,
+  r: AtlasRect,
+  palette: StationPalette,
+  isFront: boolean
+): void {
+  const W = r.w;
+  const H = r.h;
+  ctx.save();
+  emi.save();
+  ctx.translate(r.x, r.y);
+  emi.translate(r.x, r.y);
+
+  // Stainless lower face
+  const steel = ctx.createLinearGradient(0, 0, 0, H);
+  steel.addColorStop(0, '#e8ebef');
+  steel.addColorStop(1, '#c3c9d1');
+  ctx.fillStyle = steel;
+  ctx.fillRect(0, 0, W, H);
+
+  // Black wraparound cab mask
+  const mask = ctx.createLinearGradient(0, 0, 0, 165);
+  mask.addColorStop(0, '#1e293b');
+  mask.addColorStop(1, '#020617');
+  ctx.fillStyle = mask;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(W, 0);
+  ctx.lineTo(W, 150);
+  ctx.lineTo(W - 28, 164);
+  ctx.lineTo(28, 164);
+  ctx.lineTo(0, 150);
+  ctx.closePath();
+  ctx.fill();
+
+  // Full-colour LED destination headsign: [lineCode] 田園都市線
+  ctx.fillStyle = '#050505';
+  ctx.fillRect(40, 10, W - 80, 30);
+  emi.fillStyle = '#000000';
+  emi.fillRect(40, 10, W - 80, 30);
+  for (const target of [ctx, emi]) {
+    target.fillStyle = palette.lineColorCss;
+    target.fillRect(44, 13, 38, 24);
+    target.fillStyle = '#ffffff';
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    fitText(target, palette.lineCode, 34, 18, 900);
+    target.fillText(palette.lineCode, 63, 26);
+    target.fillStyle = '#ffb02e';
+    fitText(target, palette.lineNameJa, W - 136, 19, 800);
+    target.fillText(palette.lineNameJa, (86 + W - 44) * 0.5, 26);
+  }
+
+  // Panoramic driver windshield
+  roundRectPath(ctx, 16, 48, W - 32, 92, 12);
+  const glass = ctx.createLinearGradient(0, 48, 0, 140);
+  glass.addColorStop(0, '#1d3049');
+  glass.addColorStop(1, '#0a1220');
+  ctx.fillStyle = glass;
+  ctx.fill();
+  ctx.save();
+  roundRectPath(ctx, 16, 48, W - 32, 92, 12);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath();
+  ctx.moveTo(40, 48);
+  ctx.lineTo(110, 48);
+  ctx.lineTo(60, 140);
+  ctx.lineTo(-10, 140);
+  ctx.closePath();
+  ctx.fill();
+  // Driver console silhouette
+  ctx.fillStyle = 'rgba(2,6,23,0.75)';
+  ctx.fillRect(16, 118, W - 32, 22);
+  ctx.restore();
+  // Wipers
+  ctx.strokeStyle = '#0b0f17';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(70, 138);
+  ctx.lineTo(48, 100);
+  ctx.moveTo(W - 70, 138);
+  ctx.lineTo(W - 92, 100);
+  ctx.stroke();
+  emi.fillStyle = '#0a1018';
+  emi.fillRect(16, 48, W - 32, 70);
+
+  // Line-colour nose band + accent
+  ctx.fillStyle = palette.lineColorCss;
+  ctx.fillRect(0, 170, W, 20);
+  ctx.fillStyle = hexToCss(palette.accentHex);
+  ctx.fillRect(0, 190, W, 4);
+
+  // Combined head/tail light clusters
+  const clusters = [22, W - 84];
+  for (const cx of clusters) {
+    roundRectPath(ctx, cx, 200, 62, 26, 6);
+    ctx.fillStyle = '#111827';
+    ctx.fill();
+    // Headlamp (outer, larger)
+    const headX = cx === 22 ? cx + 6 : cx + 26;
+    const tailX = cx === 22 ? cx + 44 : cx + 6;
+    roundRectPath(ctx, headX, 205, 30, 16, 5);
+    ctx.fillStyle = isFront ? '#fffbea' : '#4b5563';
+    ctx.fill();
+    roundRectPath(ctx, tailX, 206, 12, 14, 3);
+    ctx.fillStyle = isFront ? '#4a1414' : '#ff3b30';
+    ctx.fill();
+
+    if (isFront) {
+      roundRectPath(emi, headX - 2, 203, 34, 20, 6);
+      emi.fillStyle = '#fff4d0';
+      emi.fill();
+    } else {
+      roundRectPath(emi, tailX - 2, 204, 16, 18, 4);
+      emi.fillStyle = '#ff2a1a';
+      emi.fill();
+    }
+  }
+
+  // Front skirt / anti-climber + coupler
+  ctx.fillStyle = '#374151';
+  ctx.fillRect(0, 232, W, H - 232);
+  ctx.fillStyle = '#9ca3af';
+  ctx.fillRect(0, 230, W, 2);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(W * 0.5 - 20, 228, 40, 22);
+
+  ctx.restore();
+  emi.restore();
+}
+
+function paintGangwayEnd(ctx: CanvasRenderingContext2D, r: AtlasRect, palette: StationPalette): void {
+  const W = r.w;
+  const H = r.h;
+  ctx.save();
+  ctx.translate(r.x, r.y);
+  const steel = ctx.createLinearGradient(0, 0, W, 0);
+  steel.addColorStop(0, '#c9cfd6');
+  steel.addColorStop(0.5, '#e5e8ec');
+  steel.addColorStop(1, '#c9cfd6');
+  ctx.fillStyle = steel;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = palette.lineColorCss;
+  ctx.fillRect(0, 8, W, 8);
+  ctx.fillRect(0, 126, W, 23);
+  // End door with window
+  ctx.fillStyle = '#b8c0ca';
+  ctx.fillRect(86, 28, 80, 210);
+  ctx.strokeStyle = '#6b7280';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(86, 28, 80, 210);
+  ctx.fillStyle = '#1b2a3e';
+  ctx.fillRect(98, 46, 56, 70);
+  ctx.fillStyle = '#4b5563';
+  ctx.fillRect(0, 232, W, H - 232);
+  ctx.restore();
+}
+
+function paintRoofAndUnder(ctx: CanvasRenderingContext2D, roof: AtlasRect, under: AtlasRect): void {
+  ctx.fillStyle = '#a3abb5';
+  ctx.fillRect(roof.x, roof.y, roof.w, roof.h);
+  // Longitudinal roof ribs (v axis runs along the car length on the +Y face)
+  for (let i = 0; i < 12; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(71,85,105,0.18)';
+    ctx.fillRect(roof.x + 10 + i * 20, roof.y, 6, roof.h);
+  }
+  // Anti-slip walkway
+  ctx.fillStyle = '#6b7280';
+  ctx.fillRect(roof.x + roof.w * 0.5 - 14, roof.y, 28, roof.h);
+  ctx.fillStyle = '#1f2937';
+  ctx.fillRect(under.x, under.y, under.w, under.h);
+}
+
+/** Shared albedo + emissive atlas for every commuter car (1 material, 3 instanced geometries). */
+function createCommuterCarAtlas(palette: StationPalette): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = CAR_ATLAS_W;
+  albedoCanvas.height = CAR_ATLAS_H;
+  const emiCanvas = document.createElement('canvas');
+  emiCanvas.width = CAR_ATLAS_W;
+  emiCanvas.height = CAR_ATLAS_H;
+  const ctx = albedoCanvas.getContext('2d');
+  const emi = emiCanvas.getContext('2d');
+
+  if (ctx && emi) {
+    ctx.fillStyle = '#c8ced6';
+    ctx.fillRect(0, 0, CAR_ATLAS_W, CAR_ATLAS_H);
+    emi.fillStyle = '#000000';
+    emi.fillRect(0, 0, CAR_ATLAS_W, CAR_ATLAS_H);
+    const R = CAR_ATLAS_RECTS;
+    paintCarSide(ctx, emi, R.side, palette);
+    paintCabFace(ctx, emi, R.frontCab, palette, true);
+    paintCabFace(ctx, emi, R.rearCab, palette, false);
+    paintGangwayEnd(ctx, R.gangway, palette);
+    paintRoofAndUnder(ctx, R.roof, R.under);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const emissiveMap = new THREE.CanvasTexture(emiCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+/** Car body box whose 6 faces are UV-remapped into atlas tiles; groups cleared -> 1 draw call per InstancedMesh. */
+function makeCarBodyGeometry(faces: AtlasRect[]): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH);
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  // BoxGeometry face order: +X, -X, +Y, -Y, +Z (front), -Z (rear); 4 verts per face
+  for (let f = 0; f < 6; f++) {
+    const r = faces[f];
+    const u0 = r.x / CAR_ATLAS_W;
+    const u1 = (r.x + r.w) / CAR_ATLAS_W;
+    const vTop = 1 - r.y / CAR_ATLAS_H;
+    const vBot = 1 - (r.y + r.h) / CAR_ATLAS_H;
+    for (let k = 0; k < 4; k++) {
+      const i = f * 4 + k;
+      uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), vBot + uv.getY(i) * (vTop - vBot));
+    }
+  }
+  uv.needsUpdate = true;
+  geo.clearGroups();
+  geo.translate(0, CAR_BODY_BOTTOM_Y + CAR_BODY_HEIGHT * 0.5, 0);
+  return geo;
+}
+
+const _partPos = new THREE.Vector3();
+const _partQuat = new THREE.Quaternion();
+const _partEuler = new THREE.Euler();
+const _partScale = new THREE.Vector3(1, 1, 1);
+const _partMat = new THREE.Matrix4();
+
+function placePart(
+  geo: THREE.BufferGeometry,
+  x: number,
+  y: number,
+  z: number,
+  rx = 0,
+  ry = 0,
+  rz = 0
+): THREE.BufferGeometry {
+  _partPos.set(x, y, z);
+  _partQuat.setFromEuler(_partEuler.set(rx, ry, rz));
+  _partMat.compose(_partPos, _partQuat, _partScale);
+  geo.applyMatrix4(_partMat);
+  return geo;
+}
+
+function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  // Normalise to non-indexed position/normal/uv so Box + Cylinder parts always merge cleanly
+  const normalized = parts.map((p) => {
+    const g = p.index ? p.toNonIndexed() : p;
+    if (g !== p) p.dispose();
+    return g;
+  });
+  const merged = mergeGeometries(normalized, false);
+  normalized.forEach((g) => g.dispose());
+  return merged ?? new THREE.BoxGeometry(0.01, 0.01, 0.01);
+}
+
+/** Box strut between two points in the car's YZ plane (pantograph arms). */
+function strutYZ(y0: number, z0: number, y1: number, z1: number, x: number, thick: number): THREE.BufferGeometry {
+  const dy = y1 - y0;
+  const dz = z1 - z0;
+  const len = Math.hypot(dy, dz);
+  const geo = new THREE.BoxGeometry(thick, thick, len);
+  return placePart(geo, x, (y0 + y1) * 0.5, (z0 + z1) * 0.5, -Math.atan2(dy, dz), 0, 0);
+}
+
+/** Rounded roof cap + contoured roof-top HVAC unit (shared by all 16 cars). */
+function makeRoofDetailGeometry(): THREE.BufferGeometry {
+  const y = CAR_ROOF_Y;
+  return mergeParts([
+    placePart(new THREE.BoxGeometry(CAR_WIDTH - 0.24, 0.09, CAR_LENGTH - 0.08), 0, y + 0.045, 0),
+    placePart(new THREE.BoxGeometry(1.32, 0.24, 1.75), 0, y + 0.21, -0.55),
+    placePart(new THREE.BoxGeometry(1.12, 0.07, 1.55), 0, y + 0.365, -0.55),
+    // Twin condenser fan housings on top of the HVAC pod
+    placePart(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12), 0, y + 0.42, -0.98),
+    placePart(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12), 0, y + 0.42, -0.12),
+    // Roof vents near the car ends
+    placePart(new THREE.BoxGeometry(0.9, 0.08, 0.32), 0, y + 0.13, 1.95),
+    placePart(new THREE.BoxGeometry(0.9, 0.08, 0.32), 0, y + 0.13, -1.95),
+  ]);
+}
+
+/** Two bogies (frames, side frames, 8 wheels) + underfloor equipment box. */
+function makeUnderframeGeometry(wheelSegs: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const wheelR = 0.26;
+  const wheelY = 0.275 + wheelR;
+  for (const bz of [-1.6, 1.6]) {
+    parts.push(placePart(new THREE.BoxGeometry(1.42, 0.2, 1.25), 0, 0.6, bz));
+    for (const sx of [-0.7, 0.7]) {
+      parts.push(placePart(new THREE.BoxGeometry(0.12, 0.26, 1.45), sx, 0.54, bz));
+    }
+    for (const wz of [-0.42, 0.42]) {
+      for (const wx of [-0.56, 0.56]) {
+        parts.push(
+          placePart(new THREE.CylinderGeometry(wheelR, wheelR, 0.1, wheelSegs), wx, wheelY, bz + wz, 0, 0, Math.PI / 2)
+        );
+      }
+    }
+  }
+  parts.push(placePart(new THREE.BoxGeometry(1.75, 0.34, 1.7), 0, CAR_BODY_BOTTOM_Y - 0.17, 0));
+  return mergeParts(parts);
+}
+
+/** Single-arm pantograph (insulators, base frame, twin lower arms, upper arm, collector bow + horns). */
+function makePantographGeometry(): THREE.BufferGeometry {
+  const y = CAR_ROOF_Y;
+  const P = PANTOGRAPH_Z;
+  const parts: THREE.BufferGeometry[] = [];
+  for (const ix of [-0.4, 0.4]) {
+    for (const iz of [-0.3, 0.3]) {
+      parts.push(placePart(new THREE.CylinderGeometry(0.05, 0.06, 0.16, 6), ix, y + 0.17, P + iz));
+    }
+  }
+  parts.push(placePart(new THREE.BoxGeometry(1.0, 0.06, 0.78), 0, y + 0.28, P));
+  const hingeY = y + 0.33;
+  const kneeY = y + 0.78;
+  const headY = CONTACT_WIRE_Y - 0.06;
+  parts.push(strutYZ(hingeY, P - 0.42, kneeY, P + 0.38, -0.16, 0.06));
+  parts.push(strutYZ(hingeY, P - 0.42, kneeY, P + 0.38, 0.16, 0.06));
+  parts.push(strutYZ(kneeY, P + 0.38, headY, P - 0.18, 0, 0.055));
+  parts.push(placePart(new THREE.BoxGeometry(1.5, 0.05, 0.1), 0, headY + 0.03, P - 0.18));
+  parts.push(placePart(new THREE.BoxGeometry(0.32, 0.04, 0.06), -0.88, headY - 0.02, P - 0.18, 0, 0, 0.5));
+  parts.push(placePart(new THREE.BoxGeometry(0.32, 0.04, 0.06), 0.88, headY - 0.02, P - 0.18, 0, 0, -0.5));
+  return mergeParts(parts);
+}
+
+/** Diagonal yellow/black hazard stripes for the animated boom arms. */
+function createBoomStripeTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, 512, 32);
+    ctx.fillStyle = '#18181b';
+    const period = 56;
+    for (let x = -64; x < 512 + 64; x += period) {
+      ctx.beginPath();
+      ctx.moveTo(x, 32);
+      ctx.lineTo(x + 28, 32);
+      ctx.lineTo(x + 28 + 26, 0);
+      ctx.lineTo(x + 26, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Faint top highlight for a rounded-tube feel
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(0, 3, 512, 4);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }

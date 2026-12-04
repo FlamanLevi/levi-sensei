@@ -11,8 +11,85 @@ import {
   sampleRoundedLoop,
   computeTrainArcPosition,
   projectStationToTrack,
+  stepCrossingArmAngle,
+  easeCrossingArmAngle,
+  CROSSING_ARM_RAISED_RAD,
+  CROSSING_ARM_LOWER_DELAY_SEC,
+  CROSSING_WARN_RADIUS,
+  CROSSING_EDGE_COORD,
 } from './perimeterRailway';
 import { generateTownLayout } from './townGenerator';
+
+test('crossing arms lower smoothly to 0, hold, then raise back upright without overshoot', () => {
+  let a = CROSSING_ARM_RAISED_RAD;
+  let frames = 0;
+  while (a > 0 && frames < 600) {
+    const next = stepCrossingArmAngle(a, true, 1 / 60);
+    assert.ok(next <= a && next >= 0, 'lowering must be monotonic and never dip below horizontal');
+    a = next;
+    frames++;
+  }
+  assert.equal(a, 0);
+  assert.ok(frames > 30 && frames < 120, `lowering should take ~0.5–2s, took ${frames} frames`);
+
+  // Holding closed stays exactly horizontal
+  assert.equal(stepCrossingArmAngle(0, true, 0.1), 0);
+
+  frames = 0;
+  while (a < CROSSING_ARM_RAISED_RAD && frames < 600) {
+    const next = stepCrossingArmAngle(a, false, 1 / 60);
+    assert.ok(next >= a && next <= CROSSING_ARM_RAISED_RAD, 'raising must be monotonic and never overshoot');
+    a = next;
+    frames++;
+  }
+  assert.equal(a, CROSSING_ARM_RAISED_RAD);
+  assert.ok(frames > 30 && frames < 150, `raising should take ~0.5–2.5s, took ${frames} frames`);
+
+  // Ease is pinned at the end stops and monotonic in between
+  assert.equal(easeCrossingArmAngle(0), 0);
+  assert.equal(easeCrossingArmAngle(CROSSING_ARM_RAISED_RAD), CROSSING_ARM_RAISED_RAD);
+  let prev = -1;
+  for (let i = 0; i <= 20; i++) {
+    const e = easeCrossingArmAngle((CROSSING_ARM_RAISED_RAD * i) / 20);
+    assert.ok(e >= prev);
+    prev = e;
+  }
+});
+
+test('a crossing is fully closed before the inner-track train reaches it and reopens after it clears', () => {
+  const L = getRoundedLoopLength(INNER_TRACK_HALF, INNER_CORNER_RADIUS);
+  const stopDist = 20; // station near the NW end of the North straight
+  const cx = 33;
+  const cz = -CROSSING_EDGE_COORD;
+  const dt = 1 / 60;
+  let angle = CROSSING_ARM_RAISED_RAD;
+  let warn = 0;
+  let closedWhenTrainArrived: boolean | null = null;
+  let reopened = false;
+  let wasNear = false;
+
+  for (let t = 0; t < TRAIN_CYCLE_SEC; t += dt) {
+    const m = computeTrainArcPosition(t, 0, L, stopDist);
+    const s = sampleRoundedLoop(m.distance, INNER_TRACK_HALF, INNER_CORNER_RADIUS, true);
+    const dist = Math.hypot(s.x - cx, s.z - cz);
+    const near = dist <= CROSSING_WARN_RADIUS;
+    warn = near ? warn + dt : 0;
+    angle = stepCrossingArmAngle(angle, near && warn >= CROSSING_ARM_LOWER_DELAY_SEC, dt);
+
+    // Lead car front is ~7.4m ahead of the train centre: check gate state when it reaches the road
+    const frontS = sampleRoundedLoop(m.distance + 7.4, INNER_TRACK_HALF, INNER_CORNER_RADIUS, true);
+    if (closedWhenTrainArrived === null && Math.abs(frontS.x - cx) < 0.5 && frontS.z < -70) {
+      closedWhenTrainArrived = angle === 0;
+    }
+    if (wasNear && !near) reopened = true;
+    if (reopened && angle === CROSSING_ARM_RAISED_RAD) break;
+    wasNear = near;
+  }
+
+  assert.equal(closedWhenTrainArrived, true, 'gate must be fully down before the lead car crosses the road');
+  assert.equal(reopened, true);
+  assert.equal(angle, CROSSING_ARM_RAISED_RAD, 'gate must raise back upright once the train clears');
+});
 
 test('inner and outer perimeter tracks stay strictly concentric and separated by 3.2m', () => {
   const LIn = getRoundedLoopLength(INNER_TRACK_HALF, INNER_CORNER_RADIUS);

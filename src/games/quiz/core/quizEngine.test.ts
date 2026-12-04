@@ -32,6 +32,9 @@ import {
   roomHasAudioPrompts,
   computeAudioCheckProgress,
   shouldAutoPlaySuzukaAudioPrompt,
+  resolveNewQuestionReadGuardMs,
+  computePitStopMashPenalty,
+  computeGrandPrixThrottleBoost,
   QuizQuestion,
   QuizPlayer,
 } from './quizEngine';
@@ -845,6 +848,79 @@ test('shouldAutoPlaySuzukaAudioPrompt blocks Q1 speech during disabled red-light
     false
   );
 });
+
+test('resolveNewQuestionReadGuardMs absorbs accidental transition taps without delaying Q1 launch', () => {
+  assert.equal(
+    resolveNewQuestionReadGuardMs({ prevQuestionHadMiss: false, currentStreak: 0, isFirstQuestion: true }),
+    0
+  );
+  assert.equal(
+    resolveNewQuestionReadGuardMs({ prevQuestionHadMiss: true, currentStreak: 0, isFirstQuestion: false }),
+    650
+  );
+  assert.equal(
+    resolveNewQuestionReadGuardMs({ prevQuestionHadMiss: false, currentStreak: 3, isFirstQuestion: false }),
+    350
+  );
+  assert.equal(
+    resolveNewQuestionReadGuardMs({ prevQuestionHadMiss: false, currentStreak: 1, isFirstQuestion: false }),
+    450
+  );
+});
+
+test('computePitStopMashPenalty adds +0.5s overheat bump on >=2 locked taps and caps at +1.5s', () => {
+  // Single stray tap during Pit Stop does not trigger Overheat
+  assert.deepEqual(
+    computePitStopMashPenalty({ lockedTapCount: 1, addedPenaltyMsSoFar: 0 }),
+    { isOverheatWarning: false, shouldExtend: false, addMs: 0, nextAddedPenaltyMs: 0 }
+  );
+
+  // 2nd tap triggers +500ms Overheat bump
+  assert.deepEqual(
+    computePitStopMashPenalty({ lockedTapCount: 2, addedPenaltyMsSoFar: 0 }),
+    { isOverheatWarning: true, shouldExtend: true, addMs: 500, nextAddedPenaltyMs: 500 }
+  );
+
+  // 4th tap reaches +1500ms cap
+  assert.deepEqual(
+    computePitStopMashPenalty({ lockedTapCount: 4, addedPenaltyMsSoFar: 1000 }),
+    { isOverheatWarning: true, shouldExtend: true, addMs: 500, nextAddedPenaltyMs: 1500 }
+  );
+
+  // 5th tap still shows warning but adds 0ms beyond +1500ms cap
+  assert.deepEqual(
+    computePitStopMashPenalty({ lockedTapCount: 5, addedPenaltyMsSoFar: 1500 }),
+    { isOverheatWarning: true, shouldExtend: false, addMs: 0, nextAddedPenaltyMs: 1500 }
+  );
+});
+
+test('computeGrandPrixThrottleBoost rewards first-try reading over multi-miss elimination guessing', () => {
+  assert.deepEqual(
+    computeGrandPrixThrottleBoost({ nextStreak: 1, missesOnQuestion: 0 }),
+    { throttleBoost: 52, tier: 'CLEAN_TURBO' }
+  );
+  assert.deepEqual(
+    computeGrandPrixThrottleBoost({ nextStreak: 2, missesOnQuestion: 0 }),
+    { throttleBoost: 58, tier: 'CLEAN_TURBO' }
+  );
+  assert.deepEqual(
+    computeGrandPrixThrottleBoost({ nextStreak: 3, missesOnQuestion: 0 }),
+    { throttleBoost: 65, tier: 'CLEAN_TURBO' }
+  );
+  assert.deepEqual(
+    computeGrandPrixThrottleBoost({ nextStreak: 1, missesOnQuestion: 1 }),
+    { throttleBoost: 36, tier: 'RECOVERY' }
+  );
+  assert.deepEqual(
+    computeGrandPrixThrottleBoost({ nextStreak: 1, missesOnQuestion: 2 }),
+    { throttleBoost: 18, tier: 'PIT_EXIT' }
+  );
+  assert.deepEqual(
+    computeGrandPrixThrottleBoost({ nextStreak: 1, missesOnQuestion: 3 }),
+    { throttleBoost: 18, tier: 'PIT_EXIT' }
+  );
+});
+
 
 
 

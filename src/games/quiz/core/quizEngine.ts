@@ -1644,6 +1644,86 @@ export function shouldAutoPlaySuzukaAudioPrompt(params: {
   );
 }
 
+/**
+ * Brief transition input guard when a new question arrives so residual taps from a rapid-tapper
+ * bounce harmlessly instead of misfiring on the next question.
+ * Returns 0ms on Q1 (already preceded by the 2.4s F1 red-light countdown).
+ */
+export function resolveNewQuestionReadGuardMs(params: {
+  prevQuestionHadMiss: boolean;
+  currentStreak: number;
+  isFirstQuestion?: boolean;
+}): number {
+  if (params.isFirstQuestion) return 0;
+  if (params.prevQuestionHadMiss) return 650;
+  if (params.currentStreak >= 2) return 350;
+  return 450;
+}
+
+/**
+ * Evaluates taps on locked choice buttons during a Pit Stop cooldown.
+ * Tapping >= thresholdTaps (default 2) triggers an Engine Overheat extension (+0.5s per tap, capped at +1.5s)
+ * so mashing buttons makes the Pit Stop longer rather than faster.
+ */
+export function computePitStopMashPenalty(params: {
+  lockedTapCount: number;
+  addedPenaltyMsSoFar: number;
+  bumpMs?: number;
+  maxAddedMs?: number;
+  thresholdTaps?: number;
+}): {
+  isOverheatWarning: boolean;
+  shouldExtend: boolean;
+  addMs: number;
+  nextAddedPenaltyMs: number;
+} {
+  const thresholdTaps = params.thresholdTaps ?? 2;
+  const bumpMs = params.bumpMs ?? 500;
+  const maxAddedMs = params.maxAddedMs ?? 1500;
+  const isOverheatWarning = params.lockedTapCount >= thresholdTaps;
+
+  if (!isOverheatWarning) {
+    return {
+      isOverheatWarning: false,
+      shouldExtend: false,
+      addMs: 0,
+      nextAddedPenaltyMs: params.addedPenaltyMsSoFar,
+    };
+  }
+
+  const remainingBudget = Math.max(0, maxAddedMs - params.addedPenaltyMsSoFar);
+  const addMs = Math.min(bumpMs, remainingBudget);
+  return {
+    isOverheatWarning: true,
+    shouldExtend: addMs > 0,
+    addMs,
+    nextAddedPenaltyMs: params.addedPenaltyMsSoFar + addMs,
+  };
+}
+
+/**
+ * Scales Grand Prix 3D kart acceleration by answer cleanliness so reading & answering first-try
+ * meaningfully outpaces elimination-guessing:
+ * - 0 misses (First-Try Clean): +52 / +58 / +65 km/h Turbo Boost
+ * - 1 miss (Honest slip): +36 km/h Recovery Boost
+ * - 2+ misses (Elimination guessing): +18 km/h Pit Exit
+ */
+export function computeGrandPrixThrottleBoost(params: {
+  nextStreak: number;
+  missesOnQuestion: number;
+}): { throttleBoost: number; tier: 'CLEAN_TURBO' | 'RECOVERY' | 'PIT_EXIT' } {
+  if (params.missesOnQuestion <= 0) {
+    const throttleBoost =
+      params.nextStreak >= 3 ? 65 : params.nextStreak === 2 ? 58 : 52;
+    return { throttleBoost, tier: 'CLEAN_TURBO' };
+  }
+  if (params.missesOnQuestion === 1) {
+    return { throttleBoost: 36, tier: 'RECOVERY' };
+  }
+  return { throttleBoost: 18, tier: 'PIT_EXIT' };
+}
+
+
 
 
 

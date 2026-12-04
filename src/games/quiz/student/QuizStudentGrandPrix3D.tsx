@@ -19,6 +19,7 @@ import { Flag, Clock, Trophy, LogOut, Flame, Sparkles, AlertTriangle, Volume2 } 
 import {
   resolveLockoutPenaltySeconds,
   sanitizeConfiguredLockoutSeconds,
+  computeGrandPrixThrottleBoost,
 } from '../core/quizEngine';
 
 const TEAM_HEX_MAP: Record<TeamId, number> = {
@@ -137,6 +138,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
   const prevLapRef = useRef<number>(1);
   const hasSubmittedFinishRef = useRef<boolean>(!!player.isFinished);
   const pitStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pitStopEndAtRef = useRef<number>(0);
   const prevRaceStartRef = useRef<number>(raceStartTime);
   // Track wrong attempts per question index so retries preserve mistake diagnostics
   const questionMissCountsRef = useRef<Record<number, number>>({});
@@ -560,6 +562,55 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
     Math.max(1, Math.floor(studentProgressRef.current) + 1)
   );
 
+  const schedulePitStopClear = (endAtMs: number) => {
+    pitStopEndAtRef.current = endAtMs;
+    studentInPitStopRef.current = true;
+    setStudentInPitStop(true);
+    if (pitStopTimerRef.current) clearTimeout(pitStopTimerRef.current);
+    const delayMs = Math.max(50, endAtMs - Date.now());
+    pitStopTimerRef.current = setTimeout(() => {
+      pitStopTimerRef.current = null;
+      pitStopEndAtRef.current = 0;
+      studentInPitStopRef.current = false;
+      setStudentInPitStop(false);
+      if (!raceActiveRef.current) return;
+      const st = latestStateRef.current;
+      const finishNow = st.localIsFinished || hasSubmittedFinishRef.current;
+      const clearNowMs = Date.now();
+      const clearDist = syncHelperRef.current.getEstimatedDistanceMeters(clearNowMs);
+      const clearSnapshot: TelemetrySyncSnapshot = {
+        speedKmh: studentSpeedRef.current,
+        distanceMeters: clearDist,
+        inPitStop: false,
+        isFinished: finishNow,
+        timestampMs: clearNowMs,
+      };
+      lastSentTelemetryRef.current = clearSnapshot;
+      lastSyncEvalAtMsRef.current = clearNowMs;
+      onAnswerRef.current(
+        st.questionIdx,
+        '',
+        true,
+        0,
+        0,
+        undefined,
+        false,
+        undefined,
+        {
+          speedKmh: clearSnapshot.speedKmh,
+          distanceMeters: clearSnapshot.distanceMeters,
+          inPitStop: false,
+        }
+      );
+    }, delayMs);
+  };
+
+  const handleExtendPitStop = (addMs: number) => {
+    if (addMs <= 0 || !studentInPitStopRef.current) return;
+    const baseEnd = Math.max(Date.now(), pitStopEndAtRef.current);
+    schedulePitStopClear(baseEnd + addMs);
+  };
+
   const handleStudentAnswer = (isCorrect: boolean, optionId: string) => {
     const nowMs = Date.now();
     const timeTakenMs = Math.max(100, nowMs - questionStartTimeRef.current);
@@ -586,8 +637,11 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
       setLocalFastestTimeMs(nextFastest);
       setLocalScore(nextScore);
 
-      const throttleBoost = nextStreak === 1 ? 48 : nextStreak === 2 ? 54 : 60;
-      if (nextStreak >= 2) {
+      const { throttleBoost, tier: boostTier } = computeGrandPrixThrottleBoost({
+        nextStreak,
+        missesOnQuestion: missesForQ,
+      });
+      if (boostTier === 'CLEAN_TURBO' && nextStreak >= 2) {
         suzukaAudio.playBoostSputter(1.0);
       }
 
@@ -596,7 +650,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
       const nextMomentum = Math.min(180, Math.max(studentSpeedRef.current, studentMomentumRef.current) + throttleBoost);
       studentMomentumRef.current = nextMomentum;
       const nextSpd = Math.round(Math.min(cornerCap, nextMomentum) * 10) / 10;
-      const isBoost = nextMomentum >= 145 || nextStreak >= 3;
+      const isBoost = nextMomentum >= 145 || (boostTier === 'CLEAN_TURBO' && nextStreak >= 3);
 
       studentSpeedRef.current = nextSpd;
       setStudentSpeed(nextSpd);
@@ -604,6 +658,11 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
       if (studentInPitStopRef.current) {
         studentInPitStopRef.current = false;
         setStudentInPitStop(false);
+        pitStopEndAtRef.current = 0;
+        if (pitStopTimerRef.current) {
+          clearTimeout(pitStopTimerRef.current);
+          pitStopTimerRef.current = null;
+        }
       }
       suzukaAudio.updateEngineTelemetry(nextSpd, isBoost);
 
@@ -666,43 +725,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
       const resolvedLockoutSec = lockoutInfo.penaltySeconds;
       const enteredPitStop = resolvedLockoutSec > 0;
       if (enteredPitStop) {
-        studentInPitStopRef.current = true;
-        setStudentInPitStop(true);
-        if (pitStopTimerRef.current) clearTimeout(pitStopTimerRef.current);
-        pitStopTimerRef.current = setTimeout(() => {
-          pitStopTimerRef.current = null;
-          studentInPitStopRef.current = false;
-          setStudentInPitStop(false);
-          if (!raceActiveRef.current) return;
-          const st = latestStateRef.current;
-          const finishNow = st.localIsFinished || hasSubmittedFinishRef.current;
-          const clearNowMs = Date.now();
-          const clearDist = syncHelperRef.current.getEstimatedDistanceMeters(clearNowMs);
-          const clearSnapshot: TelemetrySyncSnapshot = {
-            speedKmh: studentSpeedRef.current,
-            distanceMeters: clearDist,
-            inPitStop: false,
-            isFinished: finishNow,
-            timestampMs: clearNowMs,
-          };
-          lastSentTelemetryRef.current = clearSnapshot;
-          lastSyncEvalAtMsRef.current = clearNowMs;
-          onAnswerRef.current(
-            st.questionIdx,
-            '',
-            true,
-            0,
-            0,
-            undefined,
-            false,
-            undefined,
-            {
-              speedKmh: clearSnapshot.speedKmh,
-              distanceMeters: clearSnapshot.distanceMeters,
-              inPitStop: false,
-            }
-          );
-        }, Math.round(resolvedLockoutSec * 1000));
+        schedulePitStopClear(Date.now() + Math.round(resolvedLockoutSec * 1000));
       }
 
       lastSentTelemetryRef.current = {
@@ -1129,6 +1152,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
                   wrongLockoutSeconds={configuredWrongLockoutSeconds}
                   wrongSpeedLossRatio={wrongSpeedLossRatio}
                   onAnswer={handleStudentAnswer}
+                  onExtendPitStop={handleExtendPitStop}
                   disabled={!raceActive}
                   hideTelemetryHeader={true}
                 />

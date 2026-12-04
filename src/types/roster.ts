@@ -131,16 +131,79 @@ export function resolveSchoolFromKeyword(keyword: string): SchoolId | null {
   return null;
 }
 
+/** Canonical 3-letter QR-friendly school codes (keeps full URL ≤38 chars -> QR v2 25×25 @ ECC M). */
+export const SCHOOL_SHORT_CODES: Record<SchoolId, string> = {
+  futakotamagawa: 'FTK',
+  toyogaoka: 'TYG',
+};
+
 /**
- * Parse school and class from a URL path, slug, or composite string.
- * Examples: "/ftk", "/toyo", "/ftk-4-1", "/ftk/4-1", "/4-1", "/niko"
+ * Build an ultra-compact uppercase QR Alphanumeric Mode join URL (`HTTPS://.../FTK54/5412` or `.../5412`).
+ * Stays ≤38 chars on `levi-sensei.web.app`, fitting QR Version 2 (25×25) at Medium (15%) error correction.
  */
-export function parseSchoolAndClassFromPath(path: string): { schoolId?: SchoolId; classId?: string } {
+export function buildCompactRoomJoinUrl(
+  origin: string,
+  roomCode: string,
+  schoolId?: SchoolId,
+  classId?: string,
+  isStudentHost = false
+): string {
+  const upperOrigin = origin.replace(/\/+$/, '').toUpperCase();
+  const cleanCode = roomCode.trim();
+  const hasClass = !isStudentHost && Boolean(schoolId && classId && classId !== 'TEST');
+  if (hasClass && schoolId && classId) {
+    const schoolCode = SCHOOL_SHORT_CODES[schoolId];
+    const compactClass = classId.replace(/[^0-9]/g, '');
+    if (schoolCode && /^[1-6][1-4]$/.test(compactClass)) {
+      return `${upperOrigin}/${schoolCode}${compactClass}/${cleanCode}`;
+    }
+  }
+  return `${upperOrigin}/${cleanCode}`;
+}
+
+/**
+ * Build an ultra-compact uppercase QR Alphanumeric Mode Profile Studio setup URL (`HTTPS://.../S/2301`).
+ * Fits QR Version 2 (25×25) at Medium (15%) error correction.
+ */
+export function buildCompactSetupUrl(origin: string, roomCode: string): string {
+  return `${origin.replace(/\/+$/, '').toUpperCase()}/S/${roomCode.trim()}`;
+}
+
+/**
+ * Parse school, class, optional 4-digit room PIN, and setup PIN from a URL path, slug, or composite string.
+ * Examples: "/FTK54/5412", "/TYG61/6112", "/5412", "/S/2301", "/ftk", "/toyo", "/ftk-4-1", "/ftk/4-1", "/4-1", "/niko"
+ */
+export function parseSchoolAndClassFromPath(path: string): {
+  schoolId?: SchoolId;
+  classId?: string;
+  pin?: string;
+  setupCode?: string;
+} {
   const clean = path.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
   if (!clean) return {};
 
-  const parts = clean.split(/[\/\-_]/).filter(Boolean);
-  if (parts.length === 0) return {};
+  // Dedicated compact Profile Studio setup route: /S/2301 (or /s/2301)
+  const setupMatch = clean.match(/^s\/(\d{4})$/);
+  if (setupMatch) {
+    return { setupCode: setupMatch[1] };
+  }
+
+  // Extract trailing or standalone 4-digit room PIN segment (e.g. "/FTK54/5412" or "/5412")
+  const slashSegments = clean.split('/').filter(Boolean);
+  let detectedPin: string | undefined;
+  if (slashSegments.length > 0 && /^\d{4}$/.test(slashSegments[slashSegments.length - 1])) {
+    detectedPin = slashSegments.pop();
+  }
+
+  const remainingClean = slashSegments.join('/');
+  if (!remainingClean) {
+    return detectedPin ? { pin: detectedPin } : {};
+  }
+
+  const parts = remainingClean.split(/[\/\-_]/).filter(Boolean);
+  if (parts.length === 0) {
+    return detectedPin ? { pin: detectedPin } : {};
+  }
 
   let detectedSchool: SchoolId | undefined;
   let remainingParts = parts;
@@ -172,13 +235,13 @@ export function parseSchoolAndClassFromPath(path: string): { schoolId?: SchoolId
     }
   }
 
-  // Also check composite strings like "ftk4-1", "toyo41", "niko4-2"
+  // Also check composite strings like "ftk54", "tyg61", "ftk4-1", "toyo41", "niko4-2"
   if (!detectedSchool) {
     for (const [sId, config] of Object.entries(SCHOOL_CONFIGS)) {
       for (const alias of config.aliases) {
         const lowerAlias = alias.toLowerCase();
-        if (clean.startsWith(lowerAlias)) {
-          const rest = clean.slice(lowerAlias.length).replace(/^[\/\-_]/, '');
+        if (remainingClean.startsWith(lowerAlias)) {
+          const rest = remainingClean.slice(lowerAlias.length).replace(/^[\/\-_]/, '');
           if (!rest) {
             detectedSchool = sId as SchoolId;
             break;
@@ -206,7 +269,11 @@ export function parseSchoolAndClassFromPath(path: string): { schoolId?: SchoolId
     }
   }
 
-  return { schoolId: detectedSchool, classId: detectedClass };
+  return {
+    ...(detectedSchool ? { schoolId: detectedSchool } : {}),
+    ...(detectedClass ? { classId: detectedClass } : {}),
+    ...(detectedPin ? { pin: detectedPin } : {}),
+  };
 }
 
 export interface TokyoPeriod {

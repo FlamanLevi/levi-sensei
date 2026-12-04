@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
+import { buildCompactRoomJoinUrl } from '@/types/roster';
 import { soundEffects } from '@/services/soundEffects';
 import {
   DEFAULT_PARFAIT_SCOOPS,
@@ -201,24 +202,23 @@ export const ParfaitPizzaHostContainer: React.FC<ParfaitPizzaHostContainerProps>
     };
   }, []);
 
-  // Generate QR Code matching Eigo Arena / QuizHostLobby format
+  // Generate compact QR Alphanumeric Mode v2 (25×25) @ Medium (15%) ECC matching QuizHostLobby
   useEffect(() => {
     if (!roomCode) {
       setQrDataUrl(null);
       return;
     }
-    const origin = window.location.origin;
-    const schoolShort =
-      activeSchool === 'toyogaoka' ? 't' : activeSchool === 'futakotamagawa' ? 'f' : '';
-    const hasClass = Boolean(activeClassId && activeClassId !== 'TEST');
-    const directJoinUrl = hasClass
-      ? `${origin}/?pin=${roomCode}${schoolShort ? `&s=${schoolShort}` : ''}&c=${activeClassId}`
-      : `${origin}/?pin=${roomCode}`;
+    const directJoinUrl = buildCompactRoomJoinUrl(
+      window.location.origin,
+      roomCode,
+      activeSchool,
+      activeClassId
+    );
 
     QRCode.toDataURL(directJoinUrl, {
       width: 560,
-      margin: 3,
-      errorCorrectionLevel: 'L',
+      margin: 4,
+      errorCorrectionLevel: 'M',
       color: { dark: '#0f172a', light: '#ffffff' },
     })
       .then((url) => setQrDataUrl(url))

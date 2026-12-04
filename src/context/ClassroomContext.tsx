@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { GradeLevel, CategoryKey } from '@data/types';
-import { SchoolId, SCHOOL_CONFIGS, getSuggestedClassForSchedule } from '@/types/roster';
+import { SchoolId, SCHOOL_CONFIGS, getSuggestedClassForSchedule, parseSchoolAndClassFromPath } from '@/types/roster';
 import { TeacherProfile, DEFAULT_TEACHER_PROFILES } from '@/types/teacher';
 
 export type StreamMode = 'STREAM_A' | 'STREAM_B' | 'STREAM_C' | 'STREAM_D';
@@ -122,7 +122,8 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return 'STUDENT';
       }
 
-      // Explicit student routes / room PINs
+      // Explicit student routes / room PINs (both legacy query params and compact /FTK54/5412 or /S/2301 paths)
+      const parsedRoute = parseSchoolAndClassFromPath(path);
       if (
         path.includes('/student') ||
         path.includes('/join') ||
@@ -130,6 +131,8 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         params.get('pin') ||
         params.get('room') ||
         params.get('setup') ||
+        parsedRoute.pin ||
+        parsedRoute.setupCode ||
         params.get('role') === 'student'
       ) {
         localStorage.setItem('levi_sensei_role', 'STUDENT');

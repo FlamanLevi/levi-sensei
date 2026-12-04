@@ -271,7 +271,7 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
         changed = true;
       }
       const parsedPath = parseSchoolAndClassFromPath(url.pathname);
-      if (parsedPath.schoolId || parsedPath.classId) {
+      if (parsedPath.schoolId || parsedPath.classId || parsedPath.pin || parsedPath.setupCode) {
         url.pathname = '/';
         changed = true;
       }

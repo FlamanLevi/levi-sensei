@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { QuizPlayer, GameMode, TeamAssignmentMode, TeamId, TEAM_PRESETS, RAINBOW_TEAM_ORDER, QuizScope, GamePlayType, QuizSubject, SprintSettings } from '../types';
 import { MathGrade, MathDomain, MATH_GRADES, MATH_DOMAINS } from '../mathTypes';
-import { SCHOOL_CONFIGS, SchoolId, getClassSize } from '@/types/roster';
+import { SCHOOL_CONFIGS, SchoolId, getClassSize, buildCompactRoomJoinUrl } from '@/types/roster';
 import {
   fetchClassBoundNumbers,
   subscribeUnlockRequests,
@@ -247,18 +247,19 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [isQrZoomOpen, setIsQrZoomOpen] = useState<boolean>(false);
 
-  // Generate high-resolution, high-contrast QR Code with full 4-module quiet zone and compact school/class fallback
+  // Generate ultra-compact QR Alphanumeric Mode v2 (25×25) @ Medium (15%) ECC with full 4-module quiet zone
   useEffect(() => {
-    const origin = window.location.origin;
-    const schoolShort = schoolId === 'toyogaoka' ? 't' : schoolId === 'futakotamagawa' ? 'f' : '';
-    const hasClass = !isStudentHost && classId && classId !== 'TEST';
-    const directJoinUrl = hasClass
-      ? `${origin}/?pin=${roomCode}${schoolShort ? `&s=${schoolShort}` : ''}&c=${classId}`
-      : `${origin}/?pin=${roomCode}`;
+    const directJoinUrl = buildCompactRoomJoinUrl(
+      window.location.origin,
+      roomCode,
+      schoolId,
+      classId,
+      isStudentHost
+    );
     QRCode.toDataURL(directJoinUrl, {
       width: 640,
       margin: 4,
-      errorCorrectionLevel: 'L',
+      errorCorrectionLevel: 'M',
       color: {
         dark: '#0f172a',
         light: '#ffffff'

@@ -83,7 +83,7 @@ export const StudentPortal: React.FC = () => {
   const [activeSetupCode, setActiveSetupCode] = useState<string | null>(() => {
     try {
       const url = new URL(window.location.href);
-      return url.searchParams.get('setup') || null;
+      return url.searchParams.get('setup') || parseSchoolAndClassFromPath(url.pathname).setupCode || null;
     } catch {
       return null;
     }
@@ -92,7 +92,10 @@ export const StudentPortal: React.FC = () => {
   const [activeQuizPin, setActiveQuizPin] = useState<string | null>(() => {
     try {
       const url = new URL(window.location.href);
-      const urlPin = url.searchParams.get('pin') || url.searchParams.get('room');
+      const urlPin =
+        url.searchParams.get('pin') ||
+        url.searchParams.get('room') ||
+        parseSchoolAndClassFromPath(url.pathname).pin;
       if (urlPin) return urlPin;
       return sessionStorage.getItem('activeQuizRoomCode') || null;
     } catch {
@@ -100,22 +103,27 @@ export const StudentPortal: React.FC = () => {
     }
   });
 
-  // Capture compact school/class hints from QR URL before cleanup (instant fallback for StudentDeviceLinker)
+  // Capture compact school/class hints from QR URL (query params OR compact path like /FTK54/5412) before cleanup
   const [urlRoomHint] = useState<{ schoolId?: 'futakotamagawa' | 'toyogaoka'; classId?: string }>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      const parsedPath = parseSchoolAndClassFromPath(window.location.pathname);
       const rawSchool = params.get('school') || params.get('s');
       const rawClass = params.get('class') || params.get('c');
       const parsedClass = rawClass ? parseSchoolAndClassFromPath(rawClass) : {};
-      const schoolId = (rawSchool ? resolveSchoolFromKeyword(rawSchool) : null) || parsedClass.schoolId || undefined;
-      const classId = parsedClass.classId || undefined;
+      const schoolId =
+        (rawSchool ? resolveSchoolFromKeyword(rawSchool) : null) ||
+        parsedClass.schoolId ||
+        parsedPath.schoolId ||
+        undefined;
+      const classId = parsedClass.classId || parsedPath.classId || undefined;
       return { schoolId, classId };
     } catch {
       return {};
     }
   });
 
-  // Clean ?pin= / ?room= / ?setup= from address bar AFTER mount (never inside useState initializers)
+  // Clean ?pin= / ?room= / ?setup= and compact QR path segments from address bar AFTER mount (never inside useState initializers)
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
@@ -125,6 +133,11 @@ export const StudentPortal: React.FC = () => {
           url.searchParams.delete(key);
           changed = true;
         }
+      }
+      const parsedPath = parseSchoolAndClassFromPath(url.pathname);
+      if (parsedPath.pin || parsedPath.setupCode || parsedPath.schoolId || parsedPath.classId) {
+        url.pathname = '/';
+        changed = true;
       }
       if (changed) {
         window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
@@ -825,7 +838,12 @@ export const StudentPortal: React.FC = () => {
   if (!profile) {
     return (
       <div className="w-full flex flex-col items-center justify-center py-1 sm:py-2">
-        <StudentDeviceLinker onLinked={(newProf) => setProfile(newProf)} onOpenSetupPin={(code) => setActiveSetupCode(code)} />
+        <StudentDeviceLinker
+          initialSchoolId={urlRoomHint.schoolId}
+          initialClassId={urlRoomHint.classId}
+          onLinked={(newProf) => setProfile(newProf)}
+          onOpenSetupPin={(code) => setActiveSetupCode(code)}
+        />
       </div>
     );
   }

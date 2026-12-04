@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import { useClassroom } from '@/context/ClassroomContext';
 import { useAudio } from '@/context/AudioContext';
 import { useLanguage } from '@/context/LanguageContext';
-import { SchoolId, SCHOOL_CONFIGS, getClassSize, generateDefaultCallsign } from '@/types/roster';
+import { SchoolId, SCHOOL_CONFIGS, getClassSize, generateDefaultCallsign, buildCompactSetupUrl } from '@/types/roster';
 import { fetchClassBoundNumbers, releaseStudentNumber, updateStudentProfileByTeacher, resetStudentFieldToDefault, ResetProfileField } from '@/services/studentProfile';
 import { soundEffects } from '@/services/soundEffects';
 import { ensureAnonymousAuth } from '@/services/firebase';
@@ -86,9 +86,10 @@ export const ProfileStudioHost: React.FC<ProfileStudioHostProps> = ({ onExit, on
   const prevClaimedCountRef = useRef<number>(0);
   const hasTriggeredCelebrationRef = useRef<boolean>(false);
 
-  const setupUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/?setup=${roomCode}`
-    : `https://levi-sensei.web.app/?setup=${roomCode}`;
+  const setupUrl = buildCompactSetupUrl(
+    typeof window !== 'undefined' ? window.location.origin : 'https://levi-sensei.web.app',
+    roomCode
+  );
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -210,7 +211,7 @@ export const ProfileStudioHost: React.FC<ProfileStudioHostProps> = ({ onExit, on
     };
   }, [roomCode, schoolId, classId, grade, classSize]);
 
-  // 2. Generate high-contrast QR Code with minimized margin (margin: 1)
+  // 2. Generate high-contrast QR Alphanumeric Mode v2 (25×25) @ Medium (15%) ECC with full 4-module quiet zone
   useEffect(() => {
     QRCode.toDataURL(setupUrl, {
       width: 512,
@@ -219,7 +220,7 @@ export const ProfileStudioHost: React.FC<ProfileStudioHostProps> = ({ onExit, on
         dark: '#0f172a',
         light: '#ffffff',
       },
-      errorCorrectionLevel: 'L',
+      errorCorrectionLevel: 'M',
     }).then((url) => {
       setQrCodeDataUrl(url);
     }).catch((err) => {

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { VocabularyItem, GradeLevel } from '@data/types';
 import { useClassroom } from './ClassroomContext';
+import { parseSchoolAndClassFromPath } from '@/types/roster';
 import type { ShapeColorName, ShapeType } from '@/components/common/Shape';
 import {
   buildCombinedColorShapeDeck,
@@ -271,6 +272,24 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
+  // Capture direct live-game/setup join flag synchronously at initial render before StudentPortal cleans the address bar
+  const [isQuizJoinBoot] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const parsedPath = parseSchoolAndClassFromPath(window.location.pathname);
+      return Boolean(
+        params.has('pin') ||
+        params.has('room') ||
+        params.has('setup') ||
+        parsedPath.pin ||
+        parsedPath.setupCode
+      );
+    } catch {
+      return false;
+    }
+  });
+
   useEffect(() => {
     let mounted = true;
     const canUseCache = typeof window !== 'undefined' && 'caches' in window;
@@ -321,13 +340,8 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
 
         if (needsFreshCore) {
-          // On direct student quiz joins (?pin= / ?room= / ?setup=), stagger cold uncached 1MB vocab downloads
+          // On direct student quiz joins (?pin= / ?room= / ?setup= or compact /FTK54/5412, /S/2301), stagger cold uncached 1MB vocab downloads
           // so 35 iPads on classroom Wi-Fi prioritize Firebase Auth + lobby join before syncing solo dictionary data.
-          const isQuizJoinBoot =
-            typeof window !== 'undefined' &&
-            (new URLSearchParams(window.location.search).has('pin') ||
-              new URLSearchParams(window.location.search).has('room') ||
-              new URLSearchParams(window.location.search).has('setup'));
           if (isQuizJoinBoot && !servedFromCache) {
             const jitterMs = 4000 + Math.floor(Math.random() * 4000);
             await new Promise((resolve) => setTimeout(resolve, jitterMs));
@@ -352,11 +366,6 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       // 3. Low-priority idle pre-warming of pedagogical clues after initial UI paint
       // Skip automatic clues prewarm during direct live quiz joins to keep classroom Wi-Fi clear.
-      const isQuizJoinBoot =
-        typeof window !== 'undefined' &&
-        (new URLSearchParams(window.location.search).has('pin') ||
-          new URLSearchParams(window.location.search).has('room') ||
-          new URLSearchParams(window.location.search).has('setup'));
       if (!isQuizJoinBoot) {
         const scheduleIdle =
           typeof window !== 'undefined' && 'requestIdleCallback' in window

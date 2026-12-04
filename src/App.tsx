@@ -13,6 +13,7 @@ import { Sparkles, RefreshCw, Star } from 'lucide-react';
 import { TeacherPinGate } from './components/shell/TeacherPinGate';
 import { ensureAnonymousAuth } from './services/firebase';
 import { initMobileFullscreenOnFirstTouch } from './utils/mobileFullscreen';
+import { parseSchoolAndClassFromPath } from './types/roster';
 
 const StudentDrawModal = React.lazy(() =>
   import('./components/common/StudentDrawModal').then((m) => ({ default: m.StudentDrawModal }))
@@ -339,7 +340,14 @@ export const App: React.FC = () => {
   const [isDirectStudentJoin] = useState<boolean>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      return Boolean(params.get('pin') || params.get('room') || params.get('setup'));
+      const parsedPath = parseSchoolAndClassFromPath(window.location.pathname);
+      return Boolean(
+        params.get('pin') ||
+        params.get('room') ||
+        params.get('setup') ||
+        parsedPath.pin ||
+        parsedPath.setupCode
+      );
     } catch {
       return false;
     }

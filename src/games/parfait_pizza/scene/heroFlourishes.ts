@@ -122,8 +122,10 @@ function drawPennantCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const primary = dish === 'parfait' ? '#be123c' : '#15803d';
-  const secondary = dish === 'parfait' ? '#fda4af' : '#fde047';
+  const primary =
+    dish === 'parfait' ? '#be123c' : dish === 'burger' ? '#c92a2a' : '#15803d';
+  const secondary =
+    dish === 'parfait' ? '#fda4af' : dish === 'burger' ? '#ffd43b' : '#fde047';
 
   // Pennant flag silhouette with ribbon notch
   ctx.fillStyle = primary;
@@ -147,7 +149,12 @@ function drawPennantCanvas(
       ? `ORDER ${clean}`
       : `${clean}'s`
     : 'CHEF';
-  const sub = dish === 'parfait' ? 'SPECIAL PARFAIT' : 'WOOD-FIRED PIZZA';
+  const sub =
+    dish === 'parfait'
+      ? 'SPECIAL PARFAIT'
+      : dish === 'burger'
+      ? 'DINER BURGER MEAL'
+      : 'WOOD-FIRED PIZZA';
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 42px system-ui, -apple-system, sans-serif';
@@ -652,6 +659,9 @@ export function createHeroFlourishController(hideFlag = false): HeroFlourishCont
     if (dish === 'parfait') {
       flagGroup.position.set(-0.46, 2.74, -0.22);
       flagGroup.rotation.set(0, 0.25, 0.1);
+    } else if (dish === 'burger') {
+      flagGroup.position.set(-1.25, 1.35, -0.45);
+      flagGroup.rotation.set(0, 0.25, 0.06);
     } else {
       flagGroup.position.set(-1.05, 0.34, -0.55);
       flagGroup.rotation.set(0, 0.28, 0.05);
@@ -683,28 +693,28 @@ export function createHeroFlourishController(hideFlag = false): HeroFlourishCont
     // Gentle breeze sway on pennant flag
     flagMesh.rotation.y = Math.sin(elapsed * 2.4) * 0.08;
 
-    // Update rising steam (pizza) or chilled mist (parfait)
-    const isPizza = dish === 'pizza';
+    // Update rising steam (pizza / hot burger) or chilled mist (parfait)
+    const isHot = dish === 'pizza' || dish === 'burger';
     for (const m of mistSprites) {
       const t = (elapsed * m.speed + m.phase) % 1;
-      const baseH = isPizza ? 0.52 : 2.1;
-      const rise = isPizza ? 2.1 : 1.05;
-      const sway = Math.sin(elapsed * 1.4 + m.angle) * (isPizza ? 0.24 : 0.14);
+      const baseH = dish === 'pizza' ? 0.52 : dish === 'burger' ? 1.05 : 2.1;
+      const rise = isHot ? 1.85 : 1.05;
+      const sway = Math.sin(elapsed * 1.4 + m.angle) * (isHot ? 0.22 : 0.14);
       m.sprite.position.set(
-        Math.cos(m.angle) * m.radius * (isPizza ? 1.1 : 0.72) + sway,
+        Math.cos(m.angle) * m.radius * (dish === 'pizza' ? 1.1 : 0.72) + sway,
         baseH + t * rise,
-        Math.sin(m.angle) * m.radius * (isPizza ? 1.1 : 0.72)
+        Math.sin(m.angle) * m.radius * (dish === 'pizza' ? 1.1 : 0.72)
       );
-      const scale = (isPizza ? 0.65 : 0.45) + t * (isPizza ? 1.15 : 0.55);
+      const scale = (isHot ? 0.58 : 0.45) + t * (isHot ? 0.95 : 0.55);
       m.sprite.scale.set(scale, scale, 1);
       const fade = Math.sin(t * Math.PI);
-      (m.sprite.material as THREE.SpriteMaterial).opacity = fade * (isPizza ? 0.28 : 0.18);
+      (m.sprite.material as THREE.SpriteMaterial).opacity = fade * (isHot ? 0.24 : 0.18);
     }
 
     // Update gourmet golden sparkles
     for (const sp of sparkles) {
       const a = sp.angle + elapsed * sp.speed * 0.35;
-      const yOff = isPizza ? -0.45 : 0.35;
+      const yOff = dish === 'pizza' ? -0.45 : dish === 'burger' ? -0.1 : 0.35;
       sp.sprite.position.set(
         Math.cos(a) * sp.radius,
         Math.max(0.35, sp.baseY + yOff + Math.sin(elapsed * 1.8 + sp.phase) * 0.18),

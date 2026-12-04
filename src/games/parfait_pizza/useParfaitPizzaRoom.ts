@@ -14,7 +14,9 @@ import type { QuizRoomState } from '@/games/quiz/types';
 import type { SchoolId } from '@/types/roster';
 import {
   generateDeluxePizzaToppings,
+  generateDemoBurgerConfig,
   PARFAIT_ICE_CREAM_FLAVORS,
+  type BurgerConfig,
   type DishType,
   type IceCreamFlavorId,
   type ToppingId,
@@ -345,44 +347,50 @@ export function useParfaitPizzaHostRoom() {
       for (let i = 0; i < count; i++) {
         const seat = i + 1;
         const id = `demo_${String(seat).padStart(2, '0')}`;
-        const pool = dish === 'parfait' ? parfaitPool : pizzaVegPool;
         const toppings: ToppingId[] = [];
-        if (dish === 'pizza' && seat === 1) {
-          // Showcase a full 20-topping (80+ piece) Deluxe Pizza right on seat #1!
-          toppings.push(...generateDeluxePizzaToppings());
-        } else if (seat === 3) {
-          // Showcase a dramatic mono-topping order (6x strawberries or 12x mushrooms)
-          const mono: ToppingId = dish === 'parfait' ? 'strawberries' : 'mushrooms';
-          const qty = dish === 'parfait' ? 6 : 12;
-          for (let k = 0; k < qty; k++) toppings.push(mono);
-        } else if (seat % 4 === 0) {
-          // Multiples mix (e.g., 3x favorite + 2x secondary + 1x accent)
-          const fav = pool[(seat * 2) % pool.length];
-          const sec = pool[(seat * 2 + 3) % pool.length];
-          const acc = dish === 'pizza' ? 'sausage' : pool[(seat * 2 + 5) % pool.length];
-          if (dish === 'pizza') {
-            toppings.push(fav, fav, fav, fav, sec, sec, sec, acc, acc, acc);
-          } else {
-            toppings.push(fav, fav, fav, sec, sec, acc);
-          }
-        } else {
-          const pickCount = dish === 'pizza' ? 8 + ((seat * 3) % 7) : 3 + ((seat * 3) % 4);
-          for (let k = 0; k < pickCount; k++) {
-            const item = pool[(seat * 2 + k * 3) % pool.length];
-            toppings.push(item);
-          }
-          if (dish === 'pizza' && seat % 2 === 0 && toppings.length < 19) {
-            toppings.push('sausage', 'sausage');
-          }
-        }
-
-        const flavorPool = PARFAIT_ICE_CREAM_FLAVORS.map((f) => f.id);
         let iceCreamFlavors: IceCreamFlavorId[] | undefined;
-        if (dish === 'parfait') {
-          const scoopCount = 1 + (seat % 3); // 1, 2, or 3 scoops
-          iceCreamFlavors = [];
-          for (let s = 0; s < scoopCount; s++) {
-            iceCreamFlavors.push(flavorPool[(seat * 3 + s * 2) % flavorPool.length]);
+        let burgerConfig: BurgerConfig | undefined;
+
+        if (dish === 'burger') {
+          burgerConfig = generateDemoBurgerConfig(seat);
+        } else {
+          const pool = dish === 'parfait' ? parfaitPool : pizzaVegPool;
+          if (dish === 'pizza' && seat === 1) {
+            // Showcase a full 20-topping (80+ piece) Deluxe Pizza right on seat #1!
+            toppings.push(...generateDeluxePizzaToppings());
+          } else if (seat === 3) {
+            // Showcase a dramatic mono-topping order (6x strawberries or 12x mushrooms)
+            const mono: ToppingId = dish === 'parfait' ? 'strawberries' : 'mushrooms';
+            const qty = dish === 'parfait' ? 6 : 12;
+            for (let k = 0; k < qty; k++) toppings.push(mono);
+          } else if (seat % 4 === 0) {
+            // Multiples mix (e.g., 3x favorite + 2x secondary + 1x accent)
+            const fav = pool[(seat * 2) % pool.length];
+            const sec = pool[(seat * 2 + 3) % pool.length];
+            const acc = dish === 'pizza' ? 'sausage' : pool[(seat * 2 + 5) % pool.length];
+            if (dish === 'pizza') {
+              toppings.push(fav, fav, fav, fav, sec, sec, sec, acc, acc, acc);
+            } else {
+              toppings.push(fav, fav, fav, sec, sec, acc);
+            }
+          } else {
+            const pickCount = dish === 'pizza' ? 8 + ((seat * 3) % 7) : 3 + ((seat * 3) % 4);
+            for (let k = 0; k < pickCount; k++) {
+              const item = pool[(seat * 2 + k * 3) % pool.length];
+              toppings.push(item);
+            }
+            if (dish === 'pizza' && seat % 2 === 0 && toppings.length < 19) {
+              toppings.push('sausage', 'sausage');
+            }
+          }
+
+          if (dish === 'parfait') {
+            const flavorPool = PARFAIT_ICE_CREAM_FLAVORS.map((f) => f.id);
+            const scoopCount = 1 + (seat % 3); // 1, 2, or 3 scoops
+            iceCreamFlavors = [];
+            for (let s = 0; s < scoopCount; s++) {
+              iceCreamFlavors.push(flavorPool[(seat * 3 + s * 2) % flavorPool.length]);
+            }
           }
         }
 
@@ -394,6 +402,7 @@ export function useParfaitPizzaHostRoom() {
           dish,
           toppings,
           ...(iceCreamFlavors ? { iceCreamFlavors } : {}),
+          ...(burgerConfig ? { burgerConfig } : {}),
           submittedAt: now + i * 25,
           updatedAt: now + i * 25,
         };
@@ -522,7 +531,8 @@ export function useParfaitPizzaStudentOrder(
       dish: DishType,
       toppings: ToppingId[],
       meta: { nickname: string; attendanceNumber?: number; avatar?: string },
-      iceCreamFlavors?: IceCreamFlavorId[]
+      iceCreamFlavors?: IceCreamFlavorId[],
+      burgerConfig?: BurgerConfig
     ): Promise<boolean> => {
       if (!roomCode || !playerId) return false;
       setSubmitting(true);
@@ -539,6 +549,9 @@ export function useParfaitPizzaStudentOrder(
           toppings: [...toppings],
           ...(dish === 'parfait' && iceCreamFlavors && iceCreamFlavors.length > 0
             ? { iceCreamFlavors: [...iceCreamFlavors] }
+            : {}),
+          ...(dish === 'burger' && burgerConfig
+            ? { burgerConfig: { ...burgerConfig } }
             : {}),
           submittedAt: submittedOrder?.submittedAt || now,
           updatedAt: now,

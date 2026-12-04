@@ -8,7 +8,9 @@ import {
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
 import {
+  DEFAULT_BURGER_CONFIG,
   DEFAULT_PARFAIT_SCOOPS,
+  type BurgerConfig,
   type DishType,
   type IceCreamFlavorId,
   type ParfaitFruitId,
@@ -23,6 +25,7 @@ import {
   type ParfaitSlotHandle,
 } from './parfaitBuilder';
 import { buildPizzaRig, type PizzaRig, type PizzaSlotHandle } from './pizzaBuilder';
+import { buildBurgerRig, type BurgerRig } from './burgerBuilder';
 import {
   buildParfaitHeroGarnishes,
   buildPizzaHeroGarnishes,
@@ -40,6 +43,7 @@ import {
   type RapierModule,
 } from './pizzaPhysics';
 import { ParfaitPhysicsWorld } from './parfaitPhysics';
+import { BurgerPhysicsWorld, type BurgerLayerSpec } from './burgerPhysics';
 
 export type { PizzaDropMode } from './pizzaPhysics';
 export type StageMode = 'select' | 'customize' | 'finalized';
@@ -51,6 +55,14 @@ export interface StageState {
   selectedToppings: readonly ToppingId[];
   /** Student/teacher chosen 1-3 parfait ice cream scoop flavors (defaults to ['vanilla'] if omitted). */
   selectedIceCream?: readonly IceCreamFlavorId[];
+  /** Custom burger diner meal configuration. */
+  burgerConfig?: BurgerConfig;
+  /** Whether the toasted sesame top bun is placed (true on Step 3 & Finalized/Hero). */
+  burgerShowTopBun?: boolean;
+  /** Whether the diner tray & side/drink combo are visible (true on Step 3 & Finalized/Hero). */
+  burgerShowTray?: boolean;
+  /** Hero-only Exploded View toggle separating every burger layer vertically! */
+  burgerExploded?: boolean;
   isRotating: boolean;
   cameraPreset: CameraPreset;
   hoverDish: DishType | null;
@@ -70,11 +82,13 @@ export interface CulinaryStageOptions {
   onPizzaJostled?: () => void;
   onPizzaTossStateChange?: (isCoolingDown: boolean) => void;
   onParfaitJiggled?: () => void;
+  onBurgerSquished?: () => void;
 }
 
 const STUDIO_BG_LIGHT = 0xe8e2d8;
 const STUDIO_BG_HERO_PARFAIT = 0xf4f7fb;
 const STUDIO_BG_HERO_PIZZA = 0x1d1715;
+const STUDIO_BG_HERO_BURGER = 0xf4ede4;
 const STUDIO_BG_DARK = 0x121622;
 
 // Pre-allocated scratch vectors outside render loop (zero GC churn)
@@ -94,10 +108,16 @@ export class CulinaryStage {
   private textures: StudioTextureLibrary;
   private parfaitRig: ParfaitRig;
   private pizzaRig: PizzaRig;
+  private burgerRig: BurgerRig;
   private pizzaPhysics: PizzaPhysicsWorld | null = null;
   private parfaitPhysics: ParfaitPhysicsWorld | null = null;
+  private burgerPhysics: BurgerPhysicsWorld | null = null;
+  private lastBurgerLayerSpecs: BurgerLayerSpec[] = [];
+  private burgerExplodedProgress = 0;
+  private burgerSquishCooldown = 0;
   private parfaitTurntable: THREE.Group;
   private pizzaTurntable: THREE.Group;
+  private burgerTurntable: THREE.Group;
   private heroFlourish: HeroFlourishController | null = null;
   private heroEnv: HeroEnvironmentHandle | null = null;
   private heroGarnishDisposers: (() => void)[] = [];
@@ -108,6 +128,7 @@ export class CulinaryStage {
   private onPizzaJostled?: () => void;
   private onPizzaTossStateChange?: (isCoolingDown: boolean) => void;
   private onParfaitJiggled?: () => void;
+  private onBurgerSquished?: () => void;
   private state: StageState;
   private frameId = 0;
   private isDisposed = false;
@@ -149,12 +170,15 @@ export class CulinaryStage {
     this.onPizzaJostled = options.onPizzaJostled;
     this.onPizzaTossStateChange = options.onPizzaTossStateChange;
     this.onParfaitJiggled = options.onParfaitJiggled;
+    this.onBurgerSquished = options.onBurgerSquished;
     this.onPointerDownBound = (e) => this.handleCanvasPointerDown(e);
     this.onPointerUpBound = (e) => this.handleCanvasPointerUp(e);
 
     const bgHex = this.heroMode
       ? initialState.dish === 'parfait'
         ? STUDIO_BG_HERO_PARFAIT
+        : initialState.dish === 'burger'
+        ? STUDIO_BG_HERO_BURGER
         : STUDIO_BG_HERO_PIZZA
       : options.isDarkTheme
       ? STUDIO_BG_DARK
@@ -252,14 +276,16 @@ export class CulinaryStage {
       this.heroEnv = buildHeroEnvironments(aniso);
       this.scene.add(this.heroEnv.parfaitGroup);
       this.scene.add(this.heroEnv.pizzaKitchenGroup);
+      this.scene.add(this.heroEnv.burgerDinerGroup);
       this.heroEnv.update(0, initialState.dish);
     } else {
       this.buildTabletop();
     }
 
-    // 6. Composite 3D Parfait & Pizza Turntables
+    // 6. Composite 3D Parfait, Pizza & Burger Turntables
     this.parfaitTurntable = new THREE.Group();
     this.pizzaTurntable = new THREE.Group();
+    this.burgerTurntable = new THREE.Group();
 
     const parfaitPedestal = this.buildOakTurntable(1.74, this.heroMode ? 0.24 : 0.16);
     this.parfaitTurntable.add(parfaitPedestal);
@@ -275,6 +301,10 @@ export class CulinaryStage {
     this.pizzaRig = buildPizzaRig(this.textures);
     this.pizzaRig.root.position.y = this.heroMode ? 0.02 : 0.14;
     this.pizzaTurntable.add(this.pizzaRig.root);
+
+    this.burgerRig = buildBurgerRig(this.textures);
+    this.burgerRig.root.position.y = 0.01;
+    this.burgerTurntable.add(this.burgerRig.root);
 
     // 7. Attach "Depachika Gourmet" & "Artisan Brick-Oven" Hero Upgrades on Front TV Spotlight
     if (this.heroMode) {
@@ -297,17 +327,19 @@ export class CulinaryStage {
 
     this.scene.add(this.parfaitTurntable);
     this.scene.add(this.pizzaTurntable);
+    this.scene.add(this.burgerTurntable);
 
     // 8. Sync initial layout & camera
     this.syncStageState(initialState, true);
 
-    // 9. Attach tap-pizza-to-jostle interaction & lazily initialize Rapier 3D physics
+    // 9. Attach tap-to-jostle/jiggle/squish interaction & lazily initialize Rapier 3D physics
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDownBound);
     this.renderer.domElement.addEventListener('pointerup', this.onPointerUpBound);
     void loadRapier().then((rapier) => {
       if (this.isDisposed || !rapier) return;
       this.initPizzaPhysics(rapier);
       this.initParfaitPhysics(rapier);
+      this.initBurgerPhysics(rapier);
     });
 
     if (!this.ctx3d.gpuProfile.isSoftware) {
@@ -442,6 +474,9 @@ export class CulinaryStage {
     const dishChanged = next.dish !== this.state.dish;
     const presetChanged = next.cameraPreset !== this.state.cameraPreset;
     const nameChanged = next.studentName !== this.state.studentName;
+    const burgerViewChanged =
+      next.burgerShowTray !== this.state.burgerShowTray ||
+      next.burgerExploded !== this.state.burgerExploded;
     const snapToppings =
       (modeChanged && (next.stageMode === 'select' || prevMode === 'select')) ||
       (this.heroMode && (dishChanged || nameChanged));
@@ -455,14 +490,23 @@ export class CulinaryStage {
       }
       if (this.heroMode && dishChanged) {
         const bgHex =
-          next.dish === 'parfait' ? STUDIO_BG_HERO_PARFAIT : STUDIO_BG_HERO_PIZZA;
+          next.dish === 'parfait'
+            ? STUDIO_BG_HERO_PARFAIT
+            : next.dish === 'burger'
+            ? STUDIO_BG_HERO_BURGER
+            : STUDIO_BG_HERO_PIZZA;
         this.scene.background = new THREE.Color(bgHex);
         this.scene.fog = new THREE.Fog(bgHex, 14, 32);
         this.renderer.setClearColor(bgHex, 1);
       }
     }
 
-    this.syncStageState(next, false, modeChanged || dishChanged || presetChanged, snapToppings);
+    this.syncStageState(
+      next,
+      false,
+      modeChanged || dishChanged || presetChanged || burgerViewChanged,
+      snapToppings
+    );
   }
 
   public triggerConfettiBurst(): void {
@@ -566,12 +610,38 @@ export class CulinaryStage {
     return true;
   }
 
+  /**
+   * Playful Burger Accordion Squish & Bounce (Burger Builder mode ONLY):
+   * Pops & bounces the burger stack vertically with juicy patty squish without toppling!
+   */
+  public squishBurger(): boolean {
+    if (
+      this.heroMode ||
+      this.state.stageMode !== 'customize' ||
+      this.state.dish !== 'burger' ||
+      !this.burgerTurntable.visible ||
+      this.burgerSquishCooldown > 0
+    ) {
+      return false;
+    }
+    this.burgerSquishCooldown = 0.7;
+    if (this.burgerPhysics) {
+      this.burgerPhysics.squishAll(1.0);
+    }
+    this.onBurgerSquished?.();
+    return true;
+  }
+
+  public pulseBurgerLayer(key: string): void {
+    this.burgerPhysics?.pulseLayer(key);
+  }
+
   private handleCanvasPointerDown(e: PointerEvent): void {
     this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now() };
   }
 
   private handleCanvasPointerUp(e: PointerEvent): void {
-    // Only allow tap-to-toss / tap-to-jiggle during active Builder mode (never on Hero showcase!)
+    // Only allow tap-to-toss / tap-to-jiggle / tap-to-squish during active Builder mode!
     if (this.heroMode || this.state.stageMode !== 'customize') {
       return;
     }
@@ -601,6 +671,29 @@ export class CulinaryStage {
       if (hits.length > 0) {
         this.jiggleParfait();
       }
+    } else if (
+      this.state.dish === 'burger' &&
+      this.burgerTurntable.visible &&
+      this.burgerSquishCooldown <= 0
+    ) {
+      const hits = _raycaster.intersectObject(this.burgerRig.hitTarget, false);
+      if (hits.length > 0) {
+        this.squishBurger();
+      }
+    }
+  }
+
+  private initBurgerPhysics(rapier: RapierModule): void {
+    const physics = new BurgerPhysicsWorld(rapier);
+    this.burgerPhysics = physics;
+    if (this.lastBurgerLayerSpecs.length > 0) {
+      physics.syncStack(this.lastBurgerLayerSpecs, true);
+      physics.fastForward(65);
+      this.burgerRig.syncFromPhysics(
+        physics.getLayerTransforms(),
+        physics.getBottomBunSquish(),
+        this.burgerExplodedProgress
+      );
     }
   }
 
@@ -939,8 +1032,10 @@ export class CulinaryStage {
     if (isSelect) {
       this.parfaitTurntable.visible = true;
       this.pizzaTurntable.visible = true;
-      this.parfaitTurntable.position.set(-2.25, 0, 0);
-      this.pizzaTurntable.position.set(2.15, 0, 0.15);
+      this.burgerTurntable.visible = true;
+      this.parfaitTurntable.position.set(-3.35, 0, 0.15);
+      this.pizzaTurntable.position.set(0, 0, -0.35);
+      this.burgerTurntable.position.set(3.35, 0, 0.2);
 
       const showcaseFruits: ParfaitFruitId[] = [
         'strawberries',
@@ -970,20 +1065,71 @@ export class CulinaryStage {
         'green_peppers',
       ];
       this.syncPizzaSlots(showcasePizza, shouldSnapToppings);
+
+      const showcaseBurgerSpecs = this.burgerRig.applyConfig(
+        {
+          protein: 'beef',
+          pattyCount: 2,
+          extras: ['cheese', 'bacon'],
+          veggies: ['lettuce', 'tomato', 'onion'],
+          sauces: ['ketchup', 'mustard'],
+          side: 'fries',
+          drink: 'melon_soda',
+        },
+        true,
+        true,
+        false
+      );
+      this.lastBurgerLayerSpecs = showcaseBurgerSpecs;
+      if (this.burgerPhysics) {
+        this.burgerPhysics.syncStack(showcaseBurgerSpecs, true);
+        this.burgerPhysics.fastForward(65);
+        this.burgerRig.syncFromPhysics(
+          this.burgerPhysics.getLayerTransforms(),
+          this.burgerPhysics.getBottomBunSquish(),
+          0
+        );
+      } else {
+        this.burgerRig.syncKinematicFallback(0);
+      }
     } else {
       const showParfait = next.dish === 'parfait';
+      const showPizza = next.dish === 'pizza';
+      const showBurger = next.dish === 'burger';
       this.parfaitTurntable.visible = showParfait;
-      this.pizzaTurntable.visible = !showParfait;
+      this.pizzaTurntable.visible = showPizza;
+      this.burgerTurntable.visible = showBurger;
       this.parfaitTurntable.position.set(0, 0, 0);
       this.pizzaTurntable.position.set(0, 0, 0);
+      this.burgerTurntable.position.set(0, 0, 0);
 
       if (showParfait) {
         const scoops =
           next.selectedIceCream !== undefined ? next.selectedIceCream : DEFAULT_PARFAIT_SCOOPS;
         this.syncParfaitScoops(scoops, shouldSnapToppings);
         this.syncParfaitSlots(next.selectedToppings, shouldSnapToppings);
-      } else {
+      } else if (showPizza) {
         this.syncPizzaSlots(next.selectedToppings, shouldSnapToppings);
+      } else if (showBurger) {
+        const cfg = next.burgerConfig || DEFAULT_BURGER_CONFIG;
+        const isFinalized = next.stageMode === 'finalized' || this.heroMode;
+        const showTopBun = isFinalized || Boolean(next.burgerShowTopBun);
+        const showTray = isFinalized || Boolean(next.burgerShowTray);
+        const specs = this.burgerRig.applyConfig(cfg, showTopBun, showTray, this.heroMode);
+        this.lastBurgerLayerSpecs = specs;
+        if (this.burgerPhysics) {
+          this.burgerPhysics.syncStack(specs, shouldSnapToppings || isFinalized);
+          if (shouldSnapToppings || isFinalized) {
+            this.burgerPhysics.fastForward(75);
+          }
+          this.burgerRig.syncFromPhysics(
+            this.burgerPhysics.getLayerTransforms(),
+            this.burgerPhysics.getBottomBunSquish(),
+            this.burgerExplodedProgress
+          );
+        } else {
+          this.burgerRig.syncKinematicFallback(this.burgerExplodedProgress);
+        }
       }
     }
 
@@ -1005,8 +1151,8 @@ export class CulinaryStage {
     const narrowScale = aspect < 1.0 ? 1.38 : 1.0;
 
     if (s.stageMode === 'select') {
-      _camGoalPos.set(0, 4.35 * narrowScale, 9.4 * narrowScale);
-      _camGoalTarget.set(0, 1.05, 0);
+      _camGoalPos.set(0, 4.75 * narrowScale, 11.4 * narrowScale);
+      _camGoalTarget.set(0, 1.0, 0);
       return;
     }
 
@@ -1018,6 +1164,15 @@ export class CulinaryStage {
         } else {
           _camGoalPos.set(0, 3.65 * narrowScale, 6.75 * narrowScale);
           _camGoalTarget.set(0, 1.85, 0);
+        }
+      } else if (s.dish === 'burger') {
+        if (s.cameraPreset === 'top') {
+          _camGoalPos.set(0, 6.2 * narrowScale, 1.6 * narrowScale);
+          _camGoalTarget.set(0, 0.75, 0);
+        } else {
+          const lift = s.burgerExploded ? 0.55 : 0;
+          _camGoalPos.set(0.25 * narrowScale, (2.75 + lift) * narrowScale, (5.55 + lift * 1.4) * narrowScale);
+          _camGoalTarget.set(0, 0.85 + lift * 0.65, 0);
         }
       } else {
         if (s.cameraPreset === 'top') {
@@ -1039,6 +1194,18 @@ export class CulinaryStage {
       } else {
         _camGoalPos.set(0, 3.85 * narrowScale, 7.25 * narrowScale);
         _camGoalTarget.set(0, 1.68, 0);
+      }
+      return;
+    }
+
+    if (s.dish === 'burger') {
+      if (s.cameraPreset === 'top') {
+        _camGoalPos.set(0, 6.0 * narrowScale, 1.6 * narrowScale);
+        _camGoalTarget.set(0, 0.7, 0);
+      } else {
+        const trayZoom = s.burgerShowTray ? 5.75 : 4.55;
+        _camGoalPos.set(0, 2.55 * narrowScale, trayZoom * narrowScale);
+        _camGoalTarget.set(0, 0.82, 0);
       }
       return;
     }
@@ -1278,20 +1445,43 @@ export class CulinaryStage {
       if (this.pizzaTurntable.visible) {
         this.pizzaTurntable.rotation.y += rotSpeed * dt;
       }
+      if (this.burgerTurntable.visible) {
+        this.burgerTurntable.rotation.y += rotSpeed * dt;
+      }
     }
 
     if (this.state.stageMode === 'select') {
       const parfTargetScale = this.state.hoverDish === 'parfait' ? 1.06 : 1.0;
       const pizzaTargetScale = this.state.hoverDish === 'pizza' ? 1.06 : 1.0;
+      const burgerTargetScale = this.state.hoverDish === 'burger' ? 1.06 : 1.0;
       this.parfaitTurntable.scale.setScalar(
         THREE.MathUtils.damp(this.parfaitTurntable.scale.x, parfTargetScale, 8, dt)
       );
       this.pizzaTurntable.scale.setScalar(
         THREE.MathUtils.damp(this.pizzaTurntable.scale.x, pizzaTargetScale, 8, dt)
       );
+      this.burgerTurntable.scale.setScalar(
+        THREE.MathUtils.damp(this.burgerTurntable.scale.x, burgerTargetScale, 8, dt)
+      );
     } else {
       this.parfaitTurntable.scale.setScalar(1);
       this.pizzaTurntable.scale.setScalar(1);
+      this.burgerTurntable.scale.setScalar(1);
+    }
+
+    if (this.burgerSquishCooldown > 0) {
+      this.burgerSquishCooldown = Math.max(0, this.burgerSquishCooldown - dt);
+    }
+    const targetExploded = this.heroMode && this.state.dish === 'burger' && this.state.burgerExploded ? 1 : 0;
+    if (Math.abs(this.burgerExplodedProgress - targetExploded) > 0.001) {
+      this.burgerExplodedProgress = THREE.MathUtils.damp(
+        this.burgerExplodedProgress,
+        targetExploded,
+        8.5,
+        dt
+      );
+    } else {
+      this.burgerExplodedProgress = targetExploded;
     }
 
     this.animateParfaitScoops(dt);
@@ -1306,6 +1496,19 @@ export class CulinaryStage {
       this.syncPhysicsToPizzaMeshes();
     } else {
       this.animatePizzaToppings(dt);
+    }
+    if (this.burgerTurntable.visible) {
+      this.burgerRig.animateTrayAndSides(dt);
+      if (this.burgerPhysics) {
+        this.burgerPhysics.step(dt);
+        this.burgerRig.syncFromPhysics(
+          this.burgerPhysics.getLayerTransforms(),
+          this.burgerPhysics.getBottomBunSquish(),
+          this.burgerExplodedProgress
+        );
+      } else {
+        this.burgerRig.syncKinematicFallback(this.burgerExplodedProgress);
+      }
     }
     this.heroEnv?.update(this.elapsedSec, this.state.dish);
     this.heroFlourish?.update(dt, this.elapsedSec, this.state.dish);
@@ -1347,9 +1550,12 @@ export class CulinaryStage {
     this.pizzaPhysics = null;
     this.parfaitPhysics?.dispose();
     this.parfaitPhysics = null;
+    this.burgerPhysics?.dispose();
+    this.burgerPhysics = null;
     this.controls.dispose();
     this.parfaitRig.dispose();
     this.pizzaRig.dispose();
+    this.burgerRig.dispose();
     this.heroEnv?.dispose();
     this.heroFlourish?.dispose();
     this.heroGarnishDisposers.forEach((fn) => fn());

@@ -1,4 +1,5 @@
 import type {
+  BurgerConfig,
   DishAllowMode,
   DishType,
   IceCreamFlavorId,
@@ -15,6 +16,8 @@ export interface ParfaitPizzaOrder {
   toppings: ToppingId[];
   /** Student's chosen 1-3 parfait ice cream scoop flavors (defaults to ['vanilla'] if omitted). */
   iceCreamFlavors?: IceCreamFlavorId[];
+  /** Student's custom burger meal configuration (protein, patties, extras, veggies, sauces, side, drink). */
+  burgerConfig?: BurgerConfig;
   submittedAt: number;
   updatedAt: number;
 }

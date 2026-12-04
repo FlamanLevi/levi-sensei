@@ -53,7 +53,7 @@ const SLIDES: TutorialSlide[] = [
       <div className="flex items-center gap-4 text-5xl sm:text-6xl">
         <span>📱</span>
         <Smartphone className="w-12 h-12 text-rose-500" />
-        <span>🍨🍕</span>
+        <span>🍨🍕🍔</span>
       </div>
     ),
     badgeJa: 'ステップ 1',
@@ -63,20 +63,20 @@ const SLIDES: TutorialSlide[] = [
         お<ruby>店<rt>みせ</rt></ruby>をえらんでiPadで<ruby>参加<rt>さんか</rt></ruby>しよう！
       </>
     ),
-    titleEn: 'Open the Parlor or Pizzeria & Join on iPad!',
+    titleEn: 'Open a 3D Shop & Join on iPad!',
     instructionJa: (
       <>
-        <ruby>先生<rt>せんせい</rt></ruby>が「アイスクリーム・パーラー」か「石窯ピッツェリア」をひらくと、児童はQR・PIN・ワンタップ参加ですぐに3Dづくりをスタートできます。
+        <ruby>先生<rt>せんせい</rt></ruby>が「パーラー」「石窯ピッツェリア」「バーガーダイナー」のいずれかをひらくと、児童はQR・PIN・ワンタップ参加ですぐに3Dづくりをスタートできます。
       </>
     ),
     instructionEn:
-      'Pick the Ice Cream Parlor (Parfaits) or Trattoria Pizzeria (Pizzas). Students scan the QR code, enter the PIN, or tap the live banner to jump right in!',
+      'Pick the Ice Cream Parlor, Trattoria Pizzeria, or Retro Burger Diner. Students scan the QR code, enter the PIN, or tap the live banner to jump right in!',
     tipJa: (
       <>
         1クラス40人までゆったり<ruby>表示<rt>ひょうじ</rt></ruby>！<ruby>途中<rt>とちゅう</rt></ruby>から別のお店に切りかえることもできます。
       </>
     ),
-    tipEn: 'Built to hold up to 40 students cleanly—and you can switch between Parlor and Pizzeria anytime from the top bar.',
+    tipEn: 'Built to hold up to 40 students cleanly—and you can switch between Parlor, Pizzeria, and Diner anytime from the top bar.',
   },
   {
     step: 2,
@@ -90,7 +90,7 @@ const SLIDES: TutorialSlide[] = [
       <div className="flex items-center gap-4 text-5xl sm:text-6xl">
         <span>🍓</span>
         <Utensils className="w-12 h-12 text-amber-500" />
-        <span>🍅🫑</span>
+        <span>🍅🍔</span>
       </div>
     ),
     badgeJa: 'ステップ 2',
@@ -103,17 +103,17 @@ const SLIDES: TutorialSlide[] = [
     titleEn: 'Build in 3D & Send Your Order!',
     instructionJa: (
       <>
-        パーラーでは4段ショーケースにパフェが並び、ピッツェリアでは厨房の窓に<ruby>出席番号<rt>しゅっせきばんごう</rt></ruby>のミステリーチケットが並びます！
+        パーラーでは4段棚にパフェが、ダイナーでは赤いトレイにバーガーセットが、ピッツェリアでは厨房の窓に<ruby>出席番号<rt>しゅっせきばんごう</rt></ruby>のミステリーチケットが並びます！
       </>
     ),
     instructionEn:
-      'Parfaits pop onto the 4-tier illuminated parlor showcase; pizza orders clip onto the kitchen pass-through wire as mystery seat-number tickets!',
+      'Parfaits pop onto the 4-tier parlor showcase, burger meals slide onto red diner trays, and pizza orders clip onto the pass-through wire as mystery tickets!',
     tipJa: (
       <>
-        「I want strawberries, bananas, please!」と<ruby>英語<rt>えいご</rt></ruby>をつぶやきながらえらぶと<ruby>練習<rt>れんしゅう</rt></ruby>になるよ！
+        「I want strawberries, please!」「I&apos;d like a double cheeseburger, please!」と<ruby>英語<rt>えいご</rt></ruby>をつぶやきながらえらぶと<ruby>練習<rt>れんしゅう</rt></ruby>になるよ！
       </>
     ),
-    tipEn: 'Encourage students to whisper the English names as they add each topping!',
+    tipEn: 'Encourage students to whisper the English names as they add each scoop, topping, or burger layer!',
   },
   {
     step: 3,
@@ -134,23 +134,23 @@ const SLIDES: TutorialSlide[] = [
     badgeEn: 'STEP 3',
     titleJa: (
       <>
-        豪華3D＆石窯キッチンで<ruby>英語<rt>えいご</rt></ruby>スピーチ！
+        豪華3Dステージで<ruby>英語<rt>えいご</rt></ruby>スピーチ！
       </>
     ),
     titleEn: 'Gourmet Reveal & English Presentation!',
     instructionJa: (
       <>
-        パフェやチケットを選ぶか「ランダムに選ぶ」を押すと、豪華なパフェカウンターや石窯キッチンに切りかわって登場！選ばれた<ruby>人<rt>ひと</rt></ruby>はiPadの台本で<ruby>発表<rt>はっぴょう</rt></ruby>しよう！
+        料理やチケットを選ぶか「ランダムに選ぶ」を押すと、専用カウンターに大きく登場！ピザのチーズ透明度やバーガーの分解ビューも使えて、選ばれた<ruby>人<rt>ひと</rt></ruby>はiPadの台本で<ruby>発表<rt>はっぴょう</rt></ruby>しよう！
       </>
     ),
     instructionEn:
-      'Click any parfait or hanging ticket (or hit Random Pick) to unveil it on the marble counter or pull the steaming pizza right out of the stone oven! The student presents using the script on their iPad.',
+      'Tap any order or hit Random Pick to unveil it on the Hero counter—with Pizza Cheese Opacity and Burger Exploded View! The student presents using the script on their iPad.',
     tipJa: (
       <>
-        ランダムボタンは<ruby>発表<rt>はっぴょう</rt></ruby>ずみの<ruby>人<rt>ひと</rt></ruby>を<ruby>自動<rt>じどう</rt></ruby>でスキップ！スピーチ<ruby>形式<rt>けいしき</rt></ruby>は「<ruby>自己紹介<rt>じこしょうかい</rt></ruby>」と「What do you want? Q&amp;A」を<ruby>切<rt>き</rt></ruby>りかえられます。
+        ランダムボタンは<ruby>発表<rt>はっぴょう</rt></ruby>ずみの<ruby>人<rt>ひと</rt></ruby>を<ruby>自動<rt>じどう</rt></ruby>でスキップ！スピーチ<ruby>形式<rt>けいしき</rt></ruby>は「<ruby>自己紹介<rt>じこしょうかい</rt></ruby>」と「Q&amp;A会話」を<ruby>切<rt>き</rt></ruby>りかえられます。
       </>
     ),
-    tipEn: 'Random Pick automatically skips students who already presented. Switch between Solo Intro and "What do you want?" Q&A scripts anytime.',
+    tipEn: 'Random Pick automatically skips students who already presented. Switch between Solo Intro and Q&A scripts anytime.',
   },
 ];
 

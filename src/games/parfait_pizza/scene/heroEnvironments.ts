@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { DishType } from '../orderRules';
 import {
   createBrushedSteelTexture,
   createCheckerFloorTexture,
@@ -11,19 +12,21 @@ import {
 export interface HeroEnvironmentHandle {
   parfaitGroup: THREE.Group;
   pizzaKitchenGroup: THREE.Group;
-  update: (elapsed: number, dish: 'parfait' | 'pizza') => void;
+  burgerDinerGroup: THREE.Group;
+  update: (elapsed: number, dish: DishType) => void;
   dispose: () => void;
 }
 
 /**
  * Full 3D Tier-2 Hero Spotlight Environments:
  * 1) Ice Cream Parlor Marble Counter & White-Tile Patisserie Backdrop (Parfait Spotlight)
- * 2) Pizzeria Kitchen with Stone Wood-Fired Brick Oven, White Subway-Tile Walls,
- *    Black-and-White Checkered Tile Floor, Stainless Steel Shelves & Appliances (Pizza Spotlight)
+ * 2) Pizzeria Kitchen with Stone Wood-Fired Brick Oven & Checkered Floor (Pizza Spotlight)
+ * 3) Retro Burger Diner Counter with Chrome Trim, Red Vinyl Accent & Diner Menu Board (Burger Spotlight)
  */
 export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   const parfaitGroup = new THREE.Group();
   const pizzaKitchenGroup = new THREE.Group();
+  const burgerDinerGroup = new THREE.Group();
 
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -342,9 +345,88 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   frontLedge.receiveShadow = true;
   pizzaKitchenGroup.add(frontLedge);
 
-  const update = (elapsed: number, dish: 'parfait' | 'pizza') => {
+  // =========================================================================
+  // 3. RETRO FAST-FOOD BURGER DINER HERO ENVIRONMENT (Burger Spotlight)
+  // =========================================================================
+  const dinerCounterMat = trackM(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf7f2e8,
+      roughness: 0.22,
+      clearcoat: 0.75,
+      clearcoatRoughness: 0.12,
+    })
+  );
+  const dinerRedMat = trackM(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd62828,
+      roughness: 0.3,
+      clearcoat: 0.65,
+    })
+  );
+  const chromeMat = trackM(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6e9ef,
+      metalness: 0.92,
+      roughness: 0.16,
+    })
+  );
+  const dinerGoldNeonMat = trackM(
+    new THREE.MeshBasicMaterial({ color: 0xffd166 })
+  );
+
+  // Sleek retro formica diner counter + chrome edge trim
+  const dCounter = new THREE.Mesh(trackG(new THREE.BoxGeometry(16, 0.22, 6.4)), dinerCounterMat);
+  dCounter.position.set(0, -0.11, 0);
+  dCounter.receiveShadow = true;
+  burgerDinerGroup.add(dCounter);
+
+  const dChromeTrim = new THREE.Mesh(trackG(new THREE.BoxGeometry(16.05, 0.08, 6.46)), chromeMat);
+  dChromeTrim.position.set(0, -0.22, 0);
+  burgerDinerGroup.add(dChromeTrim);
+
+  // Classic checkered diner floor lower down
+  const dFloor = new THREE.Mesh(trackG(new THREE.PlaneGeometry(26, 18)), checkerMat);
+  dFloor.rotation.x = -Math.PI / 2;
+  dFloor.position.set(0, -2.2, -2);
+  burgerDinerGroup.add(dFloor);
+
+  // Subway-tiled diner back wall with retro red diner stripe & glowing golden marquee bar
+  const dBackWall = new THREE.Mesh(trackG(new THREE.PlaneGeometry(24, 12)), subwayMat);
+  dBackWall.position.set(0, 3.6, -5.6);
+  burgerDinerGroup.add(dBackWall);
+
+  const dRedBand = new THREE.Mesh(trackG(new THREE.BoxGeometry(24, 1.35, 0.18)), dinerRedMat);
+  dRedBand.position.set(0, 2.35, -5.48);
+  burgerDinerGroup.add(dRedBand);
+
+  const dChromeRail1 = new THREE.Mesh(trackG(new THREE.BoxGeometry(24, 0.12, 0.24)), chromeMat);
+  dChromeRail1.position.set(0, 3.06, -5.45);
+  burgerDinerGroup.add(dChromeRail1);
+
+  const dChromeRail2 = new THREE.Mesh(trackG(new THREE.BoxGeometry(24, 0.12, 0.24)), chromeMat);
+  dChromeRail2.position.set(0, 1.64, -5.45);
+  burgerDinerGroup.add(dChromeRail2);
+
+  // Overhead retro Diner Menu Board sign
+  const dSignFrame = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.4, 1.45, 0.28)), dinerRedMat);
+  dSignFrame.position.set(0, 4.75, -5.25);
+  burgerDinerGroup.add(dSignFrame);
+
+  const dSignFace = new THREE.Mesh(
+    trackG(new THREE.BoxGeometry(7.9, 1.12, 0.3)),
+    trackM(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 }))
+  );
+  dSignFace.position.set(0, 4.75, -5.22);
+  burgerDinerGroup.add(dSignFace);
+
+  const dNeonStrip = new THREE.Mesh(trackG(new THREE.BoxGeometry(8.5, 0.08, 0.32)), dinerGoldNeonMat);
+  dNeonStrip.position.set(0, 4.02, -5.18);
+  burgerDinerGroup.add(dNeonStrip);
+
+  const update = (elapsed: number, dish: DishType) => {
     parfaitGroup.visible = dish === 'parfait';
     pizzaKitchenGroup.visible = dish === 'pizza';
+    burgerDinerGroup.visible = dish === 'burger';
 
     if (dish === 'pizza') {
       ovenFireLight.intensity =
@@ -361,6 +443,7 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   return {
     parfaitGroup,
     pizzaKitchenGroup,
+    burgerDinerGroup,
     update,
     dispose: () => {
       geos.forEach((g) => g.dispose());

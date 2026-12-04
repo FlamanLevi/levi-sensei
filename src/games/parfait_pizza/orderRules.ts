@@ -1,14 +1,506 @@
-export type DishType = 'parfait' | 'pizza';
-export type DishAllowMode = 'both' | 'parfait' | 'pizza';
+export type DishType = 'parfait' | 'pizza' | 'burger';
+export type DishAllowMode = 'both' | 'parfait' | 'pizza' | 'burger';
 export type ScriptStyle = 'intro' | 'qa';
 
 export const MIN_PARFAIT_SCOOPS = 1;
 export const MAX_PARFAIT_SCOOPS = 3;
 export const MAX_PARFAIT_TOPPINGS = 9;
 export const MAX_PIZZA_TOPPINGS = 20;
+export const MAX_BURGER_PATTIES = 3;
+export const MAX_BURGER_SAUCES = 2;
 
 export function getMaxToppingsForDish(dish: DishType): number {
-  return dish === 'parfait' ? MAX_PARFAIT_TOPPINGS : MAX_PIZZA_TOPPINGS;
+  if (dish === 'parfait') return MAX_PARFAIT_TOPPINGS;
+  if (dish === 'pizza') return MAX_PIZZA_TOPPINGS;
+  return 12;
+}
+
+export type BurgerProteinId = 'beef' | 'chicken' | 'fish' | 'veggie';
+export type BurgerExtraId = 'cheese' | 'bacon' | 'egg';
+export type BurgerVeggieId =
+  | 'lettuce'
+  | 'tomato'
+  | 'onion'
+  | 'pickles'
+  | 'avocado'
+  | 'jalapeno';
+export type BurgerSauceId = 'ketchup' | 'mustard' | 'mayo' | 'teriyaki' | 'bbq';
+export type BurgerSideId =
+  | 'fries'
+  | 'onion_rings'
+  | 'nuggets'
+  | 'salad'
+  | 'hash_brown'
+  | 'corn_soup';
+export type BurgerDrinkId =
+  | 'cola'
+  | 'ginger_ale'
+  | 'melon_soda'
+  | 'ramune'
+  | 'orange_juice'
+  | 'iced_tea';
+
+export interface BurgerConfig {
+  protein: BurgerProteinId;
+  pattyCount: 1 | 2 | 3;
+  extras: BurgerExtraId[];
+  veggies: BurgerVeggieId[];
+  sauces: BurgerSauceId[];
+  side: BurgerSideId | null;
+  drink: BurgerDrinkId | null;
+}
+
+export const DEFAULT_BURGER_CONFIG: BurgerConfig = {
+  protein: 'beef',
+  pattyCount: 1,
+  extras: [],
+  veggies: [],
+  sauces: [],
+  side: null,
+  drink: null,
+};
+
+export interface BurgerOptionDef<TId extends string = string> {
+  id: TId;
+  label: string;
+  jaLabel: string;
+  spokenName: string;
+  emoji: string;
+  swatch: string;
+  accentSwatch: string;
+  colorHex: number;
+}
+
+export const BURGER_PROTEINS: readonly BurgerOptionDef<BurgerProteinId>[] = [
+  {
+    id: 'beef',
+    label: 'Beef',
+    jaLabel: 'ビーフ',
+    spokenName: 'beef',
+    emoji: '🥩',
+    swatch: '#6B341C',
+    accentSwatch: '#3B180A',
+    colorHex: 0x6b341c,
+  },
+  {
+    id: 'chicken',
+    label: 'Chicken',
+    jaLabel: 'チキン',
+    spokenName: 'chicken',
+    emoji: '🍗',
+    swatch: '#D88D38',
+    accentSwatch: '#A65B18',
+    colorHex: 0xd88d38,
+  },
+  {
+    id: 'fish',
+    label: 'Fish',
+    jaLabel: 'フィッシュ',
+    spokenName: 'fish',
+    emoji: '🐟',
+    swatch: '#E8A846',
+    accentSwatch: '#F7E7C4',
+    colorHex: 0xe8a846,
+  },
+  {
+    id: 'veggie',
+    label: 'Veggie',
+    jaLabel: 'ベジタブル',
+    spokenName: 'veggie',
+    emoji: '🥬',
+    swatch: '#5B7E3C',
+    accentSwatch: '#8C6232',
+    colorHex: 0x5b7e3c,
+  },
+] as const;
+
+export const BURGER_EXTRAS: readonly BurgerOptionDef<BurgerExtraId>[] = [
+  {
+    id: 'cheese',
+    label: 'Cheddar Cheese',
+    jaLabel: 'チェダーチーズ',
+    spokenName: 'cheddar cheese',
+    emoji: '🧀',
+    swatch: '#F7B728',
+    accentSwatch: '#DC860E',
+    colorHex: 0xf7b728,
+  },
+  {
+    id: 'bacon',
+    label: 'Bacon',
+    jaLabel: 'ベーコン',
+    spokenName: 'bacon',
+    emoji: '🥓',
+    swatch: '#A43222',
+    accentSwatch: '#F2C1A4',
+    colorHex: 0xa43222,
+  },
+  {
+    id: 'egg',
+    label: 'Fried Egg',
+    jaLabel: '目玉焼き',
+    spokenName: 'a fried egg',
+    emoji: '🍳',
+    swatch: '#FFF9EC',
+    accentSwatch: '#F7A918',
+    colorHex: 0xf7a918,
+  },
+] as const;
+
+export const BURGER_VEGGIES: readonly BurgerOptionDef<BurgerVeggieId>[] = [
+  {
+    id: 'lettuce',
+    label: 'Lettuce',
+    jaLabel: 'レタス',
+    spokenName: 'lettuce',
+    emoji: '🥬',
+    swatch: '#6BBF45',
+    accentSwatch: '#C6E99C',
+    colorHex: 0x6bbf45,
+  },
+  {
+    id: 'tomato',
+    label: 'Tomato',
+    jaLabel: 'トマト',
+    spokenName: 'tomato',
+    emoji: '🍅',
+    swatch: '#DC3424',
+    accentSwatch: '#F6A078',
+    colorHex: 0xdc3424,
+  },
+  {
+    id: 'onion',
+    label: 'Onion',
+    jaLabel: 'オニオン',
+    spokenName: 'onions',
+    emoji: '🧅',
+    swatch: '#A3488A',
+    accentSwatch: '#F4E5F0',
+    colorHex: 0xa3488a,
+  },
+  {
+    id: 'pickles',
+    label: 'Pickles',
+    jaLabel: 'ピクルス',
+    spokenName: 'pickles',
+    emoji: '🥒',
+    swatch: '#4C8E38',
+    accentSwatch: '#A6D678',
+    colorHex: 0x4c8e38,
+  },
+  {
+    id: 'avocado',
+    label: 'Avocado',
+    jaLabel: 'アボカド',
+    spokenName: 'avocado',
+    emoji: '🥑',
+    swatch: '#8EC449',
+    accentSwatch: '#3A6321',
+    colorHex: 0x8ec449,
+  },
+  {
+    id: 'jalapeno',
+    label: 'Jalapeño',
+    jaLabel: 'ハラペーニョ',
+    spokenName: 'jalapenos',
+    emoji: '🌶️',
+    swatch: '#2D8A38',
+    accentSwatch: '#D4E47C',
+    colorHex: 0x2d8a38,
+  },
+] as const;
+
+export const BURGER_SAUCES: readonly BurgerOptionDef<BurgerSauceId>[] = [
+  {
+    id: 'ketchup',
+    label: 'Ketchup',
+    jaLabel: 'ケチャップ',
+    spokenName: 'ketchup',
+    emoji: '🍅',
+    swatch: '#C9241B',
+    accentSwatch: '#8C120B',
+    colorHex: 0xc9241b,
+  },
+  {
+    id: 'mustard',
+    label: 'Mustard',
+    jaLabel: 'マスタード',
+    spokenName: 'mustard',
+    emoji: '🟡',
+    swatch: '#EAB81C',
+    accentSwatch: '#B8860B',
+    colorHex: 0xeab81c,
+  },
+  {
+    id: 'mayo',
+    label: 'Mayo',
+    jaLabel: 'マヨネーズ',
+    spokenName: 'mayonnaise',
+    emoji: '🤍',
+    swatch: '#FFF6D8',
+    accentSwatch: '#E6D6A6',
+    colorHex: 0xfff6d8,
+  },
+  {
+    id: 'teriyaki',
+    label: 'Teriyaki',
+    jaLabel: 'てりやき',
+    spokenName: 'teriyaki sauce',
+    emoji: '🍯',
+    swatch: '#4A200C',
+    accentSwatch: '#8B4513',
+    colorHex: 0x4a200c,
+  },
+  {
+    id: 'bbq',
+    label: 'BBQ',
+    jaLabel: 'バーベキュー',
+    spokenName: 'barbecue sauce',
+    emoji: '🔥',
+    swatch: '#6E2614',
+    accentSwatch: '#A8421E',
+    colorHex: 0x6e2614,
+  },
+] as const;
+
+export const BURGER_SIDES: readonly BurgerOptionDef<BurgerSideId>[] = [
+  {
+    id: 'fries',
+    label: 'French Fries',
+    jaLabel: 'ポテト',
+    spokenName: 'french fries',
+    emoji: '🍟',
+    swatch: '#F4C132',
+    accentSwatch: '#D12626',
+    colorHex: 0xf4c132,
+  },
+  {
+    id: 'onion_rings',
+    label: 'Onion Rings',
+    jaLabel: 'オニオンリング',
+    spokenName: 'onion rings',
+    emoji: '🧅',
+    swatch: '#D98C2B',
+    accentSwatch: '#8F4D10',
+    colorHex: 0xd98c2b,
+  },
+  {
+    id: 'nuggets',
+    label: 'Nuggets',
+    jaLabel: 'ナゲット',
+    spokenName: 'chicken nuggets',
+    emoji: '🍗',
+    swatch: '#DA9236',
+    accentSwatch: '#9E5B16',
+    colorHex: 0xda9236,
+  },
+  {
+    id: 'salad',
+    label: 'Salad',
+    jaLabel: 'サラダ',
+    spokenName: 'a salad',
+    emoji: '🥗',
+    swatch: '#69B846',
+    accentSwatch: '#DF3C2B',
+    colorHex: 0x69b846,
+  },
+  {
+    id: 'hash_brown',
+    label: 'Hash Brown',
+    jaLabel: 'ハッシュポテト',
+    spokenName: 'a hash brown',
+    emoji: '🥔',
+    swatch: '#D89634',
+    accentSwatch: '#F2CA78',
+    colorHex: 0xd89634,
+  },
+  {
+    id: 'corn_soup',
+    label: 'Corn Soup',
+    jaLabel: 'コーンスープ',
+    spokenName: 'corn soup',
+    emoji: '🥣',
+    swatch: '#F7D45E',
+    accentSwatch: '#E8A81E',
+    colorHex: 0xf7d45e,
+  },
+] as const;
+
+export const BURGER_DRINKS: readonly BurgerOptionDef<BurgerDrinkId>[] = [
+  {
+    id: 'cola',
+    label: 'Cola',
+    jaLabel: 'コーラ',
+    spokenName: 'cola',
+    emoji: '🥤',
+    swatch: '#3B1A0D',
+    accentSwatch: '#D12626',
+    colorHex: 0x3b1a0d,
+  },
+  {
+    id: 'ginger_ale',
+    label: 'Ginger Ale',
+    jaLabel: 'ジンジャーエール',
+    spokenName: 'ginger ale',
+    emoji: '🥂',
+    swatch: '#E8B84B',
+    accentSwatch: '#FFF3C4',
+    colorHex: 0xe8b84b,
+  },
+  {
+    id: 'melon_soda',
+    label: 'Melon Soda',
+    jaLabel: 'メロンソーダ',
+    spokenName: 'melon soda',
+    emoji: '🍈',
+    swatch: '#2ED159',
+    accentSwatch: '#A7F5BA',
+    colorHex: 0x2ed159,
+  },
+  {
+    id: 'ramune',
+    label: 'Ramune',
+    jaLabel: 'ラムネ',
+    spokenName: 'ramune',
+    emoji: '🫧',
+    swatch: '#7AD7F2',
+    accentSwatch: '#2B8FC2',
+    colorHex: 0x7ad7f2,
+  },
+  {
+    id: 'orange_juice',
+    label: 'Orange Juice',
+    jaLabel: 'オレンジジュース',
+    spokenName: 'orange juice',
+    emoji: '🍊',
+    swatch: '#F78A1E',
+    accentSwatch: '#FFD068',
+    colorHex: 0xf78a1e,
+  },
+  {
+    id: 'iced_tea',
+    label: 'Iced Tea',
+    jaLabel: 'アイスティー',
+    spokenName: 'iced tea',
+    emoji: '🧋',
+    swatch: '#A8521E',
+    accentSwatch: '#F2C66D',
+    colorHex: 0xa8521e,
+  },
+] as const;
+
+export function getBurgerProteinDef(id: BurgerProteinId): BurgerOptionDef<BurgerProteinId> {
+  return BURGER_PROTEINS.find((p) => p.id === id) || BURGER_PROTEINS[0];
+}
+export function getBurgerExtraDef(id: BurgerExtraId): BurgerOptionDef<BurgerExtraId> | undefined {
+  return BURGER_EXTRAS.find((e) => e.id === id);
+}
+export function getBurgerVeggieDef(
+  id: BurgerVeggieId
+): BurgerOptionDef<BurgerVeggieId> | undefined {
+  return BURGER_VEGGIES.find((v) => v.id === id);
+}
+export function getBurgerSauceDef(id: BurgerSauceId): BurgerOptionDef<BurgerSauceId> | undefined {
+  return BURGER_SAUCES.find((s) => s.id === id);
+}
+export function getBurgerSideDef(id: BurgerSideId): BurgerOptionDef<BurgerSideId> | undefined {
+  return BURGER_SIDES.find((s) => s.id === id);
+}
+export function getBurgerDrinkDef(id: BurgerDrinkId): BurgerOptionDef<BurgerDrinkId> | undefined {
+  return BURGER_DRINKS.find((d) => d.id === id);
+}
+
+export function normalizeBurgerConfig(cfg?: Partial<BurgerConfig> | null): BurgerConfig {
+  const protein: BurgerProteinId =
+    cfg?.protein && BURGER_PROTEINS.some((p) => p.id === cfg.protein) ? cfg.protein : 'beef';
+  const rawCount = cfg?.pattyCount ?? 1;
+  const pattyCount = (rawCount === 2 ? 2 : rawCount === 3 ? 3 : 1) as 1 | 2 | 3;
+  const extras = Array.isArray(cfg?.extras)
+    ? cfg.extras.filter((e): e is BurgerExtraId => BURGER_EXTRAS.some((d) => d.id === e))
+    : [];
+  const veggies = Array.isArray(cfg?.veggies)
+    ? cfg.veggies.filter((v): v is BurgerVeggieId => BURGER_VEGGIES.some((d) => d.id === v))
+    : [];
+  const sauces = Array.isArray(cfg?.sauces)
+    ? cfg.sauces
+        .filter((s): s is BurgerSauceId => BURGER_SAUCES.some((d) => d.id === s))
+        .slice(0, MAX_BURGER_SAUCES)
+    : [];
+  const side =
+    cfg?.side && BURGER_SIDES.some((s) => s.id === cfg.side) ? cfg.side : null;
+  const drink =
+    cfg?.drink && BURGER_DRINKS.some((d) => d.id === cfg.drink) ? cfg.drink : null;
+
+  return { protein, pattyCount, extras, veggies, sauces, side, drink };
+}
+
+export function formatBurgerHeadline(cfg: BurgerConfig): string {
+  const sizeWord = cfg.pattyCount === 3 ? 'triple ' : cfg.pattyCount === 2 ? 'double ' : '';
+  const proteinDef = getBurgerProteinDef(cfg.protein);
+  const hasCheese = cfg.extras.includes('cheese');
+  const hasTeriyaki = cfg.sauces.includes('teriyaki');
+  if (hasTeriyaki && (cfg.protein === 'beef' || cfg.protein === 'chicken')) {
+    return `a ${sizeWord}teriyaki ${proteinDef.spokenName} burger`;
+  }
+  if (hasCheese && cfg.protein === 'beef') {
+    return `a ${sizeWord}cheeseburger`;
+  }
+  return `a ${sizeWord}${proteinDef.spokenName} burger`;
+}
+
+export function generateDemoBurgerConfig(seat: number): BurgerConfig {
+  const proteins: BurgerProteinId[] = ['beef', 'chicken', 'fish', 'veggie'];
+  const protein = proteins[seat % proteins.length];
+  const pattyCount = (seat % 5 === 0 ? 3 : seat % 2 === 0 ? 2 : 1) as 1 | 2 | 3;
+  const extras: BurgerExtraId[] = [];
+  if (seat % 2 === 0 || seat % 3 === 0) extras.push('cheese');
+  if (seat % 3 === 1 && protein !== 'veggie' && protein !== 'fish') extras.push('bacon');
+  if (seat % 4 === 0) extras.push('egg');
+
+  const vegPool: BurgerVeggieId[] = ['lettuce', 'tomato', 'onion', 'pickles', 'avocado', 'jalapeno'];
+  const veggies: BurgerVeggieId[] = [vegPool[seat % vegPool.length]];
+  const v2 = vegPool[(seat + 1) % vegPool.length];
+  if (!veggies.includes(v2)) veggies.push(v2);
+  if (seat % 3 === 0) {
+    const v3 = vegPool[(seat + 3) % vegPool.length];
+    if (!veggies.includes(v3)) veggies.push(v3);
+  }
+
+  const saucePool: BurgerSauceId[] = ['ketchup', 'mustard', 'mayo', 'teriyaki', 'bbq'];
+  const sauces: BurgerSauceId[] = [saucePool[seat % saucePool.length]];
+  if (seat % 2 === 0) {
+    const s2 = saucePool[(seat + 2) % saucePool.length];
+    if (!sauces.includes(s2)) sauces.push(s2);
+  }
+
+  const sides: Array<BurgerSideId | null> = [
+    'fries',
+    'onion_rings',
+    'nuggets',
+    'salad',
+    'hash_brown',
+    'corn_soup',
+    null,
+  ];
+  const drinks: Array<BurgerDrinkId | null> = [
+    'cola',
+    'melon_soda',
+    'ramune',
+    'orange_juice',
+    'ginger_ale',
+    'iced_tea',
+    null,
+  ];
+
+  return {
+    protein,
+    pattyCount,
+    extras,
+    veggies,
+    sauces,
+    side: sides[seat % sides.length],
+    drink: drinks[(seat * 2) % drinks.length],
+  };
 }
 
 export type IceCreamFlavorId =
@@ -507,6 +999,15 @@ export const DISH_BASE_INFO: Record<
     requirementHint: 'Choose 1 to 20 toppings (multiples allowed!)',
     jaRequirementHint: 'トッピングを 1〜20こ えらぼう（おなじ具材もOK！）',
   },
+  burger: {
+    title: 'Original Burger Meal',
+    jaTitle: 'オリジナル・バーガーセット',
+    baseLabel: 'Toasted sesame bun + custom patty',
+    jaBaseLabel: 'ごまバンズ＋えらべるパティ',
+    baseItems: ['Toasted sesame bun'],
+    requirementHint: 'Choose your patty, toppings, and optional side & drink!',
+    jaRequirementHint: 'パティ・トッピング・サイドとドリンクをえらぼう！',
+  },
 };
 
 /**
@@ -640,6 +1141,16 @@ export function validateOrder(
   dish: DishType,
   selected: readonly ToppingId[]
 ): OrderValidationResult {
+  if (dish === 'burger') {
+    return {
+      valid: true,
+      reason: null,
+      jaReason: null,
+      requiredCount: 1,
+      maxRequiredCount: 12,
+      hasOptionalExtra: false,
+    };
+  }
   const maxAllowed = getMaxToppingsForDish(dish);
   const catalog = getCatalogForDish(dish);
   const catalogMap = new Map(catalog.map((item) => [item.id, item]));
@@ -758,14 +1269,68 @@ export function formatSpokenIceCreamList(
   });
 }
 
+export function buildBurgerSpokenOrderPhrase(cfg?: BurgerConfig | null): {
+  sentencePhrase: string;
+  highlightWords: string[];
+} {
+  const norm = normalizeBurgerConfig(cfg);
+  const headline = formatBurgerHeadline(norm);
+  const hasTeriyakiInTitle =
+    norm.sauces.includes('teriyaki') && (norm.protein === 'beef' || norm.protein === 'chicken');
+  const hasCheeseInTitle = norm.extras.includes('cheese') && norm.protein === 'beef';
+
+  const insideItems: string[] = [];
+  for (const ex of norm.extras) {
+    if (ex === 'cheese' && hasCheeseInTitle) continue;
+    const def = getBurgerExtraDef(ex);
+    if (def) insideItems.push(def.spokenName);
+  }
+  for (const v of norm.veggies) {
+    const def = getBurgerVeggieDef(v);
+    if (def) insideItems.push(def.spokenName);
+  }
+  for (const s of norm.sauces) {
+    if (s === 'teriyaki' && hasTeriyakiInTitle) continue;
+    const def = getBurgerSauceDef(s);
+    if (def) insideItems.push(def.spokenName);
+  }
+
+  const burgerPhrase =
+    insideItems.length > 0 ? `${headline} with ${formatEnglishList(insideItems)}` : headline;
+
+  const comboParts: string[] = [burgerPhrase];
+  const highlights: string[] = [headline, ...insideItems];
+
+  if (norm.side) {
+    const sideDef = getBurgerSideDef(norm.side);
+    if (sideDef) {
+      comboParts.push(sideDef.spokenName);
+      highlights.push(sideDef.spokenName);
+    }
+  }
+  if (norm.drink) {
+    const drinkDef = getBurgerDrinkDef(norm.drink);
+    if (drinkDef) {
+      comboParts.push(drinkDef.spokenName);
+      highlights.push(drinkDef.spokenName);
+    }
+  }
+
+  return {
+    sentencePhrase: formatEnglishList(comboParts),
+    highlightWords: highlights,
+  };
+}
+
 /**
- * Generates a Solo Intro English classroom presentation script modeled on Let's Try! 2 Unit 7.
+ * Generates a Solo Intro English classroom presentation script modeled on Let's Try! 2 Unit 7 / Here We Go! 5.
  */
 export function buildPresentationScript(
   dish: DishType,
   selected: readonly ToppingId[],
   studentName?: string,
-  iceCreamFlavors?: readonly IceCreamFlavorId[]
+  iceCreamFlavors?: readonly IceCreamFlavorId[],
+  burgerConfig?: BurgerConfig | null
 ): string {
   const names = buildSpokenGroupedList(dish, selected);
   const trimmedName = studentName?.trim();
@@ -777,18 +1342,24 @@ export function buildPresentationScript(
     return `${greeting}Here is my original parfait! I want ${formatEnglishList(allItems)}, please. I like my parfait!`;
   }
 
+  if (dish === 'burger') {
+    const { sentencePhrase } = buildBurgerSpokenOrderPhrase(burgerConfig);
+    return `${greeting}Here is my original burger meal! I want ${sentencePhrase}, please. I like my burger!`;
+  }
+
   const pizzaList = formatEnglishList(names);
   return `${greeting}This is my original pizza! It has tomato sauce and mozzarella cheese, and I want ${pizzaList}, please. I like my pizza!`;
 }
 
 /**
- * Breaks the Solo Intro script into clean scannable presentation lines for Grade 4 iPads.
+ * Breaks the Solo Intro script into clean scannable presentation lines for Grade 4-5 iPads.
  */
 export function buildIntroScriptLines(
   dish: DishType,
   selected: readonly ToppingId[],
   studentName?: string,
-  iceCreamFlavors?: readonly IceCreamFlavorId[]
+  iceCreamFlavors?: readonly IceCreamFlavorId[],
+  burgerConfig?: BurgerConfig | null
 ): ScriptSegment[] {
   const names = buildSpokenGroupedList(dish, selected);
   const trimmedName = studentName?.trim();
@@ -820,6 +1391,31 @@ export function buildIntroScriptLines(
     ];
   }
 
+  if (dish === 'burger') {
+    const { sentencePhrase, highlightWords } = buildBurgerSpokenOrderPhrase(burgerConfig);
+    return [
+      {
+        speaker: 'STUDENT',
+        speakerLabelEn: 'Greeting',
+        speakerLabelJa: 'あいさつ',
+        text: `${greeting} Here is my original burger meal!`,
+      },
+      {
+        speaker: 'STUDENT',
+        speakerLabelEn: 'My Order',
+        speakerLabelJa: 'ちゅうもん',
+        text: `I want ${sentencePhrase}, please.`,
+        highlightWords,
+      },
+      {
+        speaker: 'STUDENT',
+        speakerLabelEn: 'Closing',
+        speakerLabelJa: 'しめくくり',
+        text: 'I like my burger! Thank you!',
+      },
+    ];
+  }
+
   return [
     {
       speaker: 'STUDENT',
@@ -844,15 +1440,49 @@ export function buildIntroScriptLines(
 }
 
 /**
- * Generates Let's Try! 2 Unit 7 Shopkeeper Q&A dialogue lines.
+ * Generates Let's Try! 2 Unit 7 / Here We Go! 5 Shopkeeper Q&A dialogue lines.
  */
 export function buildQaScriptLines(
   dish: DishType,
   selected: readonly ToppingId[],
-  iceCreamFlavors?: readonly IceCreamFlavorId[]
+  iceCreamFlavors?: readonly IceCreamFlavorId[],
+  burgerConfig?: BurgerConfig | null
 ): ScriptSegment[] {
   const names = buildSpokenGroupedList(dish, selected);
-  const dishWord = dish === 'parfait' ? 'parfait' : 'pizza';
+  const dishWord =
+    dish === 'parfait' ? 'parfait' : dish === 'burger' ? 'burger meal' : 'pizza';
+
+  if (dish === 'burger') {
+    const { sentencePhrase, highlightWords } = buildBurgerSpokenOrderPhrase(burgerConfig);
+    return [
+      {
+        speaker: 'CLASS',
+        speakerLabelEn: 'Teacher / Class',
+        speakerLabelJa: '先生・みんな',
+        text: 'What would you like?',
+      },
+      {
+        speaker: 'STUDENT',
+        speakerLabelEn: 'You',
+        speakerLabelJa: 'あなた',
+        text: `I'd like ${sentencePhrase}, please!`,
+        highlightWords,
+      },
+      {
+        speaker: 'CLASS',
+        speakerLabelEn: 'Teacher / Class',
+        speakerLabelJa: '先生・みんな',
+        text: `Here you are! One original ${dishWord}!`,
+      },
+      {
+        speaker: 'STUDENT',
+        speakerLabelEn: 'You',
+        speakerLabelJa: 'あなた',
+        text: 'Thank you!',
+      },
+    ];
+  }
+
   const iceCreamPhrases = dish === 'parfait' ? formatSpokenIceCreamList(iceCreamFlavors) : [];
   const itemPhrase =
     dish === 'parfait'

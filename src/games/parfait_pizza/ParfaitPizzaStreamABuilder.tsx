@@ -6,6 +6,7 @@ import {
   Dices,
   Edit3,
   Eye,
+  Layers,
   Minus,
   Pause,
   Play,
@@ -19,6 +20,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import { soundEffects } from '@/services/soundEffects';
 import {
+  DEFAULT_BURGER_CONFIG,
   DISH_BASE_INFO,
   MAX_PARFAIT_SCOOPS,
   PARFAIT_FRUITS,
@@ -35,6 +37,7 @@ import {
   removeOneTopping,
   validateIceCreamScoops,
   validateOrder,
+  type BurgerConfig,
   type DishType,
   type IceCreamFlavorDefinition,
   type IceCreamFlavorId,
@@ -47,6 +50,10 @@ import {
   type PizzaDropMode,
   type StageState,
 } from './scene/CulinaryStage';
+import {
+  BurgerBuilderControls,
+  type BurgerBuilderStep,
+} from './BurgerBuilderControls';
 
 interface ParfaitPizzaStreamABuilderProps {
   dish: DishType;
@@ -70,6 +77,11 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
   const [parfaitStep, setParfaitStep] = useState<'ice_cream' | 'fruits'>('ice_cream');
   const [parfaitToppings, setParfaitToppings] = useState<ToppingId[]>([]);
   const [pizzaToppings, setPizzaToppings] = useState<ToppingId[]>([]);
+  const [burgerConfig, setBurgerConfig] = useState<BurgerConfig>(() => ({
+    ...DEFAULT_BURGER_CONFIG,
+  }));
+  const [burgerStep, setBurgerStep] = useState<BurgerBuilderStep>('protein');
+  const [burgerExploded, setBurgerExploded] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isRotating, setIsRotating] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('hero');
@@ -78,7 +90,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
   const [cheeseOpacityPct, setCheeseOpacityPct] = useState<number>(100);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Reset submitted state cleanly if teacher switches Parlor <-> Pizzeria
+  // Reset submitted state cleanly if teacher switches Parlor <-> Pizzeria <-> Diner
   const prevDishRef = useRef<DishType>(dish);
   useEffect(() => {
     if (prevDishRef.current !== dish) {
@@ -88,6 +100,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       setValidationError(null);
       setIsTossCoolingDown(false);
       setCheeseOpacityPct(100);
+      setBurgerExploded(false);
       if (dish === 'parfait' && parfaitScoops.length === 0) {
         setParfaitStep('ice_cream');
       }
@@ -117,6 +130,10 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       dish,
       selectedToppings,
       selectedIceCream: dish === 'parfait' ? parfaitScoops : undefined,
+      burgerConfig: dish === 'burger' ? burgerConfig : undefined,
+      burgerShowTopBun: dish === 'burger' ? burgerStep === 'combo' || isSubmitted : undefined,
+      burgerShowTray: dish === 'burger' ? burgerStep === 'combo' || isSubmitted : undefined,
+      burgerExploded: isSubmitted && dish === 'burger' && burgerExploded,
       isRotating,
       cameraPreset,
       hoverDish: null,
@@ -128,6 +145,9 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       dish,
       selectedToppings,
       parfaitScoops,
+      burgerConfig,
+      burgerStep,
+      burgerExploded,
       isRotating,
       cameraPreset,
       pizzaDropMode,
@@ -135,7 +155,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     ]
   );
 
-  // Mount clean Builder stage while customizing, and full Gourmet Hero stage (Parlor Counter / Brick-Oven Kitchen) when submitted!
+  // Mount clean Builder stage while customizing, and full Gourmet Hero stage (Parlor Counter / Brick-Oven Kitchen / Retro Diner) when submitted!
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<CulinaryStage | null>(null);
 
@@ -152,6 +172,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       onPizzaJostled: isSubmitted ? undefined : () => soundEffects.playPopcornPop(),
       onPizzaTossStateChange: isSubmitted ? undefined : (cooling) => setIsTossCoolingDown(cooling),
       onParfaitJiggled: isSubmitted ? undefined : () => soundEffects.playPopcornPop(),
+      onBurgerSquished: isSubmitted ? undefined : () => soundEffects.playPopcornPop(),
     });
     stageRef.current = stage;
 
@@ -312,10 +333,18 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       } else {
         setParfaitToppings([]);
       }
+    } else if (dish === 'burger') {
+      if (burgerStep === 'protein') {
+        setBurgerConfig((c) => ({ ...c, protein: 'beef', pattyCount: 1, extras: [] }));
+      } else if (burgerStep === 'veggies_sauce') {
+        setBurgerConfig((c) => ({ ...c, veggies: [], sauces: [] }));
+      } else {
+        setBurgerConfig((c) => ({ ...c, side: null, drink: null }));
+      }
     } else {
       setPizzaToppings([]);
     }
-  }, [dish, parfaitStep, cancelDeluxeCascade]);
+  }, [dish, parfaitStep, burgerStep, cancelDeluxeCascade]);
 
   const handleSubmit = useCallback(() => {
     if (dish === 'parfait') {
@@ -343,6 +372,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
     setCameraPreset('hero');
     setIsRotating(true);
     setCheeseOpacityPct(100);
+    setBurgerExploded(false);
     setIsSubmitted(true);
     soundEffects.playFanfare();
   }, [dish, parfaitScoops, selectedToppings, maxToppings, isJa, cancelDeluxeCascade]);
@@ -360,20 +390,31 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
       setParfaitScoops([]);
       setParfaitToppings([]);
       setParfaitStep('ice_cream');
+    } else if (dish === 'burger') {
+      setBurgerConfig({ ...DEFAULT_BURGER_CONFIG });
+      setBurgerStep('protein');
     } else {
       setPizzaToppings([]);
     }
     setValidationError(null);
     setCameraPreset('hero');
     setCheeseOpacityPct(100);
+    setBurgerExploded(false);
     setIsSubmitted(false);
   }, [dish, cancelDeluxeCascade]);
 
   const accentBg =
     dish === 'parfait'
       ? 'bg-rose-600 hover:bg-rose-500'
+      : dish === 'burger'
+      ? 'bg-red-600 hover:bg-red-500'
       : 'bg-emerald-600 hover:bg-emerald-500';
-  const accentBorder = dish === 'parfait' ? 'border-rose-500' : 'border-emerald-500';
+  const accentBorder =
+    dish === 'parfait'
+      ? 'border-rose-500'
+      : dish === 'burger'
+      ? 'border-red-500'
+      : 'border-emerald-500';
 
   const renderToppingTile = (item: ToppingDefinition) => {
     const count = toppingCounts[item.id] || 0;
@@ -552,6 +593,18 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                     : isJa
                     ? 'ステップ 2 / 2 · フルーツをえらぶ'
                     : 'STEP 2 / 2 · CHOOSE FRUITS'
+                  : dish === 'burger'
+                  ? burgerStep === 'protein'
+                    ? isJa
+                      ? 'ステップ 1 / 3 · パティ＆トッピング'
+                      : 'STEP 1 / 3 · PROTEIN & EXTRAS'
+                    : burgerStep === 'veggies_sauce'
+                    ? isJa
+                      ? 'ステップ 2 / 3 · やさい＆ソース'
+                      : 'STEP 2 / 3 · VEGGIES & SAUCE'
+                    : isJa
+                    ? 'ステップ 3 / 3 · サイド＆ドリンク（自由）'
+                    : 'STEP 3 / 3 · SIDE & DRINK (OPTIONAL)'
                   : isJa
                   ? 'テレビ操作モード (STREAM A)'
                   : 'FRONT TV BUILDER (STREAM A)'}
@@ -561,32 +614,46 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                   ? isJa
                     ? 'アイスを1〜3こ選ぼう'
                     : 'Pick Ice Cream Scoops'
+                  : dish === 'burger'
+                  ? burgerStep === 'protein'
+                    ? isJa
+                      ? 'パティ＆トッピングを選ぼう'
+                      : 'Pick Patty & Extras'
+                    : burgerStep === 'veggies_sauce'
+                    ? isJa
+                      ? 'やさい＆ソースを選ぼう'
+                      : 'Add Veggies & Sauce'
+                    : isJa
+                    ? 'サイド＆ドリンク（自由）'
+                    : 'Add Side & Drink'
                   : isJa
                   ? DISH_BASE_INFO[dish].jaTitle
                   : DISH_BASE_INFO[dish].title}
               </h2>
-              <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black tabular-nums ${
-                    (isParfaitIceCreamStep ? isAtMaxScoops : isAtMax)
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  {isParfaitIceCreamStep
-                    ? `${parfaitScoops.length} / ${MAX_PARFAIT_SCOOPS}${isAtMaxScoops ? ' MAX' : ''}`
-                    : `${selectedToppings.length} / ${maxToppings}${isAtMax ? ' MAX' : ''}`}
-                </span>
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                  {isParfaitIceCreamStep
-                    ? isJa
-                      ? 'タップで＋1（同じ味OK）'
-                      : 'Tap to drop (+1, multiples OK)'
-                    : isJa
-                    ? 'タップで＋1（同じ具材OK）'
-                    : 'Tap to add (+1, multiples OK)'}
-                </span>
-              </div>
+              {dish !== 'burger' && (
+                <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-black tabular-nums ${
+                      (isParfaitIceCreamStep ? isAtMaxScoops : isAtMax)
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {isParfaitIceCreamStep
+                      ? `${parfaitScoops.length} / ${MAX_PARFAIT_SCOOPS}${isAtMaxScoops ? ' MAX' : ''}`
+                      : `${selectedToppings.length} / ${maxToppings}${isAtMax ? ' MAX' : ''}`}
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                    {isParfaitIceCreamStep
+                      ? isJa
+                        ? 'タップで＋1（同じ味OK）'
+                        : 'Tap to drop (+1, multiples OK)'
+                      : isJa
+                      ? 'タップで＋1（同じ具材OK）'
+                      : 'Tap to add (+1, multiples OK)'}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {dish === 'parfait' && !isParfaitIceCreamStep && (
@@ -602,6 +669,28 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 >
                   <ArrowLeft size={13} />
                   <span>{isJa ? 'アイス' : 'Scoops'}</span>
+                </button>
+              )}
+              {dish === 'burger' && burgerStep !== 'protein' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEffects.playTick();
+                    setValidationError(null);
+                    setBurgerStep(burgerStep === 'combo' ? 'veggies_sauce' : 'protein');
+                  }}
+                  className="h-9 px-2.5 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-200 text-xs font-black flex items-center gap-1 shrink-0 whitespace-nowrap"
+                >
+                  <ArrowLeft size={13} />
+                  <span>
+                    {burgerStep === 'combo'
+                      ? isJa
+                        ? 'やさい'
+                        : 'Toppings'
+                      : isJa
+                      ? 'パティ'
+                      : 'Patty'}
+                  </span>
                 </button>
               )}
               {dish === 'pizza' && (
@@ -621,7 +710,13 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
               )}
               <button
                 type="button"
-                disabled={isParfaitIceCreamStep ? parfaitScoops.length === 0 : selectedToppings.length === 0}
+                disabled={
+                  dish === 'burger'
+                    ? false
+                    : isParfaitIceCreamStep
+                    ? parfaitScoops.length === 0
+                    : selectedToppings.length === 0
+                }
                 onClick={handleClear}
                 className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1 shrink-0"
               >
@@ -631,21 +726,30 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
             </div>
           </div>
 
-          {/* Ingredient Buttons Grid (Step 1: 10 Ice Cream Flavors | Step 2: 9 Fruits / 10 Pizza Toppings) */}
+          {/* Ingredient Buttons Grid (Parfait / Pizza / 3-Step Burger Builder) */}
           <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
-            <div className="grid grid-cols-2 gap-1.5">
-              {isParfaitIceCreamStep
-                ? PARFAIT_ICE_CREAM_FLAVORS.map((flavor) => renderIceCreamTile(flavor))
-                : dish === 'parfait'
-                ? PARFAIT_FRUITS.map((f) => renderToppingTile(f))
-                : [
-                    ...PIZZA_VEGETABLES.map((v) => renderToppingTile(v)),
-                    ...PIZZA_EXTRAS.map((e) => renderToppingTile(e)),
-                  ]}
-            </div>
+            {dish === 'burger' ? (
+              <BurgerBuilderControls
+                step={burgerStep}
+                config={burgerConfig}
+                isJa={isJa}
+                onChange={setBurgerConfig}
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-1.5">
+                {isParfaitIceCreamStep
+                  ? PARFAIT_ICE_CREAM_FLAVORS.map((flavor) => renderIceCreamTile(flavor))
+                  : dish === 'parfait'
+                  ? PARFAIT_FRUITS.map((f) => renderToppingTile(f))
+                  : [
+                      ...PIZZA_VEGETABLES.map((v) => renderToppingTile(v)),
+                      ...PIZZA_EXTRAS.map((e) => renderToppingTile(e)),
+                    ]}
+              </div>
+            )}
           </div>
 
-          {/* Primary CTA (Confirm Ice Cream -> Toppings OR Submit Order!) + Compact Camera Controls */}
+          {/* Primary CTA (Step Next OR Submit Order!) + Compact Camera Controls */}
           <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2">
             {validationError && (
               <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 px-3 py-2 text-xs font-black text-rose-700 dark:text-rose-200">
@@ -660,6 +764,30 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 ${accentBg}`}
               >
                 <span>{isJa ? 'つぎへ：フルーツを選ぶ' : 'Next: Fruit Toppings'}</span>
+                <ArrowRight size={20} />
+              </button>
+            ) : dish === 'burger' && burgerStep === 'protein' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playChime();
+                  setBurgerStep('veggies_sauce');
+                }}
+                className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 ${accentBg}`}
+              >
+                <span>{isJa ? 'つぎへ：やさい＆ソース' : 'Next: Veggies & Sauce'}</span>
+                <ArrowRight size={20} />
+              </button>
+            ) : dish === 'burger' && burgerStep === 'veggies_sauce' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playChime();
+                  setBurgerStep('combo');
+                }}
+                className={`h-13 w-full rounded-2xl text-white font-black text-base sm:text-lg shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 ${accentBg}`}
+              >
+                <span>{isJa ? 'つぎへ：サイド＆ドリンク' : 'Next: Side & Drink'}</span>
                 <ArrowRight size={20} />
               </button>
             ) : (
@@ -707,6 +835,22 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                 </span>
               </button>
             </div>
+
+            {dish === 'burger' && burgerStep !== 'combo' && (
+              <button
+                type="button"
+                onClick={() => stageRef.current?.squishBurger()}
+                className="h-9 w-full rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-900 dark:text-amber-200 font-black text-xs flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
+                title={
+                  isJa
+                    ? 'バーガーをギュッと弾ませる！（バーガーをタップしてもOK）'
+                    : 'Give the burger stack a bouncy squish! (Or tap the burger)'
+                }
+              >
+                <span>🍔</span>
+                <span>{isJa ? 'ギュッと！' : 'Squish!'}</span>
+              </button>
+            )}
 
             {dish === 'parfait' && !isParfaitIceCreamStep && (
               <div className="grid grid-cols-2 gap-2">
@@ -814,7 +958,8 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
                       : 'Choose 1 to 3 scoops (multiples allowed!)'}
                   </p>
                 )
-              : !validation.valid && (
+              : dish !== 'burger' &&
+                !validation.valid && (
                   <p className="text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
                     {isJa
                       ? DISH_BASE_INFO[dish].jaRequirementHint
@@ -838,7 +983,7 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
               className="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-sm"
             >
               <Edit3 size={15} />
-              <span>{isJa ? 'トッピングを変える' : 'Edit Toppings'}</span>
+              <span>{isJa ? 'トッピングを変える' : 'Edit Order'}</span>
             </button>
             <button
               type="button"
@@ -894,6 +1039,28 @@ export const ParfaitPizzaStreamABuilder: React.FC<ParfaitPizzaStreamABuilderProp
               >
                 <span aria-hidden="true">🧀</span>
                 <span className="min-w-[34px] text-center">{cheeseOpacityPct}%</span>
+              </button>
+            )}
+            {dish === 'burger' && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playTick();
+                  setBurgerExploded((e) => !e);
+                }}
+                className={`h-10 px-3 rounded-xl font-black text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  burgerExploded
+                    ? 'bg-amber-400 text-slate-950 border border-amber-300 shadow-md'
+                    : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-400/40'
+                }`}
+                title={
+                  isJa
+                    ? 'バーガーの具材を上下に開いて中を見る！'
+                    : 'Expand burger layers vertically to inspect inside!'
+                }
+              >
+                <Layers size={14} />
+                <span>{isJa ? (burgerExploded ? 'とじる' : '中を見る') : burgerExploded ? 'Stacked' : 'Exploded View'}</span>
               </button>
             )}
             <button

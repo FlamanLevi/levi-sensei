@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getHorizontalSidingTexture,
   addWrapAroundWindows,
@@ -97,51 +98,34 @@ let cachedSalePlacardTex: THREE.CanvasTexture | null = null;
 function createBookstoreSignTexture(pal: BookstorePalette): THREE.CanvasTexture {
   const existing = cachedBookstoreSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = pal.signBg;
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = pal.signBorder;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const bx = 64;
-  const by = 64;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(bx - 32, by - 24);
-  ctx.quadraticCurveTo(bx - 16, by - 28, bx - 2, by - 22);
-  ctx.lineTo(bx - 2, by + 24);
-  ctx.quadraticCurveTo(bx - 16, by + 18, bx - 32, by + 22);
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(bx + 32, by - 24);
-  ctx.quadraticCurveTo(bx + 16, by - 28, bx + 2, by - 22);
-  ctx.lineTo(bx + 2, by + 24);
-  ctx.quadraticCurveTo(bx + 16, by + 18, bx + 32, by + 22);
-  ctx.fill();
-
-  ctx.fillStyle = pal.signBorder;
-  ctx.fillRect(bx - 3, by - 22, 6, 46);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 38px sans-serif';
-  ctx.fillStyle = pal.signTitle;
-  ctx.fillText('BOOKSTORE', 120, 48);
-
-  ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('本・書店 (BOOKS & MANGA)', 122, 88);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 2.1,
+    meshH: 0.42,
+    bg: pal.signBg,
+    border: pal.signBorder,
+    title: 'BOOKSTORE',
+    titleColor: pal.signTitle,
+    subtitle: '本・書店 (BOOKS & MANGA)',
+    subtitleColor: '#ffffff',
+    drawEmblem: (ctx, bx, by, r) => {
+      const s = r / 30;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(bx - 30 * s, by - 22 * s);
+      ctx.quadraticCurveTo(bx - 15 * s, by - 26 * s, bx - 2 * s, by - 20 * s);
+      ctx.lineTo(bx - 2 * s, by + 22 * s);
+      ctx.quadraticCurveTo(bx - 15 * s, by + 16 * s, bx - 30 * s, by + 20 * s);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(bx + 30 * s, by - 22 * s);
+      ctx.quadraticCurveTo(bx + 15 * s, by - 26 * s, bx + 2 * s, by - 20 * s);
+      ctx.lineTo(bx + 2 * s, by + 22 * s);
+      ctx.quadraticCurveTo(bx + 15 * s, by + 16 * s, bx + 30 * s, by + 20 * s);
+      ctx.fill();
+      ctx.fillStyle = pal.signBorder;
+      ctx.fillRect(bx - 3 * s, by - 20 * s, 6 * s, 44 * s);
+    },
+  });
   cachedBookstoreSignTexMap.set(pal.id, texture);
   return texture;
 }
@@ -465,7 +449,7 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   const awningW = 3.4;
   const awningD = 1.1;
   const awningGroup = new THREE.Group();
-  awningGroup.position.set(-0.35, 2.5, bD / 2 + 0.05);
+  awningGroup.position.set(-0.35, 2.26, bD / 2 + 0.05);
 
   const awningGeo = new THREE.BoxGeometry(awningW, 0.08, awningD);
   const awningMesh = new THREE.Mesh(awningGeo, awningMat);

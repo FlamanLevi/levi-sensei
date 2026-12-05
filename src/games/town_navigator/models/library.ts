@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getConcretePanelTexture,
   buildPerimeterRailing,
@@ -14,42 +15,26 @@ let cachedBookReturnTex: THREE.CanvasTexture | null = null;
  */
 function createLibrarySignTexture(): THREE.CanvasTexture {
   if (cachedLibrarySignTex) return cachedLibrarySignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#065f46';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(cx - 24, cy + 8, 48, 12);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(cx - 22, cy - 6, 44, 12);
-  ctx.fillStyle = '#f43f5e';
-  ctx.fillRect(cx - 20, cy - 20, 40, 12);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('LIBRARY', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#a7f3d0';
-  ctx.fillText('市立図書館 (PUBLIC LIBRARY)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedLibrarySignTex = texture;
-  return texture;
+  cachedLibrarySignTex = createStandardSignTexture({
+    meshW: 4.8,
+    meshH: 0.85,
+    bg: '#065f46',
+    border: '#facc15',
+    title: 'LIBRARY',
+    titleColor: '#ffffff',
+    subtitle: '市立図書館 (PUBLIC LIBRARY)',
+    subtitleColor: '#a7f3d0',
+    drawEmblem: (ctx, cx, cy, r) => {
+      const h = Math.round(r * 0.42);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(cx - r * 0.88, cy + r * 0.25, r * 1.76, h);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(cx - r * 0.8, cy - r * 0.22, r * 1.6, h);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(cx - r * 0.72, cy - r * 0.7, r * 1.44, h);
+    },
+  });
+  return cachedLibrarySignTex;
 }
 
 /**

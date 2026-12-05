@@ -798,14 +798,15 @@ export function createPerimeterRailwayController(
     metalness: 0.28,
   });
   const R = CAR_ATLAS_RECTS;
-  const leadCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.frontCab, R.gangway]);
+  const leadCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.frontCab, R.gangway], { rakeFront: true });
   const midCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.gangway]);
-  const tailCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.rearCab]);
+  const tailCarGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.rearCab], { rakeRear: true });
 
   const roofDetailGeo = makeRoofDetailGeometry();
   const roofDetailMat = new THREE.MeshStandardMaterial({ color: 0xc4cad3, roughness: 0.55, metalness: 0.3 });
   const underframeGeo = makeUnderframeGeometry(lowPower ? 7 : 12);
   const underframeMat = new THREE.MeshStandardMaterial({ color: 0x27303b, roughness: 0.75, metalness: 0.35 });
+  const cabHardwareGeo = makeCabHardwareGeometry();
   const pantographGeo = makePantographGeometry();
   const pantographMat = new THREE.MeshStandardMaterial({ color: 0x3f4855, roughness: 0.5, metalness: 0.55 });
   const bellowsGeo = new THREE.BoxGeometry(1.7, 1.85, 0.52);
@@ -825,6 +826,7 @@ export function createPerimeterRailwayController(
   const instTailCars = makeInst(tailCarGeo, carBodyMat, trains.length, 'TrainTailCars');
   const instRoofDetails = makeInst(roofDetailGeo, roofDetailMat, totalCars, 'TrainRoofHVAC');
   const instUnderframes = makeInst(underframeGeo, underframeMat, totalCars, 'TrainBogies');
+  const instCabHardware = makeInst(cabHardwareGeo, underframeMat, trains.length * 2, 'TrainCabHardware');
   const instPantographs = makeInst(pantographGeo, pantographMat, totalMotorCars, 'TrainPantographs');
   const instBellows = makeInst(bellowsGeo, bellowsMat, totalGangways, 'TrainGangways');
 
@@ -887,6 +889,7 @@ export function createPerimeterRailwayController(
     let leadIdx = 0;
     let midIdx = 0;
     let tailIdx = 0;
+    let cabHwIdx = 0;
     let carIdx = 0;
     let pantoIdx = 0;
     let gangIdx = 0;
@@ -919,15 +922,24 @@ export function createPerimeterRailwayController(
         carDummy.scale.set(1, 1, 1);
         carDummy.updateMatrix();
 
-        if (ci === 0) instLeadCars.setMatrixAt(leadIdx++, carDummy.matrix);
-        else if (ci === CARS_PER_TRAIN - 1) instTailCars.setMatrixAt(tailIdx++, carDummy.matrix);
-        else {
+        if (ci === 0) {
+          instLeadCars.setMatrixAt(leadIdx++, carDummy.matrix);
+          instCabHardware.setMatrixAt(cabHwIdx++, carDummy.matrix);
+        } else if (ci === CARS_PER_TRAIN - 1) {
+          instTailCars.setMatrixAt(tailIdx++, carDummy.matrix);
+        } else {
           instMidCars.setMatrixAt(midIdx++, carDummy.matrix);
           instPantographs.setMatrixAt(pantoIdx++, carDummy.matrix);
         }
         instRoofDetails.setMatrixAt(carIdx, carDummy.matrix);
         instUnderframes.setMatrixAt(carIdx, carDummy.matrix);
         carIdx++;
+
+        if (ci === CARS_PER_TRAIN - 1) {
+          carDummy.rotation.set(0, trackScratch.yaw + Math.PI, 0);
+          carDummy.updateMatrix();
+          instCabHardware.setMatrixAt(cabHwIdx++, carDummy.matrix);
+        }
 
         // Rubber gangway bellows bridging car ci -> ci+1 (sampled at the exact spline midpoint)
         if (ci < CARS_PER_TRAIN - 1) {
@@ -951,6 +963,7 @@ export function createPerimeterRailwayController(
     instTailCars.instanceMatrix.needsUpdate = true;
     instRoofDetails.instanceMatrix.needsUpdate = true;
     instUnderframes.instanceMatrix.needsUpdate = true;
+    instCabHardware.instanceMatrix.needsUpdate = true;
     instPantographs.instanceMatrix.needsUpdate = true;
     instBellows.instanceMatrix.needsUpdate = true;
 
@@ -1523,25 +1536,89 @@ function createCommuterCarAtlas(palette: StationPalette): {
   return { map, emissiveMap };
 }
 
-/** Car body box whose 6 faces are UV-remapped into atlas tiles; groups cleared -> 1 draw call per InstancedMesh. */
-function makeCarBodyGeometry(faces: AtlasRect[]): THREE.BoxGeometry {
-  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH);
+/**
+ * Contoured Japanese commuter car body (subdivided BoxGeometry with wide-body side curve,
+ * tapered roof cantrails, lower skirt tuck-in, and aerodynamic raked cab nose on lead/tail ends).
+ * All 6 faces are UV-remapped into the shared car atlas; groups cleared -> 1 draw call per InstancedMesh.
+ */
+function makeCarBodyGeometry(
+  faces: AtlasRect[],
+  options?: { rakeFront?: boolean; rakeRear?: boolean }
+): THREE.BoxGeometry {
+  const rakeFront = Boolean(options?.rakeFront);
+  const rakeRear = Boolean(options?.rakeRear);
+  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH, 2, 4, 2);
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-  // BoxGeometry face order: +X, -X, +Y, -Y, +Z (front), -Z (rear); 4 verts per face
-  for (let f = 0; f < 6; f++) {
-    const r = faces[f];
-    const u0 = r.x / CAR_ATLAS_W;
-    const u1 = (r.x + r.w) / CAR_ATLAS_W;
-    const vTop = 1 - r.y / CAR_ATLAS_H;
-    const vBot = 1 - (r.y + r.h) / CAR_ATLAS_H;
-    for (let k = 0; k < 4; k++) {
-      const i = f * 4 + k;
-      uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), vBot + uv.getY(i) * (vTop - vBot));
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const index = geo.getIndex();
+
+  // Remap UVs per face using BoxGeometry's own materialIndex groups (handles any segment count!)
+  if (index) {
+    const remapped = new Uint8Array(pos.count);
+    for (const grp of geo.groups) {
+      const f = grp.materialIndex ?? 0;
+      const r = faces[f];
+      const u0 = r.x / CAR_ATLAS_W;
+      const u1 = (r.x + r.w) / CAR_ATLAS_W;
+      const vTop = 1 - r.y / CAR_ATLAS_H;
+      const vBot = 1 - (r.y + r.h) / CAR_ATLAS_H;
+      for (let k = grp.start; k < grp.start + grp.count; k++) {
+        const vi = index.getX(k);
+        if (remapped[vi]) continue;
+        remapped[vi] = 1;
+        uv.setXY(vi, u0 + uv.getX(vi) * (u1 - u0), vBot + uv.getY(vi) * (vTop - vBot));
+      }
     }
   }
   uv.needsUpdate = true;
+
+  // Sculpt wide-body commuter profile + aerodynamic raked cab nose
+  const halfH = CAR_BODY_HEIGHT * 0.5;
+  const halfL = CAR_LENGTH * 0.5;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    const y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ny = y / halfH; // -1 (bottom) .. +1 (roof)
+
+    // Wide-body commuter cross-section: gentle cantrail taper at top + subtle lower skirt tuck
+    let widthScale = 1.0;
+    if (ny > 0.25) {
+      const u = (ny - 0.25) / 0.75;
+      widthScale -= 0.11 * u * u;
+    } else if (ny < -0.35) {
+      const u = (-0.35 - ny) / 0.65;
+      widthScale -= 0.065 * u * u;
+    }
+    x *= widthScale;
+
+    // Aerodynamic raked cab nose at +Z (lead car) or -Z (tail car)
+    const atFront = rakeFront && z > halfL - 0.05;
+    const atRear = rakeRear && z < -halfL + 0.05;
+    if (atFront || atRear) {
+      const zSign = atFront ? 1 : -1;
+      // Sleek curved nose: subtle forward prow at bumper/waist, raked windshield above waist
+      let dz = 0;
+      if (ny > -0.15) {
+        const u = (ny + 0.15) / 1.15;
+        dz = 0.08 * (1 - u) - 0.28 * u * u;
+      } else {
+        const u = (-0.15 - ny) / 0.85;
+        dz = 0.08 * (1 - 0.5 * u);
+      }
+      // Subtle rounded horizontal nose bevel (center protrudes slightly further than outer pillars)
+      const nx = Math.abs(x) / (CAR_WIDTH * 0.5);
+      dz -= 0.08 * nx * nx;
+      z += zSign * dz;
+      x *= 1 - 0.055 * Math.max(0, ny);
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
   geo.clearGroups();
-  geo.translate(0, CAR_BODY_BOTTOM_Y + CAR_BODY_HEIGHT * 0.5, 0);
+  geo.translate(0, CAR_BODY_BOTTOM_Y + halfH, 0);
+  geo.computeVertexNormals();
   return geo;
 }
 
@@ -1588,19 +1665,51 @@ function strutYZ(y0: number, z0: number, y1: number, z1: number, x: number, thic
   return placePart(geo, x, (y0 + y1) * 0.5, (z0 + z1) * 0.5, -Math.atan2(dy, dz), 0, 0);
 }
 
-/** Rounded roof cap + contoured roof-top HVAC unit (shared by all 16 cars). */
+/** Arched barrel-vault roof shell + contoured roof-top HVAC unit & antennas (shared by all 16 cars). */
 function makeRoofDetailGeometry(): THREE.BufferGeometry {
   const y = CAR_ROOF_Y;
+  // Curved arched roof crown (flattened horizontal cylinder spanning the tapered cantrails)
+  const roofCrown = new THREE.CylinderGeometry(0.96, 0.96, CAR_LENGTH - 0.52, 12, 1, false, -Math.PI * 0.5, Math.PI);
+  roofCrown.rotateX(Math.PI / 2);
+  roofCrown.scale(1.0, 0.16, 1.0);
+  placePart(roofCrown, 0, y - 0.01, 0);
+
+  // Streamlined beveled HVAC housing (main body + sloped front/rear aero cowls)
+  const hvacMain = placePart(new THREE.BoxGeometry(1.26, 0.22, 1.48), 0, y + 0.22, -0.52);
+  const hvacTop = placePart(new THREE.BoxGeometry(1.04, 0.07, 1.28), 0, y + 0.355, -0.52);
+  const hvacCowlF = placePart(new THREE.BoxGeometry(1.16, 0.15, 0.28), 0, y + 0.185, 0.30, 0.38, 0, 0);
+  const hvacCowlR = placePart(new THREE.BoxGeometry(1.16, 0.15, 0.28), 0, y + 0.185, -1.34, -0.38, 0, 0);
+
   return mergeParts([
-    placePart(new THREE.BoxGeometry(CAR_WIDTH - 0.24, 0.09, CAR_LENGTH - 0.08), 0, y + 0.045, 0),
-    placePart(new THREE.BoxGeometry(1.32, 0.24, 1.75), 0, y + 0.21, -0.55),
-    placePart(new THREE.BoxGeometry(1.12, 0.07, 1.55), 0, y + 0.365, -0.55),
-    // Twin condenser fan housings on top of the HVAC pod
-    placePart(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12), 0, y + 0.42, -0.98),
-    placePart(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12), 0, y + 0.42, -0.12),
-    // Roof vents near the car ends
-    placePart(new THREE.BoxGeometry(0.9, 0.08, 0.32), 0, y + 0.13, 1.95),
-    placePart(new THREE.BoxGeometry(0.9, 0.08, 0.32), 0, y + 0.13, -1.95),
+    roofCrown,
+    hvacMain,
+    hvacTop,
+    hvacCowlF,
+    hvacCowlR,
+    // Twin condenser fan shrouds on top of the HVAC pod
+    placePart(new THREE.CylinderGeometry(0.26, 0.28, 0.055, 12), 0, y + 0.41, -0.92),
+    placePart(new THREE.CylinderGeometry(0.26, 0.28, 0.055, 12), 0, y + 0.41, -0.12),
+    // Longitudinal side roof rain gutters
+    placePart(new THREE.BoxGeometry(0.06, 0.06, CAR_LENGTH - 0.55), -0.94, y + 0.04, 0),
+    placePart(new THREE.BoxGeometry(0.06, 0.06, CAR_LENGTH - 0.55), 0.94, y + 0.04, 0),
+    // Roof radio / Wi-Fi fin antenna
+    placePart(new THREE.BoxGeometry(0.06, 0.16, 0.24), 0, y + 0.20, 1.72),
+  ]);
+}
+
+/** 3D Cab front/rear hardware: angled V-skirt (cowcatcher), Shibata coupler & dark roof brow visor. */
+function makeCabHardwareGeometry(): THREE.BufferGeometry {
+  const zFront = CAR_LENGTH * 0.5;
+  return mergeParts([
+    // Angled Japanese commuter snowplow / lower anti-climber skirt (スカート)
+    placePart(new THREE.BoxGeometry(1.02, 0.32, 0.12), -0.44, 0.49, zFront - 0.02, 0, -0.22, 0),
+    placePart(new THREE.BoxGeometry(1.02, 0.32, 0.12), 0.44, 0.49, zFront - 0.02, 0, 0.22, 0),
+    // Protruding automatic Shibata coupler + electrical jumper box
+    placePart(new THREE.BoxGeometry(0.24, 0.16, 0.34), 0, 0.56, zFront + 0.16),
+    placePart(new THREE.BoxGeometry(0.32, 0.14, 0.12), 0, 0.56, zFront + 0.32),
+    placePart(new THREE.BoxGeometry(0.18, 0.09, 0.12), 0, 0.45, zFront + 0.28),
+    // Subtle dark cab roof-brow sun visor right above the raked windshield/LED headsign
+    placePart(new THREE.BoxGeometry(1.78, 0.07, 0.20), 0, CAR_ROOF_Y + 0.02, zFront - 0.24, 0.16, 0, 0),
   ]);
 }
 
@@ -1718,11 +1827,18 @@ export function buildCommuterTrainShowcase(
   const bellowsMat = new THREE.MeshStandardMaterial({ color: 0x1f1f23, roughness: 0.92, metalness: 0.0 });
 
   const R = CAR_ATLAS_RECTS;
-  const leadGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.frontCab, cars === 1 ? R.rearCab : R.gangway]);
+  const leadGeo = makeCarBodyGeometry(
+    [R.side, R.side, R.roof, R.under, R.frontCab, cars === 1 ? R.rearCab : R.gangway],
+    { rakeFront: true, rakeRear: cars === 1 }
+  );
   const midGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.gangway]);
-  const tailGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.rearCab]);
+  const tailGeo = makeCarBodyGeometry(
+    [R.side, R.side, R.roof, R.under, R.gangway, R.rearCab],
+    { rakeRear: true }
+  );
   const roofGeo = makeRoofDetailGeometry();
   const underGeo = makeUnderframeGeometry(12);
+  const cabHwGeo = makeCabHardwareGeometry();
   const pantoGeo = makePantographGeometry();
   const bellowsGeo = new THREE.BoxGeometry(1.7, 1.85, 0.52);
   bellowsGeo.translate(0, CAR_BODY_BOTTOM_Y + 0.98, 0);
@@ -1736,6 +1852,14 @@ export function buildCommuterTrainShowcase(
     carGroup.add(new THREE.Mesh(bodyGeo, carBodyMat));
     carGroup.add(new THREE.Mesh(roofGeo, roofDetailMat));
     carGroup.add(new THREE.Mesh(underGeo, underframeMat));
+    if (ci === 0) {
+      carGroup.add(new THREE.Mesh(cabHwGeo, underframeMat));
+    }
+    if (ci === cars - 1) {
+      const rearHw = new THREE.Mesh(cabHwGeo, underframeMat);
+      rearHw.rotation.y = Math.PI;
+      carGroup.add(rearHw);
+    }
     if (cars === 1 || (ci > 0 && ci < cars - 1)) {
       carGroup.add(new THREE.Mesh(pantoGeo, pantographMat));
     }

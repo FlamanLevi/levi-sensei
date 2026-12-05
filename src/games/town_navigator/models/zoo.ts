@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getLawnGrassTexture,
   getArchitecturalBumpMap,
@@ -18,35 +19,18 @@ let cachedZooMapTex: THREE.CanvasTexture | null = null;
 
 function createZooEntranceBannerTexture(): THREE.CanvasTexture {
   if (cachedZooBannerTex) return cachedZooBannerTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    ctx.fillStyle = '#15803d';
-    ctx.fillRect(0, 0, 512, 128);
-
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 500, 116);
-
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 52px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('SAFARI ZOO', 256, 62);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.fillText('どうぶつえん (動物園)', 256, 104);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.userData.isSharedResource = true;
-  cachedZooBannerTex = texture;
-  return texture;
+  cachedZooBannerTex = createStandardSignTexture({
+    meshW: 6.4,
+    meshH: 1.05,
+    bg: '#15803d',
+    border: '#facc15',
+    title: 'SAFARI ZOO',
+    titleColor: '#fef08a',
+    subtitle: 'どうぶつえん (動物園)',
+    subtitleColor: '#ffffff',
+    align: 'center',
+  });
+  return cachedZooBannerTex;
 }
 
 function createZooTrailMapTexture(): THREE.CanvasTexture {

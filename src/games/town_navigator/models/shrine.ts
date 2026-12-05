@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getKawaraTileTexture,
   getIshigakiStoneTexture,
@@ -11,42 +12,24 @@ let cachedOmikujiSignTex: THREE.CanvasTexture | null = null;
 
 function createShrineSignTexture(): THREE.CanvasTexture {
   if (cachedShrineSignTex) return cachedShrineSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#b91c1c';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(cx - 28, cy - 20, 56, 8);
-  ctx.fillRect(cx - 22, cy - 6, 44, 6);
-  ctx.fillRect(cx - 16, cy - 6, 6, 36);
-  ctx.fillRect(cx + 10, cy - 6, 6, 36);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 46px serif';
-  ctx.fillText('SHRINE', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('みどり神社 (SHINTO SHRINE)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.userData.isSharedResource = true;
-  cachedShrineSignTex = texture;
-  return texture;
+  cachedShrineSignTex = createStandardSignTexture({
+    meshW: 3.8,
+    meshH: 0.85,
+    bg: '#b91c1c',
+    border: '#facc15',
+    title: 'SHRINE',
+    titleColor: '#ffffff',
+    subtitle: 'みどり神社 (SHINTO SHRINE)',
+    subtitleColor: '#fef08a',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - r * 1.05, cy - r * 0.72, r * 2.1, r * 0.28);
+      ctx.fillRect(cx - r * 0.82, cy - r * 0.22, r * 1.64, r * 0.22);
+      ctx.fillRect(cx - r * 0.6, cy - r * 0.22, r * 0.22, r * 1.25);
+      ctx.fillRect(cx + r * 0.38, cy - r * 0.22, r * 0.22, r * 1.25);
+    },
+  });
+  return cachedShrineSignTex;
 }
 
 function createOmikujiSignTexture(): THREE.CanvasTexture {

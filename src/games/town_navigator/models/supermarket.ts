@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAspectMatchedSignTexture, drawFittedText } from './signCanvasHelper';
 import {
   getHorizontalSidingTexture,
   buildPerimeterRailing,
@@ -129,49 +130,41 @@ let cachedGroceryInteriorTex: THREE.CanvasTexture | null = null;
 function createSupermarketSignTexture(pal: SupermarketPalette): THREE.CanvasTexture {
   const existing = cachedSupermarketSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
+  const texture = createAspectMatchedSignTexture(6.2, 0.95, (ctx, W, H) => {
+    ctx.fillStyle = pal.primaryCss;
+    ctx.fillRect(0, 0, W, H);
+    const barH = Math.round(H * 0.14);
+    ctx.fillStyle = pal.secondaryCss;
+    ctx.fillRect(0, H - barH, W, barH);
+    ctx.strokeStyle = pal.accentCss;
+    ctx.lineWidth = Math.max(4, Math.round(H * 0.04));
+    ctx.strokeRect(8, 8, W - 16, H - barH - 12);
 
-  ctx.fillStyle = pal.primaryCss;
-  ctx.fillRect(0, 0, 512, 128);
+    const r = Math.round(H * 0.28);
+    const cx = Math.round(H * 0.56);
+    const cy = Math.round((H - barH) * 0.52);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 2, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.ellipse(cx + r * 0.16, cy - r * 0.52, r * 0.16, r * 0.30, Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
 
-  ctx.fillStyle = pal.secondaryCss;
-  ctx.fillRect(0, 110, 512, 18);
-
-  ctx.strokeStyle = pal.accentCss;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 106);
-
-  const cx = 64;
-  const cy = 62;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath();
-  ctx.arc(cx, cy + 2, 16, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#22c55e';
-  ctx.beginPath();
-  ctx.ellipse(cx + 4, cy - 14, 4, 8, Math.PI / 4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 38px sans-serif';
-  ctx.fillText('SUPERMARKET', 120, 46);
-
-  ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = pal.subtitleCss;
-  ctx.fillText('スーパーマーケット (FRESH MARKET)', 122, 86);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+    const textLeft = cx + r + Math.round(H * 0.2);
+    const availW = W - textLeft - 24;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    drawFittedText(ctx, 'SUPERMARKET', textLeft, H * 0.34, availW, Math.round(H * 0.34), 900);
+    ctx.fillStyle = pal.subtitleCss;
+    drawFittedText(ctx, 'スーパーマーケット (FRESH MARKET)', textLeft, H * 0.68, availW, Math.round(H * 0.20), 700);
+  });
   cachedSupermarketSignTexMap.set(pal.id, texture);
   return texture;
 }

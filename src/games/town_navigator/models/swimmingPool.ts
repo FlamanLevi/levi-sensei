@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import { getBrickTileTexture, getConcretePanelTexture } from './wallTextures';
 
 export interface SwimmingPoolOptions {
@@ -14,32 +15,18 @@ let cachedTempBoardTex: THREE.CanvasTexture | null = null;
  */
 function createPoolSignTexture(): THREE.CanvasTexture {
   if (cachedPoolSignTex) return cachedPoolSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#0284c7';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(6, 6, 500, 116);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('SWIMMING POOL', 256, 46);
-
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 24px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('市民プール・水泳場', 256, 92);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedPoolSignTex = texture;
-  return texture;
+  cachedPoolSignTex = createStandardSignTexture({
+    meshW: 3.8,
+    meshH: 0.72,
+    bg: '#0284c7',
+    border: '#38bdf8',
+    title: 'SWIMMING POOL',
+    titleColor: '#ffffff',
+    subtitle: '市民プール・水泳場',
+    subtitleColor: '#fef08a',
+    align: 'center',
+  });
+  return cachedPoolSignTex;
 }
 
 /**

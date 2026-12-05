@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 
 let cachedParkSignTex: THREE.CanvasTexture | null = null;
 let cachedParkClockTex: THREE.CanvasTexture | null = null;
@@ -48,42 +49,25 @@ function createParkClockTexture(): THREE.CanvasTexture {
  */
 function createParkSignTexture(): THREE.CanvasTexture {
   if (cachedParkSignTex) return cachedParkSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#15803d';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(cx, cy - 6, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(cx - 4, cy + 12, 8, 16);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 46px sans-serif';
-  ctx.fillText('PARK', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#bbf7d0';
-  ctx.fillText('みどり公園 (CENTRAL PARK)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedParkSignTex = texture;
-  return texture;
+  cachedParkSignTex = createStandardSignTexture({
+    meshW: 3.6,
+    meshH: 0.85,
+    bg: '#15803d',
+    border: '#facc15',
+    title: 'PARK',
+    titleColor: '#ffffff',
+    subtitle: 'みどり公園 (CENTRAL PARK)',
+    subtitleColor: '#bbf7d0',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy - r * 0.22, r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(cx - r * 0.15, cy + r * 0.42, r * 0.3, r * 0.6);
+    },
+  });
+  return cachedParkSignTex;
 }
 
 export interface ParkOptions {

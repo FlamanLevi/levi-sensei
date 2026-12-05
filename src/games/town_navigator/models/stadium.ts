@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAspectMatchedSignTexture, drawFittedText } from './signCanvasHelper';
 import {
   getConcretePanelTexture,
   getArchitecturalBumpMap,
@@ -256,37 +257,24 @@ function createScoreboardTexture(pal: StadiumPalette, rival: StadiumPalette): TH
 function createEntranceBannerTexture(pal: StadiumPalette): THREE.CanvasTexture {
   const existing = cachedEntranceBannerTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
+  const texture = createAspectMatchedSignTexture(6.6, 0.95, (ctx, W, H) => {
     ctx.fillStyle = pal.primaryCss;
-    ctx.fillRect(0, 0, 512, 128);
-
+    ctx.fillRect(0, 0, W, H);
+    const band = Math.round(H * 0.12);
     ctx.fillStyle = pal.secondaryCss;
-    ctx.fillRect(0, 0, 512, 16);
-    ctx.fillRect(0, 112, 512, 16);
-
+    ctx.fillRect(0, 0, W, band);
+    ctx.fillRect(0, H - band, W, band);
     ctx.strokeStyle = pal.highlightCss;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(8, 18, 496, 92);
+    ctx.lineWidth = Math.max(4, Math.round(H * 0.035));
+    ctx.strokeRect(8, band + 3, W - 16, H - band * 2 - 6);
 
-    ctx.fillStyle = pal.highlightCss;
-    ctx.font = '900 46px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('STADIUM', 256, 62);
-
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = pal.highlightCss;
+    drawFittedText(ctx, 'STADIUM', W * 0.5, H * 0.40, W - 64, Math.round(H * 0.36), 900);
     ctx.fillStyle = pal.highlightCss === '#111827' ? '#1f2937' : '#ffffff';
-    ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.fillText('競技場 (スタジアム)', 256, 98);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.userData.isSharedResource = true;
+    drawFittedText(ctx, '競技場 (スタジアム)', W * 0.5, H * 0.72, W - 64, Math.round(H * 0.20), 700);
+  });
   cachedEntranceBannerTexMap.set(pal.id, texture);
   return texture;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getHorizontalSidingTexture,
   addWrapAroundWindows,
@@ -101,48 +102,31 @@ let cachedFloralInteriorTex: THREE.CanvasTexture | null = null;
 function createFlowerShopSignTexture(pal: FlowerShopPalette): THREE.CanvasTexture {
   const existing = cachedFlowerShopSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = pal.signBg;
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = pal.signBorder;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  const numPetals = 6;
-  const petalR = 15;
-  const orbitR = 16;
-  ctx.fillStyle = pal.petalCss;
-  for (let i = 0; i < numPetals; i++) {
-    const angle = (i * Math.PI * 2) / numPetals;
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(angle) * orbitR, cy + Math.sin(angle) * orbitR, petalR, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 14, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 36px sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('FLOWER SHOP', 120, 48);
-
-  ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = pal.signSub;
-  ctx.fillText('花屋・フラワーショップ', 122, 88);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 2.1,
+    meshH: 0.38,
+    bg: pal.signBg,
+    border: pal.signBorder,
+    title: 'FLOWER SHOP',
+    titleColor: '#ffffff',
+    subtitle: '花屋・フラワーショップ',
+    subtitleColor: pal.signSub,
+    drawEmblem: (ctx, cx, cy, r) => {
+      const petalR = r * 0.44;
+      const orbitR = r * 0.48;
+      ctx.fillStyle = pal.petalCss;
+      for (let i = 0; i < 6; i++) {
+        const angle = (i * Math.PI * 2) / 6;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(angle) * orbitR, cy + Math.sin(angle) * orbitR, petalR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  });
   cachedFlowerShopSignTexMap.set(pal.id, texture);
   return texture;
 }
@@ -401,7 +385,7 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
   const awningW = 3.5;
   const awningD = 1.1;
   const awningGroup = new THREE.Group();
-  awningGroup.position.set(-0.35, 2.5, bD / 2 + 0.05);
+  awningGroup.position.set(-0.35, 2.26, bD / 2 + 0.05);
 
   const awningMesh = new THREE.Mesh(new THREE.BoxGeometry(awningW, 0.08, awningD), awningPinkMat);
   awningMesh.rotation.x = 0.25;

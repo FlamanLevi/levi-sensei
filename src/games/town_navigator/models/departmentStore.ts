@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getBrickTileTexture,
   buildPerimeterRailing,
@@ -156,26 +157,16 @@ function createBillboardTexture(pal: DepartmentStorePalette): THREE.CanvasTextur
 function createCanopyMarqueeTexture(pal: DepartmentStorePalette): THREE.CanvasTexture {
   const existing = cachedDepatoMarqueeTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = pal.marqueeBgCss;
-  ctx.fillRect(0, 0, 512, 64);
-  ctx.strokeStyle = pal.accentCss;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 504, 56);
-
-  ctx.fillStyle = pal.accentCss;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 28px serif';
-  ctx.fillText('✦ DEPARTMENT STORE • 百貨店 ✦', 256, 34);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 3.8,
+    meshH: 0.42,
+    bg: pal.marqueeBgCss,
+    border: pal.accentCss,
+    title: '✦ DEPARTMENT STORE • 百貨店 ✦',
+    titleColor: pal.accentCss,
+    align: 'center',
+    heightPx: 96,
+  });
   cachedDepatoMarqueeTexMap.set(pal.id, texture);
   return texture;
 }

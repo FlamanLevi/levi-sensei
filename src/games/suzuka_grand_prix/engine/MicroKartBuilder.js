@@ -360,10 +360,30 @@ function getSharedKartGeos() {
     frontTire.dispose();
     frontTireShoulder.dispose();
 
-    const frontRim = new THREE.CylinderGeometry(0.0019 * 0.62, 0.0019 * 0.62, 0.0018 * 1.05, 16);
-    frontRim.rotateZ(Math.PI / 2);
+    // 5-spoke racing alloy rims + Pirelli-style colored sidewall accent ring (merged -> 1 draw call per wheel)
+    const buildSpokedRim = (outerR, width) => {
+      const barrel = new THREE.CylinderGeometry(outerR * 0.62, outerR * 0.62, width * 1.04, 16);
+      barrel.rotateZ(Math.PI / 2);
+      const sidewallRing = new THREE.TorusGeometry(outerR * 0.80, outerR * 0.06, 8, 22);
+      sidewallRing.rotateY(Math.PI / 2);
+      const spokeGeo = new THREE.BoxGeometry(width * 1.08, outerR * 1.16, outerR * 0.16);
+      const parts = [
+        { geo: barrel },
+        { geo: sidewallRing, pos: [-width * 0.50, 0, 0] },
+        { geo: sidewallRing, pos: [width * 0.50, 0, 0] },
+      ];
+      for (let s = 0; s < 5; s++) {
+        parts.push({ geo: spokeGeo, rot: [(s * Math.PI) / 5, 0, 0] });
+      }
+      const merged = mergeNormalizedGeos(parts, false);
+      barrel.dispose();
+      sidewallRing.dispose();
+      spokeGeo.dispose();
+      return merged;
+    };
 
-    const wheelHubCap = new THREE.CylinderGeometry(0.00048, 0.00048, 0.0021, 10);
+    const frontRim = buildSpokedRim(0.0019, 0.0018);
+    const wheelHubCap = new THREE.CylinderGeometry(0.00048, 0.00048, 0.00215, 10);
     wheelHubCap.rotateZ(Math.PI / 2);
 
     const rearTire = new THREE.CylinderGeometry(0.00225, 0.00225, 0.0024, 22);
@@ -378,69 +398,191 @@ function getSharedKartGeos() {
     rearTire.dispose();
     rearTireShoulder.dispose();
 
-    const rearRim = new THREE.CylinderGeometry(0.00225 * 0.62, 0.00225 * 0.62, 0.0024 * 1.05, 16);
-    rearRim.rotateZ(Math.PI / 2);
-
-    const rearHubCap = new THREE.CylinderGeometry(0.00056, 0.00056, 0.0027, 10);
+    const rearRim = buildSpokedRim(0.00225, 0.0024);
+    const rearHubCap = new THREE.CylinderGeometry(0.00056, 0.00056, 0.00275, 10);
     rearHubCap.rotateZ(Math.PI / 2);
 
-    // 3. Static same-material body assemblies (carbon -> 1, fairing -> 1, chrome -> 1, plates -> 1)
-    const floorPan = new THREE.BoxGeometry(0.0082, 0.0009, 0.0155);
-    const rearWing = new THREE.BoxGeometry(0.0096, 0.0007, 0.0024);
-    const wingPylon = new THREE.BoxGeometry(0.0005, 0.0052, 0.0014);
-    const wingEndplate = new THREE.BoxGeometry(0.0004, 0.0020, 0.0028);
-    const seat = new THREE.BoxGeometry(0.0042, 0.0044, 0.0038);
-    const steeringCol = new THREE.CylinderGeometry(0.00032, 0.00038, 0.0046, 8);
+    // 3. Static same-material body assemblies (carbon -> 1, fairing -> 1, livery -> 1, chrome -> 1, plates -> 1)
+    const floorPan = new THREE.BoxGeometry(0.0086, 0.00075, 0.0160);
+    const frontWingMain = new THREE.BoxGeometry(0.0112, 0.00042, 0.0022);
+    const frontWingFlap = new THREE.BoxGeometry(0.0104, 0.00032, 0.0012);
+    const frontEndplate = new THREE.BoxGeometry(0.00035, 0.0014, 0.0026);
+    const frontPylon = new THREE.BoxGeometry(0.00038, 0.0012, 0.0016);
+    const rearWing = new THREE.BoxGeometry(0.0098, 0.00055, 0.0024);
+    const rearWingUpper = new THREE.BoxGeometry(0.0094, 0.00040, 0.0014);
+    const wingPylon = new THREE.BoxGeometry(0.00048, 0.0052, 0.0014);
+    const wingEndplate = new THREE.BoxGeometry(0.0004, 0.0024, 0.0030);
+    const diffuserStrake = new THREE.BoxGeometry(0.00032, 0.0011, 0.0028);
+    const wishbone = new THREE.BoxGeometry(0.0044, 0.00028, 0.00045);
+    const intakeGrille = new THREE.BoxGeometry(0.0020, 0.0018, 0.0005);
+    const bargeboard = new THREE.BoxGeometry(0.00032, 0.0016, 0.0026);
+    const seat = new THREE.BoxGeometry(0.0042, 0.0042, 0.0036);
+    const steeringCol = new THREE.CylinderGeometry(0.00030, 0.00036, 0.0044, 8);
+    const rollHoop = new THREE.TorusGeometry(0.0018, 0.00032, 8, 14, Math.PI);
+
     const carbonBodyMerged = mergeNormalizedGeos([
-      { geo: floorPan, pos: [0, 0.0014, 0] },
-      { geo: rearWing, pos: [0, 0.0068, -0.0076], rot: [-0.18, 0, 0] },
-      { geo: wingPylon, pos: [-0.0024, 0.0042, -0.0072], rot: [-0.14, 0, 0] },
-      { geo: wingPylon, pos: [0.0024, 0.0042, -0.0072], rot: [-0.14, 0, 0] },
-      { geo: wingEndplate, pos: [-0.0049, 0.0069, -0.0076], rot: [-0.18, 0, 0] },
-      { geo: wingEndplate, pos: [0.0049, 0.0069, -0.0076], rot: [-0.18, 0, 0] },
-      { geo: seat, pos: [0, 0.0036, -0.0015], rot: [-0.22, 0, 0] },
-      { geo: steeringCol, pos: [0, 0.0042, 0.0035], rot: [0.55, 0, 0] },
+      { geo: floorPan, pos: [0, 0.0013, 0] },
+      // Formula Front Wing + Flaps + Winglet Endplates + Pylons
+      { geo: frontWingMain, pos: [0, 0.0011, 0.0094], rot: [0.06, 0, 0] },
+      { geo: frontWingFlap, pos: [0, 0.00155, 0.0088], rot: [0.24, 0, 0] },
+      { geo: frontEndplate, pos: [-0.0056, 0.00165, 0.0092] },
+      { geo: frontEndplate, pos: [0.0056, 0.00165, 0.0092] },
+      { geo: frontPylon, pos: [-0.0015, 0.0018, 0.0085] },
+      { geo: frontPylon, pos: [0.0015, 0.0018, 0.0085] },
+      // Dual-Plane Rear Wing + Pylons + Endplates
+      { geo: rearWing, pos: [0, 0.0064, -0.0076], rot: [-0.16, 0, 0] },
+      { geo: rearWingUpper, pos: [0, 0.0073, -0.0081], rot: [-0.30, 0, 0] },
+      { geo: wingPylon, pos: [-0.0022, 0.0041, -0.0072], rot: [-0.14, 0, 0] },
+      { geo: wingPylon, pos: [0.0022, 0.0041, -0.0072], rot: [-0.14, 0, 0] },
+      { geo: wingEndplate, pos: [-0.0049, 0.0068, -0.0077], rot: [-0.16, 0, 0] },
+      { geo: wingEndplate, pos: [0.0049, 0.0068, -0.0077], rot: [-0.16, 0, 0] },
+      // Rear Underbody Diffuser Strakes
+      { geo: diffuserStrake, pos: [-0.0024, 0.0011, -0.0072] },
+      { geo: diffuserStrake, pos: [0, 0.0011, -0.0072] },
+      { geo: diffuserStrake, pos: [0.0024, 0.0011, -0.0072] },
+      // Front & Rear Suspension Wishbones (A-arms)
+      { geo: wishbone, pos: [-0.0036, 0.0016, 0.0056], rot: [0, 0.14, 0] },
+      { geo: wishbone, pos: [0.0036, 0.0016, 0.0056], rot: [0, -0.14, 0] },
+      { geo: wishbone, pos: [-0.0036, 0.0023, 0.0051], rot: [0, -0.10, 0] },
+      { geo: wishbone, pos: [0.0036, 0.0023, 0.0051], rot: [0, 0.10, 0] },
+      { geo: wishbone, pos: [-0.0038, 0.0018, -0.0054] },
+      { geo: wishbone, pos: [0.0038, 0.0018, -0.0054] },
+      // Sidepod Radiator Intake Openings & Aero Bargeboards
+      { geo: intakeGrille, pos: [-0.0044, 0.0025, 0.0035] },
+      { geo: intakeGrille, pos: [0.0044, 0.0025, 0.0035] },
+      { geo: bargeboard, pos: [-0.0054, 0.0021, 0.0022], rot: [0, 0.18, 0] },
+      { geo: bargeboard, pos: [0.0054, 0.0021, 0.0022], rot: [0, -0.18, 0] },
+      // Cockpit Bucket Seat, Steering Column & Roll-Hoop
+      { geo: seat, pos: [0, 0.0035, -0.0015], rot: [-0.22, 0, 0] },
+      { geo: steeringCol, pos: [0, 0.0041, 0.0035], rot: [0.55, 0, 0] },
+      { geo: rollHoop, pos: [0, 0.0058, -0.0028], rot: [-0.15, 0, 0] },
     ], false);
     floorPan.dispose();
+    frontWingMain.dispose();
+    frontWingFlap.dispose();
+    frontEndplate.dispose();
+    frontPylon.dispose();
     rearWing.dispose();
+    rearWingUpper.dispose();
     wingPylon.dispose();
     wingEndplate.dispose();
+    diffuserStrake.dispose();
+    wishbone.dispose();
+    intakeGrille.dispose();
+    bargeboard.dispose();
     seat.dispose();
     steeringCol.dispose();
+    rollHoop.dispose();
 
-    const noseCone = new THREE.BoxGeometry(0.0086, 0.0021, 0.0044);
-    const sidePod = new THREE.BoxGeometry(0.0024, 0.0024, 0.0076);
+    // Sculpted Formula Fairing: tapered multi-stage nose, sidepods, cockpit cowl, airbox & shark fin
+    const noseMain = new THREE.BoxGeometry(0.0052, 0.0021, 0.0058);
+    const noseTip = new THREE.BoxGeometry(0.0034, 0.0014, 0.0028);
+    const noseShoulder = new THREE.BoxGeometry(0.0076, 0.0015, 0.0034);
+    const sidePodMain = new THREE.BoxGeometry(0.0026, 0.0023, 0.0068);
+    const sidePodTaper = new THREE.BoxGeometry(0.0018, 0.0018, 0.0034);
+    const cockpitSide = new THREE.BoxGeometry(0.0008, 0.0020, 0.0054);
+    const engineCover = new THREE.BoxGeometry(0.0034, 0.0026, 0.0052);
+    const airboxScoop = new THREE.BoxGeometry(0.0022, 0.0020, 0.0026);
+    const sharkFin = new THREE.BoxGeometry(0.00045, 0.0024, 0.0046);
     const fairingBodyMerged = mergeNormalizedGeos([
-      { geo: noseCone, pos: [0, 0.0023, 0.0068], rot: [0.22, 0, 0] },
-      { geo: sidePod, pos: [-0.0044, 0.0024, -0.0004] },
-      { geo: sidePod, pos: [0.0044, 0.0024, -0.0004] },
+      { geo: noseMain, pos: [0, 0.0025, 0.0056], rot: [0.18, 0, 0] },
+      { geo: noseTip, pos: [0, 0.0019, 0.0085], rot: [0.22, 0, 0] },
+      { geo: noseShoulder, pos: [0, 0.0022, 0.0054], rot: [0.14, 0, 0] },
+      { geo: sidePodMain, pos: [-0.0043, 0.0024, 0.0001] },
+      { geo: sidePodMain, pos: [0.0043, 0.0024, 0.0001] },
+      { geo: sidePodTaper, pos: [-0.0036, 0.0021, -0.0042], rot: [0, -0.22, 0] },
+      { geo: sidePodTaper, pos: [0.0036, 0.0021, -0.0042], rot: [0, 0.22, 0] },
+      { geo: cockpitSide, pos: [-0.0025, 0.0036, 0.0004] },
+      { geo: cockpitSide, pos: [0.0025, 0.0036, 0.0004] },
+      { geo: engineCover, pos: [0, 0.0038, -0.0046], rot: [-0.14, 0, 0] },
+      { geo: airboxScoop, pos: [0, 0.0062, -0.0032], rot: [-0.10, 0, 0] },
+      { geo: sharkFin, pos: [0, 0.0057, -0.0056], rot: [-0.12, 0, 0] },
     ], false);
-    noseCone.dispose();
-    sidePod.dispose();
+    noseMain.dispose();
+    noseTip.dispose();
+    noseShoulder.dispose();
+    sidePodMain.dispose();
+    sidePodTaper.dispose();
+    cockpitSide.dispose();
+    engineCover.dispose();
+    airboxScoop.dispose();
+    sharkFin.dispose();
 
-    const engineBlock = new THREE.BoxGeometry(0.0034, 0.0036, 0.0042);
-    const pipe = new THREE.CylinderGeometry(0.00056, 0.00062, 0.0032, 16);
+    // Metallic Racing Livery Stripes & Aero Flashes (rendered in rim/accent finish -> 1 draw call!)
+    const noseStripe = new THREE.BoxGeometry(0.0009, 0.00025, 0.0064);
+    const sideStripe = new THREE.BoxGeometry(0.00022, 0.00055, 0.0064);
+    const wingFlash = new THREE.BoxGeometry(0.0092, 0.00022, 0.00045);
+    const finStripe = new THREE.BoxGeometry(0.00055, 0.00045, 0.0038);
+    const liveryAccentMerged = mergeNormalizedGeos([
+      { geo: noseStripe, pos: [0, 0.00325, 0.0060], rot: [0.19, 0, 0] },
+      { geo: sideStripe, pos: [-0.00562, 0.00265, 0.0001] },
+      { geo: sideStripe, pos: [0.00562, 0.00265, 0.0001] },
+      { geo: wingFlash, pos: [0, 0.00755, -0.0083], rot: [-0.30, 0, 0] },
+      { geo: wingFlash, pos: [0, 0.00175, 0.0089], rot: [0.24, 0, 0] },
+      { geo: finStripe, pos: [0, 0.0066, -0.0055], rot: [-0.12, 0, 0] },
+    ], false);
+    noseStripe.dispose();
+    sideStripe.dispose();
+    wingFlash.dispose();
+    finStripe.dispose();
+
+    const engineBlock = new THREE.BoxGeometry(0.0028, 0.0026, 0.0036);
+    const turboHeader = new THREE.CylinderGeometry(0.00038, 0.00042, 0.0028, 10);
+    const pipe = new THREE.CylinderGeometry(0.00056, 0.00062, 0.0034, 16);
     const chromeBodyMerged = mergeNormalizedGeos([
-      { geo: engineBlock, pos: [0.0022, 0.0036, -0.0048] },
+      { geo: engineBlock, pos: [0.0018, 0.0032, -0.0046] },
+      { geo: turboHeader, pos: [-0.0011, 0.0032, -0.0054], rot: [Math.PI / 2 - 0.18, 0, 0] },
+      { geo: turboHeader, pos: [0.0011, 0.0032, -0.0054], rot: [Math.PI / 2 - 0.18, 0, 0] },
       { geo: pipe, pos: [-0.00108, 0.00215, -0.0076], rot: [Math.PI / 2 + 0.12, 0, 0] },
       { geo: pipe, pos: [0.00108, 0.00215, -0.0076], rot: [Math.PI / 2 + 0.12, 0, 0] },
     ], false);
     engineBlock.dispose();
+    turboHeader.dispose();
     pipe.dispose();
 
-    const numberPlate = new THREE.PlaneGeometry(0.0052, 0.0032);
+    const numberPlate = new THREE.PlaneGeometry(0.0044, 0.0028);
     const rearNumberPlate = new THREE.PlaneGeometry(0.0044, 0.0018);
     const numberPlatesMerged = mergeNormalizedGeos([
-      { geo: numberPlate, pos: [0, 0.00345, 0.0066], rot: [-Math.PI / 2 + 0.22, 0, 0] },
-      { geo: rearNumberPlate, pos: [0, 0.0068, -0.00885], rot: [0, Math.PI, 0] },
+      { geo: numberPlate, pos: [0, 0.00365, 0.0059], rot: [-Math.PI / 2 + 0.19, 0, 0] },
+      { geo: rearNumberPlate, pos: [0, 0.0064, -0.00885], rot: [0, Math.PI, 0] },
     ], true);
     numberPlate.dispose();
     rearNumberPlate.dispose();
 
-    const torso = new THREE.BoxGeometry(0.0036, 0.0038, 0.0028);
+    // Sculpted Racing Driver Torso + Reaching Arms gripping the Steering Wheel (merged -> 1 draw call!)
+    const torsoCore = new THREE.CylinderGeometry(0.0017, 0.0019, 0.0036, 12);
+    const shoulder = new THREE.SphereGeometry(0.00095, 10, 8);
+    const driverArm = new THREE.CylinderGeometry(0.00052, 0.00046, 0.0032, 8);
+    const torso = mergeNormalizedGeos([
+      { geo: torsoCore, pos: [0, 0, 0], scale: [1.12, 1.0, 0.82] },
+      { geo: shoulder, pos: [-0.0017, 0.0013, 0.0001] },
+      { geo: shoulder, pos: [0.0017, 0.0013, 0.0001] },
+      { geo: driverArm, pos: [-0.0014, 0.0009, 0.0018], rot: [1.35, 0, -0.22] },
+      { geo: driverArm, pos: [0.0014, 0.0009, 0.0018], rot: [1.35, 0, 0.22] },
+    ], false);
+    torsoCore.dispose();
+    shoulder.dispose();
+    driverArm.dispose();
+
     const helmetShell = new THREE.SphereGeometry(0.0022, 20, 18);
     const visor = new THREE.SphereGeometry(0.00225, 16, 12, -0.9, 1.8, 1.05, 0.75);
-    const steeringWheel = new THREE.TorusGeometry(0.0014, 0.00032, 8, 18);
+    const helmetStripe = new THREE.TorusGeometry(0.00222, 0.00024, 6, 16, Math.PI * 0.82);
+    helmetStripe.rotateY(Math.PI / 2);
+    helmetStripe.rotateX(-0.2);
+
+    // 3-Spoke F1 Racing Steering Wheel (ring + center hub + 3 spokes merged -> 1 draw call!)
+    const wheelRimGeo = new THREE.TorusGeometry(0.0014, 0.00030, 8, 18);
+    const wheelSpokeH = new THREE.BoxGeometry(0.0026, 0.00032, 0.00028);
+    const wheelSpokeV = new THREE.BoxGeometry(0.00036, 0.0013, 0.00028);
+    const steeringWheel = mergeNormalizedGeos([
+      { geo: wheelRimGeo },
+      { geo: wheelSpokeH, pos: [0, 0, 0] },
+      { geo: wheelSpokeV, pos: [0, -0.00065, 0] },
+    ], false);
+    wheelRimGeo.dispose();
+    wheelSpokeH.dispose();
+    wheelSpokeV.dispose();
+
     const shadowQuad = new THREE.PlaneGeometry(0.0175, 0.0240);
     const tailGlow = new THREE.PlaneGeometry(0.0038, 0.0024);
 
@@ -493,8 +635,8 @@ function getSharedKartGeos() {
       mergedFlamePlume,
       frontTireMerged, frontRim, wheelHubCap,
       rearTireMerged, rearRim, rearHubCap,
-      carbonBodyMerged, fairingBodyMerged, chromeBodyMerged, numberPlatesMerged,
-      torso, helmetShell, visor, steeringWheel,
+      carbonBodyMerged, fairingBodyMerged, liveryAccentMerged, chromeBodyMerged, numberPlatesMerged,
+      torso, helmetShell, visor, helmetStripe, steeringWheel,
       shadowQuad, tailGlow,
       headlightLensesMerged, taillightLensesMerged,
       headlightGroundBeam, taillightGroundBeam,
@@ -643,10 +785,15 @@ export function buildMicroKart(options = {}) {
   carbonBody.castShadow = false;
   chassisGroup.add(carbonBody);
 
-  // Painted fairing assembly: nose cone + left/right side pods -> 1 draw call
+  // Painted fairing assembly: tapered Formula nose + sidepods + airbox + shark fin -> 1 draw call
   const fairingBody = new THREE.Mesh(sharedGeos.fairingBodyMerged, redFairingMat);
   fairingBody.castShadow = false;
   chassisGroup.add(fairingBody);
+
+  // Metallic racing livery stripes & wing flashes -> 1 draw call
+  const liveryAccent = new THREE.Mesh(sharedGeos.liveryAccentMerged, goldRimMat);
+  liveryAccent.castShadow = false;
+  chassisGroup.add(liveryAccent);
 
   // Chrome assembly: engine block + twin rear exhaust pipes -> 1 draw call
   const chromeBody = new THREE.Mesh(sharedGeos.chromeBodyMerged, chromeMat);
@@ -1005,6 +1152,9 @@ export function buildMicroKart(options = {}) {
   );
   visor.rotation.y = Math.PI / 2;
   driverHead.add(visor);
+  const helmetStripeMesh = new THREE.Mesh(sharedGeos.helmetStripe, redFairingMat);
+  helmetStripeMesh.scale.set(0.96, 1.01, 1.09);
+  driverHead.add(helmetStripeMesh);
   chassisGroup.add(driverHead);
 
   // Steering Column & Rotating Steering Wheel

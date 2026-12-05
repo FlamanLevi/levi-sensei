@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture, drawFittedText } from './signCanvasHelper';
 import {
   getBrickTileTexture,
   buildPerimeterRailing,
@@ -13,44 +14,27 @@ let cachedFireStationSignTex: THREE.CanvasTexture | null = null;
  */
 function createFireStationSignTexture(): THREE.CanvasTexture {
   if (cachedFireStationSignTex) return cachedFireStationSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const bx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(bx, cy, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#dc2626';
-  ctx.font = '900 28px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('119', bx, cy);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 38px sans-serif';
-  ctx.fillText('FIRE STATION', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('消防署 (SHOUBOUSHO)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedFireStationSignTex = texture;
-  return texture;
+  cachedFireStationSignTex = createStandardSignTexture({
+    meshW: 5.2,
+    meshH: 0.85,
+    bg: '#dc2626',
+    border: '#ffffff',
+    title: 'FIRE STATION',
+    titleColor: '#ffffff',
+    subtitle: '消防署 (SHOUBOUSHO)',
+    subtitleColor: '#fef08a',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, '119', cx, cy + 1, r * 1.55, Math.round(r * 0.92), 900);
+    },
+  });
+  return cachedFireStationSignTex;
 }
 
 /**

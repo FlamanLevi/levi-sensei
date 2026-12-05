@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getBrickTileTexture,
   buildPerimeterRailing,
@@ -14,44 +15,28 @@ let cachedEmergencyBannerTex: THREE.CanvasTexture | null = null;
  */
 function createHospitalSignTexture(): THREE.CanvasTexture {
   if (cachedHospitalSignTex) return cachedHospitalSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#0f766e';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 32, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(cx - 6, cy - 22, 12, 44);
-  ctx.fillRect(cx - 22, cy - 6, 44, 12);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 40px sans-serif';
-  ctx.fillText('HOSPITAL', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#99f6e4';
-  ctx.fillText('総合病院 (HOSPITAL)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedHospitalSignTex = texture;
-  return texture;
+  cachedHospitalSignTex = createStandardSignTexture({
+    meshW: 4.8,
+    meshH: 0.85,
+    bg: '#0f766e',
+    border: '#ffffff',
+    title: 'HOSPITAL',
+    titleColor: '#ffffff',
+    subtitle: '総合病院 (HOSPITAL)',
+    subtitleColor: '#99f6e4',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      const armW = Math.round(r * 0.36);
+      const armL = Math.round(r * 1.32);
+      ctx.fillRect(cx - armW / 2, cy - armL / 2, armW, armL);
+      ctx.fillRect(cx - armL / 2, cy - armW / 2, armL, armW);
+    },
+  });
+  return cachedHospitalSignTex;
 }
 
 /**
@@ -59,29 +44,19 @@ function createHospitalSignTexture(): THREE.CanvasTexture {
  */
 function createEmergencyBannerTexture(): THREE.CanvasTexture {
   if (cachedEmergencyBannerTex) return cachedEmergencyBannerTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(3, 3, 250, 58);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.font = '900 22px sans-serif';
-  ctx.fillText('EMERGENCY 24H', 128, 26);
-  ctx.font = 'bold 15px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('救急外来・専用入口', 128, 50);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedEmergencyBannerTex = texture;
-  return texture;
+  cachedEmergencyBannerTex = createStandardSignTexture({
+    meshW: 2.6,
+    meshH: 0.48,
+    bg: '#dc2626',
+    border: '#ffffff',
+    title: 'EMERGENCY 24H',
+    titleColor: '#ffffff',
+    subtitle: '救急外来・専用入口',
+    subtitleColor: '#fef08a',
+    align: 'center',
+    heightPx: 128,
+  });
+  return cachedEmergencyBannerTex;
 }
 
 /**

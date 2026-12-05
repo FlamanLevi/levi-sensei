@@ -1,44 +1,28 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import { getConcretePanelTexture, addWrapAroundWindows, getClearShowcaseGlassMaterial, buildPerimeterRailing } from './wallTextures';
 
 let cachedMuseumSignTex: THREE.CanvasTexture | null = null;
 
 function createMuseumSignTexture(): THREE.CanvasTexture {
   if (cachedMuseumSignTex) return cachedMuseumSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(cx - 16, cy - 22, 32, 6);
-  ctx.fillRect(cx - 10, cy - 16, 20, 34);
-  ctx.fillRect(cx - 16, cy + 18, 32, 6);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('MUSEUM', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('博物館 (HAKUBUTSUKAN)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedMuseumSignTex = texture;
-  return texture;
+  cachedMuseumSignTex = createStandardSignTexture({
+    meshW: 4.8,
+    meshH: 0.85,
+    bg: '#475569',
+    border: '#facc15',
+    title: 'MUSEUM',
+    titleColor: '#ffffff',
+    subtitle: '博物館 (HAKUBUTSUKAN)',
+    subtitleColor: '#fef08a',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(cx - r * 0.6, cy - r * 0.82, r * 1.2, r * 0.22);
+      ctx.fillRect(cx - r * 0.36, cy - r * 0.6, r * 0.72, r * 1.24);
+      ctx.fillRect(cx - r * 0.6, cy + r * 0.64, r * 1.2, r * 0.22);
+    },
+  });
+  return cachedMuseumSignTex;
 }
 
 let cachedMuseumBannerTex: THREE.CanvasTexture | null = null;

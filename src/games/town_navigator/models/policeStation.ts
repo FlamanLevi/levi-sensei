@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getConcretePanelTexture,
   getBrickTileTexture,
@@ -22,50 +23,32 @@ let cachedBulletinBoardTex: THREE.CanvasTexture | null = null;
  */
 function createPoliceStationSignTexture(): THREE.CanvasTexture {
   if (cachedPoliceStationSignTex) return cachedPoliceStationSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#eab308';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  // Golden Asahi-shō (旭日章) Police Sunburst Insignia on left
-  const cx = 64;
-  const cy = 64;
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 5;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i * Math.PI) / 4;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(angle) * 14, cy + Math.sin(angle) * 14);
-    ctx.lineTo(cx + Math.cos(angle) * 38, cy + Math.sin(angle) * 38);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#eab308';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 38px sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('POLICE STATION', 122, 46);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('警察署 (KEISATSUSHO)', 124, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedPoliceStationSignTex = texture;
-  return texture;
+  cachedPoliceStationSignTex = createStandardSignTexture({
+    meshW: 5.2,
+    meshH: 0.9,
+    bg: '#0f172a',
+    border: '#eab308',
+    title: 'POLICE STATION',
+    titleColor: '#ffffff',
+    subtitle: '警察署 (KEISATSUSHO)',
+    subtitleColor: '#fef08a',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = Math.max(4, Math.round(r * 0.14));
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(angle) * (r * 0.42), cy + Math.sin(angle) * (r * 0.42));
+        ctx.lineTo(cx + Math.cos(angle) * (r * 1.1), cy + Math.sin(angle) * (r * 1.1));
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  });
+  return cachedPoliceStationSignTex;
 }
 
 /**
@@ -572,50 +555,32 @@ export function buildPoliceStationMesh(options: PoliceStationOptions = {}): THRE
 
 function createKobanSignTexture(): THREE.CanvasTexture {
   if (cachedKobanSignTex) return cachedKobanSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#eab308';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 58;
-  const cy = 64;
-  ctx.fillStyle = '#eab308';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i * Math.PI) / 4;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(angle) * 16, cy + Math.sin(angle) * 16);
-    ctx.lineTo(cx + Math.cos(angle) * 36, cy + Math.sin(angle) * 36);
-    ctx.stroke();
-  }
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 36px sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('POLICE BOX', 110, 48);
-
-  ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#facc15';
-  ctx.fillText('交番 (KOBAN)', 112, 88);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedKobanSignTex = texture;
-  return texture;
+  cachedKobanSignTex = createStandardSignTexture({
+    meshW: 1.5,
+    meshH: 0.34,
+    bg: '#0f172a',
+    border: '#eab308',
+    title: 'POLICE BOX',
+    titleColor: '#ffffff',
+    subtitle: '交番 (KOBAN)',
+    subtitleColor: '#facc15',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = Math.max(4, Math.round(r * 0.14));
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(angle) * (r * 0.42), cy + Math.sin(angle) * (r * 0.42));
+        ctx.lineTo(cx + Math.cos(angle) * (r * 1.1), cy + Math.sin(angle) * (r * 1.1));
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  });
+  return cachedKobanSignTex;
 }
 
 function createBulletinBoardTexture(): THREE.CanvasTexture {
@@ -806,10 +771,10 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
   canopy.castShadow = true;
   kGroup.add(canopy);
 
-  // Cantilevered canopy tie-rods
+  // Cantilevered canopy tie-rods (anchored at upper wall, angling down to canopy front edge)
   [-1.45, 0.45].forEach((tx) => {
     const tieRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.85, 6), metalMat);
-    tieRod.rotation.x = 0.78;
+    tieRod.rotation.x = -0.78;
     tieRod.position.set(tx, 2.82, kD / 2 + 0.35);
     kGroup.add(tieRod);
   });

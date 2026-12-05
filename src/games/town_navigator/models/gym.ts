@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import { getConcretePanelTexture, addWrapAroundWindows, getClearShowcaseGlassMaterial } from './wallTextures';
 
 let cachedGymSignTex: THREE.CanvasTexture | null = null;
@@ -9,43 +10,26 @@ let cachedBasketballCourtTex: THREE.CanvasTexture | null = null;
  */
 function createGymSignTexture(): THREE.CanvasTexture {
   if (cachedGymSignTex) return cachedGymSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#1e3a8a';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#f59e0b';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#f97316';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('GYMNASIUM', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fed7aa';
-  ctx.fillText('体育館 (GYM)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedGymSignTex = texture;
-  return texture;
+  cachedGymSignTex = createStandardSignTexture({
+    meshW: 4.8,
+    meshH: 0.85,
+    bg: '#1e3a8a',
+    border: '#f59e0b',
+    title: 'GYMNASIUM',
+    titleColor: '#ffffff',
+    subtitle: '体育館 (GYM)',
+    subtitleColor: '#fed7aa',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = Math.max(3, Math.round(r * 0.12));
+      ctx.stroke();
+    },
+  });
+  return cachedGymSignTex;
 }
 
 /**

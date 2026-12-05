@@ -27,174 +27,315 @@ export interface PlayerAvatarColors {
   hairColor?: string | number;
 }
 
+function colorToCss(c: string | number | undefined, fallback: string): string {
+  if (typeof c === 'string') return c;
+  if (typeof c === 'number') return `#${c.toString(16).padStart(6, '0')}`;
+  return fallback;
+}
+
 /**
- * Builds a high-detail procedural 3D Japanese Elementary School Student
- * complete with leather Randoseru backpack, brass buckles, safety whistle charm,
- * collared polo shirt, yellow school cap (*Tsūgaku-bō*), and walking cycle articulation.
- * Height: ~1.4 meters (Grade 5 standard).
+ * Generates an equirectangular character head texture so eyes, eyebrows, smile, rosy cheeks,
+ * and nape hairline wrap organically onto the 3D sphere with zero floating boxes/planes.
+ *
+ * Three.js SphereGeometry UV convention (at rotation.y = 0):
+ *   u = 0.25 -> +Z (dead-center front face), u increases left -> right across the face
+ *   v = 0.50 -> equator (canvas y = H * 0.50)
+ */
+function createStudentFaceTexture(hairCss: string): THREE.CanvasTexture {
+  const W = 512;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    // Warm skin base
+    ctx.fillStyle = '#ffdfc4';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle warm chin / lower-cheek shading
+    const cheekShade = ctx.createLinearGradient(0, H * 0.45, 0, H);
+    cheekShade.addColorStop(0, 'rgba(244, 178, 138, 0)');
+    cheekShade.addColorStop(1, 'rgba(229, 152, 114, 0.22)');
+    ctx.fillStyle = cheekShade;
+    ctx.fillRect(0, H * 0.45, W, H * 0.55);
+
+    // Painted hair cap & back-of-head base so there are never bald gaps around the ears/nape
+    ctx.fillStyle = hairCss;
+    ctx.fillRect(0, 0, W, H * 0.34);
+    // Back of head (u = 0.55..0.95 wraps around -Z, plus u = 0..0.06)
+    ctx.fillRect(W * 0.48, H * 0.28, W * 0.52, H * 0.42);
+    ctx.fillRect(0, H * 0.28, W * 0.04, H * 0.42);
+    // Soft sideburn tapers around the ears (u ≈ 0.04..0.10 and u ≈ 0.40..0.48)
+    ctx.beginPath();
+    ctx.moveTo(W * 0.04, H * 0.32);
+    ctx.quadraticCurveTo(W * 0.11, H * 0.44, W * 0.08, H * 0.58);
+    ctx.lineTo(W * 0.03, H * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(W * 0.48, H * 0.32);
+    ctx.quadraticCurveTo(W * 0.39, H * 0.44, W * 0.42, H * 0.58);
+    ctx.lineTo(W * 0.48, H * 0.58);
+    ctx.closePath();
+    ctx.fill();
+
+    // Face center at u = 0.25 -> x = 128
+    const cx = W * 0.25;
+    const eyeY = H * 0.52;
+    const eyeSpan = 26;
+
+    // Soft radial rosy cheeks (no hard rectangular edges!)
+    for (const side of [-1, 1]) {
+      const bx = cx + side * 37;
+      const by = H * 0.61;
+      const g = ctx.createRadialGradient(bx, by, 2, bx, by, 14);
+      g.addColorStop(0, 'rgba(244, 114, 150, 0.48)');
+      g.addColorStop(0.6, 'rgba(244, 114, 150, 0.18)');
+      g.addColorStop(1, 'rgba(244, 114, 150, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, 15, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Expressive Japanese-textbook oval eyes with upper lash arch & dual catchlights
+    for (const side of [-1, 1]) {
+      const ex = cx + side * eyeSpan;
+      // Subtle white sclera outer rim
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY, 10.5, 13.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Deep warm espresso-navy iris
+      ctx.fillStyle = '#1e1b2e';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY + 0.5, 8.2, 11.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle warm lower iris glow
+      ctx.fillStyle = '#47365e';
+      ctx.beginPath();
+      ctx.ellipse(ex, eyeY + 5.5, 5.2, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Upper curved eyelash line
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(ex, eyeY + 2, 11.5, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+
+      // Dual bright catchlights
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex - 2.6, eyeY - 3.6, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(ex + 2.8, eyeY + 3.2, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Friendly curved eyebrow
+      ctx.strokeStyle = hairCss;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex - 9, eyeY - 19);
+      ctx.quadraticCurveTo(ex, eyeY - 23, ex + 9, eyeY - 19);
+      ctx.stroke();
+    }
+
+    // Tiny subtle nose shadow dot
+    ctx.fillStyle = '#d49a74';
+    ctx.beginPath();
+    ctx.ellipse(cx, H * 0.585, 2.6, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cheerful curved smile!
+    ctx.strokeStyle = '#9a4a3a';
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, H * 0.625, 11.5, Math.PI * 0.18, Math.PI * 0.82);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Builds a charming, well-proportioned procedural 3D Japanese Elementary School Student
+ * complete with expressive painted face, snugly-fitted yellow school cap (*Tsūgaku-bō*),
+ * sculpted bangs, leather Randoseru backpack with visible chest straps & safety alarm,
+ * collared polo shirt, grounded sneakers (sole flush at y=0), and walk/bike articulation.
  */
 export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   const group = new THREE.Group();
   group.name = 'Player_Student';
 
-  // Calibrated PBR Materials harmonized into tight roughness/metalness tiers so
-  // vertex-color batching collapses 58 avatar meshes down to ~8 draw calls total.
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.65, metalness: 0.0 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: colors?.hairColor ?? 0x1e1b4b, roughness: 0.65, metalness: 0.0 });
-  const capMat = new THREE.MeshStandardMaterial({ color: colors?.capColor ?? 0xfacc15, roughness: 0.65, metalness: 0.0 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: colors?.shirtColor ?? 0x2563eb, roughness: 0.65, metalness: 0.0 });
+  const hairCss = colorToCss(colors?.hairColor, '#272038');
+  const faceTex = createStudentFaceTexture(hairCss);
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.68, metalness: 0.0 });
+  const headMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62, metalness: 0.0 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: colors?.hairColor ?? 0x272038, roughness: 0.72, metalness: 0.0 });
+  const capMat = new THREE.MeshStandardMaterial({ color: colors?.capColor ?? 0xfacc15, roughness: 0.58, metalness: 0.0 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: colors?.shirtColor ?? 0x2563eb, roughness: 0.68, metalness: 0.0 });
   const collarWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, metalness: 0.0 });
-  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.0 });
-  const randoMat = new THREE.MeshStandardMaterial({ color: colors?.randoColor ?? 0xb91c1c, roughness: 0.30, metalness: 0.10 });
-  const randoBackPadMat = new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.65, metalness: 0.0 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.20, metalness: 0.85 });
-  const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, metalness: 0.0 });
+  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.0 });
+  const randoMat = new THREE.MeshStandardMaterial({ color: colors?.randoColor ?? 0xb91c1c, roughness: 0.34, metalness: 0.10 });
+  const randoBackPadMat = new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.70, metalness: 0.0 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.85 });
+  const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.70, metalness: 0.0 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.0 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.20, metalness: 0.0 });
-  const eyeHighlightMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.20, metalness: 0.0 });
-  const blushMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.65, metalness: 0.0 });
+
+  const HIP_Y = 0.38; // Sneakers touch y = 0.00 cleanly!
 
   const body = new THREE.Group();
   body.name = 'Player_Body';
 
-  // 1. Torso with White Polo Collar, Placket Buttons & Yellow Name Tag Badge
-  const torsoGeom = new THREE.BoxGeometry(0.36, 0.42, 0.22);
-  const torso = new THREE.Mesh(torsoGeom, shirtMat);
-  torso.position.y = 0.72;
-  body.add(torso);
+  // 1. Contoured Rounded Torso (Polo Shirt + Collar + Placket + Name Badge)
+  const torsoMain = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.36, 14), shirtMat);
+  torsoMain.scale.set(1.06, 1.0, 0.74);
+  torsoMain.position.y = 0.64;
+  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.152, 14, 10), shirtMat);
+  shoulderCap.scale.set(1.08, 0.45, 0.75);
+  shoulderCap.position.y = 0.81;
+  body.add(torsoMain, shoulderCap);
 
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.23), collarWhiteMat);
-  collar.position.set(0, 0.92, 0.01);
-  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.015), collarWhiteMat);
-  placket.position.set(0, 0.84, 0.112);
-  const nameBadge = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.015), capMat);
-  nameBadge.position.set(-0.10, 0.82, 0.112);
-  body.add(collar, placket, nameBadge);
+  // Crisp Polo Collar, Placket & Yellow Name Badge
+  const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.022, 8, 16), collarWhiteMat);
+  collarRing.rotation.x = Math.PI / 2;
+  collarRing.position.set(0, 0.855, 0.005);
+  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.11, 0.016), collarWhiteMat);
+  placket.position.set(0, 0.77, 0.106);
+  const nameBadge = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.038, 0.014), capMat);
+  nameBadge.position.set(-0.072, 0.75, 0.104);
+  body.add(collarRing, placket, nameBadge);
 
   // Shorts / Pelvis + Belt
-  const shortsGeom = new THREE.BoxGeometry(0.34, 0.16, 0.21);
-  const shorts = new THREE.Mesh(shortsGeom, shortsMat);
-  shorts.position.y = 0.48;
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.035, 0.22), hairMat);
-  belt.position.y = 0.54;
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.02), brassMat);
-  buckle.position.set(0, 0.54, 0.11);
+  const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.148, 0.14, 14), shortsMat);
+  shorts.scale.set(1.04, 1.0, 0.75);
+  shorts.position.y = 0.43;
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.156, 0.032, 14), hairMat);
+  belt.scale.set(1.05, 1.0, 0.76);
+  belt.position.y = 0.485;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.02), brassMat);
+  buckle.position.set(0, 0.485, 0.115);
   body.add(shorts, belt, buckle);
 
-  // 2. Detailed Leather Randoseru Backpack on Back (-Z direction)
+  // 2. Authentic Leather Randoseru Backpack (-Z) with Visible Front Shoulder Straps!
   const randoGroup = new THREE.Group();
-  randoGroup.position.set(0, 0.73, -0.16);
+  randoGroup.position.set(0, 0.66, -0.175);
 
-  // Cushioned Cream Back Pad
-  const backPad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.025), randoBackPadMat);
+  const backPad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.29, 0.025), randoBackPadMat);
   backPad.position.set(0, 0, 0.068);
-  randoGroup.add(backPad);
-
-  // Main leather body
-  const randoGeom = new THREE.BoxGeometry(0.26, 0.34, 0.14);
-  const randoMesh = new THREE.Mesh(randoGeom, randoMat);
-  randoGroup.add(randoMesh);
-
-  // Rounded Top & Rear Kabiruse Flap with Brass Lock Clasp at Bottom
-  const flapTop = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.264, 12, 1, false, 0, Math.PI), randoMat);
+  const randoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.13), randoMat);
+  const flapTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.065, 0.065, 0.244, 12, 1, false, 0, Math.PI),
+    randoMat
+  );
   flapTop.rotation.z = Math.PI / 2;
-  flapTop.position.set(0, 0.17, 0);
-  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.02), brassMat);
-  lockPlate.position.set(0, -0.14, -0.072);
-  randoGroup.add(flapTop, lockPlate);
-
-  // Yellow safety reflector strip & dangling Bōhan-Buzā (Safety Alarm Charm) on side hook
-  const reflectorGeom = new THREE.BoxGeometry(0.22, 0.04, 0.012);
-  const reflector = new THREE.Mesh(reflectorGeom, capMat);
-  reflector.position.set(0, -0.06, -0.072);
-  const sideHook = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 10), brassMat);
-  sideHook.position.set(0.135, 0.04, 0);
-  const alarmCharm = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), capMat);
-  alarmCharm.position.set(0.145, -0.01, 0);
-  randoGroup.add(reflector, sideHook, alarmCharm);
-
-  // Curved Shoulder Straps with Brass D-Rings
-  [-0.09, 0.09].forEach((sx) => {
-    const strapGeom = new THREE.BoxGeometry(0.042, 0.38, 0.032);
-    const strap = new THREE.Mesh(strapGeom, randoMat);
-    strap.position.set(sx, 0.01, 0.10);
-    const dRing = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.018, 0.038), brassMat);
-    dRing.position.set(sx, 0.06, 0.105);
-    randoGroup.add(strap, dRing);
-  });
-
+  flapTop.position.set(0, 0.155, 0);
+  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.04, 0.02), brassMat);
+  lockPlate.position.set(0, -0.125, -0.068);
+  const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.035, 0.012), capMat);
+  reflector.position.set(0, -0.055, -0.068);
+  const sideHook = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 6, 10), brassMat);
+  sideHook.position.set(0.125, 0.035, 0);
+  const alarmCharm = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), capMat);
+  alarmCharm.position.set(0.134, -0.01, 0);
+  randoGroup.add(backPad, randoMesh, flapTop, lockPlate, reflector, sideHook, alarmCharm);
   body.add(randoGroup);
 
-  // 3. Sculpted Head, Neck, Ears, Expressive Eyes & Yellow School Cap
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.05, 0);
+  // Over-the-shoulder straps wrapping onto the front of the polo shirt (+Z) with brass D-rings
+  [-0.095, 0.095].forEach((sx) => {
+    const topArch = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.23), randoMat);
+    topArch.position.set(sx, 0.855, 0.0);
+    const frontStrap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.32, 0.024), randoMat);
+    frontStrap.position.set(sx, 0.685, 0.112);
+    const dRing = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.018, 0.028), brassMat);
+    dRing.position.set(sx, 0.72, 0.118);
+    body.add(topArch, frontStrap, dRing);
+  });
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.08, 10), skinMat);
-  neck.position.set(0, -0.13, 0);
+  // 3. Proportioned Head, Textured Face, Sculpted Hair & Snug Yellow School Cap (*Tsūgaku-bō*)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.03, 0.005);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.09, 10), skinMat);
+  neck.position.set(0, -0.15, 0);
   headGroup.add(neck);
 
-  const headGeom = new THREE.SphereGeometry(0.165, 14, 12);
-  headGeom.scale(1.0, 0.94, 0.92);
-  const head = new THREE.Mesh(headGeom, skinMat);
+  // Smoothly proportioned head sphere (u=0.25 faces +Z directly)
+  const headGeo = new THREE.SphereGeometry(0.168, 20, 16);
+  headGeo.scale(1.0, 0.96, 0.95);
+  const head = new THREE.Mesh(headGeo, headMat);
   headGroup.add(head);
 
-  // Ears & Cute Button Nose
-  [-0.16, 0.16].forEach((earX) => {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), skinMat);
-    ear.scale.set(0.6, 1.0, 0.8);
-    ear.position.set(earX, 0.0, 0.0);
+  // Rounded Ears
+  [-0.162, 0.162].forEach((earX) => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), skinMat);
+    ear.scale.set(0.55, 1.0, 0.8);
+    ear.position.set(earX, -0.01, -0.005);
     headGroup.add(ear);
   });
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), skinMat);
-  nose.position.set(0, -0.015, 0.15);
-  headGroup.add(nose);
 
-  // Eyes with White Specular Catchlights & Rosy Cheeks
-  [-0.072, 0.072].forEach((ex) => {
-    const eyeGeom = new THREE.BoxGeometry(0.038, 0.056, 0.01);
-    const eye = new THREE.Mesh(eyeGeom, eyeMat);
-    eye.position.set(ex, 0.015, 0.144);
-    const catchlight = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.015, 0.012), eyeHighlightMat);
-    catchlight.position.set(ex + 0.008, 0.028, 0.146);
-    headGroup.add(eye, catchlight);
+  // Natural Curved Layered Bangs & Back-Nape Hair Tufts (tucked cleanly under the cap rim!)
+  const bangTufts: Array<[number, number, number, number, number]> = [
+    [-0.088, 0.072, 0.132, 0.042, 0.25],
+    [-0.035, 0.082, 0.148, 0.044, 0.08],
+    [0.025, 0.082, 0.150, 0.044, -0.06],
+    [0.084, 0.072, 0.134, 0.040, -0.25],
+  ];
+  for (const [bx, by, bz, br, rotZ] of bangTufts) {
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 8), hairMat);
+    tuft.scale.set(1.15, 0.72, 0.55);
+    tuft.position.set(bx, by, bz);
+    tuft.rotation.z = rotZ;
+    headGroup.add(tuft);
+  }
+  const backHair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.174, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat
+  );
+  backHair.rotation.x = -0.35;
+  backHair.position.set(0, 0.01, -0.012);
+  headGroup.add(backHair);
 
-    const blushGeom = new THREE.PlaneGeometry(0.055, 0.026);
-    const blush = new THREE.Mesh(blushGeom, blushMat);
-    blush.position.set(ex * 1.28, -0.045, 0.142);
-    headGroup.add(blush);
-  });
+  // Snugly-fitted Yellow Elementary Cap (*Tsūgaku-bō*) sitting naturally on the crown
+  const capGroup = new THREE.Group();
+  capGroup.position.set(0, 0.045, -0.004);
+  capGroup.rotation.x = -0.10; // Slight natural jaunty tilt so eyes & bangs read cleanly
 
-  // Sculpted Multi-Layer Hair (top, back-of-head crown for Chase cam, sideburns & bangs)
-  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.172, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
-  hairTop.position.set(0, 0.02, -0.01);
-  const hairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.145, 0.16, 12, 1, false, Math.PI * 0.55, Math.PI * 0.9), hairMat);
-  hairBack.position.set(0, -0.02, -0.015);
-  const bangs = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.035), hairMat);
-  bangs.position.set(0, 0.09, 0.132);
-  headGroup.add(hairTop, hairBack, bangs);
+  const capDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.178, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    capMat
+  );
+  capDome.scale.set(1.01, 0.88, 0.99);
+  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.177, 0.181, 0.024, 18), collarWhiteMat);
+  capBand.position.set(0, 0.014, 0);
+  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), brassMat);
+  capButton.position.set(0, 0.158, 0);
 
-  // Yellow Elementary Cap (*Tsūgaku-bō*) with White Ribbon & Curved Visor
-  const capDomeGeom = new THREE.CylinderGeometry(0.16, 0.185, 0.11, 16);
-  const capDome = new THREE.Mesh(capDomeGeom, capMat);
-  capDome.position.set(0, 0.17, 0);
-  const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
-  capCrown.scale.set(1, 0.35, 1);
-  capCrown.position.set(0, 0.22, 0);
-  const capRibbon = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.188, 0.024, 16), collarWhiteMat);
-  capRibbon.position.set(0, 0.128, 0);
-  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), brassMat);
-  capButton.position.set(0, 0.275, 0);
-  headGroup.add(capDome, capCrown, capRibbon, capButton);
+  // Curved baseball-style front visor protruding smoothly from the cap band
+  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.016, 16), capMat);
+  visor.scale.set(0.95, 1.0, 0.75);
+  visor.position.set(0, 0.006, 0.105);
+  visor.rotation.x = 0.16;
 
-  const visorGeom = new THREE.CylinderGeometry(0.16, 0.175, 0.02, 12, 1, false, -Math.PI * 0.35, Math.PI * 0.7);
-  const visor = new THREE.Mesh(visorGeom, capMat);
-  visor.position.set(0, 0.125, 0.09);
-  visor.rotation.x = 0.18;
-  headGroup.add(visor);
+  capGroup.add(capDome, capBand, capButton, visor);
+  headGroup.add(capGroup);
 
   body.add(headGroup);
 
-  // Batch rigid torso/head/backpack while detached at identity (0, 0, 0), BEFORE attaching articulated arms
+  // Batch rigid body parts while detached at identity (0, 0, 0) BEFORE attaching articulated arms
   batchStaticMeshes(body, [], { ignoreShadowFlags: true, bakeVertexColors: true });
   body.traverse((obj) => {
     const m = obj as THREE.Mesh;
@@ -202,27 +343,26 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   });
   group.add(body);
 
-  // 4. Contoured Arms (Pivoting at shoulders: y = 0.88)
+  // 4. Contoured Arms with Rounded Shoulder Caps (Pivoting at shoulders: y = 0.80)
   function createArm(isLeft: boolean) {
     const armPivot = new THREE.Group();
     armPivot.name = isLeft ? 'Player_LeftArm' : 'Player_RightArm';
     const sign = isLeft ? -1 : 1;
 
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.12, 10), shirtMat);
-    sleeve.position.set(0, -0.06, 0);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.063, 0.063, 0.02, 10), collarWhiteMat);
-    cuff.position.set(0, -0.115, 0);
-    armPivot.add(sleeve, cuff);
+    const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), shirtMat);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.058, 0.11, 10), shirtMat);
+    sleeve.position.set(0, -0.055, 0);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.060, 0.018, 10), collarWhiteMat);
+    cuff.position.set(0, -0.11, 0);
+    const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.034, 0.21, 10), skinMat);
+    armMesh.position.set(0, -0.195, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), skinMat);
+    hand.position.set(0, -0.31, 0);
+    armPivot.add(shoulderBall, sleeve, cuff, armMesh, hand);
 
-    const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.24, 10), skinMat);
-    armMesh.position.set(0, -0.20, 0);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), skinMat);
-    hand.position.set(0, -0.33, 0);
-    armPivot.add(armMesh, hand);
-
-    // Batch arm at identity (0, 0, 0) BEFORE setting shoulder pivot offset
     batchStaticMeshes(armPivot, [], { ignoreShadowFlags: true, bakeVertexColors: true });
-    armPivot.position.set(sign * 0.23, 0.88, 0);
+    armPivot.position.set(sign * 0.195, 0.80, 0);
+    armPivot.rotation.z = sign * 0.08;
     return armPivot;
   }
 
@@ -231,40 +371,34 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   body.add(leftArm);
   body.add(rightArm);
 
-  // 5. Contoured Legs & Rounded Sneakers (Pivoting at hips: y = 0.44)
+  // 5. Contoured Legs & Grounded Sneakers (Pivoting at hips: y = HIP_Y = 0.38 -> soles touch y = 0.00!)
   function createLeg(isLeft: boolean) {
     const legPivot = new THREE.Group();
     legPivot.name = isLeft ? 'Player_LeftLeg' : 'Player_RightLeg';
     const sign = isLeft ? -1 : 1;
 
-    const legTop = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.064, 0.11, 10), shortsMat);
-    legTop.position.set(0, -0.05, 0);
-    legPivot.add(legTop);
-
-    const skinLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 10), skinMat);
-    skinLeg.position.set(0, -0.15, 0);
-    legPivot.add(skinLeg);
-
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.046, 0.10, 10), sockMat);
+    const legTop = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.060, 0.10, 10), shortsMat);
+    legTop.position.set(0, -0.045, 0);
+    const skinLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.042, 0.12, 10), skinMat);
+    skinLeg.position.set(0, -0.145, 0);
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.044, 0.10, 10), sockMat);
     sock.position.set(0, -0.24, 0);
-    const sockStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.050, 0.018, 10), shirtMat);
+    const sockStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.016, 10), shirtMat);
     sockStripe.position.set(0, -0.205, 0);
-    legPivot.add(sock, sockStripe);
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, 0.16), shoeMat);
-    shoe.position.set(0, -0.32, 0.02);
-    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), shoeMat);
-    toeCap.scale.set(1.0, 0.75, 1.0);
-    toeCap.position.set(0, -0.325, 0.09);
-    const laceStrap = new THREE.Mesh(new THREE.BoxGeometry(0.114, 0.022, 0.05), sockMat);
-    laceStrap.position.set(0, -0.285, 0.04);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.116, 0.024, 0.19), sockMat);
-    sole.position.set(0, -0.365, 0.035);
-    legPivot.add(shoe, toeCap, laceStrap, sole);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.082, 0.155), shoeMat);
+    shoe.position.set(0, -0.325, 0.02);
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), shoeMat);
+    toeCap.scale.set(1.0, 0.74, 1.0);
+    toeCap.position.set(0, -0.33, 0.09);
+    const laceStrap = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 0.048), sockMat);
+    laceStrap.position.set(0, -0.292, 0.04);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.024, 0.185), sockMat);
+    sole.position.set(0, -0.368, 0.032); // bottom = -0.380 -> world y = 0.000!
+    legPivot.add(legTop, skinLeg, sock, sockStripe, shoe, toeCap, laceStrap, sole);
 
-    // Batch leg at identity (0, 0, 0) BEFORE setting hip pivot offset
     batchStaticMeshes(legPivot, [], { ignoreShadowFlags: true, bakeVertexColors: true });
-    legPivot.position.set(sign * 0.10, 0.44, 0);
+    legPivot.position.set(sign * 0.088, HIP_Y, 0);
     return legPivot;
   }
 
@@ -274,8 +408,8 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   group.add(rightLeg);
 
   // 6. Soft Pre-Baked Ground Contact Shadow Mesh (0 shadow map cost)
-  const shadowMesh = createContactShadowMesh(0.42, 0.42, 0.55);
-  shadowMesh.position.y = 0.02;
+  const shadowMesh = createContactShadowMesh(0.42, 0.42, 0.52);
+  shadowMesh.position.y = 0.008;
   group.add(shadowMesh);
 
   let walkPhase = 0;
@@ -287,7 +421,6 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
     mode: PlayerPostureMode = 'WALK'
   ) {
     if (mode === 'KART') {
-      // MicroKart already has its own sculpted helmeted racing driver — hide avatar & shadow
       body.visible = false;
       leftLeg.visible = false;
       rightLeg.visible = false;
@@ -301,7 +434,6 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
     shadowMesh.visible = true;
 
     if (mode === 'BIKE') {
-      // Seated on Mamachari saddle (y = 0.24, z = -0.14) gripping handlebars
       if (isMoving) {
         walkPhase += delta * 10.0 * speedRatio;
       }
@@ -310,30 +442,29 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
       leftArm.rotation.x = -1.05;
       rightArm.rotation.x = -1.05;
       const pedalOsc = isMoving ? Math.sin(walkPhase) * 0.42 : 0.18;
-      leftLeg.position.set(-0.10, 0.62, -0.12);
-      rightLeg.position.set(0.10, 0.62, -0.12);
+      leftLeg.position.set(-0.088, 0.56, -0.12);
+      rightLeg.position.set(0.088, 0.56, -0.12);
       leftLeg.rotation.x = -0.55 + pedalOsc;
       rightLeg.rotation.x = -0.55 - pedalOsc;
       return;
     }
 
-    // Restore standing hip positions when walking/running
-    leftLeg.position.set(-0.10, 0.44, 0);
-    rightLeg.position.set(0.10, 0.44, 0);
+    leftLeg.position.set(-0.088, HIP_Y, 0);
+    rightLeg.position.set(0.088, HIP_Y, 0);
 
     if (isMoving) {
       walkPhase += delta * 11.0 * speedRatio;
 
-      const legAngle = Math.sin(walkPhase) * 0.65;
+      const legAngle = Math.sin(walkPhase) * 0.62;
       leftLeg.rotation.x = legAngle;
       rightLeg.rotation.x = -legAngle;
 
-      const armAngle = Math.sin(walkPhase) * 0.55;
+      const armAngle = Math.sin(walkPhase) * 0.52;
       leftArm.rotation.x = -armAngle;
       rightArm.rotation.x = armAngle;
 
-      body.position.set(0, Math.abs(Math.sin(walkPhase * 2)) * 0.04, 0);
-      body.rotation.set(mode === 'RUN' ? 0.09 : 0.02, 0, Math.sin(walkPhase) * 0.03);
+      body.position.set(0, Math.abs(Math.sin(walkPhase * 2)) * 0.035, 0);
+      body.rotation.set(mode === 'RUN' ? 0.09 : 0.02, 0, Math.sin(walkPhase) * 0.028);
     } else {
       const alpha = 1 - Math.exp(-12 * delta);
       leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0, alpha);
@@ -353,8 +484,8 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
     leftLeg.visible = true;
     rightLeg.visible = true;
     shadowMesh.visible = true;
-    leftLeg.position.set(-0.10, 0.44, 0);
-    rightLeg.position.set(0.10, 0.44, 0);
+    leftLeg.position.set(-0.088, HIP_Y, 0);
+    rightLeg.position.set(0.088, HIP_Y, 0);
     leftLeg.rotation.x = 0;
     rightLeg.rotation.x = 0;
     leftArm.rotation.x = 0;

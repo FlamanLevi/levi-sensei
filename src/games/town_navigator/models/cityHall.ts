@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture, drawFittedText } from './signCanvasHelper';
 import {
   getConcretePanelTexture,
   getBrickTileTexture,
@@ -67,44 +68,27 @@ function createTowerClockTexture(): THREE.CanvasTexture {
  */
 function createCityHallSignTexture(): THREE.CanvasTexture {
   if (cachedCityHallSignTex) return cachedCityHallSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#1e3a8a';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1e3a8a';
-  ctx.font = 'bold 24px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('市', cx, cy);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('CITY HALL', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('市役所 (SHIYAKUSHO)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedCityHallSignTex = texture;
-  return texture;
+  cachedCityHallSignTex = createStandardSignTexture({
+    meshW: 4.8,
+    meshH: 0.85,
+    bg: '#1e3a8a',
+    border: '#facc15',
+    title: 'CITY HALL',
+    titleColor: '#ffffff',
+    subtitle: '市役所 (SHIYAKUSHO)',
+    subtitleColor: '#fef08a',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e3a8a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, '市', cx, cy + 1, r * 1.4, Math.round(r * 1.05), 900);
+    },
+  });
+  return cachedCityHallSignTex;
 }
 
 /**

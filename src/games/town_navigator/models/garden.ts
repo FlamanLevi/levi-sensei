@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getKawaraTileTexture,
   getIshigakiStoneTexture,
@@ -13,42 +14,25 @@ let cachedGardenSignTex: THREE.CanvasTexture | null = null;
  */
 function createGardenSignTexture(): THREE.CanvasTexture {
   if (cachedGardenSignTex) return cachedGardenSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#065f46';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(cx, cy - 8, 20, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(cx - 3, cy + 10, 6, 18);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px serif';
-  ctx.fillText('JAPANESE GARDEN', 118, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#a7f3d0';
-  ctx.fillText('日本庭園 / 庭 (GARDEN)', 120, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedGardenSignTex = texture;
-  return texture;
+  cachedGardenSignTex = createStandardSignTexture({
+    meshW: 3.2,
+    meshH: 0.72,
+    bg: '#065f46',
+    border: '#facc15',
+    title: 'JAPANESE GARDEN',
+    titleColor: '#ffffff',
+    subtitle: '日本庭園 / 庭 (GARDEN)',
+    subtitleColor: '#a7f3d0',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy - r * 0.25, r * 0.76, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(cx - r * 0.12, cy + r * 0.36, r * 0.24, r * 0.65);
+    },
+  });
+  return cachedGardenSignTex;
 }
 
 export interface GardenOptions {

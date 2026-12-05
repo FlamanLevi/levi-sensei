@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAspectMatchedSignTexture, drawFittedText } from './signCanvasHelper';
 import {
   getConcretePanelTexture,
   getArchitecturalBumpMap,
@@ -20,39 +21,26 @@ let cachedAquariumSignTex: THREE.CanvasTexture | null = null;
  */
 function createAquariumSignTexture(): THREE.CanvasTexture {
   if (cachedAquariumSignTex) return cachedAquariumSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  cachedAquariumSignTex = createAspectMatchedSignTexture(7.0, 1.25, (ctx, W, H) => {
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
     grad.addColorStop(0, '#0369a1');
     grad.addColorStop(0.5, '#0284c7');
     grad.addColorStop(1, '#0ea5e9');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 500, 116);
+    ctx.lineWidth = Math.max(5, Math.round(H * 0.045));
+    ctx.strokeRect(6, 6, W - 12, H - 12);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 50px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('AQUARIUM', 256, 62);
-
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    drawFittedText(ctx, 'AQUARIUM', W * 0.5, H * 0.38, W - 48, Math.round(H * 0.38), 900);
     ctx.fillStyle = '#bae6fd';
-    ctx.font = 'bold 24px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.fillText('すいぞくかん (水族館)', 256, 104);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.userData.isSharedResource = true;
-  cachedAquariumSignTex = texture;
-  return texture;
+    drawFittedText(ctx, 'すいぞくかん (水族館)', W * 0.5, H * 0.72, W - 48, Math.round(H * 0.20), 700);
+  });
+  return cachedAquariumSignTex;
 }
 
 /**

@@ -959,7 +959,7 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
         suitHex: liv.suitHex,
         helmetHex: liv.helmetHex,
         visorHex: liv.visorHex,
-        racerNumber: liv.racerNumber,
+        number: liv.racerNumber,
       });
       const wrapper = new THREE.Group();
       built.kartRoot.scale.setScalar(180);

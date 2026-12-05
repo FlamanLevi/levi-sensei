@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAspectMatchedSignTexture, drawFittedText } from './signCanvasHelper';
 import { getBrickTileTexture, getArchitecturalBumpMap, getClearShowcaseGlassMaterial } from './wallTextures';
 import { batchStaticMeshes } from '../staticBatcher';
 
@@ -15,39 +16,26 @@ let cachedParkBannerTex: THREE.CanvasTexture | null = null;
  */
 function createAmusementParkBannerTexture(): THREE.CanvasTexture {
   if (cachedParkBannerTex) return cachedParkBannerTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  cachedParkBannerTex = createAspectMatchedSignTexture(6.4, 1.2, (ctx, W, H) => {
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
     grad.addColorStop(0, '#c026d3');
     grad.addColorStop(0.5, '#ec4899');
     grad.addColorStop(1, '#f43f5e');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 500, 116);
+    ctx.lineWidth = Math.max(5, Math.round(H * 0.045));
+    ctx.strokeRect(6, 6, W - 12, H - 12);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 46px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", cursive, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('AMUSEMENT PARK', 256, 60);
-
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    drawFittedText(ctx, 'AMUSEMENT PARK', W * 0.5, H * 0.38, W - 48, Math.round(H * 0.36), 900);
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 24px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-    ctx.fillText('ゆうえんち (遊園地)', 256, 102);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.userData.isSharedResource = true;
-  cachedParkBannerTex = texture;
-  return texture;
+    drawFittedText(ctx, 'ゆうえんち (遊園地)', W * 0.5, H * 0.72, W - 48, Math.round(H * 0.20), 700);
+  });
+  return cachedParkBannerTex;
 }
 
 /**

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getKawaraTileTexture,
   getIshigakiStoneTexture,
@@ -11,45 +12,27 @@ let cachedTempleSignTex: THREE.CanvasTexture | null = null;
 
 function createTempleSignTexture(): THREE.CanvasTexture {
   if (cachedTempleSignTex) return cachedTempleSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#451a03';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 14, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#facc15';
-  ctx.font = '900 44px serif';
-  ctx.fillText('TEMPLE', 120, 48);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('寺院 / お寺 (BUDDHIST TEMPLE)', 122, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.userData.isSharedResource = true;
-  cachedTempleSignTex = texture;
-  return texture;
+  cachedTempleSignTex = createStandardSignTexture({
+    meshW: 4.2,
+    meshH: 0.85,
+    bg: '#451a03',
+    border: '#facc15',
+    title: 'TEMPLE',
+    titleColor: '#facc15',
+    subtitle: '寺院 / お寺 (BUDDHIST TEMPLE)',
+    subtitleColor: '#fef08a',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#451a03';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  });
+  return cachedTempleSignTex;
 }
 
 export interface TempleOptions {

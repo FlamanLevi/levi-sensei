@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAspectMatchedSignTexture, createStandardSignTexture, drawFittedText } from './signCanvasHelper';
 import { getConcretePanelTexture, getBrickTileTexture, getClearShowcaseGlassMaterial, addWrapAroundWindows } from './wallTextures';
 
 export interface StationPalette {
@@ -167,48 +168,29 @@ let cachedTicketMachineTex: THREE.CanvasTexture | null = null;
 function createStationSignTexture(pal: StationPalette): THREE.CanvasTexture {
   const existing = cachedStationSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = pal.lineColorCss;
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = pal.textOnLine;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  // Authentic Tokyo Station Numbering Line Badge (e.g. DT / TY / JN / OH / KO)
-  const cx = 64;
-  const cy = 64;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = pal.lineColorCss;
-  ctx.lineWidth = 6;
-  ctx.stroke();
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = '900 28px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(pal.lineCode, cx, cy + 1);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = pal.textOnLine;
-  ctx.font = '900 40px sans-serif';
-  ctx.fillText('TRAIN STATION', 118, 46);
-
-  ctx.font = 'bold 21px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = pal.subTextOnLine;
-  ctx.fillText(`緑町駅 • ${pal.lineNameJa}`, 120, 88);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 5.4,
+    meshH: 0.88,
+    bg: pal.lineColorCss,
+    border: pal.textOnLine,
+    title: 'TRAIN STATION',
+    titleColor: pal.textOnLine,
+    subtitle: `緑町駅 • ${pal.lineNameJa}`,
+    subtitleColor: pal.subTextOnLine,
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pal.lineColorCss;
+      ctx.lineWidth = Math.max(4, Math.round(r * 0.16));
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, pal.lineCode, cx, cy + 1, r * 1.45, Math.round(r * 0.82), 900);
+    },
+  });
   cachedStationSignTexMap.set(pal.id, texture);
   return texture;
 }
@@ -219,29 +201,20 @@ function createStationSignTexture(pal: StationPalette): THREE.CanvasTexture {
 function createPlatformSignTexture(pal: StationPalette): THREE.CanvasTexture {
   const existing = cachedPlatformSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
+  const texture = createAspectMatchedSignTexture(2.6, 0.58, (ctx, W, H) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = pal.lineColorCss;
+    ctx.fillRect(0, Math.round(H * 0.64), W, Math.round(H * 0.24));
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    drawFittedText(ctx, `みどりまち [${pal.lineCode}-07]`, W * 0.5, H * 0.34, W - 32, Math.round(H * 0.30), 900);
 
-  ctx.fillStyle = pal.lineColorCss;
-  ctx.fillRect(0, 82, 512, 28);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.textAlign = 'center';
-  ctx.font = '900 36px "BIZ UDPGothic", sans-serif';
-  ctx.fillText(`みどりまち [${pal.lineCode}-07]`, 256, 44);
-
-  ctx.fillStyle = pal.textOnLine;
-  ctx.font = 'bold 19px sans-serif';
-  ctx.fillText(`◀ SAKURA      MIDORI-MACHI      AOBA ▶`, 256, 102);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+    ctx.fillStyle = pal.textOnLine;
+    drawFittedText(ctx, `◀ SAKURA   MIDORI-MACHI   AOBA ▶`, W * 0.5, H * 0.76, W - 28, Math.round(H * 0.16), 700);
+  });
   cachedPlatformSignTexMap.set(pal.id, texture);
   return texture;
 }

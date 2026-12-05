@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture, drawFittedText } from './signCanvasHelper';
 import {
   getBrickTileTexture,
   buildPerimeterRailing,
@@ -15,43 +16,29 @@ let cachedAtmSignTex: THREE.CanvasTexture | null = null;
  */
 function createPostOfficeSignTexture(): THREE.CanvasTexture {
   if (cachedPostSignTex) return cachedPostSignTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 68px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('〒', 64, 64);
-
-  ctx.beginPath();
-  ctx.moveTo(118, 20);
-  ctx.lineTo(118, 108);
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = '900 36px sans-serif';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('POST OFFICE', 140, 48);
-
-  ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fecaca';
-  ctx.fillText('郵便局・ゆうびん', 142, 88);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
-  cachedPostSignTex = texture;
-  return texture;
+  cachedPostSignTex = createStandardSignTexture({
+    meshW: 1.9,
+    meshH: 0.34,
+    bg: '#dc2626',
+    border: '#ffffff',
+    title: 'POST OFFICE',
+    titleColor: '#ffffff',
+    subtitle: '郵便局・ゆうびん',
+    subtitleColor: '#fecaca',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, '〒', cx, cy + 2, r * 1.9, Math.round(r * 1.95), 900);
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + r + 10, cy - r * 1.15);
+      ctx.lineTo(cx + r + 10, cy + r * 1.15);
+      ctx.stroke();
+    },
+  });
+  return cachedPostSignTex;
 }
 
 /**

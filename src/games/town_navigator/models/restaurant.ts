@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createStandardSignTexture } from './signCanvasHelper';
 import {
   getStuccoWallTexture,
   getBrickTileTexture,
@@ -157,54 +158,34 @@ let cachedBistroInteriorTex: THREE.CanvasTexture | null = null;
 function createRestaurantSignTexture(pal: RestaurantPalette): THREE.CanvasTexture {
   const existing = cachedRestaurantSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = pal.signBg;
-  ctx.fillRect(0, 0, 512, 128);
-
-  ctx.strokeStyle = pal.signBorder;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-
-  const cx = 64;
-  const cy = 64;
-  ctx.strokeStyle = pal.signTitle;
-  ctx.lineWidth = 4;
-
-  ctx.beginPath();
-  ctx.moveTo(cx - 24, cy - 24);
-  ctx.lineTo(cx + 24, cy + 24);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(cx + 24, cy - 24);
-  ctx.lineTo(cx - 24, cy + 24);
-  ctx.stroke();
-
-  ctx.fillStyle = pal.signTitle;
-  ctx.beginPath();
-  ctx.ellipse(cx + 22, cy - 22, 10, 14, Math.PI / 4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = pal.signTitle;
-  ctx.fillRect(cx - 26, cy - 26, 8, 8);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 38px sans-serif';
-  ctx.fillStyle = pal.signTitle;
-  ctx.fillText('RESTAURANT', 120, 48);
-
-  ctx.font = 'bold 20px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = pal.signSub;
-  ctx.fillText('ファミリーレストラン・カフェ', 122, 88);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 2.2,
+    meshH: 0.6,
+    bg: pal.signBg,
+    border: pal.signBorder,
+    title: 'RESTAURANT',
+    titleColor: pal.signTitle,
+    subtitle: 'ファミリーレストラン・カフェ',
+    subtitleColor: pal.signSub,
+    drawEmblem: (ctx, cx, cy, r) => {
+      const s = r / 28;
+      ctx.strokeStyle = pal.signTitle;
+      ctx.lineWidth = Math.max(3, 4 * s);
+      ctx.beginPath();
+      ctx.moveTo(cx - 22 * s, cy - 22 * s);
+      ctx.lineTo(cx + 22 * s, cy + 22 * s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + 22 * s, cy - 22 * s);
+      ctx.lineTo(cx - 22 * s, cy + 22 * s);
+      ctx.stroke();
+      ctx.fillStyle = pal.signTitle;
+      ctx.beginPath();
+      ctx.ellipse(cx + 20 * s, cy - 20 * s, 9 * s, 13 * s, Math.PI / 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(cx - 24 * s, cy - 24 * s, 8 * s, 8 * s);
+    },
+  });
   cachedRestaurantSignTexMap.set(pal.id, texture);
   return texture;
 }

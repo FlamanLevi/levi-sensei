@@ -9,7 +9,7 @@ import { GAME_REGISTRY } from './games/registry';
 import { useClassroom } from './context/ClassroomContext';
 import { useVocabulary } from './context/VocabularyContext';
 import { useLanguage } from './context/LanguageContext';
-import { Sparkles, RefreshCw, Star, Box } from 'lucide-react';
+import { Sparkles, RefreshCw, Star } from 'lucide-react';
 import { TeacherPinGate } from './components/shell/TeacherPinGate';
 import { ensureAnonymousAuth } from './services/firebase';
 import { initMobileFullscreenOnFirstTouch } from './utils/mobileFullscreen';
@@ -771,14 +771,6 @@ export const App: React.FC = () => {
                 )}
               </p>
             </div>
-            <button
-              onClick={() => launchGame('asset_catalog_3d')}
-              className="inline-flex items-center gap-1.5 self-start sm:self-center px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-2xs hover:shadow-sm transition-all shrink-0 cursor-pointer"
-              title={t('Preview all procedural 3D models & variants in one studio', 'すべての3Dモデルとバリエーションを一覧プレビュー')}
-            >
-              <Box size={14} className="text-sky-500" />
-              <span>{t('3D Asset Lab', '3Dアセット図鑑')}</span>
-            </button>
           </div>
 
           {/* Interactive Filter & Sort Bar */}

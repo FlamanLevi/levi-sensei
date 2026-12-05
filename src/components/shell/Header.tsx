@@ -466,7 +466,21 @@ export const Header: React.FC = () => {
               <span>{t("Alphabet", "ABCラボ")}</span>
             </button>
 
-            {/* 7. Print Worksheets & Cards Menu */}
+            {/* 7. 3D Asset Catalogue */}
+            <button
+              onClick={() => { playPop(); launchGame('asset_catalog_3d'); }}
+              className={`px-2.5 py-1 rounded-xl font-black text-xs transition-all flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer border ${
+                activeView === 'GAME' && activeGameId === 'asset_catalog_3d'
+                  ? 'bg-sky-600 text-white border-sky-700 shadow-md'
+                  : 'bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 border-sky-300 dark:border-sky-700/60 shadow-xs'
+              }`}
+              title={t("3D Asset Catalogue (Preview all 3D models & variants)", "3Dアセット図鑑（全3Dモデル＆バリエーション一覧）")}
+            >
+              <span>🧊</span>
+              <span>{t("3D Lab", "3D図鑑")}</span>
+            </button>
+
+            {/* 8. Print Worksheets & Cards Menu */}
             <button
               ref={printButtonRef}
               type="button"

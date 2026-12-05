@@ -417,7 +417,7 @@ function getSharedKartGeos() {
     const intakeGrille = new THREE.BoxGeometry(0.0020, 0.0018, 0.0005);
     const bargeboard = new THREE.BoxGeometry(0.00032, 0.0016, 0.0026);
     const seat = new THREE.BoxGeometry(0.0042, 0.0042, 0.0036);
-    const steeringCol = new THREE.CylinderGeometry(0.00030, 0.00036, 0.0044, 8);
+    const steeringCol = new THREE.CylinderGeometry(0.00028, 0.00034, 0.0036, 8);
     const rollHoop = new THREE.TorusGeometry(0.0018, 0.00032, 8, 14, Math.PI);
 
     const carbonBodyMerged = mergeNormalizedGeos([
@@ -452,9 +452,9 @@ function getSharedKartGeos() {
       { geo: intakeGrille, pos: [0.0044, 0.0025, 0.0035] },
       { geo: bargeboard, pos: [-0.0054, 0.0021, 0.0022], rot: [0, 0.18, 0] },
       { geo: bargeboard, pos: [0.0054, 0.0021, 0.0022], rot: [0, -0.18, 0] },
-      // Cockpit Bucket Seat, Steering Column & Roll-Hoop
+      // Cockpit Bucket Seat, Steering Column (angled back from bulkhead to wheel hub) & Roll-Hoop
       { geo: seat, pos: [0, 0.0035, -0.0015], rot: [-0.22, 0, 0] },
-      { geo: steeringCol, pos: [0, 0.0041, 0.0035], rot: [0.55, 0, 0] },
+      { geo: steeringCol, pos: [0, 0.0037, 0.00385], rot: [-0.61, 0, 0] },
       { geo: rollHoop, pos: [0, 0.0058, -0.0028], rot: [-0.15, 0, 0] },
     ], false);
     floorPan.dispose();
@@ -1159,8 +1159,8 @@ export function buildMicroKart(options = {}) {
 
   // Steering Column & Rotating Steering Wheel
   const steeringWheel = new THREE.Mesh(sharedGeos.steeringWheel, carbonMat);
-  steeringWheel.position.set(0, 0.0054, 0.0028);
-  steeringWheel.rotation.x = -0.55;
+  steeringWheel.position.set(0, 0.0052, 0.0028);
+  steeringWheel.rotation.x = 0.48;
   chassisGroup.add(steeringWheel);
 
   // -------------------------------------------------------------------------

@@ -1678,3 +1678,312 @@ function createBoomStripeTexture(): THREE.CanvasTexture {
   tex.anisotropy = 4;
   return tex;
 }
+
+// =============================================================================
+// STANDALONE SHOWCASE BUILDERS (Used by the 3D Asset Catalogue — 100% shared art)
+// =============================================================================
+
+export interface TrainShowcaseHandle {
+  group: THREE.Group;
+  dispose: () => void;
+}
+
+/**
+ * Builds a centered, standalone Tokyo commuter train (1 lead car or full 4-car consist)
+ * on a short ballast/rail/contact-wire plinth using the exact textures & geometry of
+ * the live perimeter railway.
+ */
+export function buildCommuterTrainShowcase(
+  paletteKey: string = 'den_en_toshi',
+  options?: { cars?: 1 | 4; includeTrackAndWire?: boolean }
+): TrainShowcaseHandle {
+  const palette = STATION_PALETTES[paletteKey] ?? STATION_PALETTES.den_en_toshi;
+  const cars = options?.cars ?? 4;
+  const includeTrackAndWire = options?.includeTrackAndWire !== false;
+  const root = new THREE.Group();
+  root.name = `CommuterTrainShowcase_${palette.id}_${cars}car`;
+
+  const carAtlas = createCommuterCarAtlas(palette);
+  const carBodyMat = new THREE.MeshStandardMaterial({
+    map: carAtlas.map,
+    emissiveMap: carAtlas.emissiveMap,
+    emissive: 0xffffff,
+    emissiveIntensity: 1.0,
+    roughness: 0.42,
+    metalness: 0.28,
+  });
+  const roofDetailMat = new THREE.MeshStandardMaterial({ color: 0xc4cad3, roughness: 0.55, metalness: 0.3 });
+  const underframeMat = new THREE.MeshStandardMaterial({ color: 0x27303b, roughness: 0.75, metalness: 0.35 });
+  const pantographMat = new THREE.MeshStandardMaterial({ color: 0x3f4855, roughness: 0.5, metalness: 0.55 });
+  const bellowsMat = new THREE.MeshStandardMaterial({ color: 0x1f1f23, roughness: 0.92, metalness: 0.0 });
+
+  const R = CAR_ATLAS_RECTS;
+  const leadGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.frontCab, cars === 1 ? R.rearCab : R.gangway]);
+  const midGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.gangway]);
+  const tailGeo = makeCarBodyGeometry([R.side, R.side, R.roof, R.under, R.gangway, R.rearCab]);
+  const roofGeo = makeRoofDetailGeometry();
+  const underGeo = makeUnderframeGeometry(12);
+  const pantoGeo = makePantographGeometry();
+  const bellowsGeo = new THREE.BoxGeometry(1.7, 1.85, 0.52);
+  bellowsGeo.translate(0, CAR_BODY_BOTTOM_Y + 0.98, 0);
+
+  for (let ci = 0; ci < cars; ci++) {
+    const zOff = cars === 1 ? 0 : (1.5 - ci) * CAR_SPACING;
+    const carGroup = new THREE.Group();
+    carGroup.position.set(0, 0, zOff);
+
+    const bodyGeo = ci === 0 ? leadGeo : ci === cars - 1 ? tailGeo : midGeo;
+    carGroup.add(new THREE.Mesh(bodyGeo, carBodyMat));
+    carGroup.add(new THREE.Mesh(roofGeo, roofDetailMat));
+    carGroup.add(new THREE.Mesh(underGeo, underframeMat));
+    if (cars === 1 || (ci > 0 && ci < cars - 1)) {
+      carGroup.add(new THREE.Mesh(pantoGeo, pantographMat));
+    }
+    root.add(carGroup);
+
+    if (ci < cars - 1) {
+      const bellows = new THREE.Mesh(bellowsGeo, bellowsMat);
+      bellows.position.set(0, 0, (1.0 - ci) * CAR_SPACING);
+      root.add(bellows);
+    }
+  }
+
+  if (includeTrackAndWire) {
+    const span = cars === 1 ? 7.6 : cars * CAR_SPACING + 4.0;
+    const ballastMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.95, metalness: 0.02 });
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9, metalness: 0.05 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.78 });
+    const catenaryMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.45 });
+
+    const ballast = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, span), ballastMat);
+    ballast.position.set(0, 0.05, 0);
+    root.add(ballast);
+
+    const tieGeo = new THREE.BoxGeometry(1.95, 0.07, 0.24);
+    for (let z = -span * 0.46; z <= span * 0.46; z += 1.05) {
+      const tie = new THREE.Mesh(tieGeo, tieMat);
+      tie.position.set(0, 0.13, z);
+      root.add(tie);
+    }
+    const railGeo = new THREE.BoxGeometry(0.09, 0.13, span);
+    for (const gx of [-0.56, 0.56]) {
+      const rail = new THREE.Mesh(railGeo, railMat);
+      rail.position.set(gx, 0.21, 0);
+      root.add(rail);
+    }
+    // Overhead contact wire + end portal frame
+    const wire = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, span), catenaryMat);
+    wire.position.set(0, CONTACT_WIRE_Y, 0);
+    root.add(wire);
+
+    const postGeo = new THREE.BoxGeometry(0.16, 5.0, 0.16);
+    const beamGeo = new THREE.BoxGeometry(3.8, 0.16, 0.16);
+    for (const pz of [-span * 0.45, span * 0.45]) {
+      const pL = new THREE.Mesh(postGeo, catenaryMat);
+      pL.position.set(-1.85, 2.5, pz);
+      const pR = new THREE.Mesh(postGeo, catenaryMat);
+      pR.position.set(1.85, 2.5, pz);
+      const bm = new THREE.Mesh(beamGeo, catenaryMat);
+      bm.position.set(0, 4.95, pz);
+      root.add(pL, pR, bm);
+    }
+  }
+
+  const dispose = () => {
+    carAtlas.map.dispose();
+    carAtlas.emissiveMap.dispose();
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        if (m.geometry) geos.add(m.geometry);
+        if (Array.isArray(m.material)) m.material.forEach((mm) => mats.add(mm));
+        else if (m.material) mats.add(m.material);
+      }
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
+  };
+
+  return { group: root, dispose };
+}
+
+export type CrossingShowcaseGateMode = 'AUTO' | 'CLOSED' | 'OPEN';
+
+export interface FumikiriShowcaseHandle {
+  group: THREE.Group;
+  setMode: (mode: CrossingShowcaseGateMode) => void;
+  update: (dt: number, elapsedSec: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * Builds a standalone animated Japanese fumikiri level crossing (side street or twin-arm
+ * Grand Boulevard) with flashing lamps and smooth arm raising/lowering for the 3D Asset Catalogue.
+ */
+export function buildFumikiriCrossingShowcase(
+  options?: { isBoulevard?: boolean }
+): FumikiriShowcaseHandle {
+  const isBoulevard = Boolean(options?.isBoulevard);
+  const root = new THREE.Group();
+  root.name = isBoulevard ? 'FumikiriShowcase_Boulevard' : 'FumikiriShowcase_SideStreet';
+
+  const roadW = isBoulevard ? 11.4 : 5.8;
+  const mastX = -roadW * 0.5 - 0.45;
+  const ARM_PIVOT_Y = 0.98;
+  const ARM_PIVOT_Z = 0.32;
+
+  const deckWoodMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
+  const ballastMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.95 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.78 });
+  const hazardYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+  const hazardBlackMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
+  const crossWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+  const boomStripeTex = createBoomStripeTexture();
+  const boomMat = new THREE.MeshStandardMaterial({ map: boomStripeTex, roughness: 0.45, metalness: 0.05 });
+
+  // Track bed + crossing deck + double rails behind the gate
+  const spanX = roadW + 5.0;
+  const ballast = new THREE.Mesh(new THREE.BoxGeometry(spanX, 0.14, 6.8), ballastMat);
+  ballast.position.set(0, 0.05, -4.4);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(roadW + 0.8, 0.15, 7.2), deckWoodMat);
+  deck.position.set(0, 0.11, -4.4);
+  root.add(ballast, deck);
+
+  const railGeo = new THREE.BoxGeometry(spanX, 0.13, 0.09);
+  for (const tz of [-2.8, -6.0]) {
+    for (const gz of [-0.56, 0.56]) {
+      const rail = new THREE.Mesh(railGeo, railMat);
+      rail.position.set(0, 0.2, tz + gz);
+      root.add(rail);
+    }
+  }
+
+  // Striped yellow-black main mast
+  const bandGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.46, 10);
+  for (let s = 0; s < 7; s++) {
+    const band = new THREE.Mesh(bandGeo, s % 2 === 0 ? hazardYellowMat : hazardBlackMat);
+    band.position.set(mastX, 0.23 + s * 0.46, 0);
+    root.add(band);
+  }
+
+  // X Crossbuck
+  const xb1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.15, 0.05), hazardYellowMat);
+  xb1.position.set(mastX, 3.0, 0.1);
+  xb1.rotation.z = Math.PI / 4;
+  const xb2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.15, 0.05), hazardYellowMat);
+  xb2.position.set(mastX, 3.0, 0.11);
+  xb2.rotation.z = -Math.PI / 4;
+  const xbTrim1 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.155, 0.058), hazardBlackMat);
+  xbTrim1.position.set(mastX, 3.0, 0.105);
+  xbTrim1.rotation.z = Math.PI / 4;
+  const xbTrim2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.155, 0.058), hazardBlackMat);
+  xbTrim2.position.set(mastX, 3.0, 0.115);
+  xbTrim2.rotation.z = -Math.PI / 4;
+  const lampBack = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.34, 0.08), hazardBlackMat);
+  lampBack.position.set(mastX, 2.28, 0.09);
+  root.add(xb1, xb2, xbTrim1, xbTrim2, lampBack);
+
+  // Twin red flashing lamps
+  const lampGeo = new THREE.SphereGeometry(0.14, 12, 8);
+  const lampMatL = new THREE.MeshBasicMaterial({ color: 0x3a0a0a });
+  const lampMatR = new THREE.MeshBasicMaterial({ color: 0x3a0a0a });
+  const lampL = new THREE.Mesh(lampGeo, lampMatL);
+  lampL.position.set(mastX - 0.22, 2.28, 0.18);
+  const lampR = new THREE.Mesh(lampGeo, lampMatR);
+  lampR.position.set(mastX + 0.22, 2.28, 0.18);
+  root.add(lampL, lampR);
+
+  // Motor housing(s) + hinged boom arm(s)
+  const motorGeo = new THREE.BoxGeometry(0.46, 0.78, 0.42);
+  const hubGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10);
+  hubGeo.rotateX(Math.PI / 2);
+  const motorL = new THREE.Mesh(motorGeo, hazardYellowMat);
+  motorL.position.set(mastX + 0.18, 0.65, 0.08);
+  const hubL = new THREE.Mesh(hubGeo, hazardBlackMat);
+  hubL.position.set(mastX + 0.22, ARM_PIVOT_Y, ARM_PIVOT_Z - 0.04);
+  root.add(motorL, hubL);
+
+  const armPivots: THREE.Group[] = [];
+  const createArmPivot = (px: number, length: number, flipped: boolean) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(px, ARM_PIVOT_Y, ARM_PIVOT_Z);
+    if (flipped) pivot.rotation.y = Math.PI;
+    const armGeo = new THREE.BoxGeometry(length, 0.12, 0.09);
+    armGeo.translate(length * 0.5, 0, 0);
+    const armMesh = new THREE.Mesh(armGeo, boomMat);
+    pivot.add(armMesh);
+    root.add(pivot);
+    armPivots.push(pivot);
+  };
+
+  if (isBoulevard) {
+    const oppMastX = roadW * 0.5 + 0.45;
+    const motorR = new THREE.Mesh(motorGeo, hazardYellowMat);
+    motorR.position.set(oppMastX - 0.18, 0.65, 0.08);
+    const hubR = new THREE.Mesh(hubGeo, hazardBlackMat);
+    hubR.position.set(oppMastX - 0.22, ARM_PIVOT_Y, ARM_PIVOT_Z - 0.04);
+    root.add(motorR, hubR);
+    createArmPivot(mastX + 0.22, roadW * 0.5 + 0.2, false);
+    createArmPivot(oppMastX - 0.22, roadW * 0.5 + 0.2, true);
+  } else {
+    createArmPivot(mastX + 0.22, roadW + 0.4, false);
+    const catchPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.92, 0.14), crossWhiteMat);
+    catchPost.position.set(roadW * 0.5 + 0.35, 0.46, ARM_PIVOT_Z);
+    root.add(catchPost);
+  }
+
+  // Shift whole showcase forward by +2.0 so deck & gate sit balanced around origin
+  root.position.set(0, 0, 2.0);
+
+  let mode: CrossingShowcaseGateMode = 'AUTO';
+  let armAngle = CROSSING_ARM_RAISED_RAD;
+
+  const update = (dt: number, elapsedSec: number) => {
+    const autoCycle = elapsedSec % 8.0;
+    const warningActive = mode === 'CLOSED' || (mode === 'AUTO' && autoCycle < 4.8);
+    const shouldClose = mode === 'CLOSED' || (mode === 'AUTO' && autoCycle >= 0.8 && autoCycle < 4.8);
+
+    armAngle = stepCrossingArmAngle(armAngle, shouldClose, dt);
+    const eased = easeCrossingArmAngle(armAngle);
+    for (const p of armPivots) {
+      p.rotation.z = eased;
+    }
+
+    if (warningActive) {
+      const phase = Math.floor(elapsedSec * 2.15) & 1;
+      lampMatL.color.setHex(phase === 0 ? 0xff1f1f : 0x3a0a0a);
+      lampMatR.color.setHex(phase === 1 ? 0xff1f1f : 0x3a0a0a);
+    } else {
+      lampMatL.color.setHex(0x3a0a0a);
+      lampMatR.color.setHex(0x3a0a0a);
+    }
+  };
+
+  const dispose = () => {
+    boomStripeTex.dispose();
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        if (m.geometry) geos.add(m.geometry);
+        if (Array.isArray(m.material)) m.material.forEach((mm) => mats.add(mm));
+        else if (m.material) mats.add(m.material);
+      }
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
+  };
+
+  return {
+    group: root,
+    setMode: (next) => {
+      mode = next;
+    },
+    update,
+    dispose,
+  };
+}
+

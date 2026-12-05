@@ -1,0 +1,1007 @@
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  ArrowLeft,
+  Box,
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Grid3x3,
+  Layers,
+  Link2,
+  Moon,
+  RotateCw,
+  Search,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Sunset,
+  X,
+} from 'lucide-react';
+import {
+  createClassroomRenderer,
+  createRoomEnvironmentPMREM,
+  type ClassroomGpuProfile,
+} from '@/utils/classroom3d';
+import { useLanguage } from '@/context/LanguageContext';
+import {
+  ASSET_CATALOG,
+  ASSET_CATEGORIES,
+  findCatalogAsset,
+  type AssetCategoryId,
+  type CatalogAssetDef,
+  type MountedCatalogAsset,
+} from './catalogRegistry';
+
+export interface AssetCatalog3DProps {
+  onExit: () => void;
+  onOpenTownInspector?: () => void;
+}
+
+type StudioLighting = 'STUDIO' | 'DAYLIGHT' | 'SUNSET' | 'NIGHT';
+type CameraPreset = 'ISO' | 'FRONT' | 'SIDE' | 'BACK' | 'TOP';
+
+interface LightingPresetSpec {
+  id: StudioLighting;
+  labelEn: string;
+  labelJa: string;
+  bgHex: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  sunColor: number;
+  sunIntensity: number;
+  sunPos: [number, number, number];
+  fillColor: number;
+  fillIntensity: number;
+  exposure: number;
+}
+
+const LIGHTING_PRESETS: Record<StudioLighting, LightingPresetSpec> = {
+  STUDIO: {
+    id: 'STUDIO',
+    labelEn: 'Studio',
+    labelJa: 'スタジオ',
+    bgHex: 0x1e293b,
+    hemiSky: 0xf8fafc,
+    hemiGround: 0x475569,
+    hemiIntensity: 1.15,
+    sunColor: 0xfffdf8,
+    sunIntensity: 1.85,
+    sunPos: [14, 22, 16],
+    fillColor: 0x93c5fd,
+    fillIntensity: 0.65,
+    exposure: 1.08,
+  },
+  DAYLIGHT: {
+    id: 'DAYLIGHT',
+    labelEn: 'Daylight',
+    labelJa: '昼',
+    bgHex: 0x9cc7ee,
+    hemiSky: 0xdbeafe,
+    hemiGround: 0x64748b,
+    hemiIntensity: 1.35,
+    sunColor: 0xfff8e7,
+    sunIntensity: 2.2,
+    sunPos: [20, 32, 14],
+    fillColor: 0xbae6fd,
+    fillIntensity: 0.55,
+    exposure: 1.05,
+  },
+  SUNSET: {
+    id: 'SUNSET',
+    labelEn: 'Sunset',
+    labelJa: '夕暮れ',
+    bgHex: 0x3b2438,
+    hemiSky: 0xfdba74,
+    hemiGround: 0x312e81,
+    hemiIntensity: 0.9,
+    sunColor: 0xff8a3d,
+    sunIntensity: 2.0,
+    sunPos: [-22, 10, 14],
+    fillColor: 0x818cf8,
+    fillIntensity: 0.5,
+    exposure: 1.05,
+  },
+  NIGHT: {
+    id: 'NIGHT',
+    labelEn: 'Night',
+    labelJa: '夜',
+    bgHex: 0x090f1d,
+    hemiSky: 0x334155,
+    hemiGround: 0x0f172a,
+    hemiIntensity: 0.55,
+    sunColor: 0x93c5fd,
+    sunIntensity: 0.65,
+    sunPos: [-12, 18, 12],
+    fillColor: 0x1e293b,
+    fillIntensity: 0.35,
+    exposure: 1.0,
+  },
+};
+
+interface TelemetryStats {
+  drawCalls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  dims: [number, number, number];
+}
+
+function readInitialUrlSelection(): { assetId: string; variantId: string } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const asset = findCatalogAsset(params.get('asset'));
+    const requestedVariant = params.get('variant');
+    const validVariant = asset.variants.find((v) => v.id === requestedVariant)?.id ?? asset.variants[0].id;
+    return { assetId: asset.id, variantId: validVariant };
+  } catch {
+    return { assetId: ASSET_CATALOG[0].id, variantId: ASSET_CATALOG[0].variants[0].id };
+  }
+}
+
+export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTownInspector }) => {
+  const { t, language } = useLanguage();
+
+  const initialSel = useMemo(() => readInitialUrlSelection(), []);
+  const [selectedAssetId, setSelectedAssetId] = useState<string>(initialSel.assetId);
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(initialSel.variantId);
+  const [selectedCategory, setSelectedCategory] = useState<AssetCategoryId | 'ALL'>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [lighting, setLighting] = useState<StudioLighting>('STUDIO');
+  const [autoRotate, setAutoRotate] = useState<boolean>(false);
+  const [showGrid, setShowGrid] = useState<boolean>(true);
+  const [showAxes, setShowAxes] = useState<boolean>(false);
+  const [showBounds, setShowBounds] = useState<boolean>(false);
+  const [wireframe, setWireframe] = useState<boolean>(false);
+  const [actionValues, setActionValues] = useState<Record<string, string>>({});
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [gpuProfile, setGpuProfile] = useState<ClassroomGpuProfile | null>(null);
+  const [telemetry, setTelemetry] = useState<TelemetryStats>({
+    drawCalls: 0,
+    triangles: 0,
+    geometries: 0,
+    textures: 0,
+    dims: [0, 0, 0],
+  });
+
+  const activeAsset: CatalogAssetDef = useMemo(
+    () => findCatalogAsset(selectedAssetId),
+    [selectedAssetId]
+  );
+
+  const filteredAssets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ASSET_CATALOG.filter((asset) => {
+      if (selectedCategory !== 'ALL' && asset.category !== selectedCategory) return false;
+      if (!q) return true;
+      return (
+        asset.nameEn.toLowerCase().includes(q) ||
+        asset.nameJa.toLowerCase().includes(q) ||
+        asset.id.toLowerCase().includes(q) ||
+        asset.subtitle.toLowerCase().includes(q) ||
+        asset.sourceFile.toLowerCase().includes(q)
+      );
+    });
+  }, [selectedCategory, searchQuery]);
+
+  const totalVariantsCount = useMemo(
+    () => ASSET_CATALOG.reduce((sum, a) => sum + a.variants.length, 0),
+    []
+  );
+
+  const selectAsset = useCallback((asset: CatalogAssetDef, preferredVariant?: string) => {
+    setSelectedAssetId(asset.id);
+    const nextVariant =
+      (preferredVariant && asset.variants.find((v) => v.id === preferredVariant)?.id) ||
+      asset.variants[0].id;
+    setSelectedVariantId(nextVariant);
+    const defaults: Record<string, string> = {};
+    asset.actions?.forEach((a) => {
+      defaults[a.id] = a.defaultValue;
+    });
+    setActionValues(defaults);
+  }, []);
+
+  // Keep URL query params cleanly synced (?lab=3d-catalog&asset=...&variant=...)
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('lab', '3d-catalog');
+      url.searchParams.set('asset', activeAsset.id);
+      url.searchParams.set('variant', selectedVariantId);
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, [activeAsset.id, selectedVariantId]);
+
+  // Refs for persistent Three.js stage
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const mountedAssetRef = useRef<MountedCatalogAsset | null>(null);
+  const assetBoundsRef = useRef<THREE.Box3>(new THREE.Box3());
+  const boxHelperRef = useRef<THREE.Box3Helper | null>(null);
+  const gridHelperRef = useRef<THREE.GridHelper | null>(null);
+  const axesHelperRef = useRef<THREE.AxesHelper | null>(null);
+  const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
+  const sunLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const fillLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const autoRotateRef = useRef<boolean>(autoRotate);
+  const showBoundsRef = useRef<boolean>(showBounds);
+  const wireframeRef = useRef<boolean>(wireframe);
+
+  autoRotateRef.current = autoRotate;
+  showBoundsRef.current = showBounds;
+  wireframeRef.current = wireframe;
+
+  const frameCamera = useCallback(
+    (preset: CameraPreset = 'ISO', assetForAngles?: CatalogAssetDef) => {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      const box = assetBoundsRef.current;
+      if (!camera || !controls || box.isEmpty()) return;
+
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(size);
+      const radius = Math.max(0.6, size.length() * 0.5);
+      const fovRad = THREE.MathUtils.degToRad(camera.fov);
+      const baseDist = (radius / Math.sin(fovRad * 0.5)) * 0.72;
+      const mult = assetForAngles?.defaultCameraAngles?.distanceMult ?? 1.15;
+      const dist = Math.max(2.2, baseDist * mult);
+
+      let azDeg = assetForAngles?.defaultCameraAngles?.azimuthDeg ?? 35;
+      let elDeg = assetForAngles?.defaultCameraAngles?.elevationDeg ?? 20;
+      if (preset === 'FRONT') {
+        azDeg = 0;
+        elDeg = 12;
+      } else if (preset === 'SIDE') {
+        azDeg = 90;
+        elDeg = 12;
+      } else if (preset === 'BACK') {
+        azDeg = 180;
+        elDeg = 14;
+      } else if (preset === 'TOP') {
+        azDeg = 0;
+        elDeg = 82;
+      }
+
+      const az = THREE.MathUtils.degToRad(azDeg);
+      const el = THREE.MathUtils.degToRad(elDeg);
+      camera.position.set(
+        center.x + dist * Math.cos(el) * Math.sin(az),
+        center.y + dist * Math.sin(el),
+        center.z + dist * Math.cos(el) * Math.cos(az)
+      );
+      controls.target.copy(center);
+      controls.minDistance = Math.max(0.5, radius * 0.35);
+      controls.maxDistance = Math.max(24, radius * 7.5);
+      controls.update();
+    },
+    []
+  );
+
+  // Initialize WebGL studio renderer once
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const {
+      renderer,
+      camera,
+      gpuProfile: detectedGpu,
+      updateSize,
+      trackFrameRate,
+      cleanup: cleanupRenderer,
+    } = createClassroomRenderer(container, {
+      fov: 42,
+      near: 0.08,
+      far: 400,
+      alpha: false,
+      toneMapping: THREE.ACESFilmicToneMapping,
+      toneMappingExposure: LIGHTING_PRESETS.STUDIO.exposure,
+    });
+    setGpuProfile(detectedGpu);
+    rendererRef.current = renderer;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(LIGHTING_PRESETS.STUDIO.bgHex);
+    sceneRef.current = scene;
+
+    const env = createRoomEnvironmentPMREM(renderer, 0.04);
+    scene.environment = env.texture;
+
+    camera.position.set(8, 5, 10);
+    cameraRef.current = camera;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.autoRotateSpeed = 1.6;
+    controlsRef.current = controls;
+
+    // Lights
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x475569, 1.15);
+    const sun = new THREE.DirectionalLight(0xfffdf8, 1.85);
+    sun.position.set(14, 22, 16);
+    const fill = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    fill.position.set(-14, 8, -12);
+    scene.add(hemi, sun, fill);
+    hemiLightRef.current = hemi;
+    sunLightRef.current = sun;
+    fillLightRef.current = fill;
+
+    // Reference studio grid & axes
+    const grid = new THREE.GridHelper(32, 32, 0x64748b, 0x334155);
+    grid.position.y = -0.005;
+    scene.add(grid);
+    gridHelperRef.current = grid;
+
+    const axes = new THREE.AxesHelper(3.5);
+    axes.visible = false;
+    scene.add(axes);
+    axesHelperRef.current = axes;
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateSize();
+    });
+    resizeObserver.observe(container);
+
+    let rafId = 0;
+    let lastNow = performance.now();
+    const startNow = lastNow;
+    let telemetryTimer = 0;
+
+    const animate = (now: number) => {
+      rafId = requestAnimationFrame(animate);
+      const rawDt = Math.max(0, (now - lastNow) * 0.001);
+      lastNow = now;
+      trackFrameRate(rawDt);
+      const dt = Math.min(0.05, rawDt);
+      const elapsedSec = (now - startNow) * 0.001;
+
+      mountedAssetRef.current?.update?.(dt, elapsedSec);
+
+      controls.autoRotate = autoRotateRef.current;
+      controls.update();
+
+      renderer.render(scene, camera);
+
+      telemetryTimer += dt;
+      if (telemetryTimer >= 0.25) {
+        telemetryTimer = 0;
+        const size = new THREE.Vector3();
+        if (!assetBoundsRef.current.isEmpty()) {
+          assetBoundsRef.current.getSize(size);
+        }
+        setTelemetry({
+          drawCalls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          dims: [
+            Math.round(size.x * 100) / 100,
+            Math.round(size.y * 100) / 100,
+            Math.round(size.z * 100) / 100,
+          ],
+        });
+      }
+    };
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      if (mountedAssetRef.current) {
+        scene.remove(mountedAssetRef.current.group);
+        mountedAssetRef.current.dispose();
+        mountedAssetRef.current = null;
+      }
+      if (boxHelperRef.current) {
+        scene.remove(boxHelperRef.current);
+        boxHelperRef.current.dispose();
+        boxHelperRef.current = null;
+      }
+      grid.dispose();
+      axes.dispose();
+      controls.dispose();
+      env.dispose();
+      cleanupRenderer();
+      sceneRef.current = null;
+      cameraRef.current = null;
+      controlsRef.current = null;
+      rendererRef.current = null;
+    };
+  }, []);
+
+  // Mount active asset + variant whenever selection changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+
+    // Clean up previous asset cleanly
+    if (mountedAssetRef.current) {
+      scene.remove(mountedAssetRef.current.group);
+      mountedAssetRef.current.dispose();
+      mountedAssetRef.current = null;
+    }
+    if (boxHelperRef.current) {
+      scene.remove(boxHelperRef.current);
+      boxHelperRef.current.dispose();
+      boxHelperRef.current = null;
+    }
+
+    const validVariant =
+      activeAsset.variants.find((v) => v.id === selectedVariantId)?.id ?? activeAsset.variants[0].id;
+    const mounted = activeAsset.mount(validVariant);
+
+    // Apply current wireframe toggle if enabled
+    if (wireframeRef.current) {
+      mounted.group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mat = (obj as THREE.Mesh).material;
+          if (Array.isArray(mat)) mat.forEach((m) => ('wireframe' in m ? ((m as THREE.MeshStandardMaterial).wireframe = true) : null));
+          else if (mat && 'wireframe' in mat) (mat as THREE.MeshStandardMaterial).wireframe = true;
+        }
+      });
+    }
+
+    // Apply any active action defaults immediately
+    activeAsset.actions?.forEach((a) => {
+      const val = actionValues[a.id] ?? a.defaultValue;
+      mounted.onAction?.(a.id, val);
+    });
+
+    scene.add(mounted.group);
+    mountedAssetRef.current = mounted;
+
+    // Compute world bounding box and center-frame camera
+    mounted.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(mounted.group);
+    assetBoundsRef.current.copy(box);
+
+    const helper = new THREE.Box3Helper(box, 0x38bdf8);
+    helper.visible = showBoundsRef.current;
+    scene.add(helper);
+    boxHelperRef.current = helper;
+
+    // Scale grid cleanly for small vs large assets
+    if (gridHelperRef.current) {
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const maxSpan = Math.max(size.x, size.z, 2);
+      const gridScale = maxSpan > 18 ? 1.4 : maxSpan < 2.2 ? 0.35 : 0.85;
+      gridHelperRef.current.scale.setScalar(gridScale);
+    }
+
+    frameCamera('ISO', activeAsset);
+    // Intentionally re-mount only on asset or variant change (actions update live via onAction)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeAsset, selectedVariantId, frameCamera]);
+
+  // Apply lighting preset
+  useEffect(() => {
+    const spec = LIGHTING_PRESETS[lighting];
+    if (sceneRef.current) sceneRef.current.background = new THREE.Color(spec.bgHex);
+    if (rendererRef.current) rendererRef.current.toneMappingExposure = spec.exposure;
+    if (hemiLightRef.current) {
+      hemiLightRef.current.color.setHex(spec.hemiSky);
+      hemiLightRef.current.groundColor.setHex(spec.hemiGround);
+      hemiLightRef.current.intensity = spec.hemiIntensity;
+    }
+    if (sunLightRef.current) {
+      sunLightRef.current.color.setHex(spec.sunColor);
+      sunLightRef.current.intensity = spec.sunIntensity;
+      sunLightRef.current.position.set(...spec.sunPos);
+    }
+    if (fillLightRef.current) {
+      fillLightRef.current.color.setHex(spec.fillColor);
+      fillLightRef.current.intensity = spec.fillIntensity;
+    }
+  }, [lighting]);
+
+  // Apply helper toggles
+  useEffect(() => {
+    if (gridHelperRef.current) gridHelperRef.current.visible = showGrid;
+  }, [showGrid]);
+
+  useEffect(() => {
+    if (axesHelperRef.current) axesHelperRef.current.visible = showAxes;
+  }, [showAxes]);
+
+  useEffect(() => {
+    if (boxHelperRef.current) boxHelperRef.current.visible = showBounds;
+  }, [showBounds]);
+
+  useEffect(() => {
+    const group = mountedAssetRef.current?.group;
+    if (!group) return;
+    group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mat = (obj as THREE.Mesh).material;
+        if (Array.isArray(mat)) {
+          mat.forEach((m) => {
+            if ('wireframe' in m) (m as THREE.MeshStandardMaterial).wireframe = wireframe;
+          });
+        } else if (mat && 'wireframe' in mat) {
+          (mat as THREE.MeshStandardMaterial).wireframe = wireframe;
+        }
+      }
+    });
+  }, [wireframe]);
+
+  // Cycle variants helper
+  const stepVariant = useCallback(
+    (delta: number) => {
+      const list = activeAsset.variants;
+      if (list.length <= 1) return;
+      const curIdx = Math.max(0, list.findIndex((v) => v.id === selectedVariantId));
+      const nextIdx = (curIdx + delta + list.length) % list.length;
+      setSelectedVariantId(list[nextIdx].id);
+    },
+    [activeAsset, selectedVariantId]
+  );
+
+  // Keyboard shortcuts for fast QA browsing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '[' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepVariant(-1);
+      } else if (e.key === ']' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepVariant(1);
+      } else if (e.key === 'r' || e.key === 'R') {
+        frameCamera('ISO', activeAsset);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stepVariant, frameCamera, activeAsset]);
+
+  const handleActionChange = (actionId: string, value: string) => {
+    setActionValues((prev) => ({ ...prev, [actionId]: value }));
+    mountedAssetRef.current?.onAction?.(actionId, value);
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleExit = () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('lab');
+      url.searchParams.delete('asset');
+      url.searchParams.delete('variant');
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // Ignore
+    }
+    onExit();
+  };
+
+  return (
+    <div className="h-dvh w-full overflow-hidden flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 select-none">
+      {/* Compact Zero-Shift Bilingual Top Header */}
+      <header className="h-12 shrink-0 px-3 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <button
+            onClick={handleExit}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+          >
+            <ArrowLeft size={14} />
+            <span>{t('Hub', '戻る')}</span>
+          </button>
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <Box size={15} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-sm font-black tracking-tight truncate">
+                {t('3D Asset Catalogue', '3Dアセットカタログ')}
+              </h1>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 shrink-0">
+                {ASSET_CATALOG.length} {t('models', 'モデル')} · {totalVariantsCount} {t('variants', '種')}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          {onOpenTownInspector && (
+            <button
+              onClick={onOpenTownInspector}
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition-colors cursor-pointer"
+              title={t('Open Classroom Town Model Inspector', '授業用タウン・インスペクターを開く')}
+            >
+              <Compass size={13} />
+              <span>{t('Town Lab', 'タウン試作')}</span>
+            </button>
+          )}
+          <button
+            onClick={handleCopyLink}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+          >
+            {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
+            <span>{copiedLink ? t('Copied!', 'コピー済') : t('Copy Link', 'リンク')}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main 3-Pane Landscape Studio Workspace */}
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+        {/* LEFT SIDEBAR: Search, Categories & Asset List */}
+        <aside className="w-full md:w-68 lg:w-72 shrink-0 max-h-[28dvh] md:max-h-none border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col min-h-0">
+          {/* Search Input */}
+          <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
+            <div className="relative">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('Filter 3D assets...', '3Dモデルを検索...')}
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            {/* Category Pills */}
+            <div className="flex flex-wrap gap-1">
+              <button
+                onClick={() => setSelectedCategory('ALL')}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  selectedCategory === 'ALL'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {t('All', 'すべて')}
+              </button>
+              {ASSET_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    selectedCategory === cat.id
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {language === 'ja' ? cat.labelJa : cat.labelEn}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Scrollable Asset List */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+            {filteredAssets.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-6">
+                {t('No matching 3D assets.', '一致する3Dアセットがありません。')}
+              </p>
+            ) : (
+              filteredAssets.map((asset) => {
+                const isSelected = asset.id === activeAsset.id;
+                return (
+                  <button
+                    key={asset.id}
+                    onClick={() => selectAsset(asset)}
+                    className={`w-full text-left px-2.5 py-2 rounded-xl transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-extrabold truncate">
+                        {language === 'ja' ? asset.nameJa : asset.nameEn}
+                      </div>
+                      <div
+                        className={`text-[10px] truncate ${
+                          isSelected ? 'text-sky-100' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {language === 'ja' ? asset.nameEn : asset.nameJa}
+                      </div>
+                    </div>
+                    {asset.variants.length > 1 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                          isSelected
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        ×{asset.variants.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* CENTER 3D VIEWPORT */}
+        <main className="flex-1 min-w-0 min-h-0 relative bg-slate-900">
+          <div ref={mountRef} className="w-full h-full" />
+
+          {/* Top-Left Live WebGL Telemetry HUD */}
+          <div className="absolute top-3 left-3 pointer-events-none flex flex-wrap items-center gap-1.5">
+            <div className="px-2.5 py-1 rounded-xl bg-slate-950/75 text-white backdrop-blur border border-white/10 text-[11px] font-mono flex items-center gap-2.5 shadow-sm">
+              <span>
+                <strong className="text-sky-400">{telemetry.drawCalls}</strong> calls
+              </span>
+              <span className="text-slate-500">|</span>
+              <span>
+                <strong className="text-emerald-400">{telemetry.triangles.toLocaleString()}</strong> tris
+              </span>
+              <span className="text-slate-500 hidden sm:inline">|</span>
+              <span className="hidden sm:inline">
+                {telemetry.dims[0]}×{telemetry.dims[1]}×{telemetry.dims[2]}m
+              </span>
+              {gpuProfile && (
+                <>
+                  <span className="text-slate-500 hidden lg:inline">|</span>
+                  <span className="hidden lg:inline text-amber-300">T{gpuProfile.tier}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom-Center Quick Camera Presets Bar */}
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-slate-950/80 text-white backdrop-blur border border-white/10 shadow-lg">
+            <Camera size={13} className="text-sky-400 mx-1 hidden sm:block" />
+            {(
+              [
+                ['ISO', t('3/4 Fit', '斜め')],
+                ['FRONT', t('Front', '正面')],
+                ['SIDE', t('Side', '側面')],
+                ['BACK', t('Rear', '背面')],
+                ['TOP', t('Top', '真上')],
+              ] as const
+            ).map(([preset, label]) => (
+              <button
+                key={preset}
+                onClick={() => frameCamera(preset, activeAsset)}
+                className="px-2 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 active:scale-95 transition-all cursor-pointer"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </main>
+
+        {/* RIGHT INSPECTOR PANEL: Variants, Interactive States, Lighting & Debug */}
+        <aside className="w-full md:w-64 lg:w-72 shrink-0 max-h-[30dvh] md:max-h-none border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col min-h-0 overflow-y-auto p-3 space-y-4">
+          {/* Asset Metadata */}
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-sm font-black leading-tight">
+                {language === 'ja' ? activeAsset.nameJa : activeAsset.nameEn}
+              </h2>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+              {activeAsset.subtitle}
+            </p>
+            <div className="text-[10px] font-mono px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 truncate">
+              {activeAsset.sourceFile}
+            </div>
+          </div>
+
+          {/* Interactive Asset Controls (e.g. Gate Open/Close, Avatar Animation, Burger Exploded) */}
+          {activeAsset.actions && activeAsset.actions.length > 0 && (
+            <div className="space-y-2">
+              {activeAsset.actions.map((action) => {
+                const current = actionValues[action.id] ?? action.defaultValue;
+                return (
+                  <div key={action.id} className="space-y-1.5">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                      <Sparkles size={12} className="text-amber-500" />
+                      <span>{language === 'ja' ? action.labelJa : action.labelEn}</span>
+                    </div>
+                    <div
+                      className="grid gap-1"
+                      style={{ gridTemplateColumns: `repeat(${action.options.length}, minmax(0, 1fr))` }}
+                    >
+                      {action.options.map((opt) => (
+                        <button
+                          key={opt.value}
+                          onClick={() => handleActionChange(action.id, opt.value)}
+                          className={`px-2 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                            current === opt.value
+                              ? 'bg-amber-500 text-slate-950 shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {language === 'ja' ? opt.labelJa : opt.labelEn}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Variants / Palette Swatches */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {t('Variations', 'バリエーション')} ({activeAsset.variants.length})
+              </span>
+              {activeAsset.variants.length > 1 && (
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => stepVariant(-1)}
+                    className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    title={t('Previous variant ([)', '前へ ([)')}
+                  >
+                    <ChevronLeft size={13} />
+                  </button>
+                  <button
+                    onClick={() => stepVariant(1)}
+                    className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    title={t('Next variant (])', '次へ (])')}
+                  >
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-1 max-h-48 overflow-y-auto pr-0.5">
+              {activeAsset.variants.map((v) => {
+                const isActive = v.id === selectedVariantId;
+                return (
+                  <button
+                    key={v.id}
+                    onClick={() => setSelectedVariantId(v.id)}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    {v.swatch && (
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
+                        style={{ backgroundColor: v.swatch }}
+                      />
+                    )}
+                    <span className="truncate">{v.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Lighting Presets */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t('Lighting', 'ライティング')}
+            </span>
+            <div className="grid grid-cols-4 gap-1">
+              {(
+                [
+                  ['STUDIO', Sunrise],
+                  ['DAYLIGHT', Sun],
+                  ['SUNSET', Sunset],
+                  ['NIGHT', Moon],
+                ] as const
+              ).map(([id, Icon]) => {
+                const spec = LIGHTING_PRESETS[id];
+                const active = lighting === id;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => setLighting(id)}
+                    className={`py-1.5 px-1 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span>{language === 'ja' ? spec.labelJa : spec.labelEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* QA Debug Toggles */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t('Viewport Helpers', '表示オプション')}
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => setAutoRotate((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  autoRotate
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <RotateCw size={12} />
+                <span>{t('Turntable', '回転')}</span>
+              </button>
+              <button
+                onClick={() => setWireframe((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  wireframe
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Layers size={12} />
+                <span>{t('Wireframe', 'ワイヤー')}</span>
+              </button>
+              <button
+                onClick={() => setShowGrid((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  showGrid
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Grid3x3 size={12} />
+                <span>{t('Grid', 'グリッド')}</span>
+              </button>
+              <button
+                onClick={() => setShowBounds((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  showBounds
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Box size={12} />
+                <span>{t('Bounds', '境界枠')}</span>
+              </button>
+              <button
+                onClick={() => setShowAxes((v) => !v)}
+                className={`col-span-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  showAxes
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Compass size={12} />
+                <span>{t('XYZ Origin Axes', 'XYZ座標軸')}</span>
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400 pt-1">
+              {t('Shortcuts: [ / ] cycle variants · R reset camera', 'ショートカット: [ / ] 切替 · R カメラリセット')}
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+};

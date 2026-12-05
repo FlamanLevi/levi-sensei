@@ -9,7 +9,7 @@ import { GAME_REGISTRY } from './games/registry';
 import { useClassroom } from './context/ClassroomContext';
 import { useVocabulary } from './context/VocabularyContext';
 import { useLanguage } from './context/LanguageContext';
-import { Sparkles, RefreshCw, Star } from 'lucide-react';
+import { Sparkles, RefreshCw, Star, Box } from 'lucide-react';
 import { TeacherPinGate } from './components/shell/TeacherPinGate';
 import { ensureAnonymousAuth } from './services/firebase';
 import { initMobileFullscreenOnFirstTouch } from './utils/mobileFullscreen';
@@ -102,6 +102,9 @@ const KatakanaBreakerGame = React.lazy(() =>
 const TownModelInspector = React.lazy(() =>
   import('./games/town_navigator/TownModelInspector').then((m) => ({ default: m.TownModelInspector }))
 );
+const AssetCatalog3D = React.lazy(() =>
+  import('./games/asset_catalog/AssetCatalog3D').then((m) => ({ default: m.AssetCatalog3D }))
+);
 const TownNavigatorHub = React.lazy(() =>
   import('./games/town_navigator/TownNavigatorHub').then((m) => ({ default: m.TownNavigatorHub }))
 );
@@ -168,15 +171,33 @@ export const App: React.FC = () => {
     return initMobileFullscreenOnFirstTouch();
   }, []);
 
-  const isTeacherRoute = (() => {
+  const is3dCatalogDeepLink = (() => {
     try {
-      const p = window.location.pathname.toLowerCase();
       const params = new URLSearchParams(window.location.search);
-      return p.includes('/teacher') || p.includes('/admin') || p.includes('/reports') || params.get('role') === 'teacher' || params.get('view') === 'reports';
+      return params.get('lab') === '3d-catalog';
     } catch {
       return false;
     }
   })();
+
+  const isTeacherRoute = (() => {
+    try {
+      const p = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      return p.includes('/teacher') || p.includes('/admin') || p.includes('/reports') || params.get('role') === 'teacher' || params.get('view') === 'reports' || params.get('lab') === '3d-catalog';
+    } catch {
+      return false;
+    }
+  })();
+
+  // Auto-open 3D Asset Catalogue when navigating directly to /teacher?lab=3d-catalog (once PIN unlocked)
+  const deepLinkOpenedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (is3dCatalogDeepLink && isTeacherUnlocked && !deepLinkOpenedRef.current && activeGameId !== 'asset_catalog_3d') {
+      deepLinkOpenedRef.current = true;
+      launchGame('asset_catalog_3d');
+    }
+  }, [is3dCatalogDeepLink, isTeacherUnlocked, activeGameId, launchGame]);
 
   // Game Filter & Sort States
   const [searchQuery, setSearchQuery] = useState('');
@@ -466,6 +487,15 @@ export const App: React.FC = () => {
         return <TownModelInspector onExit={exitToHub} />;
       }
 
+      if (activeGameId === 'asset_catalog_3d' && isTeacherUnlocked) {
+        return (
+          <AssetCatalog3D
+            onExit={exitToHub}
+            onOpenTownInspector={() => launchGame('town_inspector')}
+          />
+        );
+      }
+
       if (activeGameId === 'town_navigator') {
         return <TownNavigatorHub onExit={exitToHub} onSwitchToInspector={() => launchGame('town_inspector')} />;
       }
@@ -741,6 +771,14 @@ export const App: React.FC = () => {
                 )}
               </p>
             </div>
+            <button
+              onClick={() => launchGame('asset_catalog_3d')}
+              className="inline-flex items-center gap-1.5 self-start sm:self-center px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-2xs hover:shadow-sm transition-all shrink-0 cursor-pointer"
+              title={t('Preview all procedural 3D models & variants in one studio', 'すべての3Dモデルとバリエーションを一覧プレビュー')}
+            >
+              <Box size={14} className="text-sky-500" />
+              <span>{t('3D Asset Lab', '3Dアセット図鑑')}</span>
+            </button>
           </div>
 
           {/* Interactive Filter & Sort Bar */}

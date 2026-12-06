@@ -17,9 +17,9 @@ export const TRAIN_DWELL_SEC = 5.5;
 const TRAIN_ACCEL_SEC = 3.0;
 const TRAIN_DECEL_SEC = 3.0;
 const CARS_PER_TRAIN = 4;
-const CAR_LENGTH = 4.6;
-const CAR_SPACING = 4.95;
-const CONTACT_WIRE_Y = 4.28;
+const CAR_LENGTH = 6.2;
+const CAR_SPACING = 6.55;
+const CONTACT_WIRE_Y = 4.15;
 
 // Fumikiri gate timing: lamps + bell start at the warning radius, arms begin lowering a beat
 // later (like real Japanese crossings), hold while the train passes, then raise once clear.
@@ -210,7 +210,7 @@ export function projectStationToTrack(
   let worldX = 0;
   let worldZ = -halfSize;
 
-  const clampStraight = (v: number) => Math.max(-C + 10, Math.min(C - 10, v));
+  const clampStraight = (v: number) => Math.max(-C + 14, Math.min(C - 14, v));
 
   if (minD === distN) {
     side = 'N';
@@ -515,7 +515,7 @@ export function createPerimeterRailwayController(
   const outerStop = projectStationToTrack(stationBuilding, OUTER_TRACK_HALF, OUTER_CORNER_RADIUS, false);
 
   const platformGroup = new THREE.Group();
-  const platLen = 22.0;
+  const platLen = 26.0;
   const platW = 2.4;
   // Place commuter platform right along the outer edge of the outer track opposite the Station
   const platOutOffset = OUTER_TRACK_HALF + 2.4;
@@ -542,11 +542,24 @@ export function createPerimeterRailwayController(
   const canopyStripe = new THREE.Mesh(new THREE.BoxGeometry(platLen - 0.9, 0.26, 0.14), lineAccentMat);
   canopyStripe.position.set(0, 3.58, platW * 0.5 + 0.12);
   platformGroup.add(platDeck, yellowTactile, canopyRoof, canopyStripe);
-  for (let px = -8.0; px <= 8.0; px += 4.0) {
+  for (let px = -10.0; px <= 10.0; px += 5.0) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.8, 0.18), catenaryMat);
     col.position.set(px, 2.25, -0.35);
     platformGroup.add(col);
   }
+  // Covered Pedestrian Overpass Footbridge spanning both tracks (clear above 4.15m contact wire)
+  const bridgeSpanZ = 7.4;
+  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.26, bridgeSpanZ), platformConcreteMat);
+  bridgeDeck.position.set(0, 5.45, bridgeSpanZ * 0.5 - 0.2);
+  const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, bridgeSpanZ + 0.2), platformConcreteMat);
+  bridgeRoof.position.set(0, 7.25, bridgeSpanZ * 0.5 - 0.2);
+  const bridgeTrim = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.22, bridgeSpanZ + 0.22), lineAccentMat);
+  bridgeTrim.position.set(0, 7.12, bridgeSpanZ * 0.5 - 0.2);
+  const towerOuter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.5, 1.8), platformConcreteMat);
+  towerOuter.position.set(0, 2.75, -0.2);
+  const towerInner = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.5, 1.4), platformConcreteMat);
+  towerInner.position.set(0, 2.75, bridgeSpanZ - 0.5);
+  platformGroup.add(bridgeDeck, bridgeRoof, bridgeTrim, towerOuter, towerInner);
   staticGroup.add(platformGroup);
 
   // =========================================================================
@@ -1082,11 +1095,11 @@ const CAR_ATLAS_RECTS = {
   under: { x: 8, y: 750, w: 112, h: 12 },
 } satisfies Record<string, AtlasRect>;
 
-const CAR_WIDTH = 2.15;
-const CAR_BODY_HEIGHT = 2.15;
-const CAR_BODY_BOTTOM_Y = 0.72;
-const CAR_ROOF_Y = CAR_BODY_BOTTOM_Y + CAR_BODY_HEIGHT; // 2.87
-const PANTOGRAPH_Z = 1.35;
+const CAR_WIDTH = 1.92;
+const CAR_BODY_HEIGHT = 1.88;
+const CAR_BODY_BOTTOM_Y = 0.70;
+const CAR_ROOF_Y = CAR_BODY_BOTTOM_Y + CAR_BODY_HEIGHT; // 2.58
+const PANTOGRAPH_Z = 1.75;
 
 const LED_FONT = '"BIZ UDPGothic", "Zen Maru Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
 
@@ -1201,23 +1214,20 @@ function paintCarSide(
   ctx.translate(r.x, r.y);
   emi.translate(r.x, r.y);
 
-  // Brushed stainless steel body
-  const steel = ctx.createLinearGradient(0, 0, 0, H);
-  steel.addColorStop(0, '#f1f3f6');
-  steel.addColorStop(0.42, '#d8dde3');
-  steel.addColorStop(0.5, '#eceef1');
-  steel.addColorStop(1, '#c6ccd4');
-  ctx.fillStyle = steel;
+  // Hitachi A-train smooth brushed aluminum-alloy carbody (no corrugated ribs)
+  const alu = ctx.createLinearGradient(0, 0, 0, H);
+  alu.addColorStop(0, '#f4f6f9');
+  alu.addColorStop(0.38, '#e3e7ed');
+  alu.addColorStop(0.54, '#eef1f5');
+  alu.addColorStop(1, '#cfd5de');
+  ctx.fillStyle = alu;
   ctx.fillRect(0, 0, W, H);
-  let seed = 1337;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 180; i++) {
-    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.09)';
-    ctx.fillRect(0, Math.floor(rnd() * H), W, 1);
-  }
-  // Subtle lower-body corrugation beads (classic Tokyu stainless)
-  ctx.fillStyle = 'rgba(148,163,184,0.18)';
-  for (let by = 312; by < 446; by += 14) ctx.fillRect(0, by, W, 2);
+
+  // Subtle horizontal brushed-aluminum seam lines (clean A-train double-skin extrusion)
+  ctx.fillStyle = 'rgba(148,163,184,0.16)';
+  ctx.fillRect(0, 40, W, 2);
+  ctx.fillRect(0, 224, W, 2);
+  ctx.fillRect(0, 444, W, 2);
 
   // Roof gutter + upper roofline livery stripe
   ctx.fillStyle = '#9aa4b1';
@@ -1225,99 +1235,105 @@ function paintCarSide(
   ctx.fillStyle = '#6b7684';
   ctx.fillRect(0, 8, W, 2);
   ctx.fillStyle = palette.lineColorCss;
-  ctx.fillRect(0, 16, W, 14);
+  ctx.fillRect(0, 15, W, 15);
 
-  const winTop = 64;
-  const winBot = 214;
-  const doorCenters = [168, 512, 856];
-  const doorHalf = 68;
+  const winTop = 62;
+  const winBot = 208;
+  // Authentic Tokyo Metro 10000 spec: 4 double sliding doors per side!
+  const doorCenters = [128, 384, 640, 896];
+  const doorHalf = 46;
   const doorTop = 44;
-  const doorBot = 446;
+  const doorBot = 444;
 
-  // Passenger windows between doors (middle bays split by a mullion)
+  // Flush dark window-band backing behind passenger windows (signature modern Tokyo commuter look)
+  ctx.fillStyle = '#293548';
+  ctx.fillRect(10, winTop - 4, W - 20, winBot - winTop + 8);
+
+  // Passenger windows between the 4 doors (3 wide main bays + 2 end bays)
   const bays: Array<[number, number, boolean]> = [
-    [10, 84, false],
-    [252, 428, true],
-    [596, 772, true],
-    [940, 1014, false],
+    [14, 72, false],
+    [186, 326, true],
+    [442, 582, true],
+    [698, 838, true],
+    [952, 1010, false],
   ];
   for (const [x0, x1, split] of bays) {
     if (split) {
       const mid = (x0 + x1) * 0.5;
-      paintPassengerWindow(ctx, emi, x0, winTop, mid - x0 - 4, winBot - winTop);
-      paintPassengerWindow(ctx, emi, mid + 4, winTop, x1 - mid - 4, winBot - winTop);
+      paintPassengerWindow(ctx, emi, x0, winTop, mid - x0 - 3, winBot - winTop);
+      paintPassengerWindow(ctx, emi, mid + 3, winTop, x1 - mid - 3, winBot - winTop);
     } else {
       paintPassengerWindow(ctx, emi, x0, winTop, x1 - x0, winBot - winTop);
     }
   }
   // Priority-seat (優先席) stickers on the end windows
   ctx.fillStyle = '#2563eb';
-  ctx.fillRect(18, winBot - 30, 20, 20);
-  ctx.fillRect(986, winBot - 30, 20, 20);
+  ctx.fillRect(18, winBot - 28, 18, 18);
+  ctx.fillRect(988, winBot - 28, 18, 18);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(25, winBot - 26, 6, 12);
-  ctx.fillRect(993, winBot - 26, 6, 12);
+  ctx.fillRect(24, winBot - 24, 6, 10);
+  ctx.fillRect(994, winBot - 24, 6, 10);
 
-  // Double sliding doors
+  // 4 Double sliding doors per side
   for (const cx of doorCenters) {
     const doorGrad = ctx.createLinearGradient(cx - doorHalf, 0, cx + doorHalf, 0);
-    doorGrad.addColorStop(0, '#cfd5dc');
-    doorGrad.addColorStop(0.5, '#e4e8ec');
-    doorGrad.addColorStop(1, '#cfd5dc');
+    doorGrad.addColorStop(0, '#d3d9e2');
+    doorGrad.addColorStop(0.5, '#e8ecf1');
+    doorGrad.addColorStop(1, '#d3d9e2');
     ctx.fillStyle = doorGrad;
     ctx.fillRect(cx - doorHalf, doorTop, doorHalf * 2, doorBot - doorTop);
-    // Door recess frame
-    ctx.strokeStyle = '#6b7280';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
     ctx.strokeRect(cx - doorHalf, doorTop, doorHalf * 2, doorBot - doorTop);
     // Tall door windows (one per leaf)
-    paintPassengerWindow(ctx, emi, cx - doorHalf + 12, 70, doorHalf - 22, 140);
-    paintPassengerWindow(ctx, emi, cx + 10, 70, doorHalf - 22, 140);
+    paintPassengerWindow(ctx, emi, cx - doorHalf + 9, 68, doorHalf - 16, 136);
+    paintPassengerWindow(ctx, emi, cx + 7, 68, doorHalf - 16, 136);
     // Orange door-open indicator lamp above each doorway
     ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(cx - 9, doorTop - 10, 18, 6);
+    ctx.fillRect(cx - 8, doorTop - 10, 16, 6);
     emi.fillStyle = '#6b3d00';
-    emi.fillRect(cx - 9, doorTop - 10, 18, 6);
+    emi.fillRect(cx - 8, doorTop - 10, 16, 6);
   }
 
-  // Waist livery stripe (continues across doors like real wrap decals) + accent pinstripe
+  // Waist livery stripe + accent pinstripe (continuous A-train band)
   ctx.fillStyle = palette.lineColorCss;
-  ctx.fillRect(0, 238, W, 44);
+  ctx.fillRect(0, 236, W, 42);
   ctx.fillStyle = accentCss;
-  ctx.fillRect(0, 282, W, 8);
+  ctx.fillRect(0, 278, W, 8);
 
-  // Door seams & leaf edges drawn over the stripe so the doors still read clearly
+  // Door seams & leaf edges drawn over the stripe
   for (const cx of doorCenters) {
     ctx.fillStyle = '#334155';
     ctx.fillRect(cx - 1.5, doorTop, 3, doorBot - doorTop);
     ctx.strokeStyle = 'rgba(71,85,105,0.85)';
     ctx.lineWidth = 2;
     ctx.strokeRect(cx - doorHalf + 2, doorTop + 2, doorHalf * 2 - 4, doorBot - doorTop - 4);
-    // Door handles / step plate
     ctx.fillStyle = '#94a3b8';
     ctx.fillRect(cx - doorHalf, doorBot - 6, doorHalf * 2, 6);
   }
 
-  // Line-code roundel badge + Japanese line name on the lower body panels
-  for (const bx of [340, 684]) {
-    roundRectPath(ctx, bx - 46, 322, 92, 46, 10);
+  // Line-code roundel badge + Japanese line name in center & side panels
+  for (const bx of [256, 512, 768]) {
+    roundRectPath(ctx, bx - 40, 318, 80, 42, 10);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     ctx.strokeStyle = palette.lineColorCss;
     ctx.stroke();
     ctx.fillStyle = palette.lineColorCss;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    fitText(ctx, palette.lineCode, 76, 30, 900);
-    ctx.fillText(palette.lineCode, bx, 346);
-    ctx.fillStyle = '#475569';
-    fitText(ctx, palette.lineNameJa, 150, 22, 700);
-    ctx.fillText(palette.lineNameJa, bx, 398);
+    fitText(ctx, palette.lineCode, 66, 26, 900);
+    ctx.fillText(palette.lineCode, bx, 339);
+    if (bx === 512) {
+      ctx.fillStyle = '#475569';
+      fitText(ctx, palette.lineNameJa, 140, 20, 700);
+      ctx.fillText(palette.lineNameJa, bx, 388);
+    }
   }
 
   // Dark underfloor skirt
-  ctx.fillStyle = '#4b5563';
+  ctx.fillStyle = '#475569';
   ctx.fillRect(0, 452, W, H - 452);
   ctx.fillStyle = '#9ca3af';
   ctx.fillRect(0, 450, W, 2);
@@ -1335,119 +1351,148 @@ function paintCabFace(
 ): void {
   const W = r.w;
   const H = r.h;
+  const accentCss = hexToCss(palette.accentHex);
   ctx.save();
   emi.save();
   ctx.translate(r.x, r.y);
   emi.translate(r.x, r.y);
 
-  // Stainless lower face
-  const steel = ctx.createLinearGradient(0, 0, 0, H);
-  steel.addColorStop(0, '#e8ebef');
-  steel.addColorStop(1, '#c3c9d1');
-  ctx.fillStyle = steel;
+  // Smooth Tokyo Metro 10000 aluminum nose shell
+  const alu = ctx.createLinearGradient(0, 0, 0, H);
+  alu.addColorStop(0, '#eef1f6');
+  alu.addColorStop(0.5, '#dde2ea');
+  alu.addColorStop(1, '#c3cad4');
+  ctx.fillStyle = alu;
   ctx.fillRect(0, 0, W, H);
 
-  // Black wraparound cab mask
-  const mask = ctx.createLinearGradient(0, 0, 0, 165);
+  // Sweeping curved black wraparound cab mask (10000-series signature rounded brow)
+  const mask = ctx.createLinearGradient(0, 0, 0, 168);
   mask.addColorStop(0, '#1e293b');
-  mask.addColorStop(1, '#020617');
+  mask.addColorStop(1, '#050b16');
   ctx.fillStyle = mask;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(W, 0);
-  ctx.lineTo(W, 150);
-  ctx.lineTo(W - 28, 164);
-  ctx.lineTo(28, 164);
-  ctx.lineTo(0, 150);
+  ctx.lineTo(W, 138);
+  ctx.quadraticCurveTo(W * 0.5, 174, 0, 138);
   ctx.closePath();
   ctx.fill();
 
   // Full-colour LED destination headsign: [lineCode] 田園都市線
   ctx.fillStyle = '#050505';
-  ctx.fillRect(40, 10, W - 80, 30);
+  ctx.fillRect(42, 10, W - 84, 28);
   emi.fillStyle = '#000000';
-  emi.fillRect(40, 10, W - 80, 30);
+  emi.fillRect(42, 10, W - 84, 28);
   for (const target of [ctx, emi]) {
     target.fillStyle = palette.lineColorCss;
-    target.fillRect(44, 13, 38, 24);
+    target.fillRect(45, 13, 36, 22);
     target.fillStyle = '#ffffff';
     target.textAlign = 'center';
     target.textBaseline = 'middle';
-    fitText(target, palette.lineCode, 34, 18, 900);
-    target.fillText(palette.lineCode, 63, 26);
+    fitText(target, palette.lineCode, 32, 17, 900);
+    target.fillText(palette.lineCode, 63, 25);
     target.fillStyle = '#ffb02e';
-    fitText(target, palette.lineNameJa, W - 136, 19, 800);
-    target.fillText(palette.lineNameJa, (86 + W - 44) * 0.5, 26);
+    fitText(target, palette.lineNameJa, W - 134, 18, 800);
+    target.fillText(palette.lineNameJa, (86 + W - 45) * 0.5, 25);
   }
 
-  // Panoramic driver windshield
-  roundRectPath(ctx, 16, 48, W - 32, 92, 12);
-  const glass = ctx.createLinearGradient(0, 48, 0, 140);
-  glass.addColorStop(0, '#1d3049');
-  glass.addColorStop(1, '#0a1220');
+  // Wraparound panoramic windshield + offset Tokyo Metro emergency escape door on right
+  roundRectPath(ctx, 14, 44, W - 28, 92, 18);
+  const glass = ctx.createLinearGradient(0, 44, 0, 136);
+  glass.addColorStop(0, '#1c314d');
+  glass.addColorStop(1, '#09111e');
   ctx.fillStyle = glass;
   ctx.fill();
+
   ctx.save();
-  roundRectPath(ctx, 16, 48, W - 32, 92, 12);
+  roundRectPath(ctx, 14, 44, W - 28, 92, 18);
   ctx.clip();
+  // Diagonal glass reflection
   ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.beginPath();
-  ctx.moveTo(40, 48);
-  ctx.lineTo(110, 48);
-  ctx.lineTo(60, 140);
-  ctx.lineTo(-10, 140);
+  ctx.moveTo(34, 44);
+  ctx.lineTo(104, 44);
+  ctx.lineTo(54, 136);
+  ctx.lineTo(-16, 136);
   ctx.closePath();
   ctx.fill();
   // Driver console silhouette
   ctx.fillStyle = 'rgba(2,6,23,0.75)';
-  ctx.fillRect(16, 118, W - 32, 22);
+  ctx.fillRect(14, 116, W - 28, 22);
   ctx.restore();
+
+  // Signature Tokyo Metro 10000 offset front emergency exit door outline + center pillar
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 3;
+  roundRectPath(ctx, W * 0.58, 44, 62, 168, 6);
+  ctx.stroke();
+
   // Wipers
   ctx.strokeStyle = '#0b0f17';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(70, 138);
-  ctx.lineTo(48, 100);
-  ctx.moveTo(W - 70, 138);
-  ctx.lineTo(W - 92, 100);
+  ctx.moveTo(64, 132);
+  ctx.lineTo(44, 92);
+  ctx.moveTo(W - 64, 132);
+  ctx.lineTo(W - 84, 92);
   ctx.stroke();
   emi.fillStyle = '#0a1018';
-  emi.fillRect(16, 48, W - 32, 70);
+  roundRectPath(emi, 14, 44, W - 28, 70, 14);
+  emi.fill();
 
-  // Line-colour nose band + accent
-  ctx.fillStyle = palette.lineColorCss;
-  ctx.fillRect(0, 170, W, 20);
-  ctx.fillStyle = hexToCss(palette.accentHex);
-  ctx.fillRect(0, 190, W, 4);
+  // Curved 10000-series "smile" livery band wrapping beneath the windshield
+  ctx.strokeStyle = palette.lineColorCss;
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, 152);
+  ctx.quadraticCurveTo(W * 0.5, 190, W + 4, 152);
+  ctx.stroke();
 
-  // Combined head/tail light clusters
-  const clusters = [22, W - 84];
+  ctx.strokeStyle = accentCss;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-4, 162);
+  ctx.quadraticCurveTo(W * 0.5, 200, W + 4, 162);
+  ctx.stroke();
+
+  // Round 10000-series recessed twin headlights / taillights in curved cheek housings
+  const clusters = [38, W - 38];
   for (const cx of clusters) {
-    roundRectPath(ctx, cx, 200, 62, 26, 6);
+    const cy = 204;
     ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 24, 15, cx < W * 0.5 ? -0.15 : 0.15, 0, Math.PI * 2);
     ctx.fill();
-    // Headlamp (outer, larger)
-    const headX = cx === 22 ? cx + 6 : cx + 26;
-    const tailX = cx === 22 ? cx + 44 : cx + 6;
-    roundRectPath(ctx, headX, 205, 30, 16, 5);
-    ctx.fillStyle = isFront ? '#fffbea' : '#4b5563';
+
+    // Outer round headlamp + inner round tail lamp
+    const headX = cx < W * 0.5 ? cx - 7 : cx + 7;
+    const tailX = cx < W * 0.5 ? cx + 10 : cx - 10;
+
+    ctx.fillStyle = isFront ? '#fffbeb' : '#4b5563';
+    ctx.beginPath();
+    ctx.arc(headX, cy, 9, 0, Math.PI * 2);
     ctx.fill();
-    roundRectPath(ctx, tailX, 206, 12, 14, 3);
-    ctx.fillStyle = isFront ? '#4a1414' : '#ff3b30';
+
+    ctx.fillStyle = isFront ? '#451212' : '#ff3b30';
+    ctx.beginPath();
+    ctx.arc(tailX, cy, 6.5, 0, Math.PI * 2);
     ctx.fill();
 
     if (isFront) {
-      roundRectPath(emi, headX - 2, 203, 34, 20, 6);
-      emi.fillStyle = '#fff4d0';
+      emi.fillStyle = '#fff5d4';
+      emi.beginPath();
+      emi.arc(headX, cy, 10.5, 0, Math.PI * 2);
       emi.fill();
     } else {
-      roundRectPath(emi, tailX - 2, 204, 16, 18, 4);
       emi.fillStyle = '#ff2a1a';
+      emi.beginPath();
+      emi.arc(tailX, cy, 8, 0, Math.PI * 2);
       emi.fill();
     }
   }
 
-  // Front skirt / anti-climber + coupler
+  // Front lower skirt / anti-climber + coupler
   ctx.fillStyle = '#374151';
   ctx.fillRect(0, 232, W, H - 232);
   ctx.fillStyle = '#9ca3af';
@@ -1547,12 +1592,11 @@ function makeCarBodyGeometry(
 ): THREE.BoxGeometry {
   const rakeFront = Boolean(options?.rakeFront);
   const rakeRear = Boolean(options?.rakeRear);
-  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH, 2, 4, 2);
+  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH, 4, 5, 3);
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const index = geo.getIndex();
 
-  // Remap UVs per face using BoxGeometry's own materialIndex groups (handles any segment count!)
   if (index) {
     const remapped = new Uint8Array(pos.count);
     for (const grp of geo.groups) {
@@ -1572,7 +1616,7 @@ function makeCarBodyGeometry(
   }
   uv.needsUpdate = true;
 
-  // Sculpt wide-body commuter profile + aerodynamic raked cab nose
+  // Sculpt Hitachi A-train wide-body cross-section + rounded 10000-series bullet cab nose
   const halfH = CAR_BODY_HEIGHT * 0.5;
   const halfL = CAR_LENGTH * 0.5;
   for (let i = 0; i < pos.count; i++) {
@@ -1581,36 +1625,34 @@ function makeCarBodyGeometry(
     let z = pos.getZ(i);
     const ny = y / halfH; // -1 (bottom) .. +1 (roof)
 
-    // Wide-body commuter cross-section: gentle cantrail taper at top + subtle lower skirt tuck
     let widthScale = 1.0;
-    if (ny > 0.25) {
-      const u = (ny - 0.25) / 0.75;
-      widthScale -= 0.11 * u * u;
+    if (ny > 0.22) {
+      const u = (ny - 0.22) / 0.78;
+      widthScale -= 0.10 * u * u;
     } else if (ny < -0.35) {
       const u = (-0.35 - ny) / 0.65;
-      widthScale -= 0.065 * u * u;
+      widthScale -= 0.06 * u * u;
     }
     x *= widthScale;
 
-    // Aerodynamic raked cab nose at +Z (lead car) or -Z (tail car)
     const atFront = rakeFront && z > halfL - 0.05;
     const atRear = rakeRear && z < -halfL + 0.05;
     if (atFront || atRear) {
       const zSign = atFront ? 1 : -1;
-      // Sleek curved nose: subtle forward prow at bumper/waist, raked windshield above waist
+      // Smoothly rounded bullet nose: forward-curved prow at waist, raked panoramic windshield above
       let dz = 0;
-      if (ny > -0.15) {
-        const u = (ny + 0.15) / 1.15;
-        dz = 0.08 * (1 - u) - 0.28 * u * u;
+      if (ny > -0.18) {
+        const u = (ny + 0.18) / 1.18;
+        dz = 0.22 * (1 - u) - 0.34 * u * u;
       } else {
-        const u = (-0.15 - ny) / 0.85;
-        dz = 0.08 * (1 - 0.5 * u);
+        const u = (-0.18 - ny) / 0.82;
+        dz = 0.22 * (1 - 0.55 * u);
       }
-      // Subtle rounded horizontal nose bevel (center protrudes slightly further than outer pillars)
+      // Generous horizontal bullet curvature across the 4-segment front face
       const nx = Math.abs(x) / (CAR_WIDTH * 0.5);
-      dz -= 0.08 * nx * nx;
+      dz -= 0.20 * nx * nx;
       z += zSign * dz;
-      x *= 1 - 0.055 * Math.max(0, ny);
+      x *= 1 - 0.065 * Math.max(0, ny);
     }
 
     pos.setXYZ(i, x, y, z);
@@ -1645,7 +1687,6 @@ function placePart(
 }
 
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  // Normalise to non-indexed position/normal/uv so Box + Cylinder parts always merge cleanly
   const normalized = parts.map((p) => {
     const g = p.index ? p.toNonIndexed() : p;
     if (g !== p) p.dispose();
@@ -1665,35 +1706,32 @@ function strutYZ(y0: number, z0: number, y1: number, z1: number, x: number, thic
   return placePart(geo, x, (y0 + y1) * 0.5, (z0 + z1) * 0.5, -Math.atan2(dy, dz), 0, 0);
 }
 
-/** Arched barrel-vault roof shell + contoured roof-top HVAC unit & antennas (shared by all 16 cars). */
+/** Arched barrel-vault roof shell + sleek low-profile integrated Tokyo Metro 10000 HVAC cowling. */
 function makeRoofDetailGeometry(): THREE.BufferGeometry {
   const y = CAR_ROOF_Y;
-  // Curved arched roof crown (flattened horizontal cylinder spanning the tapered cantrails)
-  const roofCrown = new THREE.CylinderGeometry(0.96, 0.96, CAR_LENGTH - 0.52, 12, 1, false, -Math.PI * 0.5, Math.PI);
+  const roofCrown = new THREE.CylinderGeometry(0.86, 0.86, CAR_LENGTH - 0.68, 14, 1, false, -Math.PI * 0.5, Math.PI);
   roofCrown.rotateX(Math.PI / 2);
   roofCrown.scale(1.0, 0.16, 1.0);
   placePart(roofCrown, 0, y - 0.01, 0);
 
-  // Streamlined beveled HVAC housing (main body + sloped front/rear aero cowls)
-  const hvacMain = placePart(new THREE.BoxGeometry(1.26, 0.22, 1.48), 0, y + 0.22, -0.52);
-  const hvacTop = placePart(new THREE.BoxGeometry(1.04, 0.07, 1.28), 0, y + 0.355, -0.52);
-  const hvacCowlF = placePart(new THREE.BoxGeometry(1.16, 0.15, 0.28), 0, y + 0.185, 0.30, 0.38, 0, 0);
-  const hvacCowlR = placePart(new THREE.BoxGeometry(1.16, 0.15, 0.28), 0, y + 0.185, -1.34, -0.38, 0, 0);
+  // Flush low-profile A-train integrated HVAC shroud with tapered aerodynamic end cowls
+  const hvacMain = placePart(new THREE.BoxGeometry(1.12, 0.16, 2.05), 0, y + 0.17, -0.45);
+  const hvacCowlF = placePart(new THREE.BoxGeometry(1.04, 0.12, 0.36), 0, y + 0.14, 0.72, 0.32, 0, 0);
+  const hvacCowlR = placePart(new THREE.BoxGeometry(1.04, 0.12, 0.36), 0, y + 0.14, -1.62, -0.32, 0, 0);
 
   return mergeParts([
     roofCrown,
     hvacMain,
-    hvacTop,
     hvacCowlF,
     hvacCowlR,
-    // Twin condenser fan shrouds on top of the HVAC pod
-    placePart(new THREE.CylinderGeometry(0.26, 0.28, 0.055, 12), 0, y + 0.41, -0.92),
-    placePart(new THREE.CylinderGeometry(0.26, 0.28, 0.055, 12), 0, y + 0.41, -0.12),
-    // Longitudinal side roof rain gutters
-    placePart(new THREE.BoxGeometry(0.06, 0.06, CAR_LENGTH - 0.55), -0.94, y + 0.04, 0),
-    placePart(new THREE.BoxGeometry(0.06, 0.06, CAR_LENGTH - 0.55), 0.94, y + 0.04, 0),
+    // Twin flush condenser fan grilles
+    placePart(new THREE.CylinderGeometry(0.24, 0.25, 0.035, 12), 0, y + 0.26, -0.98),
+    placePart(new THREE.CylinderGeometry(0.24, 0.25, 0.035, 12), 0, y + 0.26, 0.08),
+    // Longitudinal roof rain gutters
+    placePart(new THREE.BoxGeometry(0.05, 0.05, CAR_LENGTH - 0.70), -0.84, y + 0.03, 0),
+    placePart(new THREE.BoxGeometry(0.05, 0.05, CAR_LENGTH - 0.70), 0.84, y + 0.03, 0),
     // Roof radio / Wi-Fi fin antenna
-    placePart(new THREE.BoxGeometry(0.06, 0.16, 0.24), 0, y + 0.20, 1.72),
+    placePart(new THREE.BoxGeometry(0.05, 0.14, 0.22), 0, y + 0.17, 2.25),
   ]);
 }
 
@@ -1701,29 +1739,26 @@ function makeRoofDetailGeometry(): THREE.BufferGeometry {
 function makeCabHardwareGeometry(): THREE.BufferGeometry {
   const zFront = CAR_LENGTH * 0.5;
   return mergeParts([
-    // Angled Japanese commuter snowplow / lower anti-climber skirt (スカート)
-    placePart(new THREE.BoxGeometry(1.02, 0.32, 0.12), -0.44, 0.49, zFront - 0.02, 0, -0.22, 0),
-    placePart(new THREE.BoxGeometry(1.02, 0.32, 0.12), 0.44, 0.49, zFront - 0.02, 0, 0.22, 0),
-    // Protruding automatic Shibata coupler + electrical jumper box
-    placePart(new THREE.BoxGeometry(0.24, 0.16, 0.34), 0, 0.56, zFront + 0.16),
-    placePart(new THREE.BoxGeometry(0.32, 0.14, 0.12), 0, 0.56, zFront + 0.32),
-    placePart(new THREE.BoxGeometry(0.18, 0.09, 0.12), 0, 0.45, zFront + 0.28),
-    // Subtle dark cab roof-brow sun visor right above the raked windshield/LED headsign
-    placePart(new THREE.BoxGeometry(1.78, 0.07, 0.20), 0, CAR_ROOF_Y + 0.02, zFront - 0.24, 0.16, 0, 0),
+    placePart(new THREE.BoxGeometry(0.92, 0.28, 0.12), -0.40, 0.48, zFront + 0.04, 0, -0.24, 0),
+    placePart(new THREE.BoxGeometry(0.92, 0.28, 0.12), 0.40, 0.48, zFront + 0.04, 0, 0.24, 0),
+    placePart(new THREE.BoxGeometry(0.22, 0.15, 0.34), 0, 0.55, zFront + 0.20),
+    placePart(new THREE.BoxGeometry(0.30, 0.13, 0.12), 0, 0.55, zFront + 0.36),
+    placePart(new THREE.BoxGeometry(0.16, 0.08, 0.12), 0, 0.44, zFront + 0.32),
+    placePart(new THREE.BoxGeometry(1.56, 0.06, 0.18), 0, CAR_ROOF_Y + 0.01, zFront - 0.34, 0.18, 0, 0),
   ]);
 }
 
-/** Two bogies (frames, side frames, 8 wheels) + underfloor equipment box. */
+/** Two bolsterless bogies (frames, side frames, 8 wheels) + underfloor VVVF inverter/HVAC boxes. */
 function makeUnderframeGeometry(wheelSegs: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const wheelR = 0.26;
+  const wheelR = 0.25;
   const wheelY = 0.275 + wheelR;
-  for (const bz of [-1.6, 1.6]) {
-    parts.push(placePart(new THREE.BoxGeometry(1.42, 0.2, 1.25), 0, 0.6, bz));
-    for (const sx of [-0.7, 0.7]) {
-      parts.push(placePart(new THREE.BoxGeometry(0.12, 0.26, 1.45), sx, 0.54, bz));
+  for (const bz of [-2.15, 2.15]) {
+    parts.push(placePart(new THREE.BoxGeometry(1.36, 0.18, 1.32), 0, 0.58, bz));
+    for (const sx of [-0.66, 0.66]) {
+      parts.push(placePart(new THREE.BoxGeometry(0.11, 0.24, 1.50), sx, 0.52, bz));
     }
-    for (const wz of [-0.42, 0.42]) {
+    for (const wz of [-0.46, 0.46]) {
       for (const wx of [-0.56, 0.56]) {
         parts.push(
           placePart(new THREE.CylinderGeometry(wheelR, wheelR, 0.1, wheelSegs), wx, wheelY, bz + wz, 0, 0, Math.PI / 2)
@@ -1731,7 +1766,7 @@ function makeUnderframeGeometry(wheelSegs: number): THREE.BufferGeometry {
       }
     }
   }
-  parts.push(placePart(new THREE.BoxGeometry(1.75, 0.34, 1.7), 0, CAR_BODY_BOTTOM_Y - 0.17, 0));
+  parts.push(placePart(new THREE.BoxGeometry(1.56, 0.32, 2.45), 0, CAR_BODY_BOTTOM_Y - 0.16, 0));
   return mergeParts(parts);
 }
 

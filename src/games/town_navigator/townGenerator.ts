@@ -610,7 +610,9 @@ export function generateTownLayout(
     const bordersRoadX = (startX - 1 >= 0 && roadIndicesX.has(startX - 1)) || (startX + wCells < gridSize && roadIndicesX.has(startX + wCells));
     const isOnCorner = bordersRoadX && bordersRoadZ;
 
-    const fwdDist = depthMeters / 2 - 0.65;
+    const isApartment = id === 'APARTMENT';
+    const isStation = id === 'STATION';
+    const fwdDist = (isStation ? 6.0 : depthMeters) / 2 - 0.65;
     const ex = wx + Math.sin(rotationY) * fwdDist;
     const ez = wz + Math.cos(rotationY) * fwdDist;
     const entrancePos: [number, number, number] = [ex, 0.18, ez];
@@ -623,9 +625,8 @@ export function generateTownLayout(
 
     const grade = (def as any)?.grade ?? 5;
 
-    const isApartment = id === 'APARTMENT';
-    const modelWidthMeters = isApartment ? 6.0 : widthMeters;
-    const modelDepthMeters = isApartment ? 12.0 : depthMeters;
+    const modelWidthMeters = isApartment ? 6.0 : isStation ? 24.0 : widthMeters;
+    const modelDepthMeters = isApartment ? 12.0 : isStation ? 6.0 : depthMeters;
 
     buildingsList.push({
       id,
@@ -767,10 +768,10 @@ export function generateTownLayout(
     placeLandmarkInBlock(block.bx, block.bz, shuffledLandmarks[i]);
   }
 
-  // 2) Place all 4 Civic District Quads (16 facilities), ensuring the Station district sits on an outer-ring block!
+  // 2) Place all 4 Civic District Quads (16 facilities, including POLICE_STATION in Downtown Civic Core):
   const civicDistrictQuads: Array<Array<Exclude<Tier2Model, 'BOULEVARD_13'>>> = [
-    // Downtown Civic Core (contains STATION -> pinned to perimeter railway edge!)
-    ['STATION', 'CITY_HALL', 'DEPARTMENT_STORE', 'MUSEUM'],
+    // Downtown Civic Core
+    ['POLICE_STATION', 'CITY_HALL', 'DEPARTMENT_STORE', 'MUSEUM'],
     // Public Services & Market Hub
     ['LIBRARY', 'SUPERMARKET', 'HOSPITAL', 'FIRE_STATION'],
     // Education & Athletics District
@@ -779,43 +780,31 @@ export function generateTownLayout(
     ['TEMPLE', 'SHRINE', 'GARDEN', 'PARK'],
   ];
 
-  const isOuterRing = (b: SuperblockInfo) =>
-    b.colIdx === 0 || b.colIdx === 3 || b.rowIdx === 0 || b.rowIdx === 3;
-
   const shuffledQuads = shuffle(civicDistrictQuads);
   const quadBlocks = shuffledBlocks.slice(5, 9);
-  const stationQuadIdx = shuffledQuads.findIndex((q) => q.includes('STATION'));
-  if (stationQuadIdx >= 0 && !isOuterRing(quadBlocks[stationQuadIdx])) {
-    // Swap with an outer-ring block among quadBlocks (or further in shuffledBlocks[9..15])
-    const outerInQuad = quadBlocks.findIndex((b) => isOuterRing(b));
-    if (outerInQuad >= 0) {
-      [quadBlocks[stationQuadIdx], quadBlocks[outerInQuad]] = [
-        quadBlocks[outerInQuad],
-        quadBlocks[stationQuadIdx],
-      ];
-    } else {
-      const outerLater = shuffledBlocks.findIndex((b, idx) => idx >= 9 && isOuterRing(b));
-      if (outerLater >= 0) {
-        const swapped = shuffledBlocks[outerLater];
-        shuffledBlocks[outerLater] = quadBlocks[stationQuadIdx];
-        quadBlocks[stationQuadIdx] = swapped;
-      }
-    }
-  }
   for (let i = 0; i < 4; i++) {
     placeQuadInBlock(quadBlocks[i], shuffledQuads[i]);
   }
 
-  // 3) Place 1 District Police Station in a randomly selected neighborhood block:
-  const policeBlock = shuffledBlocks[9];
-  const policeQuads = [
-    { cx: policeBlock.bx + 0.5, cz: policeBlock.bz + 0.5, rot: Math.PI },
-    { cx: policeBlock.bx + 2.5, cz: policeBlock.bz + 0.5, rot: Math.PI / 2 },
-    { cx: policeBlock.bx + 0.5, cz: policeBlock.bz + 2.5, rot: -Math.PI / 2 },
-    { cx: policeBlock.bx + 2.5, cz: policeBlock.bz + 2.5, rot: 0 },
+  // 3) Place the 4×1 Trackside Commuter Station on one of the 16 outer perimeter strip blocks
+  //    (world center ±69m, directly between the ±63m ring road and the ±72.6m inner railway track):
+  const perimeterCenters = [3.5, 8.5, 14.5, 19.5];
+  const perimeterStationSlots: Array<{ cx: number; cz: number; wCells: number; dCells: number; rot: number }> = [
+    ...perimeterCenters.map((c) => ({ cx: c, cz: 0, wCells: 4, dCells: 1, rot: 0 })), // North edge (z = -69m, faces South)
+    ...perimeterCenters.map((c) => ({ cx: c, cz: 23, wCells: 4, dCells: 1, rot: Math.PI })), // South edge (z = +69m, faces North)
+    ...perimeterCenters.map((c) => ({ cx: 0, cz: c, wCells: 1, dCells: 4, rot: Math.PI / 2 })), // West edge (x = -69m, faces East)
+    ...perimeterCenters.map((c) => ({ cx: 23, cz: c, wCells: 1, dCells: 4, rot: -Math.PI / 2 })), // East edge (x = +69m, faces West)
   ];
-  const chosenPoliceQuad = policeQuads[Math.floor(rng() * policeQuads.length)];
-  placeBuilding('POLICE_STATION', 2, chosenPoliceQuad.cx, chosenPoliceQuad.cz, 2, 2, chosenPoliceQuad.rot);
+  const chosenStationSlot = perimeterStationSlots[Math.floor(rng() * perimeterStationSlots.length)];
+  placeBuilding(
+    'STATION',
+    2,
+    chosenStationSlot.cx,
+    chosenStationSlot.cz,
+    chosenStationSlot.wCells,
+    chosenStationSlot.dCells,
+    chosenStationSlot.rot
+  );
 
   // Note: Remaining 6 superblocks (shuffledBlocks[10..15]), plus the unoccupied 3 quads of the police block,
   // and the 7-cell surrounding parkland of each landmark block, form open suburban zones for

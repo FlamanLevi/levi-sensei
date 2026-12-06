@@ -732,7 +732,7 @@ export function buildPerimeterScenery(options: {
   // ============================================================================
   if (includeBoundaryFence) {
     const isExpanded = boundaryHalfSize > 50;
-    const B = isExpanded && !includeRoadBarricades ? 69.8 : boundaryHalfSize;
+    const B = isExpanded && !includeRoadBarricades ? 71.2 : boundaryHalfSize;
     // Road openings at perimeter (12m grand boulevard in center + 6m side streets)
     const wallSegments: Array<[number, number]> = isExpanded
       ? [

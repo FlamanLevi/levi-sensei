@@ -340,8 +340,9 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
 
           {/* Tier 0 Houses, Apartments & Pocket Parks */}
           {fillerBuildings.map((b, idx) => {
-            const w = b.widthMeters - 0.5;
-            const d = b.depthMeters - 0.5;
+            const isRot90 = Math.abs(Math.sin(b.rotationY)) > 0.5;
+            const w = (isRot90 ? b.depthMeters : b.widthMeters) - 0.5;
+            const d = (isRot90 ? b.widthMeters : b.depthMeters) - 0.5;
             const isPark = b.id === 'EMPTY_LOT';
             const spriteUrl = getBuildingSpriteUrl(b.id);
 
@@ -390,8 +391,9 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
             const isHighlight = b.id === highlightBuildingId;
             const palette = TIER_COLORS[b.tier] ?? TIER_COLORS[1];
             const spriteUrl = getBuildingSpriteUrl(b.id);
-            const w = b.widthMeters - 0.5;
-            const d = b.depthMeters - 0.5;
+            const isRot90 = Math.abs(Math.sin(b.rotationY)) > 0.5;
+            const w = (isRot90 ? b.depthMeters : b.widthMeters) - 0.5;
+            const d = (isRot90 ? b.widthMeters : b.depthMeters) - 0.5;
             const spriteScale = b.tier === 3 ? 1.12 : b.tier === 2 ? 1.18 : 1.32;
             const sw = w * spriteScale;
             const sh = d * spriteScale;

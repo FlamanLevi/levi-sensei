@@ -137,17 +137,26 @@ test('2 trains per track dwell 5.5s at Station and never bunch up across full 40
   assert.ok(minSep > 200, `Trains bunched closer than expected: minSep=${minSep.toFixed(1)}m`);
 });
 
-test('STATION always spawns on an outer-ring perimeter lot adjacent to the railway across 20 seeds', () => {
+test('STATION always spawns as a 24x6m (4x1) trackside lot at ±69m adjacent to the railway across 20 seeds', () => {
   for (let seed = 1001; seed < 1021; seed++) {
     const layout = generateTownLayout(seed);
     const station = layout.buildingsList.find((b) => b.id === 'STATION');
     assert.ok(station, `STATION missing for seed ${seed}`);
+    assert.equal(station.widthMeters, 24, `STATION widthMeters must be 24 for seed ${seed}`);
+    assert.equal(station.depthMeters, 6, `STATION depthMeters must be 6 for seed ${seed}`);
     const maxCoord = Math.max(Math.abs(station.worldPos[0]), Math.abs(station.worldPos[2]));
-    assert.ok(
-      maxCoord >= 48,
-      `STATION not on perimeter edge for seed ${seed}: pos=(${station.worldPos[0]}, ${station.worldPos[2]})`
+    assert.equal(
+      maxCoord,
+      69,
+      `STATION must sit on outer ±69m trackside strip for seed ${seed}: pos=(${station.worldPos[0]}, ${station.worldPos[2]})`
     );
     const proj = projectStationToTrack(station, INNER_TRACK_HALF, INNER_CORNER_RADIUS, true);
     assert.ok(['N', 'S', 'E', 'W'].includes(proj.side));
+    // Verify 25.85m 4-car consist stays on the straightaway clear of corner arcs (radius 8.5 -> straight ends at ±64.1)
+    const alongCoord = proj.side === 'N' || proj.side === 'S' ? Math.abs(proj.worldX) : Math.abs(proj.worldZ);
+    assert.ok(
+      alongCoord <= INNER_TRACK_HALF - INNER_CORNER_RADIUS - 14 + 0.01,
+      `Station track projection (${alongCoord.toFixed(2)}m) too close to corner for 4-car consist`
+    );
   }
 });

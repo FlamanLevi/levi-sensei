@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BURGER_DRINKS,
   BURGER_SAUCES,
@@ -35,6 +36,8 @@ export interface BurgerRig {
   animateTrayAndSides: (dt: number) => void;
   dispose: () => void;
 }
+
+const cachedBurgerTexMap = new Map<string, THREE.CanvasTexture>();
 
 function createCheckeredPaperTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -520,21 +523,31 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
     return t;
   };
 
-  const checkerTex = trackTex(createCheckeredPaperTexture());
-  const sesameTex = trackTex(createSesameBunTexture());
-  const lettuceTex = trackTex(createLettuceLeafTexture());
-  const tomatoTex = trackTex(createBeefsteakTomatoTexture());
-  const onionTex = trackTex(createRedOnionTexture());
-  const pickleTex = trackTex(createDillPickleTexture());
-  const avoTex = trackTex(createAvocadoTexture());
-  const pattyTextures: Record<BurgerProteinId, THREE.CanvasTexture> = {
-    beef: trackTex(createPattyTexture('beef')),
-    chicken: trackTex(createPattyTexture('chicken')),
-    fish: trackTex(createPattyTexture('fish')),
-    veggie: trackTex(createPattyTexture('veggie')),
+  const sharedTex = (key: string, factory: () => THREE.CanvasTexture): THREE.CanvasTexture => {
+    let t = cachedBurgerTexMap.get(key);
+    if (!t) {
+      t = factory();
+      t.userData.isSharedResource = true;
+      cachedBurgerTexMap.set(key, t);
+    }
+    return t;
   };
 
-  // --- 1. Retro Fast-Food Diner Tray (centered under combo meal in Step 3 / Hero) ---
+  const checkerTex = sharedTex('checker', createCheckeredPaperTexture);
+  const sesameTex = sharedTex('sesame', createSesameBunTexture);
+  const lettuceTex = sharedTex('lettuce', createLettuceLeafTexture);
+  const tomatoTex = sharedTex('tomato', createBeefsteakTomatoTexture);
+  const onionTex = sharedTex('onion', createRedOnionTexture);
+  const pickleTex = sharedTex('pickle', createDillPickleTexture);
+  const avoTex = sharedTex('avo', createAvocadoTexture);
+  const pattyTextures: Record<BurgerProteinId, THREE.CanvasTexture> = {
+    beef: sharedTex('patty_beef', () => createPattyTexture('beef')),
+    chicken: sharedTex('patty_chicken', () => createPattyTexture('chicken')),
+    fish: sharedTex('patty_fish', () => createPattyTexture('fish')),
+    veggie: sharedTex('patty_veggie', () => createPattyTexture('veggie')),
+  };
+
+  // --- 1. Retro Fast-Food Diner Tray (merged into 1 draw call) ---
   const trayGroup = new THREE.Group();
   const trayMat = trackMat(
     new THREE.MeshPhysicalMaterial({
@@ -545,25 +558,25 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
       clearcoatRoughness: 0.25,
     }),
   );
-  const trayBaseGeo = trackGeo(new THREE.BoxGeometry(3.45, 0.08, 2.35));
-  const trayBase = new THREE.Mesh(trayBaseGeo, trayMat);
-  trayBase.position.y = 0.04;
-  trayBase.receiveShadow = true;
-  trayGroup.add(trayBase);
-
-  // Raised tray lips
-  const lipLongGeo = trackGeo(new THREE.BoxGeometry(3.55, 0.13, 0.09));
-  const lipShortGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.13, 2.45));
+  const trayParts: THREE.BufferGeometry[] = [];
+  const trayBasePart = new THREE.BoxGeometry(3.45, 0.08, 2.35);
+  trayBasePart.translate(0, 0.04, 0);
+  trayParts.push(trayBasePart);
   for (const z of [-1.17, 1.17]) {
-    const lip = new THREE.Mesh(lipLongGeo, trayMat);
-    lip.position.set(0, 0.085, z);
-    trayGroup.add(lip);
+    const lip = new THREE.BoxGeometry(3.55, 0.13, 0.09);
+    lip.translate(0, 0.085, z);
+    trayParts.push(lip);
   }
   for (const x of [-1.73, 1.73]) {
-    const lip = new THREE.Mesh(lipShortGeo, trayMat);
-    lip.position.set(x, 0.085, 0);
-    trayGroup.add(lip);
+    const lip = new THREE.BoxGeometry(0.09, 0.13, 2.45);
+    lip.translate(x, 0.085, 0);
+    trayParts.push(lip);
   }
+  const mergedTrayGeo = trackGeo(mergeGeometries(trayParts, false)!);
+  trayParts.forEach((p) => p.dispose());
+  const trayMesh = new THREE.Mesh(mergedTrayGeo, trayMat);
+  trayMesh.receiveShadow = true;
+  trayGroup.add(trayMesh);
 
   // Checkered paper liner
   const linerMat = trackMat(
@@ -601,10 +614,12 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
     }),
   );
   const bunTopMat = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: sesameTex,
-      roughness: 0.52,
+      roughness: 0.46,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.42,
     }),
   );
 

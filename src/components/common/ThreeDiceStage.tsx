@@ -623,6 +623,19 @@ function getDieGeometryData(dieType: DieType): DieGeometryData {
   return data;
 }
 
+export function buildDiePreviewMesh(dieType: DieType): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `DiePreview_${dieType}`;
+  const data = getDieGeometryData(dieType);
+  const mat = getDieAtlasMaterial(dieType);
+  const mesh = new THREE.Mesh(data.geom.clone(), mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.position.y = 1.25;
+  group.add(mesh);
+  return group;
+}
+
 interface Die3DInstance {
   id: string;
   type: DieType;

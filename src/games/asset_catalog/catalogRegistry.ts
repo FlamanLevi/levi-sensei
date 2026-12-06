@@ -61,6 +61,9 @@ import { buildMicroKart } from '@/games/suzuka_grand_prix/engine/MicroKartBuilde
 import { SuzukaInstancedKartLayer, type InstancedKartFrameState } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { buildLivingTownVehiclePreviewMesh } from '@/games/town_navigator/livingTownSystem';
 import { buildTamaireBasketPole } from '@/games/quiz/host/tamaire/tamaireArenaBuilder';
+import { createThrowerRig, createThrowerBatchPool } from '@/games/quiz/host/tamaire/tamaireThrowerPool';
+import { buildDiePreviewMesh } from '@/components/common/ThreeDiceStage';
+import type { DieType } from '@/components/common/DiceModal';
 
 export type AssetCategoryId =
   | 'railway'
@@ -1102,6 +1105,68 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
           bagMat.dispose();
           disposeObject3D(assembly.root);
         },
+      };
+    },
+  },
+  {
+    id: 'tamaire_thrower',
+    category: 'sports',
+    nameEn: 'Undokai Tamaire Thrower',
+    nameJa: '運動会 玉入れ生徒',
+    subtitle: 'Instanced elementary student thrower with reversible red/white cap, hachimaki & beanbag',
+    sourceFile: 'src/games/quiz/host/tamaire/tamaireThrowerPool.ts',
+    variants: [
+      { id: 'red_0', label: 'Red Team (Akagumi)', swatch: '#ef4444' },
+      { id: 'white_0', label: 'White Team (Shirogumi)', swatch: '#e2e8f0' },
+    ],
+    defaultCameraAngles: { azimuthDeg: 28, elevationDeg: 14, distanceMult: 1.35 },
+    mount: (variantId) => {
+      const team = variantId.startsWith('white') ? 'white' : 'red';
+      const rig = createThrowerRig(team, 0, 'preview', 'Player', 0, 0, 0, 0, 1);
+      rig.root.position.set(0, 0, 0);
+      rig.root.rotation.y = 0;
+      rig.root.updateMatrixWorld(true);
+      const container = new THREE.Scene();
+      const pool = createThrowerBatchPool(container, null, null, false);
+      pool.sync([rig], undefined);
+      return {
+        group: container,
+        update: (_dt, elapsed) => {
+          const swing = Math.sin(elapsed * 2.8) * 0.45;
+          rig.armR.rotation.x = -0.7 + swing;
+          rig.armL.rotation.x = 0.25 - swing * 0.4;
+          rig.root.updateMatrixWorld(true);
+          pool.sync([rig], undefined);
+        },
+        dispose: () => pool.dispose(),
+      };
+    },
+  },
+  {
+    id: 'polyhedral_dice',
+    category: 'sports',
+    nameEn: 'Classroom 3D Polyhedral Dice',
+    nameJa: '授業用 3Dサイコロ (D4〜D20)',
+    subtitle: 'Gemstone-themed D4, D6, D8, D10, D12 & D20 with crisp shared atlas faces',
+    sourceFile: 'src/components/common/ThreeDiceStage.tsx',
+    variants: [
+      { id: 'd6', label: 'D6 Sapphire', swatch: '#1d4ed8' },
+      { id: 'd20', label: 'D20 Ruby', swatch: '#be123c' },
+      { id: 'd12', label: 'D12 Cyan', swatch: '#0e7490' },
+      { id: 'd10', label: 'D10 Amethyst', swatch: '#6b21a8' },
+      { id: 'd8', label: 'D8 Emerald', swatch: '#047857' },
+      { id: 'd4', label: 'D4 Amber', swatch: '#d97706' },
+    ],
+    defaultCameraAngles: { azimuthDeg: 35, elevationDeg: 25, distanceMult: 1.4 },
+    mount: (variantId) => {
+      const dieType = (['d4', 'd6', 'd8', 'd10', 'd12', 'd20'].includes(variantId) ? variantId : 'd6') as DieType;
+      const group = buildDiePreviewMesh(dieType);
+      return {
+        group,
+        update: (dt) => {
+          group.rotation.y += dt * 0.65;
+        },
+        dispose: () => disposeObject3D(group),
       };
     },
   },

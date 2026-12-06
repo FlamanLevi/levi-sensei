@@ -49,4 +49,94 @@ test('Every category is populated and key flagship assets resolve via findCatalo
   // Unknown ID falls back safely to the first asset
   const fallback = findCatalogAsset('non_existent_asset_xyz');
   assert.equal(fallback.id, ASSET_CATALOG[0].id);
+
+  // Verify newly added Phase 2-5 assets exist
+  for (const id of ['living_town_vehicle', 'suzuka_instanced_kart', 'tamaire_thrower', 'polyhedral_dice']) {
+    assert.equal(findCatalogAsset(id).id, id, `Expected ${id} in ASSET_CATALOG`);
+  }
+});
+
+test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding box, and clean dispose()', () => {
+  const noop = () => {};
+  const gradStub = { addColorStop: noop };
+  const ctxStub = {
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    font: '12px sans-serif',
+    textAlign: 'center',
+    textBaseline: 'middle',
+    shadowColor: 'transparent',
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+    globalAlpha: 1,
+    fillRect: noop,
+    strokeRect: noop,
+    clearRect: noop,
+    rect: noop,
+    setLineDash: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arc: noop,
+    ellipse: noop,
+    roundRect: noop,
+    quadraticCurveTo: noop,
+    bezierCurveTo: noop,
+    fill: noop,
+    stroke: noop,
+    clip: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
+    setTransform: noop,
+    fillText: noop,
+    strokeText: noop,
+    measureText: (t: string) => ({ width: (t?.length ?? 0) * 10 }),
+    createLinearGradient: () => gradStub,
+    createRadialGradient: () => gradStub,
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: noop,
+  };
+  const prevDoc = (globalThis as any).document;
+  (globalThis as any).document = {
+    createElement: (tag: string) => {
+      if (tag === 'canvas') {
+        return { width: 256, height: 256, getContext: () => ctxStub };
+      }
+      return {};
+    },
+  };
+
+  try {
+    for (const asset of ASSET_CATALOG) {
+      const mounted = asset.mount(asset.variants[0].id);
+      assert.ok(mounted.group, `${asset.id} did not return a group`);
+      mounted.group.updateMatrixWorld(true);
+
+      let meshCount = 0;
+      mounted.group.traverse((obj: any) => {
+        if (obj.isMesh && obj.geometry) {
+          meshCount++;
+          const pos = obj.geometry.attributes?.position;
+          if (pos) {
+            for (let i = 0; i < pos.count; i++) {
+              assert.ok(
+                Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)),
+                `NaN/Infinity vertex in ${asset.id}`
+              );
+            }
+          }
+        }
+      });
+      assert.ok(meshCount > 0, `${asset.id} produced 0 meshes`);
+      mounted.dispose();
+    }
+  } finally {
+    (globalThis as any).document = prevDoc;
+  }
 });

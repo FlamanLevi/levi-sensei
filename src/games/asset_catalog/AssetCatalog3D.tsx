@@ -19,13 +19,18 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Users,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   createClassroomRenderer,
   createRoomEnvironmentPMREM,
+  disposeObject3D,
   type ClassroomGpuProfile,
 } from '@/utils/classroom3d';
+import { batchStaticMeshes } from '@/games/town_navigator/staticBatcher';
+import { buildPlayerAvatar } from '@/games/town_navigator/models/playerAvatar';
 import { useLanguage } from '@/context/LanguageContext';
 import {
   ASSET_CATALOG,
@@ -157,6 +162,9 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
   const [showAxes, setShowAxes] = useState<boolean>(false);
   const [showBounds, setShowBounds] = useState<boolean>(false);
   const [wireframe, setWireframe] = useState<boolean>(false);
+  const [batchPreview, setBatchPreview] = useState<boolean>(false);
+  const [showStudentScale, setShowStudentScale] = useState<boolean>(false);
+  const studentScaleRef = useRef<THREE.Group | null>(null);
   const [actionValues, setActionValues] = useState<Record<string, string>>({});
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [gpuProfile, setGpuProfile] = useState<ClassroomGpuProfile | null>(null);
@@ -444,6 +452,14 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
       activeAsset.variants.find((v) => v.id === selectedVariantId)?.id ?? activeAsset.variants[0].id;
     const mounted = activeAsset.mount(validVariant);
 
+    if (batchPreview && (mounted.group as THREE.Group).isGroup) {
+      batchStaticMeshes(mounted.group as THREE.Group, [], {
+        ignoreShadowFlags: true,
+        bakeVertexColors: true,
+        atlasUniqueTextMaps: false,
+      });
+    }
+
     // Apply current wireframe toggle if enabled
     if (wireframeRef.current) {
       mounted.group.traverse((obj) => {
@@ -486,7 +502,50 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
     frameCamera('ISO', activeAsset);
     // Intentionally re-mount only on asset or variant change (actions update live via onAction)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAsset, selectedVariantId, frameCamera]);
+  }, [activeAsset, selectedVariantId, frameCamera, batchPreview]);
+
+  // 1.4m Grade 5 Student Scale Reference Silhouette
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (studentScaleRef.current) {
+      scene.remove(studentScaleRef.current);
+      disposeObject3D(studentScaleRef.current);
+      studentScaleRef.current = null;
+    }
+    if (!showStudentScale) return;
+
+    const student = buildPlayerAvatar();
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.48,
+      roughness: 0.4,
+      depthWrite: false,
+    });
+    student.group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).material = ghostMat;
+        (obj as THREE.Mesh).castShadow = false;
+      }
+    });
+    const size = new THREE.Vector3();
+    assetBoundsRef.current.getSize(size);
+    const offsetX = Number.isFinite(size.x) && size.x > 0 ? -(size.x * 0.5 + 1.05) : -1.5;
+    student.group.position.set(offsetX, 0, 0);
+    scene.add(student.group);
+    studentScaleRef.current = student.group;
+
+    return () => {
+      if (studentScaleRef.current) {
+        scene.remove(studentScaleRef.current);
+        disposeObject3D(studentScaleRef.current);
+        studentScaleRef.current = null;
+      }
+    };
+  }, [showStudentScale, activeAsset, selectedVariantId, batchPreview]);
 
   // Apply lighting preset
   useEffect(() => {
@@ -754,9 +813,22 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
           {/* Top-Left Live WebGL Telemetry HUD */}
           <div className="absolute top-3 left-3 pointer-events-none flex flex-wrap items-center gap-1.5">
             <div className="px-2.5 py-1 rounded-xl bg-slate-950/75 text-white backdrop-blur border border-white/10 text-[11px] font-mono flex items-center gap-2.5 shadow-sm">
-              <span>
-                <strong className="text-sky-400">{telemetry.drawCalls}</strong> calls
+              <span
+                className={`px-1.5 py-0.5 rounded-md border font-bold ${
+                  telemetry.drawCalls < 30
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                    : telemetry.drawCalls < 60
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+                    : 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+                }`}
+              >
+                {telemetry.drawCalls} calls
               </span>
+              {batchPreview && (
+                <span className="px-1.5 py-0.5 rounded-md bg-violet-500/25 text-violet-200 border border-violet-400/30 font-bold text-[10px]">
+                  BATCHED
+                </span>
+              )}
               <span className="text-slate-500">|</span>
               <span>
                 <strong className="text-emerald-400">{telemetry.triangles.toLocaleString()}</strong> tris
@@ -986,14 +1058,36 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
               </button>
               <button
                 onClick={() => setShowAxes((v) => !v)}
-                className={`col-span-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
                   showAxes
                     ? 'bg-sky-600 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 <Compass size={12} />
-                <span>{t('XYZ Origin Axes', 'XYZ座標軸')}</span>
+                <span>{t('XYZ Axes', 'XYZ軸')}</span>
+              </button>
+              <button
+                onClick={() => setBatchPreview((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  batchPreview
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Zap size={12} />
+                <span>{t('Batched', '統合描画')}</span>
+              </button>
+              <button
+                onClick={() => setShowStudentScale((v) => !v)}
+                className={`col-span-2 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  showStudentScale
+                    ? 'bg-cyan-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Users size={12} />
+                <span>{t('1.4m Student Scale Reference', '1.4m 児童スケール比較')}</span>
               </button>
             </div>
             <p className="text-[10px] text-slate-400 pt-1">

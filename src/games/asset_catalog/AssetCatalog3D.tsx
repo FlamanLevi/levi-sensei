@@ -130,6 +130,7 @@ const LIGHTING_PRESETS: Record<StudioLighting, LightingPresetSpec> = {
 
 interface TelemetryStats {
   drawCalls: number;
+  rawMeshes: number;
   triangles: number;
   geometries: number;
   textures: number;
@@ -162,14 +163,16 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
   const [showAxes, setShowAxes] = useState<boolean>(false);
   const [showBounds, setShowBounds] = useState<boolean>(false);
   const [wireframe, setWireframe] = useState<boolean>(false);
-  const [batchPreview, setBatchPreview] = useState<boolean>(false);
+  const [batchPreview, setBatchPreview] = useState<boolean>(true);
   const [showStudentScale, setShowStudentScale] = useState<boolean>(false);
   const studentScaleRef = useRef<THREE.Group | null>(null);
+  const rawMeshesRef = useRef<number>(0);
   const [actionValues, setActionValues] = useState<Record<string, string>>({});
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [gpuProfile, setGpuProfile] = useState<ClassroomGpuProfile | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryStats>({
     drawCalls: 0,
+    rawMeshes: 0,
     triangles: 0,
     geometries: 0,
     textures: 0,
@@ -393,6 +396,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         }
         setTelemetry({
           drawCalls: renderer.info.render.calls,
+          rawMeshes: rawMeshesRef.current,
           triangles: renderer.info.render.triangles,
           geometries: renderer.info.memory.geometries,
           textures: renderer.info.memory.textures,
@@ -452,12 +456,37 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
       activeAsset.variants.find((v) => v.id === selectedVariantId)?.id ?? activeAsset.variants[0].id;
     const mounted = activeAsset.mount(validVariant);
 
-    if (batchPreview && (mounted.group as THREE.Group).isGroup) {
-      batchStaticMeshes(mounted.group as THREE.Group, [], {
-        ignoreShadowFlags: true,
-        bakeVertexColors: true,
-        atlasUniqueTextMaps: false,
-      });
+    let rawCount = 0;
+    mounted.group.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) rawCount++;
+    });
+    rawMeshesRef.current = rawCount;
+
+    const skipAutoBatch =
+      activeAsset.id === 'player_avatar' ||
+      activeAsset.id === 'bicycle' ||
+      activeAsset.id === 'commuter_train_4car' ||
+      activeAsset.id === 'commuter_train_lead' ||
+      activeAsset.id === 'fumikiri_crossing' ||
+      activeAsset.id === 'tamaire_basket' ||
+      activeAsset.category === 'culinary';
+
+    if (batchPreview && !skipAutoBatch && (mounted.group as THREE.Group).isGroup) {
+      batchStaticMeshes(
+        mounted.group as THREE.Group,
+        [
+          'AmusementPark_WheelRotor',
+          'AmusementPark_CarouselRotor',
+          'Park_SwingSeat_0',
+          'Park_SwingSeat_1',
+          'MantaRay',
+        ],
+        {
+          ignoreShadowFlags: true,
+          bakeVertexColors: true,
+          atlasUniqueTextMaps: true,
+        }
+      );
     }
 
     // Apply current wireframe toggle if enabled
@@ -824,9 +853,9 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
               >
                 {telemetry.drawCalls} calls
               </span>
-              {batchPreview && (
+              {batchPreview && telemetry.rawMeshes > telemetry.drawCalls + 5 && (
                 <span className="px-1.5 py-0.5 rounded-md bg-violet-500/25 text-violet-200 border border-violet-400/30 font-bold text-[10px]">
-                  BATCHED
+                  BATCHED ({telemetry.rawMeshes} raw)
                 </span>
               )}
               <span className="text-slate-500">|</span>

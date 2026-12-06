@@ -289,45 +289,45 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
 
   // Natural Curved Layered Bangs & Back-Nape Hair Tufts (tucked cleanly under the cap rim!)
   const bangTufts: Array<[number, number, number, number, number]> = [
-    [-0.088, 0.072, 0.132, 0.042, 0.25],
-    [-0.035, 0.082, 0.148, 0.044, 0.08],
-    [0.025, 0.082, 0.150, 0.044, -0.06],
-    [0.084, 0.072, 0.134, 0.040, -0.25],
+    [-0.084, 0.050, 0.126, 0.035, 0.25],
+    [-0.032, 0.056, 0.140, 0.036, 0.08],
+    [0.028, 0.056, 0.141, 0.036, -0.06],
+    [0.082, 0.050, 0.126, 0.034, -0.25],
   ];
   for (const [bx, by, bz, br, rotZ] of bangTufts) {
     const tuft = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 8), hairMat);
-    tuft.scale.set(1.15, 0.72, 0.55);
+    tuft.scale.set(1.12, 0.62, 0.46);
     tuft.position.set(bx, by, bz);
     tuft.rotation.z = rotZ;
     headGroup.add(tuft);
   }
   const backHair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.174, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    new THREE.SphereGeometry(0.172, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
     hairMat
   );
-  backHair.rotation.x = -0.35;
-  backHair.position.set(0, 0.01, -0.012);
+  backHair.rotation.x = -0.38;
+  backHair.position.set(0, 0.008, -0.014);
   headGroup.add(backHair);
 
-  // Snugly-fitted Yellow Elementary Cap (*Tsūgaku-bō*) sitting naturally on the crown
+  // Snugly-fitted Yellow Elementary Cap (*Tsūgaku-bō*) sitting cleanly over the hair crown
   const capGroup = new THREE.Group();
-  capGroup.position.set(0, 0.045, -0.004);
+  capGroup.position.set(0, 0.052, -0.004);
   capGroup.rotation.x = -0.10; // Slight natural jaunty tilt so eyes & bangs read cleanly
 
   const capDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.178, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    new THREE.SphereGeometry(0.184, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
     capMat
   );
   capDome.scale.set(1.01, 0.88, 0.99);
-  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.177, 0.181, 0.024, 18), collarWhiteMat);
+  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.187, 0.024, 18), collarWhiteMat);
   capBand.position.set(0, 0.014, 0);
   const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), brassMat);
-  capButton.position.set(0, 0.158, 0);
+  capButton.position.set(0, 0.164, 0);
 
   // Curved baseball-style front visor protruding smoothly from the cap band
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.016, 16), capMat);
+  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.168, 0.016, 16), capMat);
   visor.scale.set(0.95, 1.0, 0.75);
-  visor.position.set(0, 0.006, 0.105);
+  visor.position.set(0, 0.005, 0.108);
   visor.rotation.x = 0.16;
 
   capGroup.add(capDome, capBand, capButton, visor);

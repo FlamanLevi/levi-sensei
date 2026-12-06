@@ -1239,9 +1239,9 @@ function paintCarSide(
 
   const winTop = 62;
   const winBot = 208;
-  // Authentic Tokyo Metro 10000 spec: 4 double sliding doors per side!
-  const doorCenters = [128, 384, 640, 896];
-  const doorHalf = 46;
+  // Authentic Tokyo Metro 10000 spec: 4 double sliding doors per side, inset cleanly past the 0.52m cab nose zone
+  const doorCenters = [164, 396, 628, 860];
+  const doorHalf = 44;
   const doorTop = 44;
   const doorBot = 444;
 
@@ -1249,13 +1249,13 @@ function paintCarSide(
   ctx.fillStyle = '#293548';
   ctx.fillRect(10, winTop - 4, W - 20, winBot - winTop + 8);
 
-  // Passenger windows between the 4 doors (3 wide main bays + 2 end bays)
+  // Passenger windows between the 4 doors (3 wide main bays + 2 end/cab bays)
   const bays: Array<[number, number, boolean]> = [
-    [14, 72, false],
-    [186, 326, true],
-    [442, 582, true],
-    [698, 838, true],
-    [952, 1010, false],
+    [14, 108, false],
+    [220, 340, true],
+    [452, 572, true],
+    [684, 804, true],
+    [916, 1010, false],
   ];
   for (const [x0, x1, split] of bays) {
     if (split) {
@@ -1592,7 +1592,7 @@ function makeCarBodyGeometry(
 ): THREE.BoxGeometry {
   const rakeFront = Boolean(options?.rakeFront);
   const rakeRear = Boolean(options?.rakeRear);
-  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH, 4, 5, 3);
+  const geo = new THREE.BoxGeometry(CAR_WIDTH, CAR_BODY_HEIGHT, CAR_LENGTH, 4, 5, 12);
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const index = geo.getIndex();

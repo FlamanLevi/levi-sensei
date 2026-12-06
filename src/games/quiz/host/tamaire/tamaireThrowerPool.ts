@@ -267,57 +267,61 @@ export function createThrowerRig(
   const hairTieAnchors: THREE.Object3D[] = [];
 
   if (hairStyle === 0) {
+    // Soft twin pigtails tucked cleanly behind the ears, draping downward
     hairTailGroup = new THREE.Object3D();
     headGroup.add(hairTailGroup);
     [-1, 1].forEach((side) => {
       const tie = new THREE.Object3D();
-      tie.position.set(side * 0.25, 0.05, -0.06);
-      tie.scale.setScalar(0.045);
+      tie.position.set(side * 0.24, 0.02, -0.07);
+      tie.scale.setScalar(0.042);
       hairTailGroup!.add(tie);
       hairTieAnchors.push(tie);
 
       const tail = new THREE.Object3D();
-      tail.position.set(side * 0.32, -0.05, -0.08);
-      tail.rotation.set(0.2, 0, side * 2.45);
-      tail.scale.set(0.085, 0.28, 0.085);
+      tail.position.set(side * 0.275, -0.065, -0.085);
+      tail.rotation.set(0.16, 0, side * 0.28);
+      tail.scale.set(0.065, 0.125, 0.065);
       hairTailGroup!.add(tail);
       hairTuftAnchors.push(tail);
     });
   } else if (hairStyle === 1) {
+    // Compact back ponytail below cap rear rim
     hairTailGroup = new THREE.Object3D();
-    hairTailGroup.position.set(0, 0.12, -0.24);
+    hairTailGroup.position.set(0, 0.04, -0.245);
     headGroup.add(hairTailGroup);
 
     const tie = new THREE.Object3D();
-    tie.scale.set(0.05, 0.05, 0.036);
+    tie.scale.set(0.046, 0.046, 0.036);
     hairTailGroup.add(tie);
     hairTieAnchors.push(tie);
 
     const tail = new THREE.Object3D();
-    tail.position.set(0, -0.06, -0.12);
-    tail.rotation.x = -2.1;
-    tail.scale.set(0.095, 0.32, 0.095);
+    tail.position.set(0, -0.065, -0.055);
+    tail.rotation.x = 0.42;
+    tail.scale.set(0.072, 0.135, 0.072);
     hairTailGroup.add(tail);
     hairTuftAnchors.push(tail);
   } else if (hairStyle === 2) {
+    // Low nape hair tufts tucked cleanly under the back of the cap
     [
-      [-0.14, 0.22, -0.08, 0.45],
-      [0.14, 0.22, -0.08, -0.45],
-      [0, 0.26, -0.14, 0],
+      [-0.12, -0.04, -0.21, 0.22],
+      [0.12, -0.04, -0.21, -0.22],
+      [0, -0.05, -0.23, 0],
     ].forEach(([sx, sy, sz, rz]) => {
-      const spike = new THREE.Object3D();
-      spike.position.set(sx, sy, sz);
-      spike.rotation.set(-0.35, 0, rz);
-      spike.scale.set(0.065, 0.16, 0.065);
-      headGroup.add(spike);
-      hairTuftAnchors.push(spike);
+      const tuft = new THREE.Object3D();
+      tuft.position.set(sx, sy, sz);
+      tuft.rotation.set(0.25, 0, rz);
+      tuft.scale.set(0.055, 0.075, 0.05);
+      headGroup.add(tuft);
+      hairTuftAnchors.push(tuft);
     });
   } else if (hairStyle === 3) {
-    [-0.22, 0.22].forEach((bx) => {
+    // Soft bob side locks framing cheeks
+    [-0.225, 0.225].forEach((bx) => {
       const lock = new THREE.Object3D();
-      lock.position.set(bx, -0.03, 0.04);
-      lock.rotation.z = bx > 0 ? -0.15 : 0.15;
-      lock.scale.set(0.062, 0.22, 0.062);
+      lock.position.set(bx, -0.05, 0.01);
+      lock.rotation.z = bx > 0 ? -0.14 : 0.14;
+      lock.scale.set(0.052, 0.115, 0.052);
       headGroup.add(lock);
       hairTuftAnchors.push(lock);
     });
@@ -609,17 +613,18 @@ export function createThrowerBatchPool(
   const headInst = registerInst(new THREE.InstancedMesh(headGeo, headMat, MAX_STUDENTS), MAX_STUDENTS);
   headInst.castShadow = enableShadows;
 
-  // 9. Hair Base
+  // 9. Hair Base (tilted back so eyes are never obscured, with soft tucked bangs under the cap brim)
   const hairBaseParts: THREE.BufferGeometry[] = [
-    bakePartGeo(new THREE.SphereGeometry(0.256, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), {
-      rot: [-0.28, 0, 0],
+    bakePartGeo(new THREE.SphereGeometry(0.248, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), {
+      pos: [0, 0.006, -0.012],
+      rot: [-0.46, 0, 0],
     }),
   ];
   for (let b = -2; b <= 2; b++) {
     hairBaseParts.push(
-      bakePartGeo(new THREE.ConeGeometry(0.048, 0.13, 6), {
-        pos: [b * 0.058, 0.13, 0.215 - Math.abs(b) * 0.018],
-        rot: [Math.PI - 0.35, 0, b * -0.12],
+      bakePartGeo(new THREE.SphereGeometry(0.046, 8, 6), {
+        pos: [b * 0.056, 0.072 - Math.abs(b) * 0.008, 0.205 - Math.abs(b) * 0.016],
+        scale: [1.1, 0.65, 0.5],
       })
     );
   }
@@ -633,8 +638,8 @@ export function createThrowerBatchPool(
     true
   );
 
-  // 10. Unified Hair Tufts
-  const hairTuftGeo = new THREE.ConeGeometry(1, 1, 8);
+  // 10. Unified Hair Tufts (soft rounded hair droplets rather than sharp cones)
+  const hairTuftGeo = new THREE.SphereGeometry(1, 10, 8);
   ownedGeos.push(hairTuftGeo);
   const hairTuftInst = registerInst(
     new THREE.InstancedMesh(hairTuftGeo, hairMat, MAX_STUDENTS * 3),
@@ -653,15 +658,15 @@ export function createThrowerBatchPool(
     true
   );
 
-  // 12. Headgear: Kohaku-bo Cap & Hachimaki Headband
+  // 12. Headgear: Kohaku-bo Cap & Hachimaki Headband (sized cleanly outside hair dome)
   const capGeo = mergeBakedGeos([
-    bakePartGeo(new THREE.SphereGeometry(0.258, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), {
-      pos: [0, 0.02, 0],
+    bakePartGeo(new THREE.SphereGeometry(0.268, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), {
+      pos: [0, 0.028, -0.004],
       rot: [-0.12, 0, 0],
     }),
-    bakePartGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.024, 16, 1, false, -0.9, 1.8), {
-      pos: [0, 0.11, 0.12],
-      rot: [0.22, 0, 0],
+    bakePartGeo(new THREE.CylinderGeometry(0.245, 0.245, 0.024, 16, 1, false, -0.9, 1.8), {
+      pos: [0, 0.112, 0.125],
+      rot: [0.20, 0, 0],
     }),
   ]);
   ownedGeos.push(capGeo);

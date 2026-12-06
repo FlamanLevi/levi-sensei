@@ -1061,7 +1061,8 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
       let elapsed = 0;
       layer.syncFrame([state], 0.016, elapsed, false, 'NONE', 1);
       const wrapper = new THREE.Group();
-      layer.root.scale.setScalar(180);
+      // SuzukaInstancedKartLayer already bakes KART_WORLD_SCALE = 130 into its geometries (130 * 1.38 ≈ 180)
+      layer.root.scale.setScalar(1.38);
       wrapper.add(layer.root);
       return {
         group: wrapper,

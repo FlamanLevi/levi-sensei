@@ -651,7 +651,20 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
   burgerGroup.add(hitTarget);
 
   // --- 3. Reusable Layer Factory ---
-  const pattyGeoRound = trackGeo(new THREE.CylinderGeometry(0.85, 0.87, 0.19, 32));
+  // Sculpted hand-formed beveled patty profile (curves inward at top/bottom rims so stacked patties
+  // always show a crisp, appetizing horizontal seam instead of merging into a solid cylinder!)
+  const pattyProfile = [
+    new THREE.Vector2(0.0, -0.095),
+    new THREE.Vector2(0.70, -0.095),
+    new THREE.Vector2(0.81, -0.082),
+    new THREE.Vector2(0.875, -0.045),
+    new THREE.Vector2(0.89, 0.0),
+    new THREE.Vector2(0.875, 0.045),
+    new THREE.Vector2(0.81, 0.082),
+    new THREE.Vector2(0.70, 0.095),
+    new THREE.Vector2(0.0, 0.095),
+  ];
+  const pattyGeoRound = trackGeo(new THREE.LatheGeometry(pattyProfile, 32));
   const pattyGeoFish = trackGeo(new THREE.BoxGeometry(1.46, 0.18, 1.46));
 
   const pattyMats: Record<BurgerProteinId, THREE.MeshPhysicalMaterial> = {
@@ -1116,6 +1129,7 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
     const hasTeriyaki = cfg.sauces.includes('teriyaki');
 
     if (key.startsWith('patty_')) {
+      const pattyIdx = Number(key.slice(6)) || 0;
       const mat =
         hasTeriyaki && (cfg.protein === 'beef' || cfg.protein === 'chicken')
           ? teriyakiPattyMats[cfg.protein]
@@ -1124,9 +1138,26 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
         cfg.protein === 'fish' ? pattyGeoFish : pattyGeoRound,
         mat,
       );
+      // Organic hand-stacked offset & rotation so multiple patties read unmistakably as distinct layers
+      if (pattyIdx > 0) {
+        const staggerX = pattyIdx % 2 === 1 ? 0.032 : -0.026;
+        const staggerZ = pattyIdx % 2 === 1 ? -0.024 : 0.028;
+        mesh.position.set(staggerX, 0, staggerZ);
+        mesh.rotation.y = cfg.protein === 'fish' ? pattyIdx * 0.24 : pattyIdx * 1.15;
+      }
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       g.add(mesh);
+
+      // On multi-patty cheeseburgers, melt an interleaved golden cheddar slice between patties!
+      if (cfg.extras.includes('cheese') && pattyIdx < cfg.pattyCount - 1) {
+        const meltSlice = new THREE.Mesh(cheeseGeo, cheeseMat);
+        meltSlice.rotation.y = Math.PI * 0.25 + (pattyIdx + 1) * 0.58;
+        meltSlice.position.set(0, 0.094, 0);
+        meltSlice.scale.set(0.98, 0.9, 0.98);
+        meltSlice.castShadow = true;
+        g.add(meltSlice);
+      }
       return g;
     }
 
@@ -1701,9 +1732,12 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
     }
 
     const teriyakiFlag = cfg.sauces.includes('teriyaki') ? 't1' : 't0';
+    const hasCheese = cfg.extras.includes('cheese');
     for (const spec of specs) {
+      const pattyIdx = spec.key.startsWith('patty_') ? Number(spec.key.slice(6)) || 0 : -1;
+      const hasMidCheese = hasCheese && pattyIdx >= 0 && pattyIdx < cfg.pattyCount - 1;
       const sig = spec.key.startsWith('patty_')
-        ? `${cfg.protein}_${teriyakiFlag}`
+        ? `${cfg.protein}_${teriyakiFlag}_${hasMidCheese ? 'c1' : 'c0'}`
         : spec.key === 'top_bun'
         ? `bun_${isHero ? 'h' : 'b'}`
         : spec.key;

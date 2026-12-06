@@ -137,21 +137,56 @@ function buildFourWheelsGeometry(trackX: number, wheelbaseZ: number, radius: num
   return parts;
 }
 
+function buildWheelArchesGeometry(trackX: number, wheelbaseZ: number, radius: number): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const archR = radius + 0.08;
+  const coords: Array<[number, number]> = [
+    [-trackX + 0.02, wheelbaseZ],
+    [trackX - 0.02, wheelbaseZ],
+    [-trackX + 0.02, -wheelbaseZ],
+    [trackX - 0.02, -wheelbaseZ],
+  ];
+  coords.forEach(([ax, az]) => {
+    const arch = addVertexColor(new THREE.CylinderGeometry(archR, archR, 0.14, 10, 1, false, 0, Math.PI), 0x1e293b);
+    arch.rotateZ(Math.PI / 2);
+    arch.rotateY(Math.PI / 2);
+    arch.translate(ax, radius, az);
+    parts.push(arch);
+  });
+  return parts;
+}
+
 function buildKeiCarGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   // Main lower body (tinted by instanceColor -> use 0xffffff base)
-  const lower = addVertexColor(new THREE.BoxGeometry(1.42, 0.56, 2.84), 0xffffff);
-  lower.translate(0, 0.54, 0);
+  const lower = addVertexColor(new THREE.BoxGeometry(1.42, 0.54, 2.84), 0xffffff);
+  lower.translate(0, 0.53, 0);
   // Sloped hood
-  const hood = addVertexColor(new THREE.BoxGeometry(1.36, 0.16, 0.65), 0xffffff);
-  hood.rotateX(0.18);
-  hood.translate(0, 0.80, 1.02);
-  // Tall boxy Kei cabin
-  const cabin = addVertexColor(new THREE.BoxGeometry(1.28, 0.58, 1.72), 0xffffff);
-  cabin.translate(0, 1.12, -0.18);
+  const hood = addVertexColor(new THREE.BoxGeometry(1.36, 0.16, 0.68), 0xffffff);
+  hood.rotateX(0.22);
+  hood.translate(0, 0.78, 1.04);
+  // Sloped front windshield wedge
+  const windshield = addVertexColor(new THREE.BoxGeometry(1.26, 0.54, 0.14), 0x1e293b);
+  windshield.rotateX(-0.46);
+  windshield.translate(0, 1.06, 0.62);
+  // Tall boxy Kei cabin + rounded roof cap
+  const cabin = addVertexColor(new THREE.BoxGeometry(1.28, 0.58, 1.62), 0xffffff);
+  cabin.translate(0, 1.11, -0.22);
+  const roofCap = addVertexColor(new THREE.BoxGeometry(1.20, 0.08, 1.50), 0xffffff);
+  roofCap.translate(0, 1.43, -0.24);
   // Tinted glass greenhouse band
-  const glass = addVertexColor(new THREE.BoxGeometry(1.30, 0.44, 1.56), 0x1e293b);
-  glass.translate(0, 1.11, -0.18);
+  const glass = addVertexColor(new THREE.BoxGeometry(1.30, 0.42, 1.46), 0x1e293b);
+  glass.translate(0, 1.11, -0.22);
+  // Front grille + headlights + red taillights
+  const grille = addVertexColor(new THREE.BoxGeometry(0.68, 0.16, 0.06), 0x1e293b);
+  grille.translate(0, 0.54, 1.43);
+  [-0.50, 0.50].forEach((lx) => {
+    const hl = addVertexColor(new THREE.BoxGeometry(0.24, 0.14, 0.06), 0xfef08a);
+    hl.translate(lx, 0.58, 1.43);
+    const tl = addVertexColor(new THREE.BoxGeometry(0.22, 0.16, 0.06), 0xef4444);
+    tl.translate(lx, 0.62, -1.43);
+    parts.push(hl, tl);
+  });
   // Front & rear bumpers
   const bumperF = addVertexColor(new THREE.BoxGeometry(1.44, 0.16, 0.12), 0x334155);
   bumperF.translate(0, 0.34, 1.44);
@@ -169,7 +204,8 @@ function buildKeiCarGeometry(): THREE.BufferGeometry {
   const plateR = addVertexColor(new THREE.BoxGeometry(0.34, 0.14, 0.04), 0xfacc15);
   plateR.translate(0, 0.34, -1.50);
 
-  parts.push(lower, hood, cabin, glass, bumperF, bumperR, plateF, plateR);
+  parts.push(lower, hood, windshield, cabin, roofCap, glass, grille, bumperF, bumperR, plateF, plateR);
+  parts.push(...buildWheelArchesGeometry(0.66, 0.88, 0.27));
   parts.push(...buildFourWheelsGeometry(0.68, 0.88, 0.27));
   const merged = mergeGeometries(parts, false)!;
   parts.forEach((p) => p.dispose());
@@ -179,16 +215,33 @@ function buildKeiCarGeometry(): THREE.BufferGeometry {
 function buildTaxiSedanGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   // 3-box sedan body
-  const lower = addVertexColor(new THREE.BoxGeometry(1.52, 0.52, 3.35), 0xffffff);
-  lower.translate(0, 0.52, 0);
+  const lower = addVertexColor(new THREE.BoxGeometry(1.52, 0.50, 3.35), 0xffffff);
+  lower.translate(0, 0.51, 0);
+  const hood = addVertexColor(new THREE.BoxGeometry(1.44, 0.14, 0.95), 0xffffff);
+  hood.rotateX(0.10);
+  hood.translate(0, 0.74, 1.12);
+  // Sloped front & rear windshields
+  const windshieldF = addVertexColor(new THREE.BoxGeometry(1.30, 0.48, 0.14), 0x0f172a);
+  windshieldF.rotateX(-0.56);
+  windshieldF.translate(0, 0.98, 0.68);
+  const windshieldR = addVertexColor(new THREE.BoxGeometry(1.30, 0.46, 0.14), 0x0f172a);
+  windshieldR.rotateX(0.58);
+  windshieldR.translate(0, 0.98, -0.84);
   // Greenhouse cabin
-  const cabin = addVertexColor(new THREE.BoxGeometry(1.32, 0.48, 1.58), 0xffffff);
-  cabin.translate(0, 1.02, -0.08);
-  const glass = addVertexColor(new THREE.BoxGeometry(1.34, 0.38, 1.42), 0x0f172a);
-  glass.translate(0, 1.00, -0.08);
-  // Chrome grille & bumpers
-  const grille = addVertexColor(new THREE.BoxGeometry(0.74, 0.24, 0.06), 0xcbd5e1);
-  grille.translate(0, 0.56, 1.68);
+  const cabin = addVertexColor(new THREE.BoxGeometry(1.32, 0.46, 1.46), 0xffffff);
+  cabin.translate(0, 1.01, -0.08);
+  const glass = addVertexColor(new THREE.BoxGeometry(1.34, 0.36, 1.34), 0x0f172a);
+  glass.translate(0, 0.99, -0.08);
+  // Chrome grille, headlights, red taillights & bumpers
+  const grille = addVertexColor(new THREE.BoxGeometry(0.74, 0.22, 0.06), 0xcbd5e1);
+  grille.translate(0, 0.55, 1.68);
+  [-0.54, 0.54].forEach((lx) => {
+    const hl = addVertexColor(new THREE.BoxGeometry(0.26, 0.14, 0.06), 0xfef08a);
+    hl.translate(lx, 0.56, 1.68);
+    const tl = addVertexColor(new THREE.BoxGeometry(0.28, 0.14, 0.06), 0xef4444);
+    tl.translate(lx, 0.58, -1.68);
+    parts.push(hl, tl);
+  });
   const bumperF = addVertexColor(new THREE.BoxGeometry(1.54, 0.15, 0.14), 0xcbd5e1);
   bumperF.translate(0, 0.32, 1.68);
   const bumperR = addVertexColor(new THREE.BoxGeometry(1.54, 0.15, 0.14), 0xcbd5e1);
@@ -199,16 +252,19 @@ function buildTaxiSedanGeometry(): THREE.BufferGeometry {
     mir.translate(mx, 0.84, 0.65);
     parts.push(mir);
   });
-  // Rooftop Taxi *Andon* Lantern
-  const andon = addVertexColor(new THREE.BoxGeometry(0.36, 0.14, 0.22), 0xfef08a);
-  andon.translate(0, 1.33, 0.12);
+  // Rooftop Taxi *Andon* Lantern + base plinth
+  const andonBase = addVertexColor(new THREE.BoxGeometry(0.42, 0.05, 0.26), 0x334155);
+  andonBase.translate(0, 1.26, 0.12);
+  const andon = addVertexColor(new THREE.BoxGeometry(0.36, 0.14, 0.20), 0xfef08a);
+  andon.translate(0, 1.35, 0.12);
   // White commercial license plates
   const plateF = addVertexColor(new THREE.BoxGeometry(0.34, 0.14, 0.04), 0xf8fafc);
   plateF.translate(0, 0.32, 1.75);
   const plateR = addVertexColor(new THREE.BoxGeometry(0.34, 0.14, 0.04), 0xf8fafc);
   plateR.translate(0, 0.32, -1.75);
 
-  parts.push(lower, cabin, glass, grille, bumperF, bumperR, andon, plateF, plateR);
+  parts.push(lower, hood, windshieldF, windshieldR, cabin, glass, grille, bumperF, bumperR, andonBase, andon, plateF, plateR);
+  parts.push(...buildWheelArchesGeometry(0.70, 1.04, 0.29));
   parts.push(...buildFourWheelsGeometry(0.72, 1.04, 0.29));
   const merged = mergeGeometries(parts, false)!;
   parts.forEach((p) => p.dispose());
@@ -217,20 +273,39 @@ function buildTaxiSedanGeometry(): THREE.BufferGeometry {
 
 function buildRouteBusGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  // Tall Municipal Bus Body (1.82m x 2.05m x 4.95m)
-  const body = addVertexColor(new THREE.BoxGeometry(1.82, 1.85, 4.95), 0xffffff);
-  body.translate(0, 1.32, 0);
-  // Panoramic window band
+  // Tall Municipal Bus Body (1.82m x 1.85m x 4.95m)
+  const body = addVertexColor(new THREE.BoxGeometry(1.82, 1.82, 4.95), 0xffffff);
+  body.translate(0, 1.31, 0);
+  // Rounded roof crown
+  const roofCrown = addVertexColor(new THREE.BoxGeometry(1.66, 0.10, 4.70), 0xf8fafc);
+  roofCrown.translate(0, 2.26, 0);
+  // Panoramic window band + sloped front windshield
   const windows = addVertexColor(new THREE.BoxGeometry(1.85, 0.72, 4.65), 0x1e293b);
   windows.translate(0, 1.62, 0.04);
-  // Glowing amber LED front destination strip
+  const frontGlass = addVertexColor(new THREE.BoxGeometry(1.66, 0.86, 0.08), 0x0f172a);
+  frontGlass.rotateX(-0.08);
+  frontGlass.translate(0, 1.54, 2.46);
+  // Passenger boarding door (left side in Japan)
+  const doorFrame = addVertexColor(new THREE.BoxGeometry(0.06, 1.56, 0.86), 0x334155);
+  doorFrame.translate(-0.91, 1.18, 1.45);
+  // Glowing amber LED front & side destination strips
   const destLed = addVertexColor(new THREE.BoxGeometry(1.15, 0.22, 0.06), 0xfbbf24);
   destLed.translate(0, 2.06, 2.48);
+  const sideLed = addVertexColor(new THREE.BoxGeometry(0.06, 0.18, 0.64), 0xfbbf24);
+  sideLed.translate(-0.92, 1.86, 0.45);
   // Dual rooftop AC pods
   [-0.9, 0.9].forEach((az) => {
     const ac = addVertexColor(new THREE.BoxGeometry(1.1, 0.22, 1.15), 0xe2e8f0);
-    ac.translate(0, 2.34, az);
+    ac.translate(0, 2.38, az);
     parts.push(ac);
+  });
+  // Headlights & red brake lights
+  [-0.64, 0.64].forEach((lx) => {
+    const hl = addVertexColor(new THREE.BoxGeometry(0.28, 0.14, 0.06), 0xfef08a);
+    hl.translate(lx, 0.64, 2.48);
+    const tl = addVertexColor(new THREE.BoxGeometry(0.24, 0.28, 0.06), 0xef4444);
+    tl.translate(lx, 0.78, -2.48);
+    parts.push(hl, tl);
   });
   // Bumpers
   const bumperF = addVertexColor(new THREE.BoxGeometry(1.84, 0.24, 0.14), 0x334155);
@@ -238,11 +313,42 @@ function buildRouteBusGeometry(): THREE.BufferGeometry {
   const bumperR = addVertexColor(new THREE.BoxGeometry(1.84, 0.24, 0.14), 0x334155);
   bumperR.translate(0, 0.42, -2.48);
 
-  parts.push(body, windows, destLed, bumperF, bumperR);
+  parts.push(body, roofCrown, windows, frontGlass, doorFrame, destLed, sideLed, bumperF, bumperR);
+  parts.push(...buildWheelArchesGeometry(0.84, 1.55, 0.36));
   parts.push(...buildFourWheelsGeometry(0.86, 1.55, 0.36));
   const merged = mergeGeometries(parts, false)!;
   parts.forEach((p) => p.dispose());
   return merged;
+}
+
+/**
+ * Builds a single standalone preview mesh for the 3D Asset Catalogue using the exact
+ * merged geometry used by the Living Town instanced vehicle fleet.
+ */
+export function buildLivingTownVehiclePreviewMesh(
+  kind: 'kei' | 'taxi' | 'bus',
+  colorHex?: number
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `LivingTownVehicle_${kind}`;
+  const geo =
+    kind === 'bus'
+      ? buildRouteBusGeometry()
+      : kind === 'taxi'
+      ? buildTaxiSedanGeometry()
+      : buildKeiCarGeometry();
+  const defaultColor = kind === 'bus' ? 0x0284c7 : kind === 'taxi' ? 0x0f172a : 0xfacc15;
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex ?? defaultColor,
+    vertexColors: true,
+    roughness: 0.45,
+    metalness: 0.18,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return group;
 }
 
 /**

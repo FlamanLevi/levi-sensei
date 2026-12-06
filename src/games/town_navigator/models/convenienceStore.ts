@@ -6,6 +6,7 @@ import {
   getClearShowcaseGlassMaterial,
   buildOutdoorAcUnit,
 } from './wallTextures';
+import { createAspectMatchedSignTexture, drawFittedText, SIGN_FONT_STACK } from './signCanvasHelper';
 
 export interface ConvenienceStorePalette {
   id: string;
@@ -187,68 +188,75 @@ const cachedNoboriTexMap = new Map<string, THREE.CanvasTexture>();
 function createKonbiniFasciaTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
   const existing = cachedFasciaTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
+  const texture = createAspectMatchedSignTexture(
+    5.08,
+    0.54,
+    (ctx, W, H) => {
+      ctx.fillStyle = pal.fasciaBg;
+      ctx.fillRect(0, 0, W, H);
 
-  ctx.fillStyle = pal.fasciaBg;
-  ctx.fillRect(0, 0, 1024, 128);
+      if (pal.midStripe) {
+        ctx.fillStyle = pal.topStripe;
+        ctx.fillRect(0, 0, W, Math.round(H * 0.14));
+        ctx.fillStyle = pal.midStripe;
+        ctx.fillRect(0, Math.round(H * 0.14), W, Math.round(H * 0.08));
+        ctx.fillStyle = pal.bottomStripe;
+        ctx.fillRect(0, Math.round(H * 0.81), W, Math.round(H * 0.19));
+      } else {
+        ctx.fillStyle = pal.topStripe;
+        ctx.fillRect(0, 0, W, Math.round(H * 0.20));
+        ctx.fillStyle = pal.bottomStripe;
+        ctx.fillRect(0, Math.round(H * 0.80), W, Math.round(H * 0.20));
+      }
 
-  if (pal.midStripe) {
-    ctx.fillStyle = pal.topStripe;
-    ctx.fillRect(0, 0, 1024, 18);
-    ctx.fillStyle = pal.midStripe;
-    ctx.fillRect(0, 18, 1024, 10);
-    ctx.fillStyle = pal.bottomStripe;
-    ctx.fillRect(0, 104, 1024, 24);
-  } else {
-    ctx.fillStyle = pal.topStripe;
-    ctx.fillRect(0, 0, 1024, 26);
-    ctx.fillStyle = pal.bottomStripe;
-    ctx.fillRect(0, 102, 1024, 26);
-  }
+      const badgeX = Math.round(H * 0.25);
+      const badgeW = Math.round(H * 0.62);
+      const badgeH = Math.round(H * 0.48);
+      const badgeY = Math.round((H - badgeH) * 0.5);
+      ctx.fillStyle = pal.badgeBg;
+      ctx.beginPath();
+      ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 10);
+      ctx.fill();
 
-  ctx.fillStyle = pal.badgeBg;
-  ctx.beginPath();
-  ctx.roundRect(32, 34, 76, 60, 12);
-  ctx.fill();
+      ctx.fillStyle = pal.badgeText;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, '24', badgeX + badgeW * 0.5, H * 0.51, badgeW * 0.82, Math.round(H * 0.30), 900, SIGN_FONT_STACK);
 
-  ctx.fillStyle = pal.badgeText;
-  ctx.font = '900 38px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('24', 70, 64);
+      const textX = badgeX + badgeW + Math.round(H * 0.20);
+      const badgesAreaW = Math.round(H * 2.55);
+      const availTextW = W - textX - badgesAreaW - Math.round(H * 0.2);
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = pal.titleColor;
-  ctx.font = '900 38px sans-serif';
-  ctx.fillText('CONVENIENCE STORE', 135, 58);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.titleColor;
+      drawFittedText(ctx, 'CONVENIENCE STORE', textX, H * 0.44, availTextW, Math.round(H * 0.30), 900, SIGN_FONT_STACK);
 
-  ctx.font = 'bold 18px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = pal.subtitleColor;
-  ctx.fillText('コンビニ • 24時間営業', 138, 86);
+      ctx.fillStyle = pal.subtitleColor;
+      drawFittedText(ctx, 'コンビニ • 24時間営業', textX, H * 0.69, availTextW, Math.round(H * 0.15), 700, SIGN_FONT_STACK);
 
-  const badgeLabels = ['ATM', '☕ CAFE', 'FREE Wi-Fi'];
-  badgeLabels.forEach((label, idx) => {
-    const bx = 710 + idx * 95;
-    ctx.fillStyle = '#f8fafc';
-    ctx.beginPath();
-    ctx.roundRect(bx - 40, 42, 80, 44, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+      const badgeLabels = ['ATM', 'CAFE', 'Wi-Fi'];
+      const pillW = Math.round(H * 0.72);
+      const pillH = Math.round(H * 0.36);
+      const pillGap = Math.round(H * 0.10);
+      const startBx = W - Math.round(H * 0.22) - badgeLabels.length * pillW - (badgeLabels.length - 1) * pillGap;
+      badgeLabels.forEach((label, idx) => {
+        const px = startBx + idx * (pillW + pillGap);
+        const py = Math.round((H - pillH) * 0.5);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(px, py, pillW, pillH, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, bx, 64);
-  });
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+        ctx.fillStyle = '#334155';
+        ctx.textAlign = 'center';
+        drawFittedText(ctx, label, px + pillW * 0.5, H * 0.51, pillW * 0.84, Math.round(H * 0.13), 700, SIGN_FONT_STACK);
+      });
+    },
+    128
+  );
   cachedFasciaTexMap.set(pal.id, texture);
   return texture;
 }
@@ -259,46 +267,37 @@ function createKonbiniFasciaTexture(pal: ConvenienceStorePalette): THREE.CanvasT
 function createPylonSignTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
   const existing = cachedPylonSignTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+  const texture = createAspectMatchedSignTexture(
+    0.52,
+    1.15,
+    (ctx, W, H) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 128, 256);
+      ctx.fillStyle = pal.pylonTop;
+      ctx.fillRect(0, 0, W, Math.round(H * 0.33));
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, '24', W * 0.5, H * 0.16, W * 0.8, Math.round(W * 0.36), 900, SIGN_FONT_STACK);
+      drawFittedText(ctx, 'OPEN', W * 0.5, H * 0.27, W * 0.7, Math.round(W * 0.13), 700, SIGN_FONT_STACK);
 
-  ctx.fillStyle = pal.pylonTop;
-  ctx.fillRect(0, 0, 128, 85);
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.font = '900 44px sans-serif';
-  ctx.fillText('24', 64, 52);
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('OPEN', 64, 74);
+      ctx.fillStyle = pal.pylonMid;
+      ctx.fillRect(Math.round(W * 0.06), Math.round(H * 0.37), Math.round(W * 0.88), Math.round(H * 0.19));
+      ctx.fillStyle = '#ffffff';
+      drawFittedText(ctx, 'ATM', W * 0.5, H * 0.44, W * 0.76, Math.round(W * 0.18), 900, SIGN_FONT_STACK);
+      drawFittedText(ctx, '銀行・たばこ', W * 0.5, H * 0.52, W * 0.80, Math.round(W * 0.10), 700, SIGN_FONT_STACK);
 
-  ctx.fillStyle = pal.pylonMid;
-  ctx.fillRect(8, 96, 112, 48);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 22px sans-serif';
-  ctx.fillText('ATM', 64, 120);
-  ctx.font = 'bold 11px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('銀行・たばこ', 64, 136);
+      ctx.fillStyle = pal.bottomStripe;
+      ctx.fillRect(Math.round(W * 0.06), Math.round(H * 0.60), Math.round(W * 0.88), Math.round(H * 0.17));
+      ctx.fillStyle = '#ffffff';
+      drawFittedText(ctx, '〒 TAX FREE', W * 0.5, H * 0.685, W * 0.80, Math.round(W * 0.13), 800, SIGN_FONT_STACK);
 
-  ctx.fillStyle = pal.bottomStripe;
-  ctx.fillRect(8, 154, 112, 44);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 26px sans-serif';
-  ctx.fillText('〒', 38, 184);
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('TAX FREE', 82, 182);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 16px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('コンビニ', 64, 230);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+      ctx.fillStyle = '#0f172a';
+      drawFittedText(ctx, 'コンビニ', W * 0.5, H * 0.89, W * 0.84, Math.round(W * 0.14), 700, SIGN_FONT_STACK);
+    },
+    280
+  );
   cachedPylonSignTexMap.set(pal.id, texture);
   return texture;
 }
@@ -370,32 +369,30 @@ function createBikeParkingSignTexture(pal: ConvenienceStorePalette): THREE.Canva
 function createNoboriBannerTexture(pal: ConvenienceStorePalette): THREE.CanvasTexture {
   const existing = cachedNoboriTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = pal.noboriOuter;
-  ctx.fillRect(0, 0, 64, 192);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(6, 10, 52, 172);
-  ctx.fillStyle = pal.noboriHeader;
-  ctx.fillRect(6, 10, 52, 34);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CAFE', 32, 27);
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 20px "BIZ UDPGothic", sans-serif';
-  ['お', '弁', '当'].forEach((ch, idx) => {
-    ctx.fillText(ch, 32, 74 + idx * 32);
-  });
-  ctx.fillStyle = pal.bottomStripe;
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('24H', 32, 168);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.userData.isSharedResource = true;
+  const tex = createAspectMatchedSignTexture(
+    0.34,
+    1.15,
+    (ctx, W, H) => {
+      ctx.fillStyle = pal.noboriOuter;
+      ctx.fillRect(0, 0, W, H);
+      const pad = Math.round(W * 0.09);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(pad, pad, W - pad * 2, H - pad * 2);
+      ctx.fillStyle = pal.noboriHeader;
+      ctx.fillRect(pad, pad, W - pad * 2, Math.round(H * 0.18));
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, 'CAFE', W * 0.5, pad + H * 0.09, W * 0.72, Math.round(W * 0.22), 800, SIGN_FONT_STACK);
+      ctx.fillStyle = '#0f172a';
+      ['お', '弁', '当'].forEach((ch, idx) => {
+        drawFittedText(ctx, ch, W * 0.5, H * (0.38 + idx * 0.17), W * 0.7, Math.round(W * 0.34), 800, SIGN_FONT_STACK);
+      });
+      ctx.fillStyle = pal.bottomStripe;
+      drawFittedText(ctx, '24H', W * 0.5, H * 0.88, W * 0.7, Math.round(W * 0.20), 800, SIGN_FONT_STACK);
+    },
+    220
+  );
   cachedNoboriTexMap.set(pal.id, tex);
   return tex;
 }

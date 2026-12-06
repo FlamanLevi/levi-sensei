@@ -5,6 +5,7 @@ import {
   buildPerimeterRailing,
   addWrapAroundWindows,
 } from './wallTextures';
+import { createAspectMatchedSignTexture, createStandardSignTexture, drawFittedText, SIGN_FONT_STACK } from './signCanvasHelper';
 
 export interface JuniorHighSchoolOptions {
   includeRoad?: boolean;
@@ -76,29 +77,17 @@ function createClockTexture(): THREE.CanvasTexture {
  */
 function createGatePlaqueTexture(): THREE.CanvasTexture {
   if (cachedJhsPlaqueTex) return cachedJhsPlaqueTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#d97706';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.strokeStyle = '#78350f';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(4, 4, 504, 120);
-
-  ctx.fillStyle = '#451a03';
-  ctx.font = 'bold 44px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('緑町中学校', 256, 48);
-
-  ctx.font = 'bold 24px sans-serif';
-  ctx.fillText('JUNIOR HIGH SCHOOL', 256, 96);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 0.52,
+    meshH: 0.22,
+    bg: '#d97706',
+    border: '#78350f',
+    title: '緑町中学校',
+    titleColor: '#451a03',
+    subtitle: 'JUNIOR HIGH SCHOOL',
+    subtitleColor: '#451a03',
+    heightPx: 140,
+  });
   cachedJhsPlaqueTex = texture;
   return texture;
 }
@@ -108,37 +97,33 @@ function createGatePlaqueTexture(): THREE.CanvasTexture {
  */
 function createClubBannerTexture(): THREE.CanvasTexture {
   if (cachedJhsBannerTex) return cachedJhsBannerTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
+  const texture = createAspectMatchedSignTexture(
+    0.95,
+    3.8,
+    (ctx, W, H) => {
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = Math.max(6, Math.round(W * 0.06));
+      ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(0, 0, 128, 512);
-  ctx.strokeStyle = '#dc2626';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 120, 504);
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.115, W * 0.27, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawFittedText(ctx, '祝', W * 0.5, H * 0.115, W * 0.45, Math.round(W * 0.30), 900, SIGN_FONT_STACK);
 
-  ctx.fillStyle = '#dc2626';
-  ctx.beginPath();
-  ctx.arc(64, 58, 34, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 38px "BIZ UDPGothic", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('祝', 64, 58);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = '900 36px "BIZ UDPGothic", sans-serif';
-  const chars = ['全', '国', '大', '会', '出', '場'];
-  chars.forEach((ch, idx) => {
-    ctx.fillText(ch, 64, 135 + idx * 58);
-  });
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+      ctx.fillStyle = '#0f172a';
+      const chars = ['全', '国', '大', '会', '出', '場'];
+      chars.forEach((ch, idx) => {
+        drawFittedText(ctx, ch, W * 0.5, H * (0.265 + idx * 0.113), W * 0.65, Math.round(W * 0.28), 900, SIGN_FONT_STACK);
+      });
+    },
+    512
+  );
   cachedJhsBannerTex = texture;
   return texture;
 }

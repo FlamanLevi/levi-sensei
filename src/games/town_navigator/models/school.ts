@@ -4,6 +4,7 @@ import {
   buildPerimeterRailing,
   addWrapAroundWindows,
 } from './wallTextures';
+import { createStandardSignTexture } from './signCanvasHelper';
 
 let cachedSchoolClockTex: THREE.CanvasTexture | null = null;
 let cachedSchoolPlaqueTex: THREE.CanvasTexture | null = null;
@@ -71,31 +72,17 @@ function createClockTexture(): THREE.CanvasTexture {
  */
 function createSchoolPlaqueTexture(): THREE.CanvasTexture {
   if (cachedSchoolPlaqueTex) return cachedSchoolPlaqueTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#1e3a8a';
-  ctx.fillRect(0, 0, 384, 128);
-
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, 372, 116);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 30px sans-serif';
-  ctx.fillText('ELEMENTARY SCHOOL', 192, 45);
-
-  ctx.font = 'bold 22px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", sans-serif';
-  ctx.fillStyle = '#fef08a';
-  ctx.fillText('市立緑小学校', 192, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 0.44,
+    meshH: 0.20,
+    bg: '#1e3a8a',
+    border: '#facc15',
+    title: 'ELEMENTARY SCHOOL',
+    titleColor: '#ffffff',
+    subtitle: '市立緑小学校',
+    subtitleColor: '#fef08a',
+    heightPx: 140,
+  });
   cachedSchoolPlaqueTex = texture;
   return texture;
 }
@@ -105,38 +92,29 @@ function createSchoolPlaqueTexture(): THREE.CanvasTexture {
  */
 function createSchoolHeaderTexture(): THREE.CanvasTexture {
   if (cachedSchoolHeaderTex) return cachedSchoolHeaderTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#1e40af';
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(6, 6, 500, 116);
-
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath();
-  ctx.arc(64, 64, 28, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1e3a8a';
-  ctx.font = '900 28px "BIZ UDPGothic", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('小', 64, 64);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 42px sans-serif';
-  ctx.fillText('SCHOOL', 118, 46);
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 22px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('緑小学校 (ELEMENTARY)', 120, 90);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+  const texture = createStandardSignTexture({
+    meshW: 2.8,
+    meshH: 0.68,
+    bg: '#1e40af',
+    border: '#facc15',
+    title: 'SCHOOL',
+    titleColor: '#ffffff',
+    subtitle: '緑小学校 (ELEMENTARY)',
+    subtitleColor: '#fef08a',
+    align: 'left',
+    drawEmblem: (ctx, cx, cy, r) => {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = `900 ${Math.round(r * 1.0)}px "BIZ UDPGothic", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('小', cx, cy + 1);
+    },
+    heightPx: 144,
+  });
   cachedSchoolHeaderTex = texture;
   return texture;
 }

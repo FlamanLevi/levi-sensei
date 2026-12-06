@@ -7,6 +7,7 @@ import {
   buildJapaneseIrimoyaRoof,
   buildPerimeterRailing,
 } from './wallTextures';
+import { createStandardSignTexture } from './signCanvasHelper';
 
 export interface CastlePalette {
   id: string;
@@ -76,33 +77,18 @@ const cachedCastleMonumentTexMap = new Map<string, THREE.CanvasTexture>();
 function createCastleMonumentTexture(pal: CastlePalette): THREE.CanvasTexture {
   const existing = cachedCastleMonumentTexMap.get(pal.id);
   if (existing) return existing;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    ctx.fillStyle = pal.plaqueBgCss;
-    ctx.fillRect(0, 0, 512, 128);
-
-    ctx.strokeStyle = pal.plaqueBorderCss;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 500, 116);
-
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 52px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('CASTLE', 256, 62);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px "UD Digi Kyokasho NP-R", "BIZ UDPGothic", serif';
-    ctx.fillText('しろ (城) • 歴史公園', 256, 104);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = createStandardSignTexture({
+    meshW: 3.45,
+    meshH: 0.88,
+    bg: pal.plaqueBgCss,
+    border: pal.plaqueBorderCss,
+    title: 'CASTLE',
+    titleColor: '#fef08a',
+    subtitle: 'しろ (城) • 歴史公園',
+    subtitleColor: '#ffffff',
+    heightPx: 144,
+  });
   texture.anisotropy = 8;
-  texture.userData.isSharedResource = true;
   cachedCastleMonumentTexMap.set(pal.id, texture);
   return texture;
 }

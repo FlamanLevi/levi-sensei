@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getBrickTileTexture, getClearShowcaseGlassMaterial } from './wallTextures';
+import { createAspectMatchedSignTexture, drawFittedText, SIGN_FONT_STACK } from './signCanvasHelper';
 
 export interface BusStopPalette {
   id: string;
@@ -275,29 +276,26 @@ function createRouteMapTexture(pal: BusStopPalette): THREE.CanvasTexture {
  */
 function createLedArrivalTexture(): THREE.CanvasTexture {
   if (cachedLedArrivalTex) return cachedLedArrivalTex;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
+  const texture = createAspectMatchedSignTexture(
+    0.85,
+    0.20,
+    (ctx, W, H) => {
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = Math.max(3, Math.round(H * 0.06));
+      ctx.strokeRect(2, 2, W - 4, H - 4);
 
-  ctx.fillStyle = '#090d16';
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 252, 60);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#22c55e';
+      drawFittedText(ctx, 'NEXT BUS: 3 MIN', W * 0.5, H * 0.36, W * 0.88, Math.round(H * 0.28), 800, 'monospace');
 
-  ctx.fillStyle = '#22c55e';
-  ctx.font = 'bold 18px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('NEXT BUS: 3 MIN', 128, 26);
-
-  ctx.fillStyle = '#f59e0b';
-  ctx.font = 'bold 15px "BIZ UDPGothic", sans-serif';
-  ctx.fillText('まもなくバスがきます', 128, 50);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.userData.isSharedResource = true;
+      ctx.fillStyle = '#f59e0b';
+      drawFittedText(ctx, 'まもなくバスがきます', W * 0.5, H * 0.72, W * 0.88, Math.round(H * 0.23), 700, SIGN_FONT_STACK);
+    },
+    96
+  );
   cachedLedArrivalTex = texture;
   return texture;
 }

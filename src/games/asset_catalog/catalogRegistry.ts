@@ -58,6 +58,8 @@ import type {
   PizzaToppingId,
 } from '@/games/parfait_pizza/orderRules';
 import { buildMicroKart } from '@/games/suzuka_grand_prix/engine/MicroKartBuilder.js';
+import { SuzukaInstancedKartLayer, type InstancedKartFrameState } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
+import { buildLivingTownVehiclePreviewMesh } from '@/games/town_navigator/livingTownSystem';
 import { buildTamaireBasketPole } from '@/games/quiz/host/tamaire/tamaireArenaBuilder';
 
 export type AssetCategoryId =
@@ -350,6 +352,37 @@ const TOWN_PROP_ASSETS: CatalogAssetDef[] = [
         group: bike.group,
         update: (dt) => bike.updateAnimation(true, dt, 4.5),
         dispose: () => disposeObject3D(bike.group),
+      };
+    },
+  },
+  {
+    id: 'living_town_vehicle',
+    category: 'town_props',
+    nameEn: 'Living Town Vehicles',
+    nameJa: '街の車・タクシー・バス',
+    subtitle: 'Instanced Kei car, Tokyo Crown taxi & municipal route bus (1 merged draw call per class)',
+    sourceFile: 'src/games/town_navigator/livingTownSystem.ts',
+    variants: [
+      { id: 'kei_yellow', label: 'Kei Car (Canary Yellow)', swatch: '#facc15' },
+      { id: 'kei_mint', label: 'Kei Car (Mint Green)', swatch: '#6ee7b7' },
+      { id: 'taxi_black', label: 'Tokyo Taxi (Black)', swatch: '#0f172a' },
+      { id: 'taxi_green', label: 'Tokyo Taxi (Emerald)', swatch: '#065f46' },
+      { id: 'bus_blue', label: 'Route Bus (Sky Blue)', swatch: '#0284c7' },
+    ],
+    defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 22, distanceMult: 1.35 },
+    mount: (variantId) => {
+      const cfgMap: Record<string, { kind: 'kei' | 'taxi' | 'bus'; hex: number }> = {
+        kei_yellow: { kind: 'kei', hex: 0xfacc15 },
+        kei_mint: { kind: 'kei', hex: 0x6ee7b7 },
+        taxi_black: { kind: 'taxi', hex: 0x0f172a },
+        taxi_green: { kind: 'taxi', hex: 0x065f46 },
+        bus_blue: { kind: 'bus', hex: 0x0284c7 },
+      };
+      const cfg = cfgMap[variantId] ?? cfgMap.kei_yellow;
+      const group = buildLivingTownVehiclePreviewMesh(cfg.kind, cfg.hex);
+      return {
+        group,
+        dispose: () => disposeObject3D(group),
       };
     },
   },
@@ -986,6 +1019,54 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
             }
           });
         },
+      };
+    },
+  },
+  {
+    id: 'suzuka_instanced_kart',
+    category: 'sports',
+    nameEn: 'Suzuka Instanced Race Kart (40-Grid)',
+    nameJa: '鈴鹿GP インスタンス・レーシングカート',
+    subtitle: 'Live 40-kart race mesh with 3-spoke F1 steering wheel, front wing flaps & wishbones (scaled 180×)',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer.ts',
+    variants: Object.entries(KART_LIVERIES).map(([id, v]) => ({ id, label: v.label, swatch: v.swatch })),
+    defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.25 },
+    mount: (variantId) => {
+      const liv = KART_LIVERIES[variantId] ?? KART_LIVERIES.crimson_87;
+      const layer = new SuzukaInstancedKartLayer(1);
+      const state: InstancedKartFrameState = {
+        visible: true,
+        number: liv.racerNumber,
+        colorHex: liv.colorHex,
+        stripeHex: 0xffffff,
+        rimHex: liv.rimHex,
+        suitHex: liv.suitHex,
+        helmetHex: liv.helmetHex,
+        visorHex: liv.visorHex,
+        position: new THREE.Vector3(0, 0, 0),
+        quaternion: new THREE.Quaternion(),
+        speedMs: 2.2,
+        steerInput: 0,
+        driftAngle: 0,
+        isBoosting: false,
+        isBraking: false,
+        wheelSpinRad: 0,
+        frontSteerRad: 0,
+        chassisYawRad: 0,
+        chassisRollRad: 0,
+      };
+      let elapsed = 0;
+      layer.syncFrame([state], 0.016, elapsed, false, 'NONE', 1);
+      const wrapper = new THREE.Group();
+      layer.root.scale.setScalar(180);
+      wrapper.add(layer.root);
+      return {
+        group: wrapper,
+        update: (dt) => {
+          elapsed += dt;
+          layer.syncFrame([state], dt, elapsed, false, 'NONE', 1);
+        },
+        dispose: () => layer.dispose(),
       };
     },
   },

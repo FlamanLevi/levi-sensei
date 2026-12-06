@@ -543,9 +543,19 @@ export class SuzukaInstancedKartLayer {
     const rollHoop = new THREE.TorusGeometry(0.00145, 0.00034, 8, 14, Math.PI);
     const steeringCol = new THREE.CylinderGeometry(0.00028, 0.00032, 0.0038, 8);
     const steeringWheel = new THREE.TorusGeometry(0.0014, 0.00032, 8, 16);
+    const steeringSpokeH = new THREE.BoxGeometry(0.0025, 0.00034, 0.00028);
+    const steeringSpokeV = new THREE.BoxGeometry(0.00036, 0.00135, 0.00028);
+    const frontWingFlap = new THREE.BoxGeometry(0.0031, 0.00024, 0.0011);
+    const wishbone = new THREE.BoxGeometry(0.0034, 0.00026, 0.00036);
     const carbonGeo = mergeScaledParts([
       { geo: floorPan, pos: [0, 0.0014, 0] },
       { geo: frontSplitter, pos: [0, 0.0010, 0.0083] },
+      { geo: frontWingFlap, pos: [-0.0028, 0.00135, 0.0085], rot: [0.20, 0, 0] },
+      { geo: frontWingFlap, pos: [0.0028, 0.00135, 0.0085], rot: [0.20, 0, 0] },
+      { geo: wishbone, pos: [-0.0040, 0.0019, 0.0056], rot: [0, 0.16, 0] },
+      { geo: wishbone, pos: [0.0040, 0.0019, 0.0056], rot: [0, -0.16, 0] },
+      { geo: wishbone, pos: [-0.0040, 0.0019, -0.0056], rot: [0, -0.16, 0] },
+      { geo: wishbone, pos: [0.0040, 0.0019, -0.0056], rot: [0, 0.16, 0] },
       { geo: radiatorGrille, pos: [-0.0044, 0.00235, 0.00355] },
       { geo: radiatorGrille, pos: [0.0044, 0.00235, 0.00355] },
       { geo: rearDiffuser, pos: [0, 0.00135, -0.0079], rot: [0.16, 0, 0] },
@@ -558,10 +568,14 @@ export class SuzukaInstancedKartLayer {
       { geo: seatBolster, pos: [0.0021, 0.0034, -0.0012], rot: [-0.12, 0, 0] },
       { geo: rollHoop, pos: [0, 0.0060, -0.0026] },
       { geo: steeringCol, pos: [0, 0.0038, 0.0037], rot: [-0.82, 0, 0] },
-      { geo: steeringWheel, pos: [0, 0.0054, 0.0028], rot: [-0.55, 0, 0] },
+      { geo: steeringWheel, pos: [0, 0.0054, 0.0028], rot: [0.48, 0, 0] },
+      { geo: steeringSpokeH, pos: [0, 0.0054, 0.0028], rot: [0.48, 0, 0] },
+      { geo: steeringSpokeV, pos: [0, 0.00485, 0.00308], rot: [0.48, 0, 0] },
     ]);
     floorPan.dispose();
     frontSplitter.dispose();
+    frontWingFlap.dispose();
+    wishbone.dispose();
     radiatorGrille.dispose();
     rearDiffuser.dispose();
     rearWing.dispose();
@@ -572,6 +586,8 @@ export class SuzukaInstancedKartLayer {
     rollHoop.dispose();
     steeringCol.dispose();
     steeringWheel.dispose();
+    steeringSpokeH.dispose();
+    steeringSpokeV.dispose();
 
     const carbonMat = new THREE.MeshStandardMaterial({
       color: 0x181b22,

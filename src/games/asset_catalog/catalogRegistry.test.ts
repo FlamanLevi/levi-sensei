@@ -50,10 +50,13 @@ test('Every category is populated and key flagship assets resolve via findCatalo
   const fallback = findCatalogAsset('non_existent_asset_xyz');
   assert.equal(fallback.id, ASSET_CATALOG[0].id);
 
-  // Verify newly added Phase 2-5 assets exist
-  for (const id of ['living_town_vehicle', 'suzuka_instanced_kart', 'tamaire_thrower', 'polyhedral_dice']) {
+  // Verify consolidated flagship assets & unified student Undokai variants
+  for (const id of ['living_town_vehicle', 'suzuka_kart', 'polyhedral_dice']) {
     assert.equal(findCatalogAsset(id).id, id, `Expected ${id} in ASSET_CATALOG`);
   }
+  const student = findCatalogAsset('player_avatar');
+  assert.ok(student.variants.some((v) => v.id === 'undokai_red'), 'Expected undokai_red variant on player_avatar');
+  assert.ok(student.variants.some((v) => v.id === 'undokai_white'), 'Expected undokai_white variant on player_avatar');
 });
 
 test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding box, and clean dispose()', () => {

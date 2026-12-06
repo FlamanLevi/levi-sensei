@@ -319,9 +319,6 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
       import('@/games/suzuka_grand_prix/engine/Suzuka3DEngine')
         .then((m) => m.prewarmSuzukaAssets(sprintSettings?.trackTheme))
         .catch(() => {});
-      import('@/games/suzuka_grand_prix/engine/MicroKartBuilder.js')
-        .then((m) => m.prewarmMicroKartAssets())
-        .catch(() => {});
     }
   }, [gamePlayType, sprintSettings?.trackTheme, isPreview]);
 

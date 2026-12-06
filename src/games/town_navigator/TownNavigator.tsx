@@ -10,7 +10,7 @@ import {
 import { generateRandomTown, TownMap, PlacedBuilding } from './townGenerator';
 import { buildPlayerAvatar, PlayerAvatar } from './models/playerAvatar';
 import { buildBicycleMesh } from './models/bicycle';
-import { buildMicroKart } from '../suzuka_grand_prix/engine/MicroKartBuilder.js';
+import { createSingleSuzukaKart } from '../suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { updateTrafficSignals, setStreetlightLevel } from './models/roadTiles';
 import { townAudio, BUILDING_SOUND_LABELS } from './townAudio';
 import { TownNavigatorHostContainer } from './TownNavigatorHostContainer';
@@ -950,15 +950,15 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     bike.group.visible = false;
     player.group.add(bike.group);
 
-    // 7.2. 3D Suzuka Micro-Kart (attaches to player group)
-    const kart = buildMicroKart({
+    // 7.2. 3D Suzuka Formula Kart (unified SuzukaInstancedKartLayer single-slot wrapper)
+    const kart = createSingleSuzukaKart({
       colorHex: 0xef4444,
       stripeHex: 0xffffff,
       rimHex: 0xfbbf24,
       suitHex: 0x2563eb,
       helmetHex: 0xfacc15,
+      scale: 115 / 130,
     });
-    kart.kartRoot.scale.set(115, 115, 115);
     kart.kartRoot.position.set(0, 0, 0);
     kart.kartRoot.visible = false;
     player.group.add(kart.kartRoot);
@@ -1487,6 +1487,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       livingTownRef.current = null;
       perimeterRailwayRef.current?.dispose();
       perimeterRailwayRef.current = null;
+      kart.dispose();
       disposeObject3D(scene);
       ctx3d.cleanup();
       mountedTownRef.current = null;

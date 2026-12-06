@@ -1673,3 +1673,91 @@ export class SuzukaInstancedKartLayer {
     this.root.clear();
   }
 }
+
+export interface SingleSuzukaKartOptions {
+  colorHex?: number;
+  stripeHex?: number;
+  rimHex?: number;
+  suitHex?: number;
+  helmetHex?: number;
+  visorHex?: number;
+  number?: number;
+  /** World scale multiplier applied on top of KART_WORLD_SCALE (130). Default 1.0. */
+  scale?: number;
+}
+
+export interface SingleSuzukaKartHandle {
+  kartRoot: THREE.Group;
+  updateKartVisuals: (
+    dt: number,
+    params: {
+      speed?: number;
+      steerInput?: number;
+      driftAngle?: number;
+      isBoosting?: boolean;
+      isBraking?: boolean;
+      nightFactor?: number;
+      weatherSprayMode?: 'NONE' | 'RAIN' | 'SNOW';
+      elapsedSec?: number;
+    }
+  ) => void;
+  dispose: () => void;
+}
+
+/**
+ * Ergonomic single-kart wrapper around `SuzukaInstancedKartLayer(1)` so Town Navigator,
+ * lobbies, and the 3D Asset Catalogue render the exact same high-detail Formula kart
+ * used on the 40-kart Suzuka Grand Prix race grid.
+ */
+export function createSingleSuzukaKart(options: SingleSuzukaKartOptions = {}): SingleSuzukaKartHandle {
+  const layer = new SuzukaInstancedKartLayer(1);
+  if (options.scale && options.scale !== 1.0) {
+    layer.root.scale.setScalar(options.scale);
+  }
+  const state: InstancedKartFrameState = {
+    visible: true,
+    number: options.number ?? 1,
+    colorHex: options.colorHex ?? 0xef4444,
+    stripeHex: options.stripeHex ?? 0xffffff,
+    rimHex: options.rimHex ?? 0xfbbf24,
+    suitHex: options.suitHex ?? 0x2563eb,
+    helmetHex: options.helmetHex ?? 0xfacc15,
+    visorHex: options.visorHex ?? 0x0ea5e9,
+    position: new THREE.Vector3(0, 0, 0),
+    quaternion: new THREE.Quaternion(),
+    speedMs: 0,
+    steerInput: 0,
+    driftAngle: 0,
+    isBoosting: false,
+    isBraking: false,
+    wheelSpinRad: 0,
+    frontSteerRad: 0,
+    chassisYawRad: 0,
+    chassisRollRad: 0,
+  };
+  let localElapsed = 0;
+  layer.syncFrame([state], 0.016, 0, 0, 'NONE', 1);
+
+  return {
+    kartRoot: layer.root,
+    updateKartVisuals(dt, params) {
+      localElapsed = params.elapsedSec ?? localElapsed + dt;
+      state.speedMs = params.speed ?? 0;
+      state.steerInput = params.steerInput ?? 0;
+      state.driftAngle = params.driftAngle ?? 0;
+      state.isBoosting = Boolean(params.isBoosting);
+      state.isBraking = Boolean(params.isBraking);
+      layer.syncFrame(
+        [state],
+        dt,
+        localElapsed,
+        params.nightFactor ?? 0,
+        params.weatherSprayMode ?? 'NONE',
+        1
+      );
+    },
+    dispose() {
+      layer.dispose();
+    },
+  };
+}

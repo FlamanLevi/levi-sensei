@@ -25,6 +25,7 @@ export interface PlayerAvatarColors {
   capColor?: string | number;
   randoColor?: string | number;
   hairColor?: string | number;
+  outfit?: 'SCHOOL' | 'UNDOKAI_RED' | 'UNDOKAI_WHITE';
 }
 
 function colorToCss(c: string | number | undefined, fallback: string): string {
@@ -182,25 +183,39 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   const hairCss = colorToCss(colors?.hairColor, '#272038');
   const faceTex = createStudentFaceTexture(hairCss);
 
+  const isUndokai = colors?.outfit === 'UNDOKAI_RED' || colors?.outfit === 'UNDOKAI_WHITE';
+  const isUndokaiRed = colors?.outfit === 'UNDOKAI_RED';
+  const effectiveCapColor =
+    colors?.capColor ?? (isUndokai ? (isUndokaiRed ? 0xe11d48 : 0xf8fafc) : 0xfacc15);
+  const effectiveShirtColor = colors?.shirtColor ?? (isUndokai ? 0xf8fafc : 0x2563eb);
+
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.68, metalness: 0.0 });
   const headMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62, metalness: 0.0 });
   const hairMat = new THREE.MeshStandardMaterial({ color: colors?.hairColor ?? 0x272038, roughness: 0.72, metalness: 0.0 });
-  const capMat = new THREE.MeshStandardMaterial({ color: colors?.capColor ?? 0xfacc15, roughness: 0.58, metalness: 0.0 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: colors?.shirtColor ?? 0x2563eb, roughness: 0.68, metalness: 0.0 });
-  const collarWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, metalness: 0.0 });
+  const capMat = new THREE.MeshStandardMaterial({ color: effectiveCapColor, roughness: 0.58, metalness: 0.0 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: effectiveShirtColor, roughness: 0.68, metalness: 0.0 });
+  const collarWhiteMat = new THREE.MeshStandardMaterial({
+    color: isUndokai ? (isUndokaiRed ? 0xe11d48 : 0x2563eb) : 0xf8fafc,
+    roughness: 0.65,
+    metalness: 0.0,
+  });
   const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.0 });
   const randoMat = new THREE.MeshStandardMaterial({ color: colors?.randoColor ?? 0xb91c1c, roughness: 0.34, metalness: 0.10 });
   const randoBackPadMat = new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.70, metalness: 0.0 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.85 });
   const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.70, metalness: 0.0 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.0 });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: isUndokai ? (isUndokaiRed ? 0xe11d48 : 0x3b82f6) : 0x334155,
+    roughness: 0.65,
+    metalness: 0.0,
+  });
 
   const HIP_Y = 0.38; // Sneakers touch y = 0.00 cleanly!
 
   const body = new THREE.Group();
   body.name = 'Player_Body';
 
-  // 1. Contoured Rounded Torso (Polo Shirt + Collar + Placket + Name Badge)
+  // 1. Contoured Rounded Torso (Polo Shirt + Collar + Placket + Name Badge, or Undokai Gym Shirt + Team Bib)
   const torsoMain = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.36, 14), shirtMat);
   torsoMain.scale.set(1.06, 1.0, 0.74);
   torsoMain.position.y = 0.64;
@@ -209,61 +224,75 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   shoulderCap.position.y = 0.81;
   body.add(torsoMain, shoulderCap);
 
-  // Crisp Polo Collar, Placket & Yellow Name Badge
+  // Crisp Collar & Chest Badge/Bib
   const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.022, 8, 16), collarWhiteMat);
   collarRing.rotation.x = Math.PI / 2;
   collarRing.position.set(0, 0.855, 0.005);
-  const placket = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.11, 0.016), collarWhiteMat);
-  placket.position.set(0, 0.77, 0.106);
-  const nameBadge = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.038, 0.014), capMat);
-  nameBadge.position.set(-0.072, 0.75, 0.104);
-  body.add(collarRing, placket, nameBadge);
+  body.add(collarRing);
+
+  if (isUndokai) {
+    const bibFrame = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.155, 0.016), collarWhiteMat);
+    bibFrame.position.set(0, 0.66, 0.112);
+    const bibInner = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.132, 0.018), sockMat);
+    bibInner.position.set(0, 0.66, 0.114);
+    body.add(bibFrame, bibInner);
+  } else {
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.11, 0.016), collarWhiteMat);
+    placket.position.set(0, 0.77, 0.106);
+    const nameBadge = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.038, 0.014), capMat);
+    nameBadge.position.set(-0.072, 0.75, 0.104);
+    body.add(placket, nameBadge);
+  }
 
   // Shorts / Pelvis + Belt
   const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.148, 0.14, 14), shortsMat);
   shorts.scale.set(1.04, 1.0, 0.75);
   shorts.position.y = 0.43;
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.156, 0.032, 14), hairMat);
-  belt.scale.set(1.05, 1.0, 0.76);
-  belt.position.y = 0.485;
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.02), brassMat);
-  buckle.position.set(0, 0.485, 0.115);
-  body.add(shorts, belt, buckle);
+  body.add(shorts);
 
-  // 2. Authentic Leather Randoseru Backpack (-Z) with Visible Front Shoulder Straps!
-  const randoGroup = new THREE.Group();
-  randoGroup.position.set(0, 0.66, -0.175);
+  if (!isUndokai) {
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.156, 0.032, 14), hairMat);
+    belt.scale.set(1.05, 1.0, 0.76);
+    belt.position.y = 0.485;
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.02), brassMat);
+    buckle.position.set(0, 0.485, 0.115);
+    body.add(belt, buckle);
 
-  const backPad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.29, 0.025), randoBackPadMat);
-  backPad.position.set(0, 0, 0.068);
-  const randoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.13), randoMat);
-  const flapTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.065, 0.065, 0.244, 12, 1, false, 0, Math.PI),
-    randoMat
-  );
-  flapTop.rotation.z = Math.PI / 2;
-  flapTop.position.set(0, 0.155, 0);
-  const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.04, 0.02), brassMat);
-  lockPlate.position.set(0, -0.125, -0.068);
-  const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.035, 0.012), capMat);
-  reflector.position.set(0, -0.055, -0.068);
-  const sideHook = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 6, 10), brassMat);
-  sideHook.position.set(0.125, 0.035, 0);
-  const alarmCharm = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), capMat);
-  alarmCharm.position.set(0.134, -0.01, 0);
-  randoGroup.add(backPad, randoMesh, flapTop, lockPlate, reflector, sideHook, alarmCharm);
-  body.add(randoGroup);
+    // 2. Authentic Leather Randoseru Backpack (-Z) with Visible Front Shoulder Straps!
+    const randoGroup = new THREE.Group();
+    randoGroup.position.set(0, 0.66, -0.175);
 
-  // Over-the-shoulder straps wrapping onto the front of the polo shirt (+Z) with brass D-rings
-  [-0.095, 0.095].forEach((sx) => {
-    const topArch = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.23), randoMat);
-    topArch.position.set(sx, 0.855, 0.0);
-    const frontStrap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.32, 0.024), randoMat);
-    frontStrap.position.set(sx, 0.685, 0.112);
-    const dRing = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.018, 0.028), brassMat);
-    dRing.position.set(sx, 0.72, 0.118);
-    body.add(topArch, frontStrap, dRing);
-  });
+    const backPad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.29, 0.025), randoBackPadMat);
+    backPad.position.set(0, 0, 0.068);
+    const randoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.13), randoMat);
+    const flapTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.065, 0.244, 12, 1, false, 0, Math.PI),
+      randoMat
+    );
+    flapTop.rotation.z = Math.PI / 2;
+    flapTop.position.set(0, 0.155, 0);
+    const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.04, 0.02), brassMat);
+    lockPlate.position.set(0, -0.125, -0.068);
+    const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.035, 0.012), capMat);
+    reflector.position.set(0, -0.055, -0.068);
+    const sideHook = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 6, 10), brassMat);
+    sideHook.position.set(0.125, 0.035, 0);
+    const alarmCharm = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), capMat);
+    alarmCharm.position.set(0.134, -0.01, 0);
+    randoGroup.add(backPad, randoMesh, flapTop, lockPlate, reflector, sideHook, alarmCharm);
+    body.add(randoGroup);
+
+    // Over-the-shoulder straps wrapping onto the front of the polo shirt (+Z) with brass D-rings
+    [-0.095, 0.095].forEach((sx) => {
+      const topArch = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.23), randoMat);
+      topArch.position.set(sx, 0.855, 0.0);
+      const frontStrap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.32, 0.024), randoMat);
+      frontStrap.position.set(sx, 0.685, 0.112);
+      const dRing = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.018, 0.028), brassMat);
+      dRing.position.set(sx, 0.72, 0.118);
+      body.add(topArch, frontStrap, dRing);
+    });
+  }
 
   // 3. Proportioned Head, Textured Face, Sculpted Hair & Snug Yellow School Cap (*Tsūgaku-bō*)
   const headGroup = new THREE.Group();

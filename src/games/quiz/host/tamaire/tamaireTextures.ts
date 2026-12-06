@@ -525,74 +525,87 @@ export function getFaceAtlasTexture(): THREE.CanvasTexture | null {
       ctx.fillStyle = hexStr;
       ctx.fillRect(0, 0, 256, 256);
 
-      ctx.fillStyle = 'rgba(251, 113, 133, 0.55)';
-      ctx.beginPath();
-      ctx.ellipse(76, 152, 22, 13, 0, 0, Math.PI * 2);
-      ctx.ellipse(180, 152, 22, 13, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // Soft radial rosy cheeks (matching Elementary Student Avatar style)
+      for (const bx of [68, 188]) {
+        const g = ctx.createRadialGradient(bx, 152, 4, bx, 152, 26);
+        g.addColorStop(0, 'rgba(244, 114, 150, 0.50)');
+        g.addColorStop(0.6, 'rgba(244, 114, 150, 0.18)');
+        g.addColorStop(1, 'rgba(244, 114, 150, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(bx, 152, 26, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      ctx.strokeStyle = '#1e1b18';
-      ctx.lineWidth = 7;
+      // Friendly curved eyebrows
+      ctx.strokeStyle = '#272038';
+      ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(68, 92);
-      ctx.quadraticCurveTo(88, 82, 104, 92);
-      ctx.moveTo(152, 92);
-      ctx.quadraticCurveTo(168, 82, 188, 92);
+      ctx.moveTo(70, 90);
+      ctx.quadraticCurveTo(88, 82, 106, 90);
+      ctx.moveTo(150, 90);
+      ctx.quadraticCurveTo(168, 82, 186, 90);
       ctx.stroke();
 
       if (row === 1) {
-        ctx.strokeStyle = '#0f172a';
+        ctx.strokeStyle = '#1e1b2e';
         ctx.lineWidth = 8;
         ctx.beginPath();
-        ctx.arc(88, 122, 16, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.arc(88, 126, 16, Math.PI * 1.12, Math.PI * 1.88);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(168, 122, 16, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.arc(168, 126, 16, Math.PI * 1.12, Math.PI * 1.88);
         ctx.stroke();
       } else {
         const drawEye = (ex: number, ey: number) => {
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.ellipse(ex, ey, 17, 21, 0, 0, Math.PI * 2);
+          ctx.ellipse(ex, ey, 16, 20, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = '#1c1917';
+          ctx.fillStyle = '#1e1b2e';
           ctx.beginPath();
-          ctx.ellipse(ex, ey + 1, 13, 17, 0, 0, Math.PI * 2);
+          ctx.ellipse(ex, ey + 1, 12.5, 16.5, 0, 0, Math.PI * 2);
           ctx.fill();
+
+          ctx.fillStyle = '#47365e';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey + 8, 8, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(ex, ey + 3, 17.5, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
 
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(ex - 5, ey - 6, 5.5, 0, Math.PI * 2);
+          ctx.arc(ex - 4.5, ey - 5.5, 4.8, 0, Math.PI * 2);
           ctx.fill();
-
           ctx.beginPath();
-          ctx.arc(ex + 5, ey + 6, 2.8, 0, Math.PI * 2);
+          ctx.arc(ex + 4.5, ey + 5, 2.3, 0, Math.PI * 2);
           ctx.fill();
         };
-        drawEye(88, 120);
-        drawEye(168, 120);
+        drawEye(88, 122);
+        drawEye(168, 122);
       }
 
-      ctx.fillStyle = 'rgba(180, 110, 75, 0.45)';
+      // Subtle warm nose dot
+      ctx.fillStyle = '#d49a74';
       ctx.beginPath();
-      ctx.arc(128, 142, 4.5, 0, Math.PI * 2);
+      ctx.ellipse(128, 146, 4.2, 2.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#9f1239';
+      // Cheerful textbook smile
+      ctx.strokeStyle = '#c2594a';
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(128, 164, 20, 0.08, Math.PI - 0.08, false);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#fb7185';
-      ctx.beginPath();
-      ctx.arc(128, 174, 11, Math.PI, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(113, 164, 30, 5);
+      ctx.arc(128, 158, 16, Math.PI * 0.16, Math.PI * 0.84);
+      ctx.stroke();
       ctx.restore();
     }
   }

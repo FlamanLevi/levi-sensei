@@ -37,7 +37,7 @@ import { buildAquariumMesh } from '@/games/town_navigator/models/aquarium';
 import { CASTLE_PALETTES, buildCastleMesh } from '@/games/town_navigator/models/castle';
 import { buildAmusementParkMesh } from '@/games/town_navigator/models/amusementPark';
 import { enhanceBuildingGroup } from '@/games/town_navigator/models/wallTextures';
-import { buildPlayerAvatar, type PlayerPostureMode } from '@/games/town_navigator/models/playerAvatar';
+import { buildPlayerAvatar, type PlayerPostureMode, type PlayerAvatarColors } from '@/games/town_navigator/models/playerAvatar';
 import { buildBicycleMesh } from '@/games/town_navigator/models/bicycle';
 import {
   buildVendingMachine,
@@ -57,11 +57,9 @@ import type {
   ParfaitFruitId,
   PizzaToppingId,
 } from '@/games/parfait_pizza/orderRules';
-import { buildMicroKart } from '@/games/suzuka_grand_prix/engine/MicroKartBuilder.js';
-import { SuzukaInstancedKartLayer, type InstancedKartFrameState } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
+import { createSingleSuzukaKart } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { buildLivingTownVehiclePreviewMesh } from '@/games/town_navigator/livingTownSystem';
 import { buildTamaireBasketPole } from '@/games/quiz/host/tamaire/tamaireArenaBuilder';
-import { createThrowerRig, createThrowerBatchPool } from '@/games/quiz/host/tamaire/tamaireThrowerPool';
 import { buildDiePreviewMesh } from '@/components/common/ThreeDiceStage';
 import type { DieType } from '@/components/common/DiceModal';
 
@@ -263,7 +261,7 @@ const RAILWAY_ASSETS: CatalogAssetDef[] = [
 // 2. TOWN PROPS & AVATARS
 // =============================================================================
 
-const AVATAR_THEMES: Record<string, { label: string; swatch: string; colors: { shirtColor: number; capColor: number; randoColor: number } }> = {
+const AVATAR_THEMES: Record<string, { label: string; swatch: string; colors: PlayerAvatarColors }> = {
   classic_blue: {
     label: 'Classic Blue + Red Randoseru',
     swatch: '#2563eb',
@@ -283,6 +281,16 @@ const AVATAR_THEMES: Record<string, { label: string; swatch: string; colors: { s
     label: 'Violet + Lavender',
     swatch: '#8b5cf6',
     colors: { shirtColor: 0x7c3aed, capColor: 0xfde047, randoColor: 0x581c87 },
+  },
+  undokai_red: {
+    label: 'Undokai Red Team (赤組)',
+    swatch: '#e11d48',
+    colors: { outfit: 'UNDOKAI_RED' as const },
+  },
+  undokai_white: {
+    label: 'Undokai White Team (白組)',
+    swatch: '#e2e8f0',
+    colors: { outfit: 'UNDOKAI_WHITE' as const },
   },
 };
 
@@ -979,98 +987,32 @@ const KART_LIVERIES: Record<
 
 const SPORTS_ASSETS: CatalogAssetDef[] = [
   {
-    id: 'micro_kart',
+    id: 'suzuka_kart',
     category: 'sports',
     nameEn: 'Suzuka Grand Prix Kart',
     nameJa: '鈴鹿GP レーシングカート',
-    subtitle: 'Carbon floor pan, rear wing, slick tires, racing driver & number plate (scaled 180× for studio view)',
-    sourceFile: 'src/games/suzuka_grand_prix/engine/MicroKartBuilder.js',
-    variants: Object.entries(KART_LIVERIES).map(([id, v]) => ({ id, label: v.label, swatch: v.swatch })),
-    defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.25 },
-    mount: (variantId) => {
-      const liv = KART_LIVERIES[variantId] ?? KART_LIVERIES.crimson_87;
-      const built = buildMicroKart({
-        colorHex: liv.colorHex,
-        rimHex: liv.rimHex,
-        suitHex: liv.suitHex,
-        helmetHex: liv.helmetHex,
-        visorHex: liv.visorHex,
-        number: liv.racerNumber,
-      });
-      const wrapper = new THREE.Group();
-      built.kartRoot.scale.setScalar(180);
-      wrapper.add(built.kartRoot);
-      return {
-        group: wrapper,
-        update: (dt) => {
-          if (Array.isArray(built.wheels)) {
-            for (const w of built.wheels) {
-              w.rotation.x += dt * 7.5;
-            }
-          }
-        },
-        dispose: () => {
-          // Only dispose per-kart materials; shared geometries live in MicroKartBuilder cache
-          built.kartRoot.traverse((obj: THREE.Object3D) => {
-            if ((obj as THREE.Mesh).isMesh) {
-              const m = obj as THREE.Mesh;
-              if (Array.isArray(m.material)) {
-                m.material.forEach((mat) => {
-                  if (mat.name === '') mat.dispose();
-                });
-              }
-            }
-          });
-        },
-      };
-    },
-  },
-  {
-    id: 'suzuka_instanced_kart',
-    category: 'sports',
-    nameEn: 'Suzuka Instanced Race Kart (40-Grid)',
-    nameJa: '鈴鹿GP インスタンス・レーシングカート',
-    subtitle: 'Live 40-kart race mesh with 3-spoke F1 steering wheel, front wing flaps & wishbones (scaled 180×)',
+    subtitle: 'Unified 40-grid instanced Formula kart with 3-spoke steering wheel, front wing flaps, wishbones & spinning slicks',
     sourceFile: 'src/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer.ts',
     variants: Object.entries(KART_LIVERIES).map(([id, v]) => ({ id, label: v.label, swatch: v.swatch })),
     defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.25 },
     mount: (variantId) => {
       const liv = KART_LIVERIES[variantId] ?? KART_LIVERIES.crimson_87;
-      const layer = new SuzukaInstancedKartLayer(1);
-      const state: InstancedKartFrameState = {
-        visible: true,
-        number: liv.racerNumber,
+      const kart = createSingleSuzukaKart({
         colorHex: liv.colorHex,
         stripeHex: 0xffffff,
         rimHex: liv.rimHex,
         suitHex: liv.suitHex,
         helmetHex: liv.helmetHex,
         visorHex: liv.visorHex,
-        position: new THREE.Vector3(0, 0, 0),
-        quaternion: new THREE.Quaternion(),
-        speedMs: 2.2,
-        steerInput: 0,
-        driftAngle: 0,
-        isBoosting: false,
-        isBraking: false,
-        wheelSpinRad: 0,
-        frontSteerRad: 0,
-        chassisYawRad: 0,
-        chassisRollRad: 0,
-      };
-      let elapsed = 0;
-      layer.syncFrame([state], 0.016, elapsed, false, 'NONE', 1);
-      const wrapper = new THREE.Group();
-      // SuzukaInstancedKartLayer already bakes KART_WORLD_SCALE = 130 into its geometries (130 * 1.38 ≈ 180)
-      layer.root.scale.setScalar(1.38);
-      wrapper.add(layer.root);
+        number: liv.racerNumber,
+        scale: 1.38,
+      });
       return {
-        group: wrapper,
-        update: (dt) => {
-          elapsed += dt;
-          layer.syncFrame([state], dt, elapsed, false, 'NONE', 1);
+        group: kart.kartRoot,
+        update: (dt, elapsed) => {
+          kart.updateKartVisuals(dt, { speed: 2.2, elapsedSec: elapsed });
         },
-        dispose: () => layer.dispose(),
+        dispose: () => kart.dispose(),
       };
     },
   },
@@ -1106,40 +1048,6 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
           bagMat.dispose();
           disposeObject3D(assembly.root);
         },
-      };
-    },
-  },
-  {
-    id: 'tamaire_thrower',
-    category: 'sports',
-    nameEn: 'Undokai Tamaire Thrower',
-    nameJa: '運動会 玉入れ生徒',
-    subtitle: 'Instanced elementary student thrower with reversible red/white cap, hachimaki & beanbag',
-    sourceFile: 'src/games/quiz/host/tamaire/tamaireThrowerPool.ts',
-    variants: [
-      { id: 'red_0', label: 'Red Team (Akagumi)', swatch: '#ef4444' },
-      { id: 'white_0', label: 'White Team (Shirogumi)', swatch: '#e2e8f0' },
-    ],
-    defaultCameraAngles: { azimuthDeg: 28, elevationDeg: 14, distanceMult: 1.35 },
-    mount: (variantId) => {
-      const team = variantId.startsWith('white') ? 'white' : 'red';
-      const rig = createThrowerRig(team, 0, 'preview', 'Player', 0, 0, 0, 0, 1);
-      rig.root.position.set(0, 0, 0);
-      rig.root.rotation.y = 0;
-      rig.root.updateMatrixWorld(true);
-      const container = new THREE.Scene();
-      const pool = createThrowerBatchPool(container, null, null, false);
-      pool.sync([rig], undefined);
-      return {
-        group: container,
-        update: (_dt, elapsed) => {
-          const swing = Math.sin(elapsed * 2.8) * 0.45;
-          rig.armR.rotation.x = -0.7 + swing;
-          rig.armL.rotation.x = 0.25 - swing * 0.4;
-          rig.root.updateMatrixWorld(true);
-          pool.sync([rig], undefined);
-        },
-        dispose: () => pool.dispose(),
       };
     },
   },

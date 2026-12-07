@@ -41,6 +41,7 @@
   - Always create renderers via `createClassroomRenderer` (`src/utils/classroom3d.ts`).
   - Disable dynamic shadows on Tier 1/2 (`renderer.shadowMap.enabled = false`); use pre-baked contact shadow quads. On Tier 3 desktops, cap shadows at `1024×1024` with `THREE.PCFShadowMap` (never `PCFSoftShadowMap`).
   - Cap DPR (`1.0` low-power, `≤1.25` otherwise) with Adaptive DRS; keep CPU `getImageData`/`putImageData` loops `≤256×256` (use `RepeatWrapping` tiles for larger surfaces); stay under **60 draw calls**; pool dynamic meshes; use `performance.now()` (never `THREE.Clock`).
+  - **Universal 3D Metric Scale (`1 unit = 1m`)**: Every exported 3D asset (buildings, props, vehicles, interiors, culinary dishes, dice, avatars) MUST output true real-world meters anchored to the elementary student avatar (`~1.26–1.4m` tall) at `scale = 1.0`. Close-up physics/studio rigs that author internal geometry in larger local units for solver stability must wrap their internal content at the exact meter factor inside a `scale = (1, 1, 1)` exported root group (`CULINARY_METER_SCALE = 0.1`, `DIE_METER_SCALE = 0.03`).
 
 ## 6. Cross-Device Git, CI & Hosting Deployments
 - **Cross-Device Sync (`origin/main`)**: Work alternates between Local Laptop (has gitignored media) and Remote Cloud VMs. Run `git fetch origin main && git status -sb` (and `git pull --rebase origin main` if behind) before editing, and commit/push completed milestones to `origin/main`.

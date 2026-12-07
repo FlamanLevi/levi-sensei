@@ -1077,7 +1077,7 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
         helmetHex: liv.helmetHex,
         visorHex: liv.visorHex,
         number: liv.racerNumber,
-        scale: 1.38,
+        scale: 1.0,
       });
       return {
         group: kart.kartRoot,

@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import type { IceCreamFlavorId } from '../orderRules';
 
+/**
+ * Universal Platform Scale Invariant (`1 Three.js unit = 1 meter`).
+ * Culinary builders author local geometry in tabletop decimeters (1 local unit = 10cm)
+ * for Rapier physics stability and wrap their exported root groups at `0.1×` so every
+ * dish, studio turntable, and hero environment lives in true real-world meters.
+ */
+export const CULINARY_METER_SCALE = 0.1;
+
 function createRng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {

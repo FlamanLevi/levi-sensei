@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { DishType } from '../orderRules';
+import { CULINARY_METER_SCALE } from './textures';
 
 export interface HeroFlourishController {
   root: THREE.Group;
@@ -177,7 +178,10 @@ export function buildParfaitHeroGarnishes(): {
   group: THREE.Group;
   dispose: () => void;
 } {
+  const meterGroup = new THREE.Group();
   const group = new THREE.Group();
+  group.scale.setScalar(CULINARY_METER_SCALE);
+  meterGroup.add(group);
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
@@ -349,7 +353,7 @@ export function buildParfaitHeroGarnishes(): {
   }
 
   return {
-    group,
+    group: meterGroup,
     dispose: () => {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
@@ -368,7 +372,10 @@ export function buildPizzaHeroGarnishes(): {
   group: THREE.Group;
   dispose: () => void;
 } {
+  const meterGroup = new THREE.Group();
   const group = new THREE.Group();
+  group.scale.setScalar(CULINARY_METER_SCALE);
+  meterGroup.add(group);
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
@@ -477,7 +484,7 @@ export function buildPizzaHeroGarnishes(): {
   group.add(cutterGroup);
 
   return {
-    group,
+    group: meterGroup,
     dispose: () => {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
@@ -487,13 +494,16 @@ export function buildPizzaHeroGarnishes(): {
 }
 
 /**
- * Full Hero Spotlight atmospheric effects controller:
+ * Full Hero Spotlight atmospheric effects controller (exported in universal 1 unit = 1m space):
  * - Custom student pennant flag perched on the dish
  * - Rising chilled mist + golden sparkles (parfait) / rising oven-fresh steam wisps (pizza)
  * - Celebratory 3D confetti burst on unveil
  */
 export function createHeroFlourishController(hideFlag = false): HeroFlourishController {
+  const meterRoot = new THREE.Group();
   const root = new THREE.Group();
+  root.scale.setScalar(CULINARY_METER_SCALE);
+  meterRoot.add(root);
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
@@ -755,7 +765,7 @@ export function createHeroFlourishController(hideFlag = false): HeroFlourishCont
   };
 
   return {
-    root,
+    root: meterRoot,
     setBanner,
     triggerConfettiBurst,
     update,

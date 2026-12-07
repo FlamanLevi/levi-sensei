@@ -6,7 +6,7 @@ import {
   type IceCreamFlavorId,
   type ParfaitFruitId,
 } from '../orderRules';
-import type { StudioTextureLibrary } from './textures';
+import { CULINARY_METER_SCALE, type StudioTextureLibrary } from './textures';
 
 export interface ParfaitSlotHandle {
   slotIndex: number;
@@ -83,7 +83,10 @@ export function buildParfaitRig(
   textures: StudioTextureLibrary,
   isSoftwareGl: boolean,
 ): ParfaitRig {
+  const meterRoot = new THREE.Group();
   const root = new THREE.Group();
+  root.scale.setScalar(CULINARY_METER_SCALE);
+  meterRoot.add(root);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
@@ -421,7 +424,7 @@ export function buildParfaitRig(
   };
 
   return {
-    root,
+    root: meterRoot,
     glassMesh,
     slots,
     scoopSlots,

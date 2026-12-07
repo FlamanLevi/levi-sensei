@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { DishType } from '../orderRules';
+import { CULINARY_METER_SCALE } from './textures';
 import {
   createBrushedSteelTexture,
   createCheckerFloorTexture,
@@ -18,15 +19,27 @@ export interface HeroEnvironmentHandle {
 }
 
 /**
- * Full 3D Tier-2 Hero Spotlight Environments:
+ * Full 3D Tier-2 Hero Spotlight Environments (exported in universal 1 unit = 1m space):
  * 1) Ice Cream Parlor Marble Counter & White-Tile Patisserie Backdrop (Parfait Spotlight)
  * 2) Pizzeria Kitchen with Stone Wood-Fired Brick Oven & Checkered Floor (Pizza Spotlight)
  * 3) Retro Burger Diner Counter with Chrome Trim, Red Vinyl Accent & Diner Menu Board (Burger Spotlight)
  */
 export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
+  const parfaitMeterRoot = new THREE.Group();
+  const pizzaMeterRoot = new THREE.Group();
+  const burgerMeterRoot = new THREE.Group();
+
   const parfaitGroup = new THREE.Group();
+  parfaitGroup.scale.setScalar(CULINARY_METER_SCALE);
+  parfaitMeterRoot.add(parfaitGroup);
+
   const pizzaKitchenGroup = new THREE.Group();
+  pizzaKitchenGroup.scale.setScalar(CULINARY_METER_SCALE);
+  pizzaMeterRoot.add(pizzaKitchenGroup);
+
   const burgerDinerGroup = new THREE.Group();
+  burgerDinerGroup.scale.setScalar(CULINARY_METER_SCALE);
+  burgerMeterRoot.add(burgerDinerGroup);
 
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -274,7 +287,13 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   }
 
   // Dynamic flickering warm firelight streaming out of the brick oven onto the pizza!
-  const ovenFireLight = new THREE.PointLight(0xff7d29, 13.0, 15, 1.35);
+  const fireIntensityScale = Math.pow(CULINARY_METER_SCALE, 1.35);
+  const ovenFireLight = new THREE.PointLight(
+    0xff7d29,
+    13.0 * fireIntensityScale,
+    15 * CULINARY_METER_SCALE,
+    1.35
+  );
   ovenFireLight.position.set(0, 1.15, -2.25);
   pizzaKitchenGroup.add(ovenFireLight);
 
@@ -424,13 +443,13 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   burgerDinerGroup.add(dNeonStrip);
 
   const update = (elapsed: number, dish: DishType) => {
-    parfaitGroup.visible = dish === 'parfait';
-    pizzaKitchenGroup.visible = dish === 'pizza';
-    burgerDinerGroup.visible = dish === 'burger';
+    parfaitMeterRoot.visible = dish === 'parfait';
+    pizzaMeterRoot.visible = dish === 'pizza';
+    burgerMeterRoot.visible = dish === 'burger';
 
     if (dish === 'pizza') {
       ovenFireLight.intensity =
-        11.5 + Math.sin(elapsed * 11.2) * 2.2 + Math.cos(elapsed * 17.5) * 1.1;
+        (11.5 + Math.sin(elapsed * 11.2) * 2.2 + Math.cos(elapsed * 17.5) * 1.1) * fireIntensityScale;
       for (let i = 0; i < ovenFlames.length; i++) {
         const fl = ovenFlames[i];
         const sy = 0.85 + Math.sin(elapsed * 13 + i * 2.1) * 0.25;
@@ -441,9 +460,9 @@ export function buildHeroEnvironments(aniso: number): HeroEnvironmentHandle {
   };
 
   return {
-    parfaitGroup,
-    pizzaKitchenGroup,
-    burgerDinerGroup,
+    parfaitGroup: parfaitMeterRoot,
+    pizzaKitchenGroup: pizzaMeterRoot,
+    burgerDinerGroup: burgerMeterRoot,
     update,
     dispose: () => {
       geos.forEach((g) => g.dispose());

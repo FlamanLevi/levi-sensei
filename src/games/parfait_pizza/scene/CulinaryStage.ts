@@ -17,7 +17,11 @@ import {
   type PizzaToppingId,
   type ToppingId,
 } from '../orderRules';
-import { createStudioTextures, type StudioTextureLibrary } from './textures';
+import {
+  CULINARY_METER_SCALE,
+  createStudioTextures,
+  type StudioTextureLibrary,
+} from './textures';
 import {
   buildParfaitRig,
   type ParfaitRig,
@@ -184,11 +188,13 @@ export class CulinaryStage {
       ? STUDIO_BG_DARK
       : STUDIO_BG_LIGHT;
 
+    const S = CULINARY_METER_SCALE;
+
     // 1. Centralized Classroom Renderer (enforces GEMINI.md WebGL budgets & Adaptive DRS)
     this.ctx3d = createClassroomRenderer(container, {
       fov: this.heroMode ? 36 : 36,
-      near: 0.1,
-      far: 70,
+      near: 0.01,
+      far: 15,
       isStudentView: options.isStudentView ?? !this.heroMode,
       enableDrs: true,
       toneMapping: THREE.ACESFilmicToneMapping,
@@ -208,19 +214,23 @@ export class CulinaryStage {
     // 2. Scene, horizon-matched fog, and studio RoomEnvironment IBL
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, this.heroMode ? 14 : 13, this.heroMode ? 32 : 30);
+    this.scene.fog = new THREE.Fog(
+      bgHex,
+      (this.heroMode ? 14 : 13) * S,
+      (this.heroMode ? 32 : 30) * S
+    );
 
     this.envHandle = createRoomEnvironmentPMREM(this.renderer, 0.04);
     this.scene.environment = this.envHandle.texture;
     this.scene.environmentIntensity = this.heroMode ? 0.68 : 0.54;
 
-    // 3. OrbitControls
+    // 3. OrbitControls (true real-world meter distances)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enablePan = false;
     this.controls.enableDamping = !this.ctx3d.gpuProfile.isSoftware;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 3.2;
-    this.controls.maxDistance = 12.5;
+    this.controls.minDistance = 3.2 * S;
+    this.controls.maxDistance = 12.5 * S;
     this.controls.minPolarAngle = 0.12;
     this.controls.maxPolarAngle = Math.PI * 0.46;
 
@@ -238,26 +248,26 @@ export class CulinaryStage {
       this.heroMode ? 0x6b5748 : 0x9c8973,
       this.heroMode ? 0.78 : 0.65
     );
-    hemiLight.position.set(0, 12, 0);
+    hemiLight.position.set(0, 12 * S, 0);
     this.scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(
       this.heroMode ? 0xffe9cc : 0xffe9ca,
       this.heroMode ? 1.85 : 1.65
     );
-    keyLight.position.set(4.6, 8.8, 5.2);
+    keyLight.position.set(4.6 * S, 8.8 * S, 5.2 * S);
     if (this.ctx3d.gpuProfile.enableDynamicShadows) {
       keyLight.castShadow = true;
       const res = Math.min(1024, this.ctx3d.gpuProfile.shadowMapRes || 1024);
       keyLight.shadow.mapSize.set(res, res);
-      keyLight.shadow.camera.near = 1.0;
-      keyLight.shadow.camera.far = 22;
-      keyLight.shadow.camera.left = -5.5;
-      keyLight.shadow.camera.right = 5.5;
-      keyLight.shadow.camera.top = 5.5;
-      keyLight.shadow.camera.bottom = -5.5;
-      keyLight.shadow.bias = -0.0005;
-      keyLight.shadow.normalBias = 0.02;
+      keyLight.shadow.camera.near = 1.0 * S;
+      keyLight.shadow.camera.far = 22 * S;
+      keyLight.shadow.camera.left = -5.5 * S;
+      keyLight.shadow.camera.right = 5.5 * S;
+      keyLight.shadow.camera.top = 5.5 * S;
+      keyLight.shadow.camera.bottom = -5.5 * S;
+      keyLight.shadow.bias = -0.0002;
+      keyLight.shadow.normalBias = 0.002;
     }
     this.scene.add(keyLight);
 
@@ -265,7 +275,7 @@ export class CulinaryStage {
       this.heroMode ? 0xbbe0ff : 0xcfe4ff,
       this.heroMode ? 0.95 : 0.72
     );
-    rimLight.position.set(-5.2, 4.8, -5.0);
+    rimLight.position.set(-5.2 * S, 4.8 * S, -5.0 * S);
     this.scene.add(rimLight);
 
     // 5. Procedural Textures & Environment
@@ -282,28 +292,28 @@ export class CulinaryStage {
       this.buildTabletop();
     }
 
-    // 6. Composite 3D Parfait, Pizza & Burger Turntables
+    // 6. Composite 3D Parfait, Pizza & Burger Turntables (true real-world meters)
     this.parfaitTurntable = new THREE.Group();
     this.pizzaTurntable = new THREE.Group();
     this.burgerTurntable = new THREE.Group();
 
-    const parfaitPedestal = this.buildOakTurntable(1.74, this.heroMode ? 0.24 : 0.16);
+    const parfaitPedestal = this.buildOakTurntable(1.74 * S, (this.heroMode ? 0.24 : 0.16) * S);
     this.parfaitTurntable.add(parfaitPedestal);
     this.parfaitRig = buildParfaitRig(this.textures, this.ctx3d.gpuProfile.isSoftware);
-    this.parfaitRig.root.position.y = this.heroMode ? 0.24 : 0.16;
+    this.parfaitRig.root.position.y = (this.heroMode ? 0.24 : 0.16) * S;
     this.parfaitTurntable.add(this.parfaitRig.root);
 
     // In Hero Pizza mode, the pizza rests directly on its wooden peel pulled halfway out of the stone oven!
     if (!this.heroMode) {
-      const pizzaPedestal = this.buildOakTurntable(2.26, 0.14);
+      const pizzaPedestal = this.buildOakTurntable(2.26 * S, 0.14 * S);
       this.pizzaTurntable.add(pizzaPedestal);
     }
     this.pizzaRig = buildPizzaRig(this.textures);
-    this.pizzaRig.root.position.y = this.heroMode ? 0.02 : 0.14;
+    this.pizzaRig.root.position.y = (this.heroMode ? 0.02 : 0.14) * S;
     this.pizzaTurntable.add(this.pizzaRig.root);
 
     this.burgerRig = buildBurgerRig(this.textures);
-    this.burgerRig.root.position.y = 0.01;
+    this.burgerRig.root.position.y = 0.01 * S;
     this.burgerTurntable.add(this.burgerRig.root);
 
     // 7. Attach "Depachika Gourmet" & "Artisan Brick-Oven" Hero Upgrades on Front TV Spotlight
@@ -350,13 +360,14 @@ export class CulinaryStage {
   }
 
   private buildTabletop(): void {
-    const tableGeo = new THREE.CircleGeometry(18, 56);
+    const S = CULINARY_METER_SCALE;
+    const tableGeo = new THREE.CircleGeometry(18 * S, 56);
     tableGeo.rotateX(-Math.PI / 2);
     const tableMat = new THREE.MeshStandardMaterial({
       color: this.heroMode ? 0x6b523d : 0xffffff,
       map: this.heroMode ? this.textures.woodAlbedo : this.textures.tableAlbedo,
       bumpMap: this.heroMode ? this.textures.woodBump : this.textures.tableBump,
-      bumpScale: 0.015,
+      bumpScale: 0.015 * S,
       roughness: this.heroMode ? 0.48 : 0.86,
       metalness: this.heroMode ? 0.06 : 0.0,
     });
@@ -382,7 +393,7 @@ export class CulinaryStage {
       const glowTex = new THREE.CanvasTexture(glowCanvas);
       glowTex.colorSpace = THREE.SRGBColorSpace;
 
-      const glowGeo = new THREE.PlaneGeometry(7.2, 7.2);
+      const glowGeo = new THREE.PlaneGeometry(7.2 * S, 7.2 * S);
       glowGeo.rotateX(-Math.PI / 2);
       const glowMat = new THREE.MeshBasicMaterial({
         map: glowTex,
@@ -391,7 +402,7 @@ export class CulinaryStage {
         depthWrite: false,
       });
       const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-      glowMesh.position.y = 0.005;
+      glowMesh.position.y = 0.005 * S;
       this.scene.add(glowMesh);
       this.extraGeos.push(glowGeo);
       this.extraMats.push(glowMat);
@@ -400,6 +411,7 @@ export class CulinaryStage {
   }
 
   private buildOakTurntable(radius: number, height: number): THREE.Group {
+    const S = CULINARY_METER_SCALE;
     const group = new THREE.Group();
 
     // Soft radial contact shadow directly on tabletop
@@ -412,15 +424,15 @@ export class CulinaryStage {
       depthWrite: false,
     });
     const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowDisc.position.y = 0.008;
+    shadowDisc.position.y = 0.008 * S;
     group.add(shadowDisc);
     this.extraGeos.push(shadowGeo);
     this.extraMats.push(shadowMat);
 
     // Turned wooden lazy-susan pedestal with chamfered profile
     const pts = [
-      new THREE.Vector2(0, 0.012),
-      new THREE.Vector2(radius * 0.88, 0.012),
+      new THREE.Vector2(0, 0.012 * S),
+      new THREE.Vector2(radius * 0.88, 0.012 * S),
       new THREE.Vector2(radius * 0.92, height * 0.35),
       new THREE.Vector2(radius, height * 0.55),
       new THREE.Vector2(radius, height * 0.88),
@@ -432,7 +444,7 @@ export class CulinaryStage {
       color: this.heroMode ? 0xe9d8c0 : 0xffffff,
       map: this.textures.woodAlbedo,
       bumpMap: this.textures.woodBump,
-      bumpScale: 0.016,
+      bumpScale: 0.016 * S,
       roughness: this.heroMode ? 0.42 : 0.58,
       metalness: 0.04,
     });
@@ -444,7 +456,12 @@ export class CulinaryStage {
     this.extraMats.push(pedMat);
 
     // Brushed brass accent groove ring
-    const ringGeo = new THREE.TorusGeometry(radius * 0.995, this.heroMode ? 0.016 : 0.012, 10, 48);
+    const ringGeo = new THREE.TorusGeometry(
+      radius * 0.995,
+      (this.heroMode ? 0.016 : 0.012) * S,
+      10,
+      48
+    );
     ringGeo.rotateX(Math.PI / 2);
     const ringMat = new THREE.MeshStandardMaterial({
       color: this.heroMode ? 0xe6c16c : 0xc9a864,
@@ -464,7 +481,7 @@ export class CulinaryStage {
     if (this.heroMode) return;
     const bgHex = isDarkTheme ? STUDIO_BG_DARK : STUDIO_BG_LIGHT;
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, 13, 30);
+    this.scene.fog = new THREE.Fog(bgHex, 13 * CULINARY_METER_SCALE, 30 * CULINARY_METER_SCALE);
     this.renderer.setClearColor(bgHex, 1);
   }
 
@@ -496,7 +513,7 @@ export class CulinaryStage {
             ? STUDIO_BG_HERO_BURGER
             : STUDIO_BG_HERO_PIZZA;
         this.scene.background = new THREE.Color(bgHex);
-        this.scene.fog = new THREE.Fog(bgHex, 14, 32);
+        this.scene.fog = new THREE.Fog(bgHex, 14 * CULINARY_METER_SCALE, 32 * CULINARY_METER_SCALE);
         this.renderer.setClearColor(bgHex, 1);
       }
     }
@@ -1033,9 +1050,10 @@ export class CulinaryStage {
       this.parfaitTurntable.visible = true;
       this.pizzaTurntable.visible = true;
       this.burgerTurntable.visible = true;
-      this.parfaitTurntable.position.set(-3.35, 0, 0.15);
-      this.pizzaTurntable.position.set(0, 0, -0.35);
-      this.burgerTurntable.position.set(3.35, 0, 0.2);
+      const S = CULINARY_METER_SCALE;
+      this.parfaitTurntable.position.set(-3.35 * S, 0, 0.15 * S);
+      this.pizzaTurntable.position.set(0, 0, -0.35 * S);
+      this.burgerTurntable.position.set(3.35 * S, 0, 0.2 * S);
 
       const showcaseFruits: ParfaitFruitId[] = [
         'strawberries',
@@ -1147,6 +1165,12 @@ export class CulinaryStage {
   }
 
   private computeCameraGoal(s: StageState): void {
+    this.computeCameraGoalRaw(s);
+    _camGoalPos.multiplyScalar(CULINARY_METER_SCALE);
+    _camGoalTarget.multiplyScalar(CULINARY_METER_SCALE);
+  }
+
+  private computeCameraGoalRaw(s: StageState): void {
     const aspect = this.camera.aspect || 1.6;
     const narrowScale = aspect < 1.0 ? 1.38 : 1.0;
 
@@ -1382,11 +1406,12 @@ export class CulinaryStage {
     }
 
     // Dramatic wooden-peel whip recoil when tossing pizza toppings
+    const S = CULINARY_METER_SCALE;
     if (this.peelJostleTimer > 0) {
       this.peelJostleTimer = Math.max(0, this.peelJostleTimer - dt);
       const t = 1 - this.peelJostleTimer / 0.36;
       const flick = Math.sin(t * Math.PI);
-      this.pizzaTurntable.position.y = flick * 0.24;
+      this.pizzaTurntable.position.y = flick * 0.24 * S;
       this.pizzaTurntable.rotation.x = -flick * 0.16;
     } else if (this.pizzaTurntable.position.y !== 0 || this.pizzaTurntable.rotation.x !== 0) {
       this.pizzaTurntable.position.y = 0;
@@ -1401,7 +1426,7 @@ export class CulinaryStage {
       this.parfaitJiggleTimer = Math.max(0, this.parfaitJiggleTimer - dt);
       const u = 1 - this.parfaitJiggleTimer / 0.36;
       const wobble = Math.sin(u * Math.PI * 3.0) * Math.exp(-u * 3.8);
-      this.parfaitTurntable.position.y = Math.abs(wobble) * 0.09;
+      this.parfaitTurntable.position.y = Math.abs(wobble) * 0.09 * S;
       this.parfaitTurntable.rotation.z = wobble * 0.085;
       this.parfaitTurntable.rotation.x = wobble * 0.05;
     } else if (
@@ -1431,8 +1456,8 @@ export class CulinaryStage {
         this.pizzaOvenSlideProgress = Math.min(1, this.pizzaOvenSlideProgress + dt * 1.15);
       }
       const easeOut = 1 - Math.pow(1 - this.pizzaOvenSlideProgress, 3);
-      // Starts inside glowing oven mouth (z = -1.65) and settles halfway pulled out (z = 0.22)
-      this.pizzaTurntable.position.z = THREE.MathUtils.lerp(-1.65, 0.22, easeOut);
+      // Starts inside glowing oven mouth (z = -0.165m) and settles halfway pulled out (z = 0.022m)
+      this.pizzaTurntable.position.z = THREE.MathUtils.lerp(-1.65 * S, 0.22 * S, easeOut);
       // Keep peel handle cleanly facing out of the oven, with gentle sway when rotating is enabled
       if (this.state.isRotating) {
         this.pizzaTurntable.rotation.y = Math.sin(this.elapsedSec * 0.45) * 0.28;
@@ -1517,9 +1542,10 @@ export class CulinaryStage {
       const alpha = 1 - Math.exp(-6.5 * dt);
       this.camera.position.lerp(_camGoalPos, alpha);
       this.controls.target.lerp(_camGoalTarget, alpha);
+      const camEpsSq = 0.0008 * S * S;
       if (
-        this.camera.position.distanceToSquared(_camGoalPos) < 0.0008 &&
-        this.controls.target.distanceToSquared(_camGoalTarget) < 0.0008
+        this.camera.position.distanceToSquared(_camGoalPos) < camEpsSq &&
+        this.controls.target.distanceToSquared(_camGoalTarget) < camEpsSq
       ) {
         this.camera.position.copy(_camGoalPos);
         this.controls.target.copy(_camGoalTarget);

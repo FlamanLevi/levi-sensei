@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { ASSET_CATALOG, ASSET_CATEGORIES, findCatalogAsset } from './catalogRegistry';
 
 test('3D Asset Catalogue has unique IDs, valid categories, and non-empty unique variants', () => {
@@ -137,6 +138,24 @@ test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding 
         }
       });
       assert.ok(meshCount > 0, `${asset.id} produced 0 meshes`);
+
+      // Enforce universal 1 Three.js unit = 1 meter scale invariant for tabletop assets
+      const box = new THREE.Box3().setFromObject(mounted.group);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const maxDim = Math.max(size.x, size.y, size.z);
+      if (asset.category === 'culinary') {
+        assert.ok(
+          maxDim >= 0.15 && maxDim <= 0.65,
+          `Culinary asset ${asset.id} must be in real-world meters (0.15..0.65m), got ${maxDim.toFixed(3)}m`
+        );
+      } else if (asset.id === 'polyhedral_dice') {
+        assert.ok(
+          maxDim >= 0.02 && maxDim <= 0.12,
+          `Dice asset ${asset.id} must be in real-world meters (0.02..0.12m), got ${maxDim.toFixed(3)}m`
+        );
+      }
+
       mounted.dispose();
     }
   } finally {

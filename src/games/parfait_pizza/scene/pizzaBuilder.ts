@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAX_PIZZA_TOPPINGS, type PizzaToppingId } from '../orderRules';
-import type { StudioTextureLibrary } from './textures';
+import { CULINARY_METER_SCALE, type StudioTextureLibrary } from './textures';
 import {
   createEmptyScatterPose,
   createScatterPieceSpec,
@@ -140,7 +140,10 @@ function getKinematicYOffset(toppingId: PizzaToppingId): number {
 }
 
 export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
+  const meterRoot = new THREE.Group();
   const root = new THREE.Group();
+  root.scale.setScalar(CULINARY_METER_SCALE);
+  meterRoot.add(root);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
@@ -825,7 +828,7 @@ export function buildPizzaRig(textures: StudioTextureLibrary): PizzaRig {
   };
 
   return {
-    root,
+    root: meterRoot,
     cheeseMesh: sauceMesh,
     slots,
     setSlotTopping,

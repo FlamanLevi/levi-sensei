@@ -253,21 +253,25 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
   wireframeRef.current = wireframe;
 
   const frameCamera = useCallback(
-    (preset: CameraPreset = 'ISO', assetForAngles?: CatalogAssetDef) => {
+    (preset: CameraPreset = 'ISO', assetForAngles?: CatalogAssetDef, overrideBox?: THREE.Box3) => {
       const camera = cameraRef.current;
       const controls = controlsRef.current;
-      const box = assetBoundsRef.current;
+      const box = overrideBox && !overrideBox.isEmpty() ? overrideBox : assetBoundsRef.current;
       if (!camera || !controls || box.isEmpty()) return;
 
       const center = new THREE.Vector3();
       const size = new THREE.Vector3();
       box.getCenter(center);
       box.getSize(size);
-      const radius = Math.max(0.6, size.length() * 0.5);
+      const radius = Math.max(0.02, size.length() * 0.5);
       const fovRad = THREE.MathUtils.degToRad(camera.fov);
       const baseDist = (radius / Math.sin(fovRad * 0.5)) * 0.72;
       const mult = assetForAngles?.defaultCameraAngles?.distanceMult ?? 1.15;
-      const dist = Math.max(2.2, baseDist * mult);
+      const dist = Math.max(radius * 1.4, baseDist * mult);
+
+      camera.near = Math.max(0.002, Math.min(0.1, radius * 0.02));
+      camera.far = Math.max(80, radius * 45);
+      camera.updateProjectionMatrix();
 
       let azDeg = assetForAngles?.defaultCameraAngles?.azimuthDeg ?? 35;
       let elDeg = assetForAngles?.defaultCameraAngles?.elevationDeg ?? 20;
@@ -293,8 +297,8 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         center.z + dist * Math.cos(el) * Math.cos(az)
       );
       controls.target.copy(center);
-      controls.minDistance = Math.max(0.5, radius * 0.35);
-      controls.maxDistance = Math.max(24, radius * 7.5);
+      controls.minDistance = Math.max(0.02, radius * 0.4);
+      controls.maxDistance = Math.max(6, radius * 8.5);
       controls.update();
     },
     []
@@ -394,6 +398,8 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         if (!assetBoundsRef.current.isEmpty()) {
           assetBoundsRef.current.getSize(size);
         }
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const dimPrec = maxDim < 0.15 ? 1000 : 100;
         setTelemetry({
           drawCalls: renderer.info.render.calls,
           rawMeshes: rawMeshesRef.current,
@@ -401,9 +407,9 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
           geometries: renderer.info.memory.geometries,
           textures: renderer.info.memory.textures,
           dims: [
-            Math.round(size.x * 100) / 100,
-            Math.round(size.y * 100) / 100,
-            Math.round(size.z * 100) / 100,
+            Math.round(size.x * dimPrec) / dimPrec,
+            Math.round(size.y * dimPrec) / dimPrec,
+            Math.round(size.z * dimPrec) / dimPrec,
           ],
         });
       }
@@ -519,13 +525,26 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
     scene.add(helper);
     boxHelperRef.current = helper;
 
-    // Scale grid cleanly for small vs large assets
+    // Scale grid & axes cleanly for tiny (0.04m) through massive (30m) meter-scale assets
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxSpan = Math.max(size.x, size.z, size.y);
     if (gridHelperRef.current) {
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const maxSpan = Math.max(size.x, size.z, 2);
-      const gridScale = maxSpan > 18 ? 1.4 : maxSpan < 2.2 ? 0.35 : 0.85;
+      const gridScale =
+        maxSpan < 0.15
+          ? 0.02
+          : maxSpan < 0.8
+          ? 0.08
+          : maxSpan < 2.2
+          ? 0.35
+          : maxSpan > 18
+          ? 1.4
+          : 0.85;
       gridHelperRef.current.scale.setScalar(gridScale);
+    }
+    if (axesHelperRef.current) {
+      const axesScale = Math.max(0.03, Math.min(1.0, (maxSpan * 0.45) / 3.5));
+      axesHelperRef.current.scale.setScalar(axesScale);
     }
 
     frameCamera('ISO', activeAsset);
@@ -542,7 +561,10 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
       disposeObject3D(studentScaleRef.current);
       studentScaleRef.current = null;
     }
-    if (!showStudentScale) return;
+    if (!showStudentScale) {
+      frameCamera('ISO', activeAsset);
+      return;
+    }
 
     const student = buildPlayerAvatar();
     const ghostMat = new THREE.MeshStandardMaterial({
@@ -562,10 +584,18 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
     });
     const size = new THREE.Vector3();
     assetBoundsRef.current.getSize(size);
-    const offsetX = Number.isFinite(size.x) && size.x > 0 ? -(size.x * 0.5 + 1.05) : -1.5;
+    const margin = size.x < 0.6 ? 0.48 : 1.05;
+    const offsetX = Number.isFinite(size.x) && size.x > 0 ? -(size.x * 0.5 + margin) : -1.2;
     student.group.position.set(offsetX, 0, 0);
     scene.add(student.group);
     studentScaleRef.current = student.group;
+
+    // For sub-meter tabletop assets (food, dice), pull camera out to frame both asset & 1.4m student
+    if (size.y < 0.9 && !assetBoundsRef.current.isEmpty()) {
+      student.group.updateMatrixWorld(true);
+      const combined = assetBoundsRef.current.clone().union(new THREE.Box3().setFromObject(student.group));
+      frameCamera('ISO', activeAsset, combined);
+    }
 
     return () => {
       if (studentScaleRef.current) {
@@ -574,7 +604,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         studentScaleRef.current = null;
       }
     };
-  }, [showStudentScale, activeAsset, selectedVariantId, batchPreview]);
+  }, [showStudentScale, activeAsset, selectedVariantId, batchPreview, frameCamera]);
 
   // Apply lighting preset
   useEffect(() => {

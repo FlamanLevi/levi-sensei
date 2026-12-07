@@ -607,6 +607,13 @@ function createD20Data(): DieGeometryData {
   return processTriangularPolyhedron(new THREE.IcosahedronGeometry(1.3, 0), DIE_ATLAS_LAYOUTS.d20);
 }
 
+/**
+ * Universal Platform Scale Invariant (`1 Three.js unit = 1 meter`).
+ * Authors polyhedral dice in local studio units (~1.5u diameter) and scales
+ * cached geometries by `0.03` -> ~4.5cm jumbo classroom tabletop dice.
+ */
+export const DIE_METER_SCALE = 0.03;
+
 function getDieGeometryData(dieType: DieType): DieGeometryData {
   const cached = dieGeometryCache.get(dieType);
   if (cached) return cached;
@@ -618,6 +625,10 @@ function getDieGeometryData(dieType: DieType): DieGeometryData {
   else if (dieType === 'd10') data = createD10Data();
   else if (dieType === 'd12') data = createD12Data();
   else data = createD20Data();
+
+  data.geom.scale(DIE_METER_SCALE, DIE_METER_SCALE, DIE_METER_SCALE);
+  data.geom.computeBoundingBox();
+  data.geom.computeBoundingSphere();
 
   dieGeometryCache.set(dieType, data);
   return data;
@@ -631,7 +642,8 @@ export function buildDiePreviewMesh(dieType: DieType): THREE.Group {
   const mesh = new THREE.Mesh(data.geom.clone(), mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.position.y = 1.25;
+  const minY = data.geom.boundingBox ? data.geom.boundingBox.min.y : -1.25 * DIE_METER_SCALE;
+  mesh.position.y = -minY;
   group.add(mesh);
   return group;
 }
@@ -654,8 +666,8 @@ interface Die3DInstance {
 }
 
 const CONTACT_SHADOW_BASE_OPACITY = 0.65;
-const FLOOR_Y = -1.45;
-const SHADOW_Y = FLOOR_Y + 0.015;
+const FLOOR_Y = -1.45 * DIE_METER_SCALE;
+const SHADOW_Y = FLOOR_Y + 0.015 * DIE_METER_SCALE;
 const ROLL_DURATION_MS = 950;
 
 export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
@@ -697,13 +709,15 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    // Steeper classroom camera calibrated for large expansive felt via centralized factory
+    const S = DIE_METER_SCALE;
+
+    // Steeper classroom camera calibrated for large expansive felt via centralized factory (true meters)
     const ctx3d = createClassroomRenderer(mount, {
       fov: 36,
-      near: 0.1,
-      far: 100,
-      cameraPosition: [0, 6.2, 7.6],
-      cameraLookAt: [0, -0.2, 0],
+      near: 0.005,
+      far: 5,
+      cameraPosition: [0, 6.2 * S, 7.6 * S],
+      cameraLookAt: [0, -0.2 * S, 0],
       alpha: false,
       toneMapping: THREE.NoToneMapping,
       clearColor: 0x0f5132,
@@ -719,25 +733,32 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
     scene.add(ambientLight);
 
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    dirLight.position.set(-6, 14, 8);
+    dirLight.position.set(-6 * S, 14 * S, 8 * S);
     dirLight.castShadow = gpuProfile.enableDynamicShadows;
     if (gpuProfile.enableDynamicShadows) {
       dirLight.shadow.mapSize.width = gpuProfile.shadowMapRes;
       dirLight.shadow.mapSize.height = gpuProfile.shadowMapRes;
+      dirLight.shadow.camera.near = 0.05;
+      dirLight.shadow.camera.far = 1.5;
+      dirLight.shadow.camera.left = -0.32;
+      dirLight.shadow.camera.right = 0.32;
+      dirLight.shadow.camera.top = 0.32;
+      dirLight.shadow.camera.bottom = -0.32;
+      dirLight.shadow.bias = -0.0002;
     }
     scene.add(dirLight);
 
-    // Warm specular glint light for crystalline dice facets
-    const glintLight = new THREE.PointLight(0xfff5e6, 0.75, 35);
-    glintLight.position.set(0, 10, 4);
+    // Warm specular glint light for crystalline dice facets (intensity scaled by S² for physical decay=2)
+    const glintLight = new THREE.PointLight(0xfff5e6, 0.75 * S * S, 35 * S);
+    glintLight.position.set(0, 10 * S, 4 * S);
     scene.add(glintLight);
 
     const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.5);
-    rimLight.position.set(6, 6, -5);
+    rimLight.position.set(6 * S, 6 * S, -5 * S);
     scene.add(rimLight);
 
     // Real Casino Billiard Green Felt Mat Floor
-    const floorGeo = new THREE.PlaneGeometry(80, 80);
+    const floorGeo = new THREE.PlaneGeometry(80 * S, 80 * S);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x135c39, // Rich emerald casino craps felt green
       roughness: 0.85,  // Matte felt cloth
@@ -773,26 +794,27 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
         const elapsed = now - inst.rollStartTime;
         const progress = Math.min(1, Math.max(0, elapsed / ROLL_DURATION_MS));
 
-        // Parabolic Hop + Damped Table Bounces
+        // Parabolic Hop + Damped Table Bounces (scaled to meters)
         let yOffset = 0;
         if (progress < 0.45) {
           const p = progress / 0.45;
-          yOffset = Math.sin(p * Math.PI) * 3.2;
+          yOffset = Math.sin(p * Math.PI) * 3.2 * S;
         } else if (progress < 0.75) {
           const p = (progress - 0.45) / 0.3;
-          yOffset = Math.sin(p * Math.PI) * 1.1;
+          yOffset = Math.sin(p * Math.PI) * 1.1 * S;
         } else if (progress < 0.92) {
           const p = (progress - 0.75) / 0.17;
-          yOffset = Math.sin(p * Math.PI) * 0.35;
+          yOffset = Math.sin(p * Math.PI) * 0.35 * S;
         }
 
         inst.mesh.position.set(inst.targetPos.x, inst.targetPos.y + yOffset, inst.targetPos.z);
 
         if (inst.shadowMesh) {
-          const shadowScale = inst.dieScale * Math.max(0.45, 1 / (1 + yOffset * 0.24));
+          const normY = yOffset / S;
+          const shadowScale = inst.dieScale * Math.max(0.45, 1 / (1 + normY * 0.24));
           inst.shadowMesh.scale.set(shadowScale, 1, shadowScale);
           (inst.shadowMesh.material as THREE.MeshBasicMaterial).opacity =
-            CONTACT_SHADOW_BASE_OPACITY * Math.max(0.2, 1 / (1 + yOffset * 0.35));
+            CONTACT_SHADOW_BASE_OPACITY * Math.max(0.2, 1 / (1 + normY * 0.35));
         }
 
         // 3D Tumbling Rotation
@@ -854,6 +876,7 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
     const ctx3d = ctx3dRef.current;
     if (!scene || !ctx3d) return;
 
+    const S = DIE_METER_SCALE;
     const enableDynamicShadows = ctx3d.gpuProfile.enableDynamicShadows;
     const prevById = new Map<string, Die3DInstance>();
     for (let i = 0; i < instancesRef.current.length; i++) {
@@ -868,10 +891,10 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
     // Dynamic die scale: calibrated larger for high visibility on classroom projectors & iPad folios
     const dieScale = count === 1 ? 1.65 : count === 2 ? 1.5 : count <= 4 ? 1.38 : 1.25;
 
-    // Staggered Non-Occluding Grid Layout
+    // Staggered Non-Occluding Grid Layout (true meters)
     const isSingleRow = count <= 4;
     const cols = isSingleRow ? count : Math.ceil(count / 2);
-    const spacingX = count === 1 ? 0 : Math.min(3.4, 9.8 / Math.max(1, cols - 1));
+    const spacingX = count === 1 ? 0 : Math.min(3.4, 9.8 / Math.max(1, cols - 1)) * S;
 
     for (let idx = 0; idx < count; idx++) {
       const die = dice[idx];
@@ -885,7 +908,7 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
       // Stagger back row by half a step so back dice peek through front dice gaps!
       const staggerOffset = !isSingleRow && row === 0 ? spacingX * 0.45 : 0;
       const xOffset = (col - (cols - 1) / 2) * spacingX + staggerOffset;
-      const zOffset = isSingleRow ? 0 : row === 0 ? -1.65 : 1.45;
+      const zOffset = isSingleRow ? 0 : (row === 0 ? -1.65 : 1.45) * S;
 
       const existing = prevById.get(die.id);
       if (existing && existing.type === die.type) {
@@ -941,7 +964,7 @@ export const ThreeDiceStage: React.FC<ThreeDiceStageProps> = ({
       // Lightweight pre-baked contact shadow on Tier 1/2 (iPads & Dynabooks)
       let shadowMesh: THREE.Mesh | null = null;
       if (!enableDynamicShadows) {
-        shadowMesh = createContactShadowMesh(0.95, 0.95, CONTACT_SHADOW_BASE_OPACITY);
+        shadowMesh = createContactShadowMesh(0.95 * S, 0.95 * S, CONTACT_SHADOW_BASE_OPACITY);
         shadowMesh.position.set(xOffset, SHADOW_Y, zOffset);
         shadowMesh.scale.set(dieScale, 1, dieScale);
         scene.add(shadowMesh);

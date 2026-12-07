@@ -10,7 +10,7 @@ import {
   type BurgerSauceId,
   type BurgerSideId,
 } from '../orderRules';
-import type { StudioTextureLibrary } from './textures';
+import { CULINARY_METER_SCALE, type StudioTextureLibrary } from './textures';
 import {
   BURGER_BOTTOM_BUN_TOP_Y,
   type BurgerLayerSpec,
@@ -505,7 +505,10 @@ function createSauceTexture(sauceId: BurgerSauceId, baseHex: number): THREE.Canv
 }
 
 export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
+  const meterRoot = new THREE.Group();
   const root = new THREE.Group();
+  root.scale.setScalar(CULINARY_METER_SCALE);
+  meterRoot.add(root);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const ownedTextures: THREE.Texture[] = [];
@@ -1858,7 +1861,7 @@ export function buildBurgerRig(_textures: StudioTextureLibrary): BurgerRig {
   };
 
   return {
-    root,
+    root: meterRoot,
     burgerGroup,
     hitTarget,
     applyConfig,

@@ -40,6 +40,7 @@ const SKIPPED_BAKE_MATERIAL_KEYS = new Set([
   'roughness',
   'metalness',
   'envMapIntensity',
+  'bumpScale',
 ]);
 
 export interface BatchStaticOptions {
@@ -49,6 +50,10 @@ export interface BatchStaticOptions {
   bakeVertexColors?: boolean;
   /** Shelf-pack unique non-tiled CanvasTexture signs/totems/nameplates into per-batch texture atlases. Default false. */
   atlasUniqueTextMaps?: boolean;
+  /** Split buckets whose total triangle count meets or exceeds this threshold into 2x2 NW/NE/SW/SE quadrants for frustum culling. */
+  spatialQuadrantThresholdTris?: number;
+  /** Split very heavy buckets (>= threshold) into a 4x4 spatial grid for high-efficiency street-level frustum culling. */
+  spatialGrid4x4ThresholdTris?: number;
 }
 
 export interface BatchStats {
@@ -112,26 +117,72 @@ function canBakeVertexColor(mat: THREE.Material): mat is THREE.MeshStandardMater
   return true;
 }
 
-function materialSignature(mat: THREE.Material, bakeVertexColors: boolean): { sig: string; baked: boolean } {
+function canBakeEmissiveVertexColor(mat: THREE.Material): mat is THREE.MeshStandardMaterial {
+  const std = mat as THREE.MeshStandardMaterial;
+  if (!std.isMeshStandardMaterial) return false;
+  if (std.transparent) return false;
+  if (std.userData?.batchUnique || std.userData?.noVertexColorBake) return false;
+  if (std.map || std.emissiveMap) return false;
+  const emissiveActive =
+    (std.emissiveIntensity ?? 1) > 0 &&
+    std.emissive &&
+    (std.emissive.r > 0 || std.emissive.g > 0 || std.emissive.b > 0);
+  if (!emissiveActive) return false;
+  if (std.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return false;
+  return true;
+}
+
+function canBakeGlassVertexColor(mat: THREE.Material): mat is THREE.MeshStandardMaterial {
+  const std = mat as THREE.MeshStandardMaterial;
+  if (!std.isMeshStandardMaterial) return false;
+  if (!std.transparent || std.opacity < 0.6 || std.opacity > 0.92) return false;
+  if (std.userData?.batchUnique || std.userData?.noVertexColorBake) return false;
+  if (std.map || std.emissiveMap || std.alphaMap) return false;
+  if (std.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return false;
+  return true;
+}
+
+function materialSignature(
+  mat: THREE.Material,
+  bakeVertexColors: boolean
+): { sig: string; baked: boolean; emissiveBaked: boolean; emissiveGain: number; glassBaked: boolean } {
   // Animated / shared-by-reference materials opt out of value de-duplication
-  if (mat.userData?.batchUnique) return { sig: `unique:${mat.uuid}`, baked: false };
+  if (mat.userData?.batchUnique) {
+    return { sig: `unique:${mat.uuid}`, baked: false, emissiveBaked: false, emissiveGain: 0, glassBaked: false };
+  }
 
   if (bakeVertexColors && canBakeVertexColor(mat)) {
-    const qRough = quantizeStep(mat.roughness, 0.20);
-    const qMetal = quantizeStep(mat.metalness, 0.25);
-    const qEnv = quantizeStep(mat.envMapIntensity ?? 1, 0.25);
+    const qRough = quantizeStep(mat.roughness, mat.map ? 0.50 : 0.35);
+    const qMetal = quantizeStep(mat.metalness, 0.50);
+    const qBump = (mat.bumpScale ?? 0) > 0 ? 0.02 : 0;
     const parts: string[] = [
       'BakedStd',
       `r=${qRough.toFixed(2)}`,
       `m=${qMetal.toFixed(2)}`,
-      `e=${qEnv.toFixed(1)}`,
+      `b=${qBump.toFixed(2)}`,
     ];
     const keys = Object.keys(mat).sort();
     for (const key of keys) {
       if (SKIPPED_BAKE_MATERIAL_KEYS.has(key)) continue;
       parts.push(`${key}=${valueSignature((mat as unknown as Record<string, unknown>)[key])}`);
     }
-    return { sig: parts.join('|'), baked: true };
+    return { sig: parts.join('|'), baked: true, emissiveBaked: false, emissiveGain: 0, glassBaked: false };
+  }
+
+  if (bakeVertexColors && canBakeEmissiveVertexColor(mat)) {
+    const gain = (mat.emissiveIntensity ?? 1) <= 0.6 ? 0.45 : 1.15;
+    const qRough = quantizeStep(mat.roughness, 0.25);
+    const parts: string[] = [
+      'BakedEmissive',
+      `g=${gain.toFixed(2)}`,
+      `r=${qRough.toFixed(2)}`,
+      `s=${mat.side}`,
+    ];
+    return { sig: parts.join('|'), baked: true, emissiveBaked: true, emissiveGain: gain, glassBaked: false };
+  }
+
+  if (bakeVertexColors && canBakeGlassVertexColor(mat)) {
+    return { sig: `BakedGlass|s=${mat.side}`, baked: true, emissiveBaked: false, emissiveGain: 0, glassBaked: true };
   }
 
   const parts: string[] = [mat.type];
@@ -140,7 +191,7 @@ function materialSignature(mat: THREE.Material, bakeVertexColors: boolean): { si
     if (SKIPPED_MATERIAL_KEYS.has(key)) continue;
     parts.push(`${key}=${valueSignature((mat as unknown as Record<string, unknown>)[key])}`);
   }
-  return { sig: parts.join('|'), baked: false };
+  return { sig: parts.join('|'), baked: false, emissiveBaked: false, emissiveGain: 0, glassBaked: false };
 }
 
 function isUnderDynamicAncestor(
@@ -318,6 +369,9 @@ interface BatchBucket {
   castShadow: boolean;
   receiveShadow: boolean;
   geos: THREE.BufferGeometry[];
+  geoQuadrants: number[];
+  geoCells16: number[];
+  totalTris: number;
 }
 
 interface AtlasCandidate {
@@ -415,7 +469,7 @@ function classifyAtlasCandidate(
     if (std.emissiveMap === std.map && (std.emissiveIntensity ?? 0) > 0) {
       hasSelfEmissive = true;
       emissiveHex = std.emissive ? std.emissive.getHex() : 0xffffff;
-      emissiveIntensity = std.emissiveIntensity <= 0.38 ? 0.3 : 0.55;
+      emissiveIntensity = 0.42;
     } else if (
       (std.emissiveIntensity ?? 0) > 0 &&
       std.emissive &&
@@ -668,6 +722,9 @@ function packAndAtlasBuckets(
         castShadow: ignoreShadowFlags ? false : castShadow,
         receiveShadow,
         geos: mergedGeos,
+        geoQuadrants: mergedGeos.map(() => 0),
+        geoCells16: mergedGeos.map(() => 0),
+        totalTris: 0,
       });
       atlasPages++;
     });
@@ -684,6 +741,8 @@ export function batchStaticMeshes(
   const ignoreShadowFlags = options.ignoreShadowFlags ?? false;
   const bakeVertexColors = options.bakeVertexColors ?? true;
   const atlasUniqueTextMaps = options.atlasUniqueTextMaps ?? false;
+  const spatialThreshold = options.spatialQuadrantThresholdTris ?? 0;
+  const spatial4x4Threshold = options.spatialGrid4x4ThresholdTris ?? 0;
 
   const dynamicNames = new Set(keepDynamicNames);
   root.updateMatrixWorld(true);
@@ -704,17 +763,53 @@ export function batchStaticMeshes(
   const getOrCreateCanonical = (
     mat: THREE.Material
   ): { sig: string; canonical: THREE.Material; bakeColor: THREE.Color | null } => {
-    const { sig, baked } = materialSignature(mat, bakeVertexColors);
+    const { sig, baked, emissiveBaked, emissiveGain, glassBaked } = materialSignature(mat, bakeVertexColors);
     let canonical = canonicalMaterials.get(sig);
     if (!canonical) {
-      if (baked) {
+      if (glassBaked) {
+        const std = mat as THREE.MeshStandardMaterial;
+        const cloned = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.15,
+          metalness: 0.20,
+          transparent: true,
+          opacity: 0.78,
+          side: std.side,
+        });
+        canonical = cloned;
+        createdCanonicalMaterials.push(cloned);
+      } else if (emissiveBaked) {
+        const std = mat as THREE.MeshStandardMaterial;
+        const cloned = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: 0x000000,
+          emissiveIntensity: 0,
+          vertexColors: true,
+          roughness: quantizeStep(std.roughness, 0.25),
+          metalness: 0.05,
+          side: std.side,
+        });
+        cloned.customProgramCacheKey = () => `BakedEmissive_${emissiveGain.toFixed(2)}`;
+        cloned.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * ${emissiveGain.toFixed(2)};`
+          );
+        };
+        canonical = cloned;
+        createdCanonicalMaterials.push(cloned);
+      } else if (baked) {
         const std = mat as THREE.MeshStandardMaterial;
         const cloned = std.clone();
         cloned.color.setHex(0xffffff);
         cloned.vertexColors = true;
-        cloned.roughness = quantizeStep(std.roughness, 0.05);
-        cloned.metalness = quantizeStep(std.metalness, 0.05);
-        cloned.envMapIntensity = quantizeStep(std.envMapIntensity ?? 1, 0.1);
+        cloned.roughness = quantizeStep(std.roughness, std.map ? 0.50 : 0.35);
+        cloned.metalness = quantizeStep(std.metalness, 0.50);
+        cloned.envMapIntensity = 1.0;
+        if (cloned.bumpMap) {
+          cloned.bumpScale = (std.bumpScale ?? 0) > 0 ? 0.02 : 0;
+        }
         cloned.userData = { ...std.userData };
         delete cloned.userData.isSharedResource;
         canonical = cloned;
@@ -724,7 +819,11 @@ export function batchStaticMeshes(
       }
       canonicalMaterials.set(sig, canonical);
     }
-    const bakeColor = baked ? (mat as THREE.MeshStandardMaterial).color : null;
+    const bakeColor = emissiveBaked
+      ? (mat as THREE.MeshStandardMaterial).emissive
+      : baked
+      ? (mat as THREE.MeshStandardMaterial).color
+      : null;
     return { sig, canonical, bakeColor };
   };
 
@@ -735,8 +834,8 @@ export function batchStaticMeshes(
     canonical: THREE.Material,
     geo: THREE.BufferGeometry
   ) => {
-    const spatialKey =
-      mat.transparent && !mat.userData?.batchGlobal ? topLevelOf(mesh).uuid : 'town';
+    const isLowOpacityGlass = mat.transparent && mat.opacity < 0.6 && !mat.userData?.batchGlobal;
+    const spatialKey = isLowOpacityGlass ? topLevelOf(mesh).uuid : 'town';
     const bucketKey = ignoreShadowFlags
       ? `${sig}#${spatialKey}`
       : `${sig}#${mesh.castShadow ? 1 : 0}${mesh.receiveShadow ? 1 : 0}#${spatialKey}`;
@@ -747,12 +846,26 @@ export function batchStaticMeshes(
         castShadow: ignoreShadowFlags ? false : mesh.castShadow,
         receiveShadow: mesh.receiveShadow,
         geos: [],
+        geoQuadrants: [],
+        geoCells16: [],
+        totalTris: 0,
       };
       buckets.set(bucketKey, bucket);
     } else if (ignoreShadowFlags) {
       bucket.receiveShadow = bucket.receiveShadow || mesh.receiveShadow;
     }
+    const triCount = geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+    const cx = mesh.matrixWorld.elements[12];
+    const cz = mesh.matrixWorld.elements[14];
+    const quadrant = (cx >= 0 ? 1 : 0) + (cz >= 0 ? 2 : 0);
+    // 3x3 grid over [-72, +72] town bounds (each cell 48m x 48m)
+    const gx = Math.max(0, Math.min(2, Math.floor((cx + 72) / 48)));
+    const gz = Math.max(0, Math.min(2, Math.floor((cz + 72) / 48)));
+    const cell9 = gz * 3 + gx;
     bucket.geos.push(geo);
+    bucket.geoQuadrants.push(quadrant);
+    bucket.geoCells16.push(cell9);
+    bucket.totalTris += triCount;
   };
 
   root.traverse((obj) => {
@@ -872,12 +985,12 @@ export function batchStaticMeshes(
   const batchGroup = new THREE.Group();
   batchGroup.name = `${root.name}_StaticBatch`;
 
-  buckets.forEach((bucket) => {
-    survivingMats.add(bucket.material);
-    const merged = bucket.geos.length === 1 ? bucket.geos[0] : mergeGeometries(bucket.geos, false);
+  const mergeAndEmit = (geos: THREE.BufferGeometry[], bucket: BatchBucket) => {
+    if (geos.length === 0) return;
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
     if (!merged) {
       // Attribute layouts could not be merged — fall back to individual meshes
-      for (const g of bucket.geos) {
+      for (const g of geos) {
         const m = new THREE.Mesh(g, bucket.material);
         m.castShadow = bucket.castShadow;
         m.receiveShadow = bucket.receiveShadow;
@@ -885,7 +998,7 @@ export function batchStaticMeshes(
       }
       return;
     }
-    if (merged !== bucket.geos[0]) bucket.geos.forEach((g) => g.dispose());
+    if (merged !== geos[0]) geos.forEach((g) => g.dispose());
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
     const m = new THREE.Mesh(merged, bucket.material);
@@ -893,6 +1006,31 @@ export function batchStaticMeshes(
     m.receiveShadow = bucket.receiveShadow;
     m.matrixAutoUpdate = false;
     batchGroup.add(m);
+  };
+
+  buckets.forEach((bucket) => {
+    survivingMats.add(bucket.material);
+    if (spatial4x4Threshold > 0 && bucket.totalTris >= spatial4x4Threshold && bucket.geos.length > 1) {
+      const cells: THREE.BufferGeometry[][] = Array.from({ length: 9 }, () => []);
+      for (let i = 0; i < bucket.geos.length; i++) {
+        cells[bucket.geoCells16[i] ?? 0].push(bucket.geos[i]);
+      }
+      for (let c = 0; c < 9; c++) {
+        mergeAndEmit(cells[c], bucket);
+      }
+      return;
+    }
+    if (spatialThreshold > 0 && bucket.totalTris >= spatialThreshold && bucket.geos.length > 1) {
+      const quadGeos: THREE.BufferGeometry[][] = [[], [], [], []];
+      for (let i = 0; i < bucket.geos.length; i++) {
+        quadGeos[bucket.geoQuadrants[i] ?? 0].push(bucket.geos[i]);
+      }
+      for (let q = 0; q < 4; q++) {
+        mergeAndEmit(quadGeos[q], bucket);
+      }
+      return;
+    }
+    mergeAndEmit(bucket.geos, bucket);
   });
 
   // Dispose only consumed geometries & non-canonical materials that are neither surviving nor shared

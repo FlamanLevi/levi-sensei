@@ -1125,6 +1125,8 @@ export function generateRandomTown(
     ignoreShadowFlags: !options?.enableDynamicShadows,
     bakeVertexColors: true,
     atlasUniqueTextMaps: true,
+    spatialQuadrantThresholdTris: 0,
+    spatialGrid4x4ThresholdTris: 120000,
   };
   batchStaticMeshes(
     buildingsGroup,

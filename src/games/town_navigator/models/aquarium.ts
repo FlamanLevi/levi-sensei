@@ -7,6 +7,7 @@ import {
   getSidewalkPaverTexture,
 } from './wallTextures';
 import { batchStaticMeshes } from '../staticBatcher';
+import { buildCornerPilastersAndWainscot } from './heroFacadeKit';
 
 export interface AquariumOptions {
   includeRoad?: boolean;
@@ -549,6 +550,18 @@ export function buildAquariumMesh(options: AquariumOptions = {}): THREE.Group {
   const roofCrest = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.95, 0.16), clearGlassMat);
   roofCrest.position.set(0, 12.15, -0.5);
   buildingGroup.add(roofCrest);
+
+  const aquaPilasters = buildCornerPilastersAndWainscot({
+    width: 15.6,
+    depth: 11.0,
+    height: 7.2,
+    wainscotHeight: 0.95,
+    pilasterColor: 0x0284c7,
+    wainscotColor: 0x334155,
+    capColor: 0xe0f2fe,
+    frontOpenWidth: 12.0,
+  });
+  buildingGroup.add(aquaPilasters);
 
   // 3. GIANT TWO-STORY KUROSHIO OCEAN TANK ATRIUM (detail1: Unobstructed in front cavity!)
   const tankGroup = new THREE.Group();

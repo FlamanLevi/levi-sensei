@@ -6,6 +6,10 @@ import {
   addWrapAroundWindows,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 let cachedFireStationSignTex: THREE.CanvasTexture | null = null;
 
@@ -324,11 +328,36 @@ export function buildFireStationMesh(options: FireStationOptions = {}): THREE.Gr
 
     // Corner yellow/black safety bollards
     [-1.78, 1.78].forEach((bx) => {
-      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.72, 8), hazardYellowMat);
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.72, 6), hazardYellowMat);
       bollard.position.set(gx + bx, 0.36, bD / 2 + 0.45);
       stationGroup.add(bollard);
     });
   });
+
+  const firePilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.95,
+    pilasterColor: 0x991b1b,
+    wainscotColor: 0x334155,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: bW - 0.3,
+  });
+  stationGroup.add(firePilasters);
+
+  const fireSideBracket = buildProjectingBladeBracket({
+    armLength: 0.56,
+    signWidth: 0.44,
+    signHeight: 0.74,
+    bracketColor: 0x1e293b,
+    signColor: 0xffffff,
+    accentColor: 0xdc2626,
+    side: 'LEFT',
+  });
+  fireSideBracket.rotation.y = Math.PI / 2;
+  fireSideBracket.position.set(-bW / 2, 2.85, bD * 0.25);
+  stationGroup.add(fireSideBracket);
 
   // Second Floor Administration Glass Windows (Now translucent glassMat so they glow at night!)
   for (let w = 0; w < 5; w++) {

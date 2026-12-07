@@ -7,6 +7,10 @@ import {
   buildOutdoorAcUnit,
 } from './wallTextures';
 import { createAspectMatchedSignTexture, drawFittedText, SIGN_FONT_STACK } from './signCanvasHelper';
+import {
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface ConvenienceStorePalette {
   id: string;
@@ -732,13 +736,49 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
     storeGroup.add(mull);
   }
 
-  // Sliding automatic entrance door header, clear pane & welcome mat
-  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(paneWidth + 0.06, 0.14, 0.08), darkMetalMat);
-  doorHeader.position.set(paneWidth / 2, 2.18, sD / 2 + 0.05);
+  // Corner pilasters, street-level wainscot & side projecting blade sign
+  const storePilasters = buildCornerPilastersAndWainscot({
+    width: sW,
+    depth: sD,
+    height: sH,
+    wainscotHeight: 0.72,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x475569,
+    capColor: 0xcbd5e1,
+    frontOpenWidth: sW - 0.15,
+  });
+  storeGroup.add(storePilasters);
+
+  const sideBracket = buildProjectingBladeBracket({
+    armLength: 0.50,
+    signWidth: 0.38,
+    signHeight: 0.62,
+    bracketColor: 0x1e293b,
+    signColor: 0xffffff,
+    accentColor: pal.posterA,
+    side: 'RIGHT',
+  });
+  sideBracket.rotation.y = -Math.PI / 2;
+  sideBracket.position.set(sW / 2, 2.35, sD * 0.25);
+  storeGroup.add(sideBracket);
+
+  // Sliding automatic entrance door header, recessed jambs, clear pane & welcome mat
+  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(paneWidth + 0.06, 0.14, 0.22), darkMetalMat);
+  doorHeader.position.set(paneWidth / 2, 2.18, sD / 2 + 0.02);
+  [-paneWidth / 2, paneWidth / 2].forEach((jx) => {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.12, 0.22), darkMetalMat);
+    jamb.position.set(paneWidth / 2 + jx, 1.06, sD / 2 + 0.02);
+    storeGroup.add(jamb);
+  });
   const doorGlassPane = new THREE.Mesh(new THREE.BoxGeometry(paneWidth - 0.06, 2.05, 0.02), clearGlassMat);
   doorGlassPane.userData.skipWindowEnhance = true;
-  doorGlassPane.position.set(paneWidth / 2, 1.12, sD / 2 + 0.052);
-  storeGroup.add(doorHeader, doorGlassPane);
+  doorGlassPane.position.set(paneWidth / 2, 1.12, sD / 2 - 0.04);
+  const safetyStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(paneWidth - 0.08, 0.04, 0.03),
+    new THREE.MeshStandardMaterial({ color: pal.posterA, roughness: 0.3 })
+  );
+  safetyStripe.position.set(paneWidth / 2, 1.08, sD / 2 - 0.03);
+  storeGroup.add(doorHeader, doorGlassPane, safetyStripe);
 
   const welcomeMat = new THREE.Mesh(
     new THREE.BoxGeometry(paneWidth - 0.08, 0.016, 0.52),

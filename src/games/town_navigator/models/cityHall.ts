@@ -6,6 +6,10 @@ import {
   buildPerimeterRailing,
   addWrapAroundWindows,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+} from './heroFacadeKit';
 
 let cachedTowerClockTex: THREE.CanvasTexture | null = null;
 let cachedCityHallSignTex: THREE.CanvasTexture | null = null;
@@ -398,9 +402,29 @@ export function buildCityHallMesh(options: CityHallOptions = {}): THREE.Group {
   rampRail.position.set(3.08, 0.52, bD / 2 + 0.75);
   hallGroup.add(ramp, rampRail);
 
-  const doors = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.6, 0.05), glassMat);
-  doors.position.set(0, 1.6, bD / 2 + 0.04);
-  hallGroup.add(doors);
+  const hallWainscot = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.95,
+    pilasterColor: 0x475569,
+    wainscotColor: 0x64748b,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: 4.2,
+  });
+  hallGroup.add(hallWainscot);
+
+  const hallDoors = buildRecessedEntrance({
+    width: 2.2,
+    height: 2.5,
+    depth: 0.42,
+    frameColor: 0x1e293b,
+    doorColor: 0x334155,
+    thresholdColor: 0x94a3b8,
+    isSliding: true,
+  });
+  hallDoors.position.set(0, 0.36, bD / 2);
+  hallGroup.add(hallDoors);
 
   // Prominent Header Signboard: "CITY HALL / 市役所" mounted cleanly on Cornice (clear of pediment & 3F windows!)
   const signTexture = createCityHallSignTexture();

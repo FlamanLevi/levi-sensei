@@ -541,14 +541,14 @@ export function buildTrafficMirror(rotY: number): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Prop_TrafficMirror';
 
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.8, 8), mirrorPoleMat);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.8, 6), mirrorPoleMat);
   pole.position.y = 1.4;
   group.add(pole);
 
   // Yellow-black reflective pole sleeve
   [0.7, 0.9, 1.1].forEach((hy, i) => {
     const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.058, 0.058, 0.10, 8),
+      new THREE.CylinderGeometry(0.058, 0.058, 0.10, 6),
       i % 2 === 0 ? hazardYellowMat : vendingDarkTrimMat
     );
     band.position.y = hy;
@@ -562,11 +562,11 @@ export function buildTrafficMirror(rotY: number): THREE.Group {
   const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.14), mirrorPoleMat);
   bracket.position.set(0, 0, -0.02);
 
-  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 14), mirrorHoodMat);
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 10), mirrorHoodMat);
   hood.rotation.x = Math.PI / 2;
   hood.position.z = 0.04;
 
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), mirrorGlassMat);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.4), mirrorGlassMat);
   glass.rotation.x = Math.PI / 2;
   glass.scale.set(1, 0.35, 1);
   glass.position.z = 0.05;
@@ -589,23 +589,23 @@ export function buildSidewalkGuardrail(lengthMeters: number): THREE.Group {
   const postPositions = [-halfL + 0.12, 0, halfL - 0.12];
 
   postPositions.forEach((px, idx) => {
-    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.04, 8), vendingDarkTrimMat);
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.04, 6), vendingDarkTrimMat);
     flange.position.set(px, 0.02, 0);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.78, 8), guardrailWhiteMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.78, 6), guardrailWhiteMat);
     post.position.set(px, 0.39, 0);
     group.add(flange, post);
     if (idx !== 1) {
-      const refBand = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.08, 8), guardrailRedMat);
+      const refBand = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.08, 6), guardrailRedMat);
       refBand.position.set(px, 0.62, 0);
       group.add(refBand);
     }
   });
 
-  const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, lengthMeters, 8), guardrailWhiteMat);
+  const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, lengthMeters, 6), guardrailWhiteMat);
   topRail.rotation.z = Math.PI / 2;
   topRail.position.y = 0.74;
 
-  const midRail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, lengthMeters, 8), guardrailWhiteMat);
+  const midRail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, lengthMeters, 6), guardrailWhiteMat);
   midRail.rotation.z = Math.PI / 2;
   midRail.position.y = 0.42;
 

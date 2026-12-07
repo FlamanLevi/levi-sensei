@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { createAspectMatchedSignTexture, createStandardSignTexture, drawFittedText } from './signCanvasHelper';
 import { getConcretePanelTexture, getBrickTileTexture, getClearShowcaseGlassMaterial, addWrapAroundWindows } from './wallTextures';
+import {
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface StationPalette {
   id: string;
@@ -400,6 +404,30 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
     glassMat,
     frameMat: darkMetalMat,
   });
+  const stationPilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: concourseH,
+    wainscotHeight: 0.90,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x475569,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: bW - 0.3,
+  });
+  concourseGroup.add(stationPilasters);
+
+  const stationSideBracket = buildProjectingBladeBracket({
+    armLength: 0.62,
+    signWidth: 0.48,
+    signHeight: 0.78,
+    bracketColor: 0x1e293b,
+    signColor: 0xffffff,
+    accentColor: pal.lineColorHex,
+    side: 'LEFT',
+  });
+  stationSideBracket.rotation.y = Math.PI / 2;
+  stationSideBracket.position.set(-bW / 2, 2.85, 0);
+  concourseGroup.add(stationSideBracket);
   stationGroup.add(concourseGroup);
 
   // Sleek Roof Parapet & Line-Colored Trim Band
@@ -408,7 +436,7 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   roofTrim.castShadow = true;
   stationGroup.add(roofTrim);
 
-  // Front Entrance Drop-Off Canopy (z in [+1.9, +2.85], y = 3.55m)
+  // Front Entrance Drop-Off Canopy (z in [+1.9, +2.85], y = 3.55m) + Diagonal Steel Struts
   const entranceCanopy = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.16, 1.1), railBlueMat);
   entranceCanopy.position.set(0, 3.55, 2.38);
   entranceCanopy.castShadow = true;
@@ -417,7 +445,10 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   [-5.4, -2.7, 2.7, 5.4].forEach((px) => {
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.55, 8), chromeMat);
     pillar.position.set(px, 1.775, 2.78);
-    stationGroup.add(pillar);
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.85), chromeMat);
+    strut.position.set(px, 3.25, 2.38);
+    strut.rotation.x = 0.45;
+    stationGroup.add(pillar, strut);
   });
 
   // Under-Canopy Warm Strip Lights

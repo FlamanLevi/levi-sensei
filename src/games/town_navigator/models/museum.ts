@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { createStandardSignTexture } from './signCanvasHelper';
 import { getConcretePanelTexture, addWrapAroundWindows, getClearShowcaseGlassMaterial, buildPerimeterRailing } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+} from './heroFacadeKit';
 
 let cachedMuseumSignTex: THREE.CanvasTexture | null = null;
 
@@ -246,10 +250,34 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   museumGroup.add(pediment);
 
   // Golden Classical Medallion Relief in Center of Pediment Tympanum
-  const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 16), bronzeMat);
+  const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 12), bronzeMat);
   medallion.rotateX(Math.PI / 2);
   medallion.position.set(0, colH + 0.95, bD / 2 + porticoD + 0.15);
   museumGroup.add(medallion);
+
+  const museumWainscot = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.95,
+    pilasterColor: 0x475569,
+    wainscotColor: 0x64748b,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: 4.8,
+  });
+  museumGroup.add(museumWainscot);
+
+  const museumDoors = buildRecessedEntrance({
+    width: 2.4,
+    height: 2.6,
+    depth: 0.44,
+    frameColor: 0x78350f,
+    doorColor: 0x451a03,
+    thresholdColor: 0xcbd5e1,
+    glassMat: clearGlassMat,
+  });
+  museumDoors.position.set(0, 0, bD / 2);
+  museumGroup.add(museumDoors);
 
   // Limestone Corner Quoins along all 4 corners
   const quoinGeo = new THREE.BoxGeometry(0.36, 0.42, 0.36);

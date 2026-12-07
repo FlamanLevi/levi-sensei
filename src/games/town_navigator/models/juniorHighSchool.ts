@@ -4,7 +4,12 @@ import {
   getBrickTileTexture,
   buildPerimeterRailing,
   addWrapAroundWindows,
+  getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+} from './heroFacadeKit';
 import { createAspectMatchedSignTexture, createStandardSignTexture, drawFittedText, SIGN_FONT_STACK } from './signCanvasHelper';
 
 export interface JuniorHighSchoolOptions {
@@ -321,14 +326,29 @@ export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {})
     schoolGroup.add(post);
   });
 
-  const doorGeo = new THREE.BoxGeometry(canopyW - 0.6, 2.3, 0.05);
-  const doors = new THREE.Mesh(doorGeo, glassMat);
-  doors.position.set(0, 1.25, bD / 2 + 0.03);
-  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.3, 0.07), darkMetalMat);
-  doorMullion.position.set(0, 1.25, bD / 2 + 0.03);
-  const stoopStep = new THREE.Mesh(new THREE.BoxGeometry(canopyW - 0.2, 0.12, 0.55), concreteMat);
-  stoopStep.position.set(0, 0.06, bD / 2 + 0.28);
-  schoolGroup.add(doors, doorMullion, stoopStep);
+  const jhsPilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.90,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x475569,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: canopyW,
+  });
+  schoolGroup.add(jhsPilasters);
+
+  const jhsDoors = buildRecessedEntrance({
+    width: canopyW - 0.6,
+    height: 2.3,
+    depth: 0.42,
+    frameColor: 0x1e293b,
+    doorColor: 0x334155,
+    thresholdColor: 0x94a3b8,
+    isSliding: true,
+  });
+  jhsDoors.position.set(0, 0, bD / 2);
+  schoolGroup.add(jhsDoors);
 
   group.add(schoolGroup);
 

@@ -6,6 +6,13 @@ import {
   getClearShowcaseGlassMaterial,
   buildPerimeterRailing,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildSculptedAwning,
+  buildCornerPilastersAndWainscot,
+  buildDisplayWindowBay,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface FlowerShopPalette {
   id: string;
@@ -381,39 +388,42 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
     frameMat: woodTrimMat,
   });
 
-  // 3. STOREFRONT STRIPED PINK & WHITE FABRIC AWNING + Wrought-Iron Brackets
-  const awningW = 3.5;
-  const awningD = 1.1;
-  const awningGroup = new THREE.Group();
-  awningGroup.position.set(-0.35, 2.26, bD / 2 + 0.05);
-
-  const awningMesh = new THREE.Mesh(new THREE.BoxGeometry(awningW, 0.08, awningD), awningPinkMat);
-  awningMesh.rotation.x = 0.25;
-  awningMesh.position.set(0, 0, awningD / 2);
-  awningMesh.castShadow = true;
-  awningGroup.add(awningMesh);
-
-  const numStripes = 7;
-  const stripeW = awningW / (numStripes * 2);
-  for (let s = 0; s < numStripes; s++) {
-    const sMesh = new THREE.Mesh(new THREE.BoxGeometry(stripeW, 0.085, awningD + 0.02), awningWhiteMat);
-    sMesh.rotation.x = 0.25;
-    sMesh.position.set(-awningW / 2 + stripeW + s * (stripeW * 2), 0.005, awningD / 2);
-    awningGroup.add(sMesh);
-  }
-
-  const valance = new THREE.Mesh(new THREE.BoxGeometry(awningW, 0.14, 0.04), awningPinkMat);
-  valance.position.set(0, -awningD * Math.sin(0.25) / 2 - 0.02, awningD * Math.cos(0.25) + 0.02);
-  awningGroup.add(valance);
-
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
-  [-awningW / 2 + 0.15, awningW / 2 - 0.15].forEach((bx) => {
-    const bracketArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.72), ironMat);
-    bracketArm.position.set(bx, -0.22, 0.34);
-    bracketArm.rotation.x = -0.35;
-    awningGroup.add(bracketArm);
+  // 3. SCALLOPED FLORIST AWNING + CORNER PILASTERS + SIDE BLADE BRACKET
+  const facadePilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.88,
+    pilasterColor: pal.woodHex,
+    wainscotColor: pal.woodHex,
+    capColor: 0xfef3c7,
+    frontOpenWidth: 3.6,
   });
+  bGroup.add(facadePilasters);
 
+  const sideBracket = buildProjectingBladeBracket({
+    armLength: 0.52,
+    signWidth: 0.40,
+    signHeight: 0.66,
+    bracketColor: 0x1e293b,
+    signColor: 0xfef3c7,
+    accentColor: pal.awningPrimaryHex,
+    side: 'LEFT',
+  });
+  sideBracket.rotation.y = Math.PI / 2;
+  sideBracket.position.set(-bW / 2, 2.75, bD * 0.25);
+  bGroup.add(sideBracket);
+
+  const awningGroup = buildSculptedAwning({
+    width: 3.4,
+    depth: 1.02,
+    height: 0.44,
+    color: pal.awningPrimaryHex,
+    stripeColor: pal.awningStripeHex,
+    bracketColor: 0x1e293b,
+    scalloped: true,
+  });
+  awningGroup.position.set(-0.35, 2.22, bD / 2 + 0.02);
   bGroup.add(awningGroup);
 
   // Official Flower Shop Signboard mounted cleanly on 1F–2F cornice band above awning
@@ -433,6 +443,7 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
   bGroup.add(signBoard);
 
   // Hanging Wrought-Iron Floral Blade Sign on Right Wall
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
   const bladeBracket = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.03, 0.03), ironMat);
   bladeBracket.position.set(bW / 2 + 0.22, 3.15, bD / 2 - 0.15);
   const bladeBoard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.55, 0.38), [
@@ -441,7 +452,7 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
   bladeBoard.position.set(bW / 2 + 0.26, 2.84, bD / 2 - 0.15);
   bGroup.add(bladeBracket, bladeBoard);
 
-  // 4. LARGE SHOWCASE DISPLAY WINDOW, ILLUMINATED INTERIOR & FLORAL DOOR ARCH
+  // 4. LARGE SHOWCASE DISPLAY WINDOW, 3D FLORAL BAY & RECESSED DOORWAY
   const floralInteriorTex = createFloralInteriorTexture();
   const floralInteriorMat = new THREE.MeshStandardMaterial({
     map: floralInteriorTex,
@@ -453,38 +464,33 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
 
   const winW = 2.2;
   const winH = 1.95;
-  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.12, winH + 0.12, 0.04), woodTrimMat);
-  winFrame.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.02);
-  bGroup.add(winFrame);
-
   const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 1.82), floralInteriorMat);
   interiorPlane.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.043);
   bGroup.add(interiorPlane);
 
-  const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.015), clearGlassMat);
-  winGlass.userData.skipWindowEnhance = true;
-  winGlass.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.054);
-  bGroup.add(winGlass);
+  const flowerBay = buildDisplayWindowBay({
+    width: winW,
+    height: winH,
+    depth: 0.24,
+    frameColor: pal.woodHex,
+    sillColor: 0xe2e8f0,
+    accentColor: pal.awningPrimaryHex,
+    theme: 'FLOWERS',
+  });
+  flowerBay.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.04);
+  bGroup.add(flowerBay);
 
-  // Entrance Door + Stone Stoop + Complete Rose-Draped Wooden Trellis Archway
-  const doorStoop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.07, 0.46), foundationMat);
-  doorStoop.position.set(1.25, 0.035, bD / 2 + 0.23);
-  bGroup.add(doorStoop);
-
-  const doorW = 1.05;
-  const doorH = 2.15;
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.08, doorH + 0.06, 0.04), woodTrimMat);
-  doorFrame.position.set(1.25, doorH / 2 + 0.03, bD / 2 + 0.02);
-  bGroup.add(doorFrame);
-
-  const doorKickplate = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.12, 0.45, 0.025), woodTrimMat);
-  doorKickplate.position.set(1.25, 0.28, bD / 2 + 0.045);
-  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.12, 1.4, 0.02), clearGlassMat);
-  doorGlass.userData.skipWindowEnhance = true;
-  doorGlass.position.set(1.25, 1.35, bD / 2 + 0.048);
-  const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.05), ironMat);
-  doorHandle.position.set(0.86, 1.05, bD / 2 + 0.068);
-  bGroup.add(doorKickplate, doorGlass, doorHandle);
+  const recessedDoor = buildRecessedEntrance({
+    width: 1.05,
+    height: 2.15,
+    depth: 0.34,
+    frameColor: pal.woodHex,
+    doorColor: pal.woodHex,
+    thresholdColor: 0xcbd5e1,
+    glassMat: clearGlassMat,
+  });
+  recessedDoor.position.set(1.25, 0, bD / 2);
+  bGroup.add(recessedDoor);
 
   // Floral Garland Wooden Trellis Arch around Entrance Door (sides + top beam)
   [-0.58, 0.58].forEach((ax) => {

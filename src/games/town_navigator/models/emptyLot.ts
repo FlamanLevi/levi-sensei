@@ -402,13 +402,13 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
     const amberMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.7 });
 
     // Autumn Momiji Maple Tree at Left-Rear
-    const mTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.24, 2.3, 8), trunkMat);
+    const mTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.24, 2.3, 6), trunkMat);
     mTrunk.position.set(-1.4, 1.3, -1.3);
     mTrunk.castShadow = true;
-    const mCanopy1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 1), crimsonMat);
+    const mCanopy1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), crimsonMat);
     mCanopy1.position.set(-1.4, 2.9, -1.3);
     mCanopy1.castShadow = true;
-    const mCanopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), amberMat);
+    const mCanopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), amberMat);
     mCanopy2.position.set(-0.6, 2.5, -0.8);
     mCanopy2.castShadow = true;
     group.add(mTrunk, mCanopy1, mCanopy2);
@@ -423,7 +423,7 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
 
     [-0.8, 0.8].forEach((px) => {
       [-0.32, 0.32].forEach((pz) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.35, 8), woodMat);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.35, 6), woodMat);
         post.position.set(px, 0.95, pz);
         hokoraGroup.add(post);
       });
@@ -437,15 +437,15 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
 
     // 3 Smiling Stone Jizō Statues with Red Bibs & Red Caps
     [-0.5, 0, 0.5].forEach((jx) => {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.46, 8), stoneMat);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.46, 6), stoneMat);
       body.position.set(jx, 0.52, 0);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), stoneMat);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), stoneMat);
       head.position.set(jx, 0.84, 0);
-      const bib = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.20, 8), vermilionMat);
+      const bib = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.20, 6), vermilionMat);
       bib.rotation.x = Math.PI;
       bib.position.set(jx, 0.68, 0.06);
       const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.SphereGeometry(0.125, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2),
         vermilionMat
       );
       cap.position.set(jx, 0.87, 0);
@@ -551,7 +551,7 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
     // Row of 5 Half-Buried Rainbow Painted Tires (*Taiya Yūgu*)
     const tireColors = [0xef4444, 0xfacc15, 0x3b82f6, 0x22c55e, 0xec4899];
     const tireMats = tireColors.map((col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 }));
-    const tireGeo = new THREE.TorusGeometry(0.32, 0.11, 10, 18, Math.PI);
+    const tireGeo = new THREE.TorusGeometry(0.32, 0.11, 6, 12, Math.PI);
     tireColors.forEach((_col, idx) => {
       const tire = new THREE.Mesh(tireGeo, tireMats[idx]);
       tire.position.set(0.4 + (idx % 3) * 0.75, 0.15, -1.6 + Math.floor(idx / 3) * 1.1);
@@ -981,11 +981,11 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
 
     // Strings of Glowing Chōchin Lanterns hanging from ropes
     for (let i = -1.6; i <= 1.6; i += 0.8) {
-      const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), i % 1.6 === 0 ? chochinRedMat : lanternGlowMat);
+      const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), i % 1.6 === 0 ? chochinRedMat : lanternGlowMat);
       l1.scale.set(1.0, 1.35, 1.0);
       l1.position.set(i, 2.85, 0.8);
 
-      const l2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), i % 1.6 === 0 ? lanternGlowMat : chochinRedMat);
+      const l2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), i % 1.6 === 0 ? lanternGlowMat : chochinRedMat);
       l2.scale.set(1.0, 1.35, 1.0);
       l2.position.set(i, 2.85, -2.0);
       group.add(l1, l2);
@@ -999,25 +999,25 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
     const treeGroup = new THREE.Group();
     treeGroup.position.set(1.5, 0.15, -1.4);
 
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 2.4, 8);
+    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 2.4, 6);
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.position.y = 1.2;
     trunk.castShadow = true;
     treeGroup.add(trunk);
 
-    const b1Geo = new THREE.CylinderGeometry(0.08, 0.12, 1.2, 6);
+    const b1Geo = new THREE.CylinderGeometry(0.08, 0.12, 1.2, 5);
     const b1 = new THREE.Mesh(b1Geo, trunkMat);
     b1.position.set(-0.3, 2.0, 0.2);
     b1.rotation.z = 0.5;
     treeGroup.add(b1);
 
-    const canopy1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 1), blossomMat);
+    const canopy1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), blossomMat);
     canopy1.position.set(0, 2.9, 0);
     canopy1.castShadow = true;
-    const canopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 1), blossomMat);
+    const canopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 0), blossomMat);
     canopy2.position.set(-0.7, 2.5, 0.4);
     canopy2.castShadow = true;
-    const canopy3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 1), blossomMat);
+    const canopy3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), blossomMat);
     canopy3.position.set(0.6, 2.6, -0.4);
     canopy3.castShadow = true;
     treeGroup.add(canopy1, canopy2, canopy3);

@@ -6,6 +6,13 @@ import {
   getClearShowcaseGlassMaterial,
   buildPerimeterRailing,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildSculptedAwning,
+  buildCornerPilastersAndWainscot,
+  buildDisplayWindowBay,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface BookstorePalette {
   id: string;
@@ -445,41 +452,42 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
     bGroup.add(strut);
   });
 
-  // 3. STOREFRONT STRIPED FABRIC AWNING + Wrought-Iron Brackets
-  const awningW = 3.4;
-  const awningD = 1.1;
-  const awningGroup = new THREE.Group();
-  awningGroup.position.set(-0.35, 2.26, bD / 2 + 0.05);
-
-  const awningGeo = new THREE.BoxGeometry(awningW, 0.08, awningD);
-  const awningMesh = new THREE.Mesh(awningGeo, awningMat);
-  awningMesh.rotation.x = 0.25;
-  awningMesh.position.set(0, 0, awningD / 2);
-  awningMesh.castShadow = true;
-  awningGroup.add(awningMesh);
-
-  const numStripes = 7;
-  const stripeW = awningW / (numStripes * 2);
-  for (let s = 0; s < numStripes; s++) {
-    const sGeo = new THREE.BoxGeometry(stripeW, 0.085, awningD + 0.02);
-    const sMesh = new THREE.Mesh(sGeo, awningStripeMat);
-    sMesh.rotation.x = 0.25;
-    sMesh.position.set(-awningW / 2 + stripeW + s * (stripeW * 2), 0.005, awningD / 2);
-    awningGroup.add(sMesh);
-  }
-
-  const valanceGeo = new THREE.BoxGeometry(awningW, 0.14, 0.04);
-  const valance = new THREE.Mesh(valanceGeo, awningMat);
-  valance.position.set(0, -awningD * Math.sin(0.25) / 2 - 0.02, awningD * Math.cos(0.25) + 0.02);
-  awningGroup.add(valance);
-
-  [-awningW / 2 + 0.15, awningW / 2 - 0.15].forEach((bx) => {
-    const bracketArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.72), darkMetalMat);
-    bracketArm.position.set(bx, -0.22, 0.34);
-    bracketArm.rotation.x = -0.35;
-    awningGroup.add(bracketArm);
+  // 3. STOREFRONT STRIPED SCALLOPED AWNING + CORNER PILASTERS + SIDE BLADE BRACKET
+  const facadePilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.90,
+    pilasterColor: pal.woodHex,
+    wainscotColor: pal.woodHex,
+    capColor: 0xfef3c7,
+    frontOpenWidth: 3.6,
   });
+  bGroup.add(facadePilasters);
 
+  const sideBracket = buildProjectingBladeBracket({
+    armLength: 0.54,
+    signWidth: 0.42,
+    signHeight: 0.68,
+    bracketColor: 0x1e293b,
+    signColor: 0xfef3c7,
+    accentColor: pal.awningHex,
+    side: 'LEFT',
+  });
+  sideBracket.rotation.y = Math.PI / 2;
+  sideBracket.position.set(-bW / 2, 2.75, bD * 0.25);
+  bGroup.add(sideBracket);
+
+  const awningGroup = buildSculptedAwning({
+    width: 3.5,
+    depth: 1.05,
+    height: 0.44,
+    color: pal.awningHex,
+    stripeColor: pal.awningStripeHex,
+    bracketColor: 0x1e293b,
+    scalloped: true,
+  });
+  awningGroup.position.set(-0.35, 2.18, bD / 2 + 0.02);
   bGroup.add(awningGroup);
 
   // Official Bookstore Signboard mounted cleanly on 1F–2F cornice band above awning (clear of 2F windows)
@@ -506,12 +514,12 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
     armOut.position.set(lx, 3.06, bD / 2 + 0.11);
     const armDrop = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 6), brassMat);
     armDrop.position.set(lx, 3.02, bD / 2 + 0.21);
-    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.10, 10), brassMat);
+    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.10, 8), brassMat);
     lampShade.position.set(lx, 2.96, bD / 2 + 0.21);
     bGroup.add(armOut, armDrop, lampShade);
   });
 
-  // 4. DISPLAY WINDOW WITH ILLUMINATED BOOKSHELVES, WAINSCOT KICKPLATE & ENTRANCE DOOR
+  // 4. DISPLAY WINDOW WITH ILLUMINATED BOOKSHELVES, 3D BAY & RECESSED ENTRANCE DOOR
   const shelfTexture = createBookshelfTexture();
   const shelfMat = new THREE.MeshStandardMaterial({
     map: shelfTexture,
@@ -528,37 +536,34 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   const winW = 2.2;
   const winH = 1.78;
   const winCenterY = 0.32 + winH / 2;
-  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.12, winH + 0.10, 0.04), woodTrimMat);
-  winFrame.position.set(-0.95, winCenterY, bD / 2 + 0.02);
-  bGroup.add(winFrame);
-
   const shelfPlaneGeo = new THREE.PlaneGeometry(2.08, 1.66);
   const shelfPlane = new THREE.Mesh(shelfPlaneGeo, shelfMat);
   shelfPlane.position.set(-0.95, winCenterY, bD / 2 + 0.043);
   bGroup.add(shelfPlane);
 
-  const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.015), clearGlassMat);
-  winGlass.userData.skipWindowEnhance = true;
-  winGlass.position.set(-0.95, winCenterY, bD / 2 + 0.054);
-  bGroup.add(winGlass);
+  const bookBay = buildDisplayWindowBay({
+    width: winW,
+    height: winH,
+    depth: 0.24,
+    frameColor: pal.woodHex,
+    sillColor: 0xe2e8f0,
+    accentColor: pal.awningHex,
+    theme: 'BOOKS',
+  });
+  bookBay.position.set(-0.95, winCenterY, bD / 2 + 0.04);
+  bGroup.add(bookBay);
 
-  // Stone Entrance Stoop + Entrance Door (Wood & Clear Glass) + Brass Handle
-  const doorStoop = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.07, 0.46), foundationMat);
-  doorStoop.position.set(1.25, 0.035, bD / 2 + 0.23);
-  bGroup.add(doorStoop);
-
-  const doorW = 1.05;
-  const doorH = 2.15;
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.08, doorH + 0.06, 0.05), woodTrimMat);
-  doorFrame.position.set(1.25, doorH / 2 + 0.03, bD / 2 + 0.025);
-  bGroup.add(doorFrame);
-
-  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.14, 1.3, 0.02), clearGlassMat);
-  doorGlass.userData.skipWindowEnhance = true;
-  doorGlass.position.set(1.25, 1.3, bD / 2 + 0.052);
-  const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.06), brassMat);
-  doorHandle.position.set(0.85, 1.05, bD / 2 + 0.07);
-  bGroup.add(doorGlass, doorHandle);
+  const recessedDoor = buildRecessedEntrance({
+    width: 1.05,
+    height: 2.15,
+    depth: 0.34,
+    frameColor: pal.woodHex,
+    doorColor: pal.woodHex,
+    thresholdColor: 0xcbd5e1,
+    glassMat: clearGlassMat,
+  });
+  recessedDoor.position.set(1.25, 0, bD / 2);
+  bGroup.add(recessedDoor);
 
   // Second Floor Windows
   for (let i = -1; i <= 1; i++) {

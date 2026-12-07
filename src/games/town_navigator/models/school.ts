@@ -4,6 +4,10 @@ import {
   buildPerimeterRailing,
   addWrapAroundWindows,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+} from './heroFacadeKit';
 import { createStandardSignTexture } from './signCanvasHelper';
 
 let cachedSchoolClockTex: THREE.CanvasTexture | null = null;
@@ -364,16 +368,29 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
     schoolBuilding.add(pillar);
   });
 
-  const entranceStoop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.10, 0.9), foundationMat);
-  entranceStoop.position.set(0, 0.05, bD / 2 + towerD - 0.10);
-  schoolBuilding.add(entranceStoop);
+  const schoolPilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.90,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x78350f,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: canopyW,
+  });
+  schoolBuilding.add(schoolPilasters);
 
-  const doorGeo = new THREE.BoxGeometry(1.8, 2.2, 0.05);
-  const door = new THREE.Mesh(doorGeo, glassMat);
-  door.position.set(0, 1.15, bD / 2 + towerD - 0.16);
-  const doorBorder = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.26, 0.04), darkMetalMat);
-  doorBorder.position.set(0, 1.15, bD / 2 + towerD - 0.18);
-  schoolBuilding.add(doorBorder, door);
+  const schoolDoors = buildRecessedEntrance({
+    width: 1.9,
+    height: 2.25,
+    depth: 0.40,
+    frameColor: 0x1e293b,
+    doorColor: 0x334155,
+    thresholdColor: 0x94a3b8,
+    isSliding: true,
+  });
+  schoolDoors.position.set(0, 0, bD / 2 + towerD - 0.18);
+  schoolBuilding.add(schoolDoors);
 
   group.add(schoolBuilding);
 

@@ -6,6 +6,10 @@ import {
   addWrapAroundWindows,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+} from './heroFacadeKit';
 
 let cachedHospitalSignTex: THREE.CanvasTexture | null = null;
 let cachedEmergencyBannerTex: THREE.CanvasTexture | null = null;
@@ -382,11 +386,30 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
     hospitalGroup.add(pillar);
   });
 
-  const doors = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.3, 0.05), clearGlassMat);
-  doors.position.set(-2.4, 1.15, bD / 2 + 0.04);
-  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.3, 0.08), darkMetalMat);
-  doorMullion.position.set(-2.4, 1.15, bD / 2 + 0.04);
-  hospitalGroup.add(doors, doorMullion);
+  const hospWainscot = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.90,
+    pilasterColor: 0x0f766e,
+    wainscotColor: 0x334155,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: 6.2,
+  });
+  hospitalGroup.add(hospWainscot);
+
+  const outpatientDoors = buildRecessedEntrance({
+    width: 2.4,
+    height: 2.3,
+    depth: 0.42,
+    frameColor: 0x1e293b,
+    doorColor: 0x0f766e,
+    thresholdColor: 0x94a3b8,
+    glassMat: clearGlassMat,
+    isSliding: true,
+  });
+  outpatientDoors.position.set(-2.4, 0, bD / 2);
+  hospitalGroup.add(outpatientDoors);
 
   // Wheelchair Accessibility Ramp + Handrail beside Outpatient Entrance
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 1.7), foundationMat);
@@ -401,13 +424,22 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
   erCanopy.castShadow = true;
   hospitalGroup.add(erCanopy);
   [-1.65, 1.65].forEach((px) => {
-    const erCol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.2, 10), steelMat);
+    const erCol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), steelMat);
     erCol.position.set(2.8 + px, 1.6, bD / 2 + 2.0);
     hospitalGroup.add(erCol);
   });
-  const erDoors = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.3, 0.05), clearGlassMat);
-  erDoors.position.set(2.8, 1.15, bD / 2 + 0.04);
-  hospitalGroup.add(erDoors);
+  const erRecessedDoors = buildRecessedEntrance({
+    width: 2.4,
+    height: 2.3,
+    depth: 0.42,
+    frameColor: 0x991b1b,
+    doorColor: 0x7f1d1d,
+    thresholdColor: 0x94a3b8,
+    glassMat: clearGlassMat,
+    isSliding: true,
+  });
+  erRecessedDoors.position.set(2.8, 0, bD / 2);
+  hospitalGroup.add(erRecessedDoors);
 
   const erBannerMat = new THREE.MeshStandardMaterial({
     map: createEmergencyBannerTexture(),

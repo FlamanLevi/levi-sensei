@@ -106,7 +106,7 @@ function buildBikeShelter(metalMat: THREE.Material, frameMat: THREE.Material): T
   bikeShelterGroup.add(post1, post2, bRoof);
 
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
-  const wheelGeo = new THREE.TorusGeometry(0.19, 0.02, 8, 14);
+  const wheelGeo = new THREE.TorusGeometry(0.19, 0.02, 5, 10);
   wheelGeo.rotateY(Math.PI / 2);
 
   [-0.45, 0.0, 0.45].forEach((bx) => {

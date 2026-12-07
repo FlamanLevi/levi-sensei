@@ -488,7 +488,9 @@ export function buildAmusementParkMesh(options: AmusementParkOptions = {}): THRE
     const star = new THREE.Mesh(starGeo, neonGoldGlowMat);
     star.position.set(tx, 7.05, 0);
 
-    gateGroup.add(turret, collar, turretWin, cone, star);
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.35, 10), wheelRimMat);
+    plinth.position.set(tx, 0.175, 0);
+    gateGroup.add(turret, plinth, collar, turretWin, cone, star);
   });
 
   const portalArchGeo = new THREE.BoxGeometry(6.8, 1.45, 0.46);

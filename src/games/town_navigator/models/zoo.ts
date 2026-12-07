@@ -994,7 +994,14 @@ export function buildZooMesh(options: ZooOptions = {}): THREE.Group {
   boothWindow.position.set(-5.3, 1.42, 0.71);
   const counterLedge = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.08, 0.28), curbMat);
   counterLedge.position.set(-5.3, 0.98, 0.82);
-  gateGroup.add(booth, boothRoof, boothWindow, counterLedge);
+  const boothPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.22, 1.52), curbMat);
+  boothPlinth.position.set(-5.3, 0.11, 0);
+  [-3.8, 3.8].forEach((px) => {
+    const logPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.68), curbMat);
+    logPlinth.position.set(px, 0.17, 0);
+    gateGroup.add(logPlinth);
+  });
+  gateGroup.add(booth, boothPlinth, boothRoof, boothWindow, counterLedge);
 
   // Zoo Trail Map Kiosk & Directional Safari Signpost on East side of gate
   const mapPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6), woodFenceMat);

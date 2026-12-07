@@ -6,6 +6,12 @@ import {
   addWrapAroundWindows,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+  buildDisplayWindowBay,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 let cachedPostSignTex: THREE.CanvasTexture | null = null;
 let cachedMailboxTex: THREE.CanvasTexture | null = null;
@@ -410,12 +416,31 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
     buildingGroup.add(arm);
   });
 
-  // 4. ENTRANCE AUTOMATIC DOORS & SERVICE WINDOWS
-  const doorStoopGeo = new THREE.BoxGeometry(2.2, 0.08, 0.6);
-  const doorStoop = new THREE.Mesh(doorStoopGeo, foundationMat);
-  doorStoop.position.set(-0.6, 0.04, bD / 2 + 0.3);
-  doorStoop.receiveShadow = true;
-  buildingGroup.add(doorStoop);
+  // 4. CORNER PILASTERS, RECESSED AUTOMATIC DOORS & SERVICE DISPLAY BAY
+  const facadePilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.85,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x991b1b,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: 3.6,
+  });
+  buildingGroup.add(facadePilasters);
+
+  const sideBracket = buildProjectingBladeBracket({
+    armLength: 0.52,
+    signWidth: 0.40,
+    signHeight: 0.66,
+    bracketColor: 0x1e293b,
+    signColor: 0xffffff,
+    accentColor: 0xdc2626,
+    side: 'LEFT',
+  });
+  sideBracket.rotation.y = Math.PI / 2;
+  sideBracket.position.set(-bW / 2, 2.55, bD * 0.25);
+  buildingGroup.add(sideBracket);
 
   const doorW = 1.8;
   const doorH = 2.15;
@@ -424,54 +449,48 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
   lobbyBack.position.set(0.25, 1.15, bD / 2 + 0.01);
   buildingGroup.add(lobbyBack);
 
-  const doorFrameGeo = new THREE.BoxGeometry(doorW + 0.12, doorH + 0.06, 0.04);
-  const doorFrame = new THREE.Mesh(doorFrameGeo, darkTrimMat);
-  doorFrame.position.set(-0.6, doorH / 2 + 0.03, bD / 2 + 0.02);
-  buildingGroup.add(doorFrame);
-
-  const doorGlassGeo = new THREE.BoxGeometry(doorW, doorH, 0.02);
-  const doorGlass = new THREE.Mesh(doorGlassGeo, clearGlassMat);
-  doorGlass.userData.skipWindowEnhance = true;
-  doorGlass.position.set(-0.6, doorH / 2 + 0.03, bD / 2 + 0.045);
-  buildingGroup.add(doorGlass);
-
-  // Door center mullion, stainless handles & overhead sensor bar
-  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorH, 0.04), darkTrimMat);
-  doorMullion.position.set(-0.6, doorH / 2 + 0.03, bD / 2 + 0.055);
-  const doorSensor = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.06), darkTrimMat);
-  doorSensor.position.set(-0.6, doorH + 0.08, bD / 2 + 0.06);
-  buildingGroup.add(doorMullion, doorSensor);
-  [-0.72, -0.48].forEach((hx) => {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.45, 6), metalMat);
-    handle.position.set(hx, 1.05, bD / 2 + 0.075);
-    buildingGroup.add(handle);
+  const recessedDoor = buildRecessedEntrance({
+    width: doorW,
+    height: doorH,
+    depth: 0.36,
+    frameColor: 0x1e293b,
+    doorColor: 0x334155,
+    thresholdColor: 0x94a3b8,
+    glassMat: clearGlassMat,
+    isSliding: true,
   });
+  recessedDoor.position.set(-0.6, 0, bD / 2);
+  buildingGroup.add(recessedDoor);
 
-  const doorBadgeGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.03, 24);
+  const doorBadgeGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.03, 12);
   doorBadgeGeo.rotateX(Math.PI / 2);
   const doorBadge = new THREE.Mesh(doorBadgeGeo, postRedMat);
-  doorBadge.position.set(-0.6, 1.32, bD / 2 + 0.065);
+  doorBadge.position.set(-0.6, 1.32, bD / 2 - 0.16);
   const badgeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
   const badgeTopBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.015), badgeWhiteMat);
-  badgeTopBar.position.set(-0.6, 1.38, bD / 2 + 0.082);
+  badgeTopBar.position.set(-0.6, 1.38, bD / 2 - 0.14);
   const badgeMidBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.015), badgeWhiteMat);
-  badgeMidBar.position.set(-0.6, 1.33, bD / 2 + 0.082);
+  badgeMidBar.position.set(-0.6, 1.33, bD / 2 - 0.14);
   const badgeStem = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.09, 0.015), badgeWhiteMat);
-  badgeStem.position.set(-0.6, 1.29, bD / 2 + 0.082);
+  badgeStem.position.set(-0.6, 1.29, bD / 2 - 0.14);
   buildingGroup.add(doorBadge, badgeTopBar, badgeMidBar, badgeStem);
 
-  // First Floor Service Counter & ATM Corner Window (Right side)
+  // First Floor Service Counter & ATM Corner Display Bay (Right side)
   const winW = 1.4;
   const winH = 1.2;
   const winY = 1.45;
   const winX = 1.2;
-
-  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.08, winH + 0.08, 0.04), darkTrimMat);
-  winFrame.position.set(winX, winY, bD / 2 + 0.02);
-  const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.02), clearGlassMat);
-  winGlass.userData.skipWindowEnhance = true;
-  winGlass.position.set(winX, winY, bD / 2 + 0.042);
-  buildingGroup.add(winFrame, winGlass);
+  const mailBay = buildDisplayWindowBay({
+    width: winW,
+    height: winH,
+    depth: 0.22,
+    frameColor: 0x1e293b,
+    sillColor: 0xcbd5e1,
+    accentColor: 0xdc2626,
+    theme: 'MAIL',
+  });
+  mailBay.position.set(winX, winY, bD / 2 + 0.02);
+  buildingGroup.add(mailBay);
 
   // Second Floor Administration Windows (3 large square windows)
   for (let i = -1; i <= 1; i++) {

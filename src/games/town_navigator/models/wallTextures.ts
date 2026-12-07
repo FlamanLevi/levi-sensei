@@ -1387,7 +1387,7 @@ export function buildPerimeterRailing(
  * Builds a detailed outdoor Japanese split-system air-conditioner compressor unit (*Shitsugaiki*)
  * complete with fan grille, rubber mounting feet, and refrigerant conduit pipe.
  */
-export function buildOutdoorAcUnit(): THREE.Group {
+export function buildOutdoorAcUnit(lowPoly = false): THREE.Group {
   const ac = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55 });
   const grilleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
@@ -1397,7 +1397,10 @@ export function buildOutdoorAcUnit(): THREE.Group {
   casing.position.y = 0.28;
   casing.castShadow = false;
 
-  const fanGrille = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.03, 12), grilleMat);
+  const fanGrille = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 0.03, lowPoly ? 8 : 12),
+    grilleMat
+  );
   fanGrille.rotation.z = Math.PI / 2;
   fanGrille.position.set(0.145, 0.28, -0.06);
 
@@ -1407,7 +1410,10 @@ export function buildOutdoorAcUnit(): THREE.Group {
   foot2.position.set(0, 0.02, 0.22);
 
   // Refrigerant insulated copper conduit pipe rising along the wall
-  const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.65, 6), bracketMat);
+  const conduit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.022, 0.65, lowPoly ? 5 : 6),
+    bracketMat
+  );
   conduit.position.set(-0.08, 0.48, 0.26);
 
   ac.add(casing, fanGrille, foot1, foot2, conduit);
@@ -1430,8 +1436,22 @@ export function addWrapAroundWindows(options: {
   backCols: number;
   glassMat: THREE.Material;
   frameMat: THREE.Material;
+  detailLevel?: 'HERO' | 'FILLER';
 }): void {
-  const { targetGroup, bW, bD, floorHeights, winW, winH, sideCols, backCols, glassMat, frameMat } = options;
+  const {
+    targetGroup,
+    bW,
+    bD,
+    floorHeights,
+    winW,
+    winH,
+    sideCols,
+    backCols,
+    glassMat,
+    frameMat,
+    detailLevel = 'HERO',
+  } = options;
+  const isFiller = detailLevel === 'FILLER';
 
   const sillMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.55, metalness: 0.25 });
   const pipeMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.35 });
@@ -1492,7 +1512,7 @@ export function addWrapAroundWindows(options: {
       });
     }
 
-    // North (-Z) Rear Windows with Sills, Lintels & Cross-Mullions
+    // North (-Z) Rear Windows
     for (let c = 0; c < backCols; c++) {
       const wx = -((backCols - 1) / 2 - c) * ((bW - 1.8) / Math.max(1, backCols - 1));
       const frame = new THREE.Mesh(backFrameGeo, frameMat);
@@ -1501,6 +1521,11 @@ export function addWrapAroundWindows(options: {
       const glass = new THREE.Mesh(backWinGeo, glassMat);
       glass.userData.skipWindowEnhance = true;
       glass.position.set(wx, wy, -bD / 2 - 0.038);
+
+      if (isFiller) {
+        targetGroup.add(frame, glass);
+        continue;
+      }
 
       const sill = new THREE.Mesh(backSillGeo, sillMat);
       sill.position.set(wx, wy - winH / 2 - 0.03, -bD / 2 - 0.05);
@@ -1519,17 +1544,19 @@ export function addWrapAroundWindows(options: {
 
   // Add Vertical Rainwater Downspouts (*Amadoi*) with Mounting Straps at Rear Corners
   const maxFloorY = floorHeights.length > 0 ? Math.max(...floorHeights) + winH : 3.6;
-  const pipeGeo = new THREE.CylinderGeometry(0.032, 0.032, maxFloorY, 8);
+  const pipeGeo = new THREE.CylinderGeometry(0.032, 0.032, maxFloorY, isFiller ? 6 : 8);
   const strapGeo = new THREE.BoxGeometry(0.10, 0.04, 0.09);
   [-bW / 2 + 0.14, bW / 2 - 0.14].forEach((px) => {
     const downspout = new THREE.Mesh(pipeGeo, pipeMat);
     downspout.position.set(px, maxFloorY / 2, -bD / 2 - 0.04);
     targetGroup.add(downspout);
 
-    for (let sy = 0.8; sy < maxFloorY - 0.3; sy += 1.4) {
-      const strap = new THREE.Mesh(strapGeo, pipeMat);
-      strap.position.set(px, sy, -bD / 2 - 0.035);
-      targetGroup.add(strap);
+    if (!isFiller) {
+      for (let sy = 0.8; sy < maxFloorY - 0.3; sy += 1.4) {
+        const strap = new THREE.Mesh(strapGeo, pipeMat);
+        strap.position.set(px, sy, -bD / 2 - 0.035);
+        targetGroup.add(strap);
+      }
     }
   });
 
@@ -1545,7 +1572,7 @@ export function addWrapAroundWindows(options: {
   targetGroup.add(meterBox, meterGauge, meterConduit);
 
   // Exterior Steel Emergency Fire-Escape Ladder on Multi-Story Civic/Commercial Buildings
-  if (maxFloorY >= 4.2 && bW >= 5.5) {
+  if (!isFiller && maxFloorY >= 4.2 && bW >= 5.5) {
     const ladderX = -bW / 2 + 0.72;
     const ladderH = maxFloorY - 0.4;
     const railGeo = new THREE.CylinderGeometry(0.018, 0.018, ladderH, 6);
@@ -1565,8 +1592,9 @@ export function addWrapAroundWindows(options: {
   }
 
   // Ground-level Rear Outdoor AC Compressors (*Shitsugaiki*)
-  [-bW * 0.25, bW * 0.25].forEach((acX) => {
-    const ac = buildOutdoorAcUnit();
+  const acPositions = isFiller ? [bW * 0.25] : [-bW * 0.25, bW * 0.25];
+  acPositions.forEach((acX) => {
+    const ac = buildOutdoorAcUnit(isFiller);
     ac.rotation.y = -Math.PI / 2;
     ac.position.set(acX, 0.02, -bD / 2 - 0.18);
     targetGroup.add(ac);

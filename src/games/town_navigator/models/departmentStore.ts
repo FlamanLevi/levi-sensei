@@ -6,6 +6,10 @@ import {
   addWrapAroundWindows,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildSculptedAwning,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface DepartmentStorePalette {
   id: string;
@@ -375,13 +379,31 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
       storeTower.add(ped, mannequin, head);
     });
 
-    const awningGeo = new THREE.BoxGeometry(2.6, 0.1, 0.8);
-    const awning = new THREE.Mesh(awningGeo, redMat);
-    awning.position.set(wx, 2.45, bD / 2 + 0.4);
-    awning.rotation.x = 0.25;
-    awning.castShadow = true;
+    const awning = buildSculptedAwning({
+      width: 2.6,
+      depth: 0.85,
+      height: 0.36,
+      color: 0xb91c1c,
+      stripeColor: 0xfef3c7,
+      bracketColor: 0x78350f,
+      scalloped: true,
+    });
+    awning.position.set(wx, 2.38, bD / 2 + 0.02);
     storeTower.add(awning);
   });
+
+  const deptSideBracket = buildProjectingBladeBracket({
+    armLength: 0.62,
+    signWidth: 0.46,
+    signHeight: 0.82,
+    bracketColor: 0x1e293b,
+    signColor: 0xfef3c7,
+    accentColor: 0xb91c1c,
+    side: 'RIGHT',
+  });
+  deptSideBracket.rotation.y = -Math.PI / 2;
+  deptSideBracket.position.set(bW / 2, 3.25, bD * 0.28);
+  storeTower.add(deptSideBracket);
 
   // 4. GRAND CENTRAL ENTRANCE CANOPY, MARQUEE & REVOLVING DOORS (detail1)
   const entranceW = 4.2;

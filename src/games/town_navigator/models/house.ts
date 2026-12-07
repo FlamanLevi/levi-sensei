@@ -588,7 +588,7 @@ function addFrontYardLifestyleProps(
 
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
-    const wheelGeo = new THREE.TorusGeometry(0.20, 0.025, 8, 16);
+    const wheelGeo = new THREE.TorusGeometry(0.20, 0.025, 5, 10);
 
     const wFront = new THREE.Mesh(wheelGeo, tireMat);
     wFront.position.set(-0.32, 0.225, 0);
@@ -728,7 +728,7 @@ function addFrontYardLifestyleProps(
 
     const topiaryMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 });
     [-1.75, -0.85].forEach((tx) => {
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), topiaryMat);
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), topiaryMat);
       sphere.position.set(mx(tx), 0.36, 1.15);
       sphere.castShadow = true;
       group.add(sphere);
@@ -750,8 +750,6 @@ function addBackyardTrees(
   if (treeType === 'SAKURA_BLOSSOM') {
     const blossomMat = new THREE.MeshStandardMaterial({
       color: 0xf472b6,
-      emissive: 0xf472b6,
-      emissiveIntensity: 0.2,
       roughness: 0.65,
     });
     const positions = [
@@ -759,12 +757,12 @@ function addBackyardTrees(
       { x: mx(1.6), z: -2.3, h: 5.1, r: 1.25 },
     ];
     positions.forEach((p) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 2.0, 8), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 2.0, 6), trunkMat);
       trunk.position.set(p.x, 1.15, p.z);
-      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r, 1), blossomMat);
+      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r, 0), blossomMat);
       c1.position.set(p.x, p.h - 1.1, p.z);
       c1.castShadow = true;
-      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r * 0.78, 1), blossomMat);
+      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r * 0.78, 0), blossomMat);
       c2.position.set(p.x + 0.45, p.h - 1.4, p.z + 0.25);
       group.add(trunk, c1, c2);
     });
@@ -775,9 +773,9 @@ function addBackyardTrees(
       { x: mx(-1.85), z: -2.2, mat: crimsonMat, h: 4.6 },
       { x: mx(1.55), z: -2.25, mat: orangeMat, h: 5.2 },
     ].forEach((p) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 2.0, 8), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 2.0, 6), trunkMat);
       trunk.position.set(p.x, 1.15, p.z);
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 1), p.mat);
+      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), p.mat);
       canopy.position.set(p.x, p.h - 1.1, p.z);
       canopy.scale.set(1.15, 0.85, 1.0);
       canopy.castShadow = true;
@@ -789,9 +787,9 @@ function addBackyardTrees(
       { x: mx(-1.8), z: -2.2, h: 4.8 },
       { x: mx(-0.4), z: -2.3, h: 5.6 },
     ].forEach((p) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.8, 8), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.8, 6), trunkMat);
       trunk.position.set(p.x, 1.05, p.z);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, p.h - 1.4, 8), ginkgoMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, p.h - 1.4, 6), ginkgoMat);
       cone.position.set(p.x, (p.h + 1.0) / 2, p.z);
       cone.castShadow = true;
       group.add(trunk, cone);
@@ -803,7 +801,7 @@ function addBackyardTrees(
     const buildPine = (x: number, z: number, totalH: number, scaleW: number) => {
       const tree = new THREE.Group();
       tree.position.set(x, 0.15, z);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.5, 8), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.5, 6), trunkMat);
       trunk.position.y = 0.75;
       trunk.castShadow = true;
       tree.add(trunk);
@@ -813,7 +811,7 @@ function addBackyardTrees(
       for (let i = 0; i < 3; i++) {
         const radius = baseR * (1 - i * 0.22);
         const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(radius, coneH, 8),
+          new THREE.ConeGeometry(radius, coneH, 6),
           i % 2 === 0 ? treeGreenDark : treeGreenBright
         );
         cone.position.y = 1.3 + i * (coneH * 0.65);
@@ -1060,6 +1058,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
       backCols: 2,
       glassMat,
       frameMat: metalTrimMat,
+      detailLevel: 'FILLER',
     });
 
     shellContainer.add(modernGroup);
@@ -1163,6 +1162,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
       backCols: 2,
       glassMat,
       frameMat: doorMat,
+      detailLevel: 'FILLER',
     });
 
     shellContainer.add(machiyaGroup);
@@ -1288,6 +1288,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
       backCols: 2,
       glassMat,
       frameMat: trimMat,
+      detailLevel: 'FILLER',
     });
 
     shellContainer.add(chaletGroup);
@@ -1390,6 +1391,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
       backCols: 2,
       glassMat,
       frameMat: trimMat,
+      detailLevel: 'FILLER',
     });
 
     shellContainer.add(shedGroup);
@@ -1493,6 +1495,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
       backCols: 2,
       glassMat,
       frameMat: trimMat,
+      detailLevel: 'FILLER',
     });
 
     shellContainer.add(villaGroup);
@@ -1671,6 +1674,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
       backCols: 2,
       glassMat,
       frameMat: trimMat,
+      detailLevel: 'FILLER',
     });
 
     shellContainer.add(mainWingGroup);

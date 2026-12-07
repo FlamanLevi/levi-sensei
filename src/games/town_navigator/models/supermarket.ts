@@ -6,6 +6,11 @@ import {
   addWrapAroundWindows,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface SupermarketPalette {
   id: string;
@@ -392,13 +397,43 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
     marketGroup.add(col);
   });
 
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.9, 2.55, 0.08), darkMetalMat);
-  doorFrame.position.set(0, 1.275, bD / 2 + 0.04);
-  const doors = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.4, 0.05), clearGlassMat);
-  doors.position.set(0, 1.25, bD / 2 + 0.06);
-  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.4, 0.09), darkMetalMat);
-  doorMullion.position.set(0, 1.25, bD / 2 + 0.06);
-  marketGroup.add(doorFrame, doors, doorMullion);
+  const marketPilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.85,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x475569,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: bW - 0.3,
+  });
+  marketGroup.add(marketPilasters);
+
+  const sideBracket = buildProjectingBladeBracket({
+    armLength: 0.56,
+    signWidth: 0.44,
+    signHeight: 0.72,
+    bracketColor: 0x1e293b,
+    signColor: 0xffffff,
+    accentColor: 0x16a34a,
+    side: 'LEFT',
+  });
+  sideBracket.rotation.y = Math.PI / 2;
+  sideBracket.position.set(-bW / 2, 2.85, bD * 0.25);
+  marketGroup.add(sideBracket);
+
+  const recessedDoors = buildRecessedEntrance({
+    width: 2.7,
+    height: 2.4,
+    depth: 0.42,
+    frameColor: 0x1e293b,
+    doorColor: 0x334155,
+    thresholdColor: 0x94a3b8,
+    glassMat: clearGlassMat,
+    isSliding: true,
+  });
+  recessedDoors.position.set(0, 0, bD / 2);
+  marketGroup.add(recessedDoors);
 
   // Prominent "SUPERMARKET" Header Signboard
   const signTexture = createSupermarketSignTexture(pal);

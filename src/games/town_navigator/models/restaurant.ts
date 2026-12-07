@@ -7,6 +7,13 @@ import {
   getTerracottaRoofTexture,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildSculptedAwning,
+  buildCornerPilastersAndWainscot,
+  buildDisplayWindowBay,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 export interface RestaurantPalette {
   id: string;
@@ -521,31 +528,42 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
   chimneyFlue.position.set(-1.35, bEavesH + 1.68, -0.65);
   bGroup.add(chimney, chimneyCap, chimneyFlue);
 
-  // 3. WARM BISTRO FABRIC AWNING
-  const awningW = 3.2;
-  const awningD = 1.05;
-  const awningGroup = new THREE.Group();
-  awningGroup.position.set(-0.5, 2.35, bD / 2 + 0.05);
+  // 3. WARM BISTRO SCALLOPED AWNING + CORNER PILASTERS + SIDE BLADE BRACKET
+  const facadePilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bEavesH,
+    wainscotHeight: 0.90,
+    pilasterColor: pal.trimHex,
+    wainscotColor: pal.brickHex,
+    capColor: 0xfef3c7,
+    frontOpenWidth: 3.6,
+  });
+  bGroup.add(facadePilasters);
 
-  const awningMesh = new THREE.Mesh(new THREE.BoxGeometry(awningW, 0.08, awningD), awningOrangeMat);
-  awningMesh.rotation.x = 0.25;
-  awningMesh.position.set(0, 0, awningD / 2);
-  awningMesh.castShadow = true;
-  awningGroup.add(awningMesh);
+  const sideBracket = buildProjectingBladeBracket({
+    armLength: 0.54,
+    signWidth: 0.42,
+    signHeight: 0.68,
+    bracketColor: pal.trimHex,
+    signColor: 0xfef3c7,
+    accentColor: pal.awningPrimaryHex,
+    side: 'LEFT',
+  });
+  sideBracket.rotation.y = Math.PI / 2;
+  sideBracket.position.set(-bW / 2, 2.75, bD * 0.25);
+  bGroup.add(sideBracket);
 
-  const numStripes = 6;
-  const stripeW = awningW / (numStripes * 2);
-  for (let s = 0; s < numStripes; s++) {
-    const sMesh = new THREE.Mesh(new THREE.BoxGeometry(stripeW, 0.085, awningD + 0.02), awningCreamMat);
-    sMesh.rotation.x = 0.25;
-    sMesh.position.set(-awningW / 2 + stripeW + s * (stripeW * 2), 0.005, awningD / 2);
-    awningGroup.add(sMesh);
-  }
-
-  const valance = new THREE.Mesh(new THREE.BoxGeometry(awningW, 0.14, 0.04), awningOrangeMat);
-  valance.position.set(0, -awningD * Math.sin(0.25) / 2 - 0.02, awningD * Math.cos(0.25) + 0.02);
-  awningGroup.add(valance);
-
+  const awningGroup = buildSculptedAwning({
+    width: 3.3,
+    depth: 1.0,
+    height: 0.44,
+    color: pal.awningPrimaryHex,
+    stripeColor: pal.awningStripeHex,
+    bracketColor: pal.trimHex,
+    scalloped: true,
+  });
+  awningGroup.position.set(-0.5, 2.24, bD / 2 + 0.02);
   bGroup.add(awningGroup);
 
   // Official Restaurant Signboard on facade
@@ -587,7 +605,7 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
   rFlowers.position.set(rWinX, rWinY - 0.37, bD / 2 + 0.08);
   bGroup.add(rPlanter, rFlowers);
 
-  // 4. ILLUMINATED DINING WINDOW, ENTRANCE DOOR & COACH LANTERNS
+  // 4. ILLUMINATED DINING WINDOW, 3D FOOD BAY & RECESSED ENTRANCE DOOR
   const interiorTex = createBistroInteriorTexture();
   const interiorMat = new THREE.MeshStandardMaterial({
     map: interiorTex,
@@ -599,45 +617,33 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
 
   const winW = 2.0;
   const winH = 1.65;
-  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.12, winH + 0.12, 0.04), woodTrimMat);
-  winFrame.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.02);
-  bGroup.add(winFrame);
-
   const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.55), interiorMat);
   interiorPlane.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.043);
   bGroup.add(interiorPlane);
 
-  const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.015), clearGlassMat);
-  winGlass.userData.skipWindowEnhance = true;
-  winGlass.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.054);
-  bGroup.add(winGlass);
+  const foodBay = buildDisplayWindowBay({
+    width: winW,
+    height: winH,
+    depth: 0.24,
+    frameColor: pal.trimHex,
+    sillColor: 0xe2e8f0,
+    accentColor: pal.awningPrimaryHex,
+    theme: 'FOOD',
+  });
+  foodBay.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.04);
+  bGroup.add(foodBay);
 
-  // Stone Stoop + Entrance Door (Right side) + Brass Handle + Twin Glowing Coach Lanterns w/ Iron Cages
-  const doorStoop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.07, 0.46), foundationMat);
-  doorStoop.position.set(1.25, 0.035, bD / 2 + 0.23);
-  bGroup.add(doorStoop);
-
-  const doorW = 1.05;
-  const doorH = 2.15;
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.08, doorH + 0.06, 0.04), woodTrimMat);
-  doorFrame.position.set(1.25, doorH / 2 + 0.03, bD / 2 + 0.02);
-  bGroup.add(doorFrame);
-
-  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(doorW, doorH, 0.04), woodTrimMat);
-  doorLeaf.position.set(1.25, doorH / 2 + 0.03, bD / 2 + 0.035);
-  bGroup.add(doorLeaf);
-
-  const doorHandle = new THREE.Mesh(
-    new THREE.BoxGeometry(0.03, 0.22, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.25 })
-  );
-  doorHandle.position.set(0.86, 1.05, bD / 2 + 0.07);
-  bGroup.add(doorHandle);
-
-  const porthole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 20), clearGlassMat);
-  porthole.rotateX(Math.PI / 2);
-  porthole.position.set(1.25, 1.45, bD / 2 + 0.055);
-  bGroup.add(porthole);
+  const recessedDoor = buildRecessedEntrance({
+    width: 1.05,
+    height: 2.15,
+    depth: 0.34,
+    frameColor: pal.trimHex,
+    doorColor: pal.trimHex,
+    thresholdColor: 0xcbd5e1,
+    glassMat: clearGlassMat,
+  });
+  recessedDoor.position.set(1.25, 0, bD / 2);
+  bGroup.add(recessedDoor);
 
   [0.62, 1.88].forEach((lx) => {
     const lBracket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.10), ironBoxMat);

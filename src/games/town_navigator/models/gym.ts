@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { createStandardSignTexture } from './signCanvasHelper';
 import { getConcretePanelTexture, addWrapAroundWindows, getClearShowcaseGlassMaterial } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 let cachedGymSignTex: THREE.CanvasTexture | null = null;
 let cachedBasketballCourtTex: THREE.CanvasTexture | null = null;
@@ -359,7 +364,43 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
     col.castShadow = true;
     gymGroup.add(col);
   });
-  gymGroup.add(foyerGlass, doorTransom, canopy);
+  const gymPilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.90,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x475569,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: 6.4,
+  });
+  gymGroup.add(gymPilasters);
+
+  const gymSideBracket = buildProjectingBladeBracket({
+    armLength: 0.56,
+    signWidth: 0.44,
+    signHeight: 0.72,
+    bracketColor: 0x1e293b,
+    signColor: 0xffffff,
+    accentColor: 0x2563eb,
+    side: 'LEFT',
+  });
+  gymSideBracket.rotation.y = Math.PI / 2;
+  gymSideBracket.position.set(-bW / 2, 2.85, bD * 0.25);
+  gymGroup.add(gymSideBracket);
+
+  const gymDoors = buildRecessedEntrance({
+    width: 2.6,
+    height: 2.35,
+    depth: 0.38,
+    frameColor: 0x1e293b,
+    doorColor: 0x334155,
+    thresholdColor: 0x94a3b8,
+    glassMat: foyerGlassMat,
+    isSliding: true,
+  });
+  gymDoors.position.set(0, 0, bD / 2 - 0.04);
+  gymGroup.add(foyerGlass, doorTransom, canopy, gymDoors);
 
   // Prominent Header Signboard: "GYMNASIUM / 体育館"
   const signTexture = createGymSignTexture();

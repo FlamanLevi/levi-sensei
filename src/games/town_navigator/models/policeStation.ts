@@ -8,6 +8,11 @@ import {
   getClearShowcaseGlassMaterial,
   buildOutdoorAcUnit,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 let cachedPoliceStationSignTex: THREE.CanvasTexture | null = null;
 let cachedPatrolCarDoorTex: THREE.CanvasTexture | null = null;
@@ -481,13 +486,18 @@ export function buildPoliceStationMesh(options: PoliceStationOptions = {}): THRE
     hqGroup.add(col, redGlobe);
   });
 
-  const entryDoors = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.3, 0.05), clearGlassMat);
-  entryDoors.position.set(2.0, 1.22, bD / 2 + 0.04);
-  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.3, 0.08), darkMetalMat);
-  doorMullion.position.set(2.0, 1.22, bD / 2 + 0.04);
-  const entryStoop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.6), foundationMat);
-  entryStoop.position.set(2.0, 0.05, bD / 2 + 0.3);
-  hqGroup.add(entryDoors, doorMullion, entryStoop);
+  const hqRecessedDoors = buildRecessedEntrance({
+    width: 2.4,
+    height: 2.3,
+    depth: 0.42,
+    frameColor: 0x1e293b,
+    doorColor: 0x0f172a,
+    thresholdColor: 0x94a3b8,
+    glassMat: clearGlassMat,
+    isSliding: true,
+  });
+  hqRecessedDoors.position.set(2.0, 0, bD / 2);
+  hqGroup.add(hqRecessedDoors);
 
   // 3. ROOFTOP POLICE RADIO COMMUNICATIONS TOWER & MICROWAVE DISHES (Reaches 11.8m <= 12.0m)
   const radioTower = new THREE.Group();
@@ -827,10 +837,30 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
   signBoard.position.set(-0.5, 2.76, kD / 2 + 0.04);
   kGroup.add(signBoard);
 
-  // Entry Stoop + Illuminated Reception Counter behind Clear 1F Glass
-  const doorStoop = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.48), foundationMat);
-  doorStoop.position.set(-0.5, 0.035, kD / 2 + 0.24);
-  kGroup.add(doorStoop);
+  const kobanPilasters = buildCornerPilastersAndWainscot({
+    width: kW,
+    depth: kD,
+    height: kH,
+    wainscotHeight: 0.78,
+    pilasterColor: 0x1e3a8a,
+    wainscotColor: 0x334155,
+    capColor: 0xe2e8f0,
+    frontOpenWidth: 2.0,
+  });
+  kGroup.add(kobanPilasters);
+
+  const kobanSideBracket = buildProjectingBladeBracket({
+    armLength: 0.48,
+    signWidth: 0.36,
+    signHeight: 0.60,
+    bracketColor: 0x1e3a8a,
+    signColor: 0xfef08a,
+    accentColor: 0xef4444,
+    side: 'RIGHT',
+  });
+  kobanSideBracket.rotation.y = -Math.PI / 2;
+  kobanSideBracket.position.set(kW / 2, 2.45, kD * 0.25);
+  kGroup.add(kobanSideBracket);
 
   const warmLobbyMat = new THREE.MeshStandardMaterial({
     color: 0xfef3c7,
@@ -847,16 +877,18 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
   deskCounter.position.set(1.2, 0.50, kD / 2 + 0.02);
   kGroup.add(lobbyBack, deskCounter);
 
-  const doorW = 1.6;
-  const doorH = 2.15;
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.08, doorH + 0.06, 0.04), blueTrimMat);
-  doorFrame.position.set(-0.5, doorH / 2 + 0.03, kD / 2 + 0.02);
-  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(doorW, doorH, 0.02), clearGlassMat);
-  doorGlass.userData.skipWindowEnhance = true;
-  doorGlass.position.set(-0.5, doorH / 2 + 0.03, kD / 2 + 0.052);
-  const doorMull = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorH, 0.03), blueTrimMat);
-  doorMull.position.set(-0.5, doorH / 2 + 0.03, kD / 2 + 0.06);
-  kGroup.add(doorFrame, doorGlass, doorMull);
+  const recessedKobanDoor = buildRecessedEntrance({
+    width: 1.6,
+    height: 2.15,
+    depth: 0.34,
+    frameColor: 0x1e3a8a,
+    doorColor: 0x1e3a8a,
+    thresholdColor: 0x94a3b8,
+    glassMat: clearGlassMat,
+    isSliding: true,
+  });
+  recessedKobanDoor.position.set(-0.5, 0, kD / 2);
+  kGroup.add(recessedKobanDoor);
 
   const winW = 1.2;
   const winH = 1.1;

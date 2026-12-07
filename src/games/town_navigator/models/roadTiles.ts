@@ -992,27 +992,27 @@ function buildStreetlight(
 
   if (variant === 'BOULEVARD') {
     // Stepped Fluted Dark-Bronze Base Plinth & Collar
-    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.23, 0.38, 10), bronzePoleMat);
+    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.23, 0.38, 8), bronzePoleMat);
     basePlinth.position.y = 0.19;
-    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.26, 10), bronzePoleMat);
+    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.26, 8), bronzePoleMat);
     baseCollar.position.y = 0.48;
     lightGroup.add(basePlinth, baseCollar);
 
     // Tapered Bronze Pole (4.5m)
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.09, 4.4, 10), bronzePoleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.09, 4.4, 7), bronzePoleMat);
     pole.position.y = 2.4;
     lightGroup.add(pole);
 
     // Mid-Pole Ring + Dual Seasonal Town Avenue Banner Flags (*Gaitō Furaggu*)
-    const midRing = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.09, 10), castIronMat);
+    const midRing = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.09, 7), castIronMat);
     midRing.position.y = 3.25;
     lightGroup.add(midRing);
 
     [-1, 1].forEach((side) => {
-      const bTop = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 6), bronzePoleMat);
+      const bTop = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 5), bronzePoleMat);
       bTop.rotation.z = Math.PI / 2;
       bTop.position.set(side * 0.21, 3.15, 0);
-      const bBot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 6), bronzePoleMat);
+      const bBot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 5), bronzePoleMat);
       bBot.rotation.z = Math.PI / 2;
       bBot.position.set(side * 0.21, 2.45, 0);
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.66), streetBannerMat);
@@ -1030,16 +1030,16 @@ function buildStreetlight(
       brace.rotation.z = side * 0.58;
 
       // Frosted Globe Lantern with Dark Cap Hood
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.12, 10), bronzePoleMat);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.12, 8), bronzePoleMat);
       cap.position.set(side * 0.68, 4.55, 0);
-      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), lampGlowMat);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lampGlowMat);
       globe.position.set(side * 0.68, 4.38, 0);
       lightGroup.add(arm, brace, cap, globe);
     });
 
     // Optional Hanging Flower Basket on Road Side
     if (!lowPower) {
-      const basketPot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.14, 8), bronzePoleMat);
+      const basketPot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.14, 6), bronzePoleMat);
       basketPot.position.set(0.32, 3.65, 0);
       const basketFlowers = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), medianFlowerPinkMat);
       basketFlowers.scale.set(1.1, 0.65, 1.1);
@@ -1048,14 +1048,14 @@ function buildStreetlight(
     }
 
     // Top Finial Cap
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), castIronMat);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 5), castIronMat);
     finial.position.y = 4.65;
     lightGroup.add(finial);
   } else {
     // SIDE_STREET: Galvanized Municipal LED Cobra-Head Streetlight
-    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.16, 10), castIronMat);
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.16, 7), castIronMat);
     flange.position.y = 0.08;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.082, 4.1, 10), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.082, 4.1, 7), poleMat);
     pole.position.y = 2.13;
     const hatch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.03), housingMat);
     hatch.position.set(0, 0.72, 0.07);
@@ -1120,7 +1120,7 @@ function createVehicularHead(
 
   const lensRadius = 0.098;
   // Cylinder thickness 0.08m shifted forward to z = +0.055 so it never pokes out the back (-Z) of the housing!
-  const lensGeo = new THREE.CylinderGeometry(lensRadius, lensRadius, 0.08, 12);
+  const lensGeo = new THREE.CylinderGeometry(lensRadius, lensRadius, 0.08, 8);
   lensGeo.rotateX(Math.PI / 2);
 
   // Curved top sun visor hood (*Hisashi*) over each lens
@@ -1128,7 +1128,7 @@ function createVehicularHead(
     lensRadius + 0.015,
     lensRadius + 0.015,
     0.14,
-    10,
+    7,
     1,
     true,
     -Math.PI / 2,
@@ -1233,13 +1233,13 @@ function buildCornerTrafficSignal(
   const group = new THREE.Group();
   group.name = `TrafficSignal_${corner}`;
 
-  const baseGeo = new THREE.CylinderGeometry(0.16, 0.21, 0.22, 10);
+  const baseGeo = new THREE.CylinderGeometry(0.16, 0.21, 0.22, 7);
   const base = new THREE.Mesh(baseGeo, castIronMat);
   base.position.y = 0.11;
   group.add(base);
 
   // Shorter pole (3.7m tall instead of 4.5m)
-  const poleGeo = new THREE.CylinderGeometry(0.075, 0.095, 3.7, 10);
+  const poleGeo = new THREE.CylinderGeometry(0.075, 0.095, 3.7, 7);
   const pole = new THREE.Mesh(poleGeo, poleMat);
   pole.position.y = 1.85;
   pole.castShadow = false;
@@ -1248,7 +1248,7 @@ function buildCornerTrafficSignal(
   // Yellow-Black Reflective Hazard Bands on lower pole (y = 0.90m - 1.38m)
   [0.92, 1.12, 1.32].forEach((hy, idx) => {
     const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.098, 0.098, 0.10, 10),
+      new THREE.CylinderGeometry(0.098, 0.098, 0.10, 7),
       idx % 2 === 0 ? hazardYellowMat : housingMat
     );
     band.position.y = hy;
@@ -1280,7 +1280,7 @@ function buildCornerTrafficSignal(
     arm.position.set(dx * (armLen / 2), 3.35, dz * (armLen / 2));
 
     // Mast-Arm Clamp Collar + Upper support tie-bar bracket
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.10, 10), castIronMat);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.10, 7), castIronMat);
     collar.position.set(0, 3.35, 0);
     const braceGeo = isX ? new THREE.BoxGeometry(armLen * 0.65, 0.035, 0.035) : new THREE.BoxGeometry(0.035, 0.035, armLen * 0.65);
     const brace = new THREE.Mesh(braceGeo, poleMat);
@@ -1307,7 +1307,7 @@ function buildCornerTrafficSignal(
     // Horizontal mounting bracket connecting pole (0, 1.20, 0) to ped box (offX, 1.20, offZ)
     const bracketLen = Math.hypot(offX, offZ);
     if (bracketLen > 0.05) {
-      const bracketGeo = new THREE.CylinderGeometry(0.018, 0.018, bracketLen, 8);
+      const bracketGeo = new THREE.CylinderGeometry(0.018, 0.018, bracketLen, 6);
       const bracket = new THREE.Mesh(bracketGeo, poleMat);
       bracket.position.set(offX * 0.5, 1.20, offZ * 0.5);
       bracket.rotation.z = Math.PI / 2;

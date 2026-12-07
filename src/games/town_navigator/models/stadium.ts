@@ -743,6 +743,13 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
   const bannerSign = new THREE.Mesh(bannerSignGeo, bannerSignMat);
   bannerSign.position.set(0, 4.4, 0.17);
 
+  [-3.2, 3.2].forEach((ax) => {
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.36, 0.86), pylonMat);
+    plinth.position.set(ax, 0.18, 0);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 0.82), pylonMat);
+    cap.position.set(ax, 3.85, 0);
+    archGroup.add(plinth, cap);
+  });
   archGroup.add(leftCol, rightCol, banner, bannerSign);
   plazaGroup.add(archGroup);
 

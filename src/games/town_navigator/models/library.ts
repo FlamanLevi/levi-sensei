@@ -6,6 +6,11 @@ import {
   addWrapAroundWindows,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildRecessedEntrance,
+  buildCornerPilastersAndWainscot,
+  buildProjectingBladeBracket,
+} from './heroFacadeKit';
 
 let cachedLibrarySignTex: THREE.CanvasTexture | null = null;
 let cachedBookReturnTex: THREE.CanvasTexture | null = null;
@@ -273,9 +278,43 @@ export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
     libGroup.add(col);
   });
 
-  const doors = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 0.05), atriumGlassMat);
-  doors.position.set(2.9, 1.2, bD / 2 + 0.04);
-  libGroup.add(doors);
+  const libPilasters = buildCornerPilastersAndWainscot({
+    width: bW,
+    depth: bD,
+    height: bH,
+    wainscotHeight: 0.85,
+    pilasterColor: 0x334155,
+    wainscotColor: 0x475569,
+    capColor: 0xd6d3d1,
+    frontOpenWidth: bW - 0.3,
+  });
+  libGroup.add(libPilasters);
+
+  const libSideBracket = buildProjectingBladeBracket({
+    armLength: 0.56,
+    signWidth: 0.42,
+    signHeight: 0.72,
+    bracketColor: 0x1e293b,
+    signColor: 0xfef3c7,
+    accentColor: 0x059669,
+    side: 'RIGHT',
+  });
+  libSideBracket.rotation.y = -Math.PI / 2;
+  libSideBracket.position.set(bW / 2, 2.85, bD * 0.25);
+  libGroup.add(libSideBracket);
+
+  const recessedDoors = buildRecessedEntrance({
+    width: 2.2,
+    height: 2.4,
+    depth: 0.42,
+    frameColor: 0x334155,
+    doorColor: 0x475569,
+    thresholdColor: 0x94a3b8,
+    glassMat: atriumGlassMat,
+    isSliding: true,
+  });
+  recessedDoors.position.set(2.9, 0, bD / 2);
+  libGroup.add(recessedDoors);
 
   // Prominent Header Signboard: "LIBRARY / 図書館" (mounted cleanly below cedar louver fins)
   const signTexture = createLibrarySignTexture();

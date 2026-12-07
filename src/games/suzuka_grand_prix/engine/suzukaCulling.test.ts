@@ -392,3 +392,31 @@ test('createSingleSuzukaKart remains 100% compatible without wheelsLodInst overh
   assert.equal(instCount, 13);
   handle.dispose();
 });
+
+test('Suzuka trackside hero detail meshes have zero NaN vertices across all biomes', () => {
+  installDomStub();
+  for (const biome of ['TEMPERATE', 'DESERT', 'SNOW'] as SuzukaTrackThemeId[]) {
+    const world = buildSuzuka3DTrack(biome);
+    world.root.updateMatrixWorld(true);
+    let meshCount = 0;
+    let totalVertices = 0;
+    world.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        meshCount++;
+        const pos = o.geometry.getAttribute('position');
+        assert.ok(pos && pos.count > 0, `${biome} mesh missing positions`);
+        totalVertices += pos.count;
+        for (let i = 0; i < pos.count; i++) {
+          assert.ok(
+            Number.isFinite(pos.getX(i)) &&
+              Number.isFinite(pos.getY(i)) &&
+              Number.isFinite(pos.getZ(i)),
+            `${biome} vertex contains NaN/Infinity`
+          );
+        }
+      }
+    });
+    assert.ok(meshCount > 25, `${biome} expected >25 meshes, got ${meshCount}`);
+    assert.ok(totalVertices > 5000, `${biome} expected >5000 base vertices`);
+  }
+});

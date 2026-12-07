@@ -58,6 +58,11 @@ import type {
   PizzaToppingId,
 } from '@/games/parfait_pizza/orderRules';
 import { createSingleSuzukaKart } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
+import {
+  buildSuzukaLandmarkShowcase,
+  SUZUKA_GRANDSTAND_PRESETS,
+  SUZUKA_ESL_CHECKPOINTS,
+} from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
 import { buildLivingTownVehiclePreviewMesh } from '@/games/town_navigator/livingTownSystem';
 import { buildTamaireBasketPole } from '@/games/quiz/host/tamaire/tamaireArenaBuilder';
 import { buildDiePreviewMesh } from '@/components/common/ThreeDiceStage';
@@ -1057,6 +1062,19 @@ const KART_LIVERIES: Record<
   },
 };
 
+const SUZUKA_LANDMARK_BIOME_VARIANTS: AssetVariantDef[] = [
+  { id: 'TEMPERATE', label: 'Suzuka Daylight (Temperate)', swatch: '#10b981' },
+  { id: 'MIDNIGHT', label: 'Suzuka Night Race (Lit)', swatch: '#1e3a8a' },
+  { id: 'DESERT', label: 'Desert Dunes GP', swatch: '#f59e0b' },
+  { id: 'SNOW', label: 'Alpine Snow GP', swatch: '#cbd5e1' },
+];
+
+const SUZUKA_LAKE_BIOME_VARIANTS: AssetVariantDef[] = [
+  { id: 'TEMPERATE', label: 'Infield Lake (Temperate)', swatch: '#0284c7' },
+  { id: 'DESERT', label: 'Desert Oasis Lagoon', swatch: '#0d9488' },
+  { id: 'SNOW', label: 'Frozen Alpine Pond', swatch: '#bae6fd' },
+];
+
 const SPORTS_ASSETS: CatalogAssetDef[] = [
   {
     id: 'suzuka_kart',
@@ -1087,6 +1105,105 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
         dispose: () => kart.dispose(),
       };
     },
+  },
+  {
+    id: 'suzuka_start_gantry',
+    category: 'sports',
+    nameEn: 'Suzuka Start/Finish Gantry & Lights',
+    nameJa: '鈴鹿GP スタートゲート・シグナル',
+    subtitle: 'Twin-chord Warren truss span, A-frame towers, interactive 5-lamp FIA light pod & checkered tarmac strip',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_LANDMARK_BIOME_VARIANTS,
+    actions: [
+      {
+        id: 'lights',
+        labelEn: 'FIA Start Lights',
+        labelJa: 'スタートシグナル',
+        defaultValue: 'AUTO',
+        options: [
+          { value: 'AUTO', labelEn: 'Auto Cycle', labelJa: '自動点滅' },
+          { value: 'ALL_RED', labelEn: '5 Red', labelJa: '5灯点灯' },
+          { value: 'GREEN', labelEn: 'Lights Out (Go!)', labelJa: 'グリーン' },
+          { value: 'OFF', labelEn: 'Off', labelJa: '消灯' },
+        ],
+      },
+    ],
+    defaultCameraAngles: { azimuthDeg: 28, elevationDeg: 18, distanceMult: 1.3 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('start_gantry', { variantId }),
+  },
+  {
+    id: 'suzuka_grandstand',
+    category: 'sports',
+    nameEn: 'Suzuka Spectator Grandstand & Crowd',
+    nameJa: '鈴鹿GP 観客席・応援スタンド',
+    subtitle: 'Multi-tier covered stadium seating, glass safety balustrade, rooftop pennant flags & animated cheering students',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_GRANDSTAND_PRESETS.map((st) => ({
+      id: st.id,
+      label: `${st.labelEn} (${st.labelJa})`,
+      swatch: `#${st.awning.toString(16).padStart(6, '0')}`,
+    })),
+    defaultCameraAngles: { azimuthDeg: 26, elevationDeg: 18, distanceMult: 1.25 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('grandstand', { variantId }),
+  },
+  {
+    id: 'suzuka_pit_complex',
+    category: 'sports',
+    nameEn: 'Suzuka Pit Complex & Control Tower',
+    nameJa: '鈴鹿GP ピットビル・管制タワー',
+    subtitle: '7-bay F1 team garages, glazed VIP hospitality terrace, pit-wall telemetry pods & 4-tier pagoda Control Tower',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_LANDMARK_BIOME_VARIANTS,
+    defaultCameraAngles: { azimuthDeg: 32, elevationDeg: 20, distanceMult: 1.25 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('pit_complex', { variantId }),
+  },
+  {
+    id: 'suzuka_ferris_wheel',
+    category: 'sports',
+    nameEn: 'Motopia Ferris Wheel & Plaza',
+    nameJa: '鈴鹿GP モートピア観覧車',
+    subtitle: '60m double-rim Warren V-truss Ferris Wheel with 16 glowing gondolas, boarding deck, ticket kiosk & festival tents',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_LANDMARK_BIOME_VARIANTS,
+    defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 16, distanceMult: 1.3 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('ferris_wheel', { variantId }),
+  },
+  {
+    id: 'suzuka_esl_archway',
+    category: 'sports',
+    nameEn: 'Suzuka ESL Checkpoint Archway',
+    nameJa: '鈴鹿GP 英語コース案内アーチ',
+    subtitle: 'Lattice steel sector portal with gusset braces, amber roof beacons & bilingual MEXT corner instruction signage',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_ESL_CHECKPOINTS.map((cp) => ({
+      id: cp.id,
+      label: `${cp.labelEn} (${cp.labelJa})`,
+      swatch: cp.bg,
+    })),
+    defaultCameraAngles: { azimuthDeg: 28, elevationDeg: 18, distanceMult: 1.3 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('esl_archway', { variantId }),
+  },
+  {
+    id: 'suzuka_overpass_bridge',
+    category: 'sports',
+    nameEn: 'Suzuka Figure-8 Overpass Bridge',
+    nameJa: '鈴鹿GP 立体交差ブリッジ',
+    subtitle: 'Box-girder concrete viaduct span, twin cylindrical piers, cap beams, steel catch fence & hazard chevron fascia',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_LANDMARK_BIOME_VARIANTS,
+    defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 24, distanceMult: 1.35 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('overpass_bridge', { variantId }),
+  },
+  {
+    id: 'suzuka_infield_lake',
+    category: 'sports',
+    nameEn: 'Suzuka Infield Lake & Viewing Pier',
+    nameJa: '鈴鹿GP インフィールド湖・桟橋',
+    subtitle: 'Shoreline basin, timber boardwalk viewing pier with steel pilings & floating center marker buoy',
+    sourceFile: 'src/games/suzuka_grand_prix/engine/Suzuka3DEngine.ts',
+    variants: SUZUKA_LAKE_BIOME_VARIANTS,
+    defaultCameraAngles: { azimuthDeg: 35, elevationDeg: 28, distanceMult: 1.25 },
+    mount: (variantId) => buildSuzukaLandmarkShowcase('infield_lake', { variantId }),
   },
   {
     id: 'tamaire_basket',

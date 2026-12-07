@@ -6,12 +6,14 @@ import {
   SuzukaTrackThemeConfig,
   EvaluatedSuzukaAtmosphere,
   getTrackTheme,
+  evaluateSuzukaAtmosphere,
   DEFAULT_TRACK_THEME_ID,
 } from '../trackThemes';
 import {
   SpatialInstancedCuller,
   SpatialCullUpdateOptions,
 } from './spatialInstancedCuller';
+import { disposeObject3D } from '../../../utils/classroom3d';
 
 export interface SuzukaTrackSample {
   index: number;
@@ -1267,6 +1269,88 @@ interface StaticSceneryBuckets {
   signs: QueuedBillboardSign[];
 }
 
+export interface SuzukaGrandstandPreset {
+  id: string;
+  labelEn: string;
+  labelJa: string;
+  frac: number | null;
+  offset: number;
+  len: number;
+  tiers: number;
+  awning: number;
+  title: string;
+  sub: string;
+  bg: string;
+}
+
+export const SUZUKA_GRANDSTAND_PRESETS: readonly SuzukaGrandstandPreset[] = [
+  {
+    id: 'main_straight',
+    labelEn: 'Main Straight Stand',
+    labelJa: 'メインストレート席',
+    frac: null,
+    offset: 24.0,
+    len: 72,
+    tiers: 6,
+    awning: 0xf8fafc,
+    title: 'SUZUKA CIRCUIT · 鈴鹿サーキット',
+    sub: 'MEXT ELEMENTARY ENGLISH GRAND PRIX',
+    bg: '#0f172a',
+  },
+  {
+    id: 'turn_1',
+    labelEn: 'First Curve Stand',
+    labelJa: '第1コーナー席',
+    frac: 0.068,
+    offset: 24.0,
+    len: 44,
+    tiers: 5,
+    awning: 0xdc2626,
+    title: 'FIRST CURVE · 第1コーナー',
+    sub: 'BRAKE & TURN RIGHT! · 右へ曲がろう！',
+    bg: '#991b1b',
+  },
+  {
+    id: 's_curves',
+    labelEn: 'S-Curves Arena',
+    labelJa: 'S字コーナー席',
+    frac: 0.205,
+    offset: 23.0,
+    len: 38,
+    tiers: 4,
+    awning: 0x0284c7,
+    title: 'S-CURVES ARENA · S字コーナー',
+    sub: 'RHYTHM LEFT & RIGHT! · リズムよく走ろう！',
+    bg: '#1e3a8a',
+  },
+  {
+    id: 'hairpin',
+    labelEn: 'Hairpin Stand',
+    labelJa: 'ヘアピン席',
+    frac: 0.488,
+    offset: 23.0,
+    len: 40,
+    tiers: 5,
+    awning: 0xf59e0b,
+    title: 'HAIRPIN STAND · ヘアピン席',
+    sub: 'SLOW IN, FAST OUT! · しっかり減速！',
+    bg: '#78350f',
+  },
+  {
+    id: 'casio_chicane',
+    labelEn: 'Casio Chicane Stand',
+    labelJa: 'シケイン席',
+    frac: 0.935,
+    offset: 25.0,
+    len: 42,
+    tiers: 5,
+    awning: 0x10b981,
+    title: 'CASIO CHICANE · シケイン席',
+    sub: 'FINAL SPRINT TO FINISH! · ゴールへ全力！',
+    bg: '#064e3b',
+  },
+];
+
 /**
  * Helper to construct a complete modular Grandstand Pavilion at any track sample anchor,
  * batching static architectural geometry + fascia sign specs into shared world-space buckets
@@ -1519,6 +1603,1131 @@ function appendSpectatorGrandstandParts(
   }
   flagPoleGeo.dispose();
   flagClothGeo.dispose();
+}
+
+function appendStartFinishGantryParts(
+  startSample: Pick<SuzukaTrackSample, 'position' | 'quaternion' | 'right'>,
+  theme: SuzukaTrackThemeConfig,
+  buckets: StaticSceneryBuckets,
+  gantryGroup: THREE.Group
+): { setStartLights: (count: number) => void } {
+  const mat4 = new THREE.Matrix4();
+  const gantryBarPos = startSample.position.clone().add(new THREE.Vector3(0, 8.2, 0));
+  const gantryFrameMat = composeBakeMatrix(new THREE.Matrix4(), startSample.position, startSample.quaternion);
+  const gantryLocal = new THREE.Matrix4();
+  const gantryWorld = new THREE.Matrix4();
+
+  // Twin-chord space-frame overhead truss (bottom chord y=7.65m, top chord y=8.85m)
+  const chordGeo = new THREE.BoxGeometry(17.2, 0.34, 1.35);
+  for (const cy of [7.65, 8.85]) {
+    composeBakeMatrix(gantryLocal, [0, cy, 0]);
+    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+    buckets.steelParts.push(bakeTransformedGeo(chordGeo, gantryWorld, { keepUv: false }));
+  }
+  chordGeo.dispose();
+
+  // Diagonal Warren truss web struts between bottom & top chords
+  const webStrutGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.75, 6);
+  for (let wx = -7.2; wx <= 7.2; wx += 1.8) {
+    const tilt = Math.round(wx / 1.8) % 2 === 0 ? 0.68 : -0.68;
+    for (const wz of [-0.52, 0.52]) {
+      composeBakeMatrix(gantryLocal, [wx, 8.25, wz], [0, 0, tilt]);
+      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+      buckets.steelParts.push(bakeTransformedGeo(webStrutGeo, gantryWorld, { keepUv: false }));
+    }
+  }
+  webStrutGeo.dispose();
+
+  // Twin A-frame lattice towers with concrete guard plinths & catwalk landings
+  const gantryPlinthGeo = new THREE.BoxGeometry(1.75, 0.85, 2.3);
+  const gantryLegGeo = new THREE.CylinderGeometry(0.24, 0.28, 8.85, 8);
+  const gantryCrossGeo = new THREE.BoxGeometry(0.22, 0.22, 1.45);
+  const gantryDiagGeo = new THREE.CylinderGeometry(0.11, 0.11, 2.55, 6);
+  const endCapTrimGeo = new THREE.BoxGeometry(1.35, 1.55, 1.45);
+
+  for (const sideX of [-7.9, 7.9]) {
+    composeBakeMatrix(gantryLocal, [sideX, 0.425, 0]);
+    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+    buckets.concreteParts.push(bakeTransformedGeo(gantryPlinthGeo, gantryWorld, { keepUv: false }));
+
+    for (const lz of [-0.62, 0.62]) {
+      composeBakeMatrix(gantryLocal, [sideX, 4.425, lz]);
+      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+      buckets.steelParts.push(bakeTransformedGeo(gantryLegGeo, gantryWorld, { keepUv: false }));
+    }
+
+    for (const ty of [2.2, 4.8, 7.2]) {
+      composeBakeMatrix(gantryLocal, [sideX, ty, 0]);
+      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+      buckets.steelParts.push(bakeTransformedGeo(gantryCrossGeo, gantryWorld, { keepUv: false }));
+
+      composeBakeMatrix(gantryLocal, [sideX, ty - 1.1, 0], [0.58, 0, 0]);
+      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+      buckets.steelParts.push(bakeTransformedGeo(gantryDiagGeo, gantryWorld, { keepUv: false }));
+    }
+
+    // FIA Crimson & White end-cap livery boxes flanking the overhead gantry banner
+    composeBakeMatrix(gantryLocal, [sideX * 0.85, 9.55, 0]);
+    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(endCapTrimGeo, gantryWorld, { colorHex: theme.kerbPrimaryHex, keepUv: false })
+    );
+  }
+  gantryPlinthGeo.dispose();
+  gantryLegGeo.dispose();
+  gantryCrossGeo.dispose();
+  gantryDiagGeo.dispose();
+  endCapTrimGeo.dispose();
+
+  // Recessed Matte-Slate 5-Light Start Pod & Circular Hood Visors around startLightsInst
+  const lightPodBackGeo = new THREE.BoxGeometry(8.2, 1.02, 0.44);
+  composeBakeMatrix(gantryLocal, [0, 8.1, 0.42]);
+  gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(lightPodBackGeo, gantryWorld, { colorHex: 0x090d16, keepUv: false })
+  );
+  lightPodBackGeo.dispose();
+
+  const lampHoodGeo = new THREE.CylinderGeometry(0.41, 0.41, 0.46, 12, 1, true);
+  lampHoodGeo.rotateX(Math.PI / 2);
+  for (let l = 0; l < 5; l++) {
+    composeBakeMatrix(gantryLocal, [-2.8 + l * 1.4, 8.1, 0.72]);
+    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(lampHoodGeo, gantryWorld, { colorHex: 0x1e293b, keepUv: false })
+    );
+  }
+  lampHoodGeo.dispose();
+
+  const gantryHeaderGroup = new THREE.Group();
+  gantryHeaderGroup.position.copy(gantryBarPos);
+  gantryHeaderGroup.quaternion.copy(startSample.quaternion);
+  gantryGroup.add(gantryHeaderGroup);
+
+  const startBannerWorldPos = new THREE.Vector3(0, 1.45, 0)
+    .applyQuaternion(startSample.quaternion)
+    .add(gantryBarPos);
+  buckets.signs.push({
+    w: 11.5,
+    h: 1.7,
+    d: 0.35,
+    worldMatrix: composeBakeMatrix(new THREE.Matrix4(), startBannerWorldPos, startSample.quaternion),
+    title: 'SUZUKA GRAND PRIX',
+    sub: theme.gantrySubText,
+    bg: '#0f172a',
+    textCol: '#f59e0b',
+  });
+
+  // 5 FIA Start Lights batched into 1 InstancedMesh draw call with emissive glow when lit
+  const sharedLampGeo = new THREE.SphereGeometry(0.32, 12, 12);
+  const startLightMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+  startLightMat.customProgramCacheKey = () => 'suzuka-start-lights-inst-v1';
+  startLightMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      float startLampLum = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+      totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.08, 0.25, startLampLum) * 2.2;`
+    );
+  };
+  const startLightsInst = new THREE.InstancedMesh(sharedLampGeo, startLightMat, 5);
+  const _lampOffCol = new THREE.Color(0x0f172a);
+  const _lampRedCol = new THREE.Color(0xef4444);
+  const _lampGreenCol = new THREE.Color(0x10b981);
+  for (let l = 0; l < 5; l++) {
+    composeBakeMatrix(mat4, [-2.8 + l * 1.4, -0.1, 0.7]);
+    startLightsInst.setMatrixAt(l, mat4);
+    startLightsInst.setColorAt(l, _lampOffCol);
+  }
+  startLightsInst.instanceMatrix.needsUpdate = true;
+  if (startLightsInst.instanceColor) startLightsInst.instanceColor.needsUpdate = true;
+  startLightsInst.computeBoundingSphere();
+  gantryHeaderGroup.add(startLightsInst);
+
+  let lastStartLightsCount = -1;
+  function setStartLights(count: number) {
+    if (count === lastStartLightsCount) return;
+    lastStartLightsCount = count;
+    for (let l = 0; l < 5; l++) {
+      if (count === 6) {
+        startLightsInst.setColorAt(l, _lampGreenCol);
+      } else if (count > l) {
+        startLightsInst.setColorAt(l, _lampRedCol);
+      } else {
+        startLightsInst.setColorAt(l, _lampOffCol);
+      }
+    }
+    if (startLightsInst.instanceColor) {
+      startLightsInst.instanceColor.needsUpdate = true;
+    }
+  }
+
+  return { setStartLights };
+}
+
+function createCheeringCrowdBillboardMesh(
+  crowdSpritePlacements: CrowdSpritePlacement[],
+  crowdBrightness: number
+): {
+  crowdInstanced: THREE.InstancedMesh;
+  crowdUniforms: { uAtlasTex: { value: THREE.CanvasTexture }; uTime: { value: number }; uCrowdBrightness: { value: number } };
+  crowdMetaAttr: THREE.InstancedBufferAttribute;
+} | null {
+  const crowdUniforms = {
+    uAtlasTex: { value: createCheeringCrowdAtlasTexture() },
+    uTime: { value: 0.0 },
+    uCrowdBrightness: { value: crowdBrightness },
+  };
+  if (crowdSpritePlacements.length === 0) return null;
+
+  const billboardGeo = new THREE.PlaneGeometry(1.85, 2.25);
+  billboardGeo.translate(0, 1.125, 0);
+
+  const crowdMetaArray = new Float32Array(crowdSpritePlacements.length * 3);
+  crowdSpritePlacements.forEach((cp, idx) => {
+    crowdMetaArray[idx * 3 + 0] = cp.atlasIndex;
+    crowdMetaArray[idx * 3 + 1] = cp.phase;
+    crowdMetaArray[idx * 3 + 2] = cp.scale;
+  });
+  const crowdMetaAttr = new THREE.InstancedBufferAttribute(crowdMetaArray, 3);
+  billboardGeo.setAttribute('aCrowdMeta', crowdMetaAttr);
+
+  const crowdBillboardMat = new THREE.ShaderMaterial({
+    uniforms: crowdUniforms,
+    transparent: false,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      attribute vec3 aCrowdMeta;
+      uniform float uTime;
+      varying vec2 vAtlasUv;
+
+      void main() {
+        float cellIdx = aCrowdMeta.x;
+        float phase = aCrowdMeta.y;
+        float scale = aCrowdMeta.z;
+
+        float col = mod(cellIdx, 4.0);
+        float row = floor(cellIdx / 4.0);
+        float uCell = (uv.x * 0.94 + 0.03 + col) * 0.25;
+        float vCell = ((1.0 - uv.y) * 0.94 + 0.03 + row) * 0.50;
+        vAtlasUv = vec2(uCell, vCell);
+
+        vec3 worldCenter = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+
+        vec3 toCam = cameraPosition - worldCenter;
+        toCam.y = 0.0;
+        float distXZ = length(toCam);
+        vec3 forward = distXZ > 0.001 ? toCam / distXZ : vec3(0.0, 0.0, 1.0);
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), forward));
+        vec3 up = vec3(0.0, 1.0, 0.0);
+
+        float bounce = abs(sin(uTime * 5.2 + phase)) * 0.18;
+        float sway = sin(uTime * 3.8 + phase * 1.3) * 0.09 * uv.y;
+
+        vec3 localPos = position * scale;
+        vec3 worldPos = worldCenter
+          + right * (localPos.x + sway)
+          + up * (localPos.y + bounce)
+          + forward * localPos.z;
+
+        gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uAtlasTex;
+      uniform float uCrowdBrightness;
+      varying vec2 vAtlasUv;
+
+      void main() {
+        vec4 texel = texture2D(uAtlasTex, vAtlasUv);
+        if (texel.a < 0.5) discard;
+        gl_FragColor = vec4(texel.rgb * uCrowdBrightness, 1.0);
+      }
+    `,
+  });
+
+  const crowdInstanced = new THREE.InstancedMesh(
+    billboardGeo,
+    crowdBillboardMat,
+    crowdSpritePlacements.length
+  );
+  const crowdDummy = new THREE.Object3D();
+  crowdSpritePlacements.forEach((cp, idx) => {
+    crowdDummy.position.set(cp.x, cp.y, cp.z);
+    crowdDummy.rotation.set(0, 0, 0);
+    crowdDummy.scale.setScalar(1);
+    crowdDummy.updateMatrix();
+    crowdInstanced.setMatrixAt(idx, crowdDummy.matrix);
+  });
+  crowdInstanced.instanceMatrix.needsUpdate = true;
+  crowdInstanced.computeBoundingSphere();
+
+  return { crowdInstanced, crowdUniforms, crowdMetaAttr };
+}
+
+function appendPitAndControlTowerParts(
+  straightAnchor: Pick<SuzukaTrackSample, 'position' | 'quaternion' | 'right'>,
+  infieldSign: number,
+  offsetFromCenter: number,
+  theme: SuzukaTrackThemeConfig,
+  buckets: StaticSceneryBuckets,
+  sceneryGroup: THREE.Group
+): { towerWinMat: THREE.MeshStandardMaterial } {
+  const scLocalMat = new THREE.Matrix4();
+  const scWorldMat = new THREE.Matrix4();
+
+  const pitPos = straightAnchor.position.clone().addScaledVector(straightAnchor.right, infieldSign * offsetFromCenter);
+  pitPos.y = 0.0;
+  const pitQuat = straightAnchor.quaternion;
+  const pitMatrix = composeBakeMatrix(new THREE.Matrix4(), pitPos, pitQuat);
+
+  const pitTowardTrackX = -infieldSign;
+  const pitLengthZ = 52;
+
+  const pitBldgGeo = new THREE.BoxGeometry(7.2, 7.6, pitLengthZ);
+  composeBakeMatrix(scLocalMat, [0, 3.8, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(pitBldgGeo, scWorldMat, { colorHex: theme.pitBuildingHex, keepUv: false })
+  );
+  pitBldgGeo.dispose();
+
+  const pitApronGeo = new THREE.BoxGeometry(3.2, 0.08, pitLengthZ + 2.0);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 5.0, 0.04, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(pitApronGeo, scWorldMat, { keepUv: false }));
+  pitApronGeo.dispose();
+
+  const vipTerraceGeo = new THREE.BoxGeometry(1.5, 0.28, pitLengthZ + 0.6);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.25, 4.18, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(vipTerraceGeo, scWorldMat, { keepUv: false }));
+  vipTerraceGeo.dispose();
+
+  const overhangGeo = new THREE.BoxGeometry(8.8, 0.42, pitLengthZ + 1.4);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 0.55, 7.62, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.steelParts.push(bakeTransformedGeo(overhangGeo, scWorldMat, { keepUv: false }));
+  overhangGeo.dispose();
+
+  const mullionGeo = new THREE.BoxGeometry(0.18, 3.1, 0.18);
+  const louverRibGeo = new THREE.BoxGeometry(1.6, 0.16, 0.18);
+  for (let mz = -24.5; mz <= 24.5; mz += 6.125) {
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.72, 5.75, mz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(mullionGeo, scWorldMat, { keepUv: false }));
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.15, 7.36, mz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(louverRibGeo, scWorldMat, { keepUv: false }));
+  }
+  mullionGeo.dispose();
+  louverRibGeo.dispose();
+
+  const hvacGeo = new THREE.BoxGeometry(2.1, 0.95, 3.2);
+  for (const hz of [-15, 14]) {
+    composeBakeMatrix(scLocalMat, [-pitTowardTrackX * 1.4, 8.28, hz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(hvacGeo, scWorldMat, { keepUv: false }));
+  }
+  hvacGeo.dispose();
+
+  const roofDishGeo = new THREE.CylinderGeometry(1.1, 0.25, 0.55, 12);
+  composeBakeMatrix(scLocalMat, [-pitTowardTrackX * 1.5, 8.6, 21.0], [0.4, 0, pitTowardTrackX * -0.5]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(roofDishGeo, scWorldMat, { colorHex: 0xf8fafc, keepUv: false })
+  );
+  roofDishGeo.dispose();
+
+  const pitRoofWorldPos = new THREE.Vector3(pitTowardTrackX * 2.8, 9.6, 0)
+    .applyQuaternion(pitQuat)
+    .add(pitPos);
+  buckets.signs.push({
+    w: 0.4,
+    h: 3.6,
+    d: 16.5,
+    worldMatrix: composeBakeMatrix(new THREE.Matrix4(), pitRoofWorldPos, pitQuat),
+    title: 'TEAM GARAGE & PIT LANE',
+    sub: 'KEEP UP YOUR ENGLISH STREAK!',
+    bg: '#1e293b',
+    textCol: '#38bdf8',
+  });
+
+  const pilasterGeo = new THREE.BoxGeometry(0.65, 4.15, 0.72);
+  for (let p = 0; p < 8; p++) {
+    const pz = -24.5 + p * 7.0;
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.68, 2.08, pz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.concreteParts.push(bakeTransformedGeo(pilasterGeo, scWorldMat, { keepUv: false }));
+  }
+  pilasterGeo.dispose();
+
+  const teamHeaderColors = [0xdc2626, 0x2563eb, 0xf97316, 0x0d9488, 0x16a34a, 0x9333ea, 0xe11d48];
+  const sharedDoorGeo = new THREE.BoxGeometry(0.24, 3.1, 5.0);
+  const sharedShutterGeo = new THREE.BoxGeometry(0.32, 0.55, 5.05);
+  const sharedHeaderGeo = new THREE.BoxGeometry(0.30, 0.62, 5.3);
+  const sharedTireStackGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 10);
+  const sharedToolCabGeo = new THREE.BoxGeometry(0.65, 1.05, 1.3);
+  const sharedPitCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 1.8);
+
+  for (let g = 0; g < 7; g++) {
+    const gz = -21.0 + g * 7.0;
+    const teamCol = teamHeaderColors[g % teamHeaderColors.length];
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.55, 1.55, gz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(sharedDoorGeo, scWorldMat, { colorHex: 0x0f172a, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.68, 2.86, gz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(sharedShutterGeo, scWorldMat, { colorHex: 0x334155, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.70, 3.45, gz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(sharedHeaderGeo, scWorldMat, { colorHex: teamCol, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.08, 0.525, gz - 1.75]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(sharedToolCabGeo, scWorldMat, { colorHex: teamCol, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.02, 0.525, gz + 1.85]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(sharedTireStackGeo, scWorldMat, { colorHex: 0x111827, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 5.35, 0.08, gz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(sharedPitCurbGeo, scWorldMat, { colorHex: teamCol, keepUv: false })
+    );
+  }
+  sharedDoorGeo.dispose();
+  sharedShutterGeo.dispose();
+  sharedHeaderGeo.dispose();
+  sharedTireStackGeo.dispose();
+  sharedToolCabGeo.dispose();
+  sharedPitCurbGeo.dispose();
+
+  const pitGlassGeo = new THREE.BoxGeometry(0.18, 2.3, pitLengthZ - 3);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.64, 5.6, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.glassParts.push(bakeTransformedGeo(pitGlassGeo, scWorldMat, { keepUv: false }));
+  pitGlassGeo.dispose();
+
+  const vipGlassRailGeo = new THREE.BoxGeometry(0.08, 0.72, pitLengthZ);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.94, 4.65, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.glassParts.push(bakeTransformedGeo(vipGlassRailGeo, scWorldMat, { keepUv: false }));
+  vipGlassRailGeo.dispose();
+
+  const pitWallGeo = new THREE.BoxGeometry(0.48, 1.18, pitLengthZ - 4);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.5, 0.59, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(pitWallGeo, scWorldMat, { keepUv: false }));
+  pitWallGeo.dispose();
+
+  const pitFencePostGeo = new THREE.BoxGeometry(0.11, 1.25, 0.11);
+  for (let pz = -23; pz <= 23; pz += 4.6) {
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.5, 1.8, pz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(pitFencePostGeo, scWorldMat, { keepUv: false }));
+  }
+  pitFencePostGeo.dispose();
+
+  const pitFenceRailGeo = new THREE.BoxGeometry(0.10, 0.10, pitLengthZ - 4);
+  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.5, 2.42, 0]);
+  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+  buckets.steelParts.push(bakeTransformedGeo(pitFenceRailGeo, scWorldMat, { keepUv: false }));
+  pitFenceRailGeo.dispose();
+
+  const perchBoxGeo = new THREE.BoxGeometry(1.3, 2.1, 2.8);
+  const perchRoofGeo = new THREE.BoxGeometry(1.75, 0.22, 3.25);
+  const perchScreenGeo = new THREE.BoxGeometry(0.14, 0.42, 2.2);
+  const perchAntGeo = new THREE.CylinderGeometry(0.03, 0.05, 1.35, 5);
+  for (let pz = -16; pz <= 16; pz += 16) {
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.1, 1.6, pz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(perchBoxGeo, scWorldMat, { keepUv: false }));
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.1, 2.75, pz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(perchRoofGeo, scWorldMat, { colorHex: 0xdc2626, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.72, 1.85, pz]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(perchScreenGeo, scWorldMat, { colorHex: 0x38bdf8, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 5.8, 3.45, pz - 1.1]);
+    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(perchAntGeo, scWorldMat, { keepUv: false }));
+  }
+  perchBoxGeo.dispose();
+  perchRoofGeo.dispose();
+  perchScreenGeo.dispose();
+  perchAntGeo.dispose();
+
+  const towerMatrix = new THREE.Matrix4().multiplyMatrices(
+    pitMatrix,
+    composeBakeMatrix(scLocalMat, [-pitTowardTrackX * 2.2, 0, -31.5])
+  );
+  const towerBaseWorldPos = new THREE.Vector3(-pitTowardTrackX * 2.2, 0, -31.5)
+    .applyQuaternion(pitQuat)
+    .add(pitPos);
+
+  const towerWinTex = createControlTowerWindowsTexture(theme);
+  const towerWinMat = new THREE.MeshStandardMaterial({
+    map: towerWinTex,
+    color: 0xffffff,
+    roughness: 0.25,
+    metalness: 0.5,
+    emissive: 0xffffff,
+    emissiveMap: towerWinTex,
+    emissiveIntensity: theme.towerWindowEmissiveIntensity,
+  });
+  const towerShaft = new THREE.Mesh(new THREE.BoxGeometry(7.6, 21.0, 7.6), towerWinMat);
+  towerShaft.position.copy(towerBaseWorldPos).add(new THREE.Vector3(0, 10.5, 0));
+  towerShaft.quaternion.copy(pitQuat);
+  sceneryGroup.add(towerShaft);
+
+  const towerPodiumGeo = new THREE.BoxGeometry(11.0, 1.4, 11.0);
+  composeBakeMatrix(scLocalMat, [0, 0.7, 0]);
+  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(towerPodiumGeo, scWorldMat, { keepUv: false }));
+  towerPodiumGeo.dispose();
+
+  const pagodaFloorY = [5.2, 10.2, 15.2, 19.6];
+  for (let f = 0; f < pagodaFloorY.length; f++) {
+    const fy = pagodaFloorY[f];
+    const span = 10.4 - f * 0.45;
+    const slabGeo = new THREE.BoxGeometry(span, 0.42, span);
+    composeBakeMatrix(scLocalMat, [0, fy, 0]);
+    scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+    buckets.concreteParts.push(bakeTransformedGeo(slabGeo, scWorldMat, { keepUv: false }));
+    slabGeo.dispose();
+
+    const eaveGeo = new THREE.BoxGeometry(span + 0.45, 0.36, span + 0.45);
+    composeBakeMatrix(scLocalMat, [0, fy + 0.34, 0]);
+    scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(eaveGeo, scWorldMat, {
+        colorHex: f === pagodaFloorY.length - 1 ? theme.kerbPrimaryHex : theme.pitBuildingHex,
+        keepUv: false,
+      })
+    );
+    eaveGeo.dispose();
+
+    const galleryGlassGeo = new THREE.BoxGeometry(span - 0.85, 1.15, span - 0.85);
+    composeBakeMatrix(scLocalMat, [0, fy + 1.05, 0]);
+    scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+    buckets.glassParts.push(bakeTransformedGeo(galleryGlassGeo, scWorldMat, { keepUv: false }));
+    galleryGlassGeo.dispose();
+  }
+
+  const towerCornerColGeo = new THREE.BoxGeometry(0.48, 21.4, 0.48);
+  for (const cx of [-4.15, 4.15]) {
+    for (const cz of [-4.15, 4.15]) {
+      composeBakeMatrix(scLocalMat, [cx, 10.7, cz]);
+      scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+      buckets.steelParts.push(bakeTransformedGeo(towerCornerColGeo, scWorldMat, { keepUv: false }));
+    }
+  }
+  towerCornerColGeo.dispose();
+
+  const obsDeckGeo = new THREE.CylinderGeometry(5.8, 4.9, 3.4, 12);
+  composeBakeMatrix(scLocalMat, [0, 22.2, 0]);
+  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+  buckets.glassParts.push(bakeTransformedGeo(obsDeckGeo, scWorldMat, { keepUv: false }));
+  obsDeckGeo.dispose();
+
+  const towerCapGeo = new THREE.CylinderGeometry(2.4, 6.1, 1.8, 12);
+  composeBakeMatrix(scLocalMat, [0, 24.8, 0]);
+  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(towerCapGeo, scWorldMat, { colorHex: theme.pitBuildingHex, keepUv: false })
+  );
+  towerCapGeo.dispose();
+
+  const deckRailGeo = new THREE.TorusGeometry(5.65, 0.08, 6, 18);
+  deckRailGeo.rotateX(Math.PI / 2);
+  composeBakeMatrix(scLocalMat, [0, 24.25, 0]);
+  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+  buckets.steelParts.push(bakeTransformedGeo(deckRailGeo, scWorldMat, { keepUv: false }));
+  deckRailGeo.dispose();
+
+  const antennaMastGeo = new THREE.CylinderGeometry(0.15, 0.25, 6.5, 8);
+  composeBakeMatrix(scLocalMat, [0, 28.5, 0]);
+  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+  buckets.steelParts.push(bakeTransformedGeo(antennaMastGeo, scWorldMat, { keepUv: false }));
+  antennaMastGeo.dispose();
+
+  const mastCrossGeo = new THREE.BoxGeometry(2.6, 0.14, 0.14);
+  composeBakeMatrix(scLocalMat, [0, 29.4, 0]);
+  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
+  buckets.steelParts.push(bakeTransformedGeo(mastCrossGeo, scWorldMat, { keepUv: false }));
+  mastCrossGeo.dispose();
+
+  const mastBeacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.45, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+  );
+  mastBeacon.position.copy(towerBaseWorldPos).add(new THREE.Vector3(0, 31.8, 0));
+  sceneryGroup.add(mastBeacon);
+
+  return { towerWinMat };
+}
+
+export interface SuzukaEslCheckpointDef {
+  id: string;
+  labelEn: string;
+  labelJa: string;
+  frac: number;
+  title: string;
+  sub: string;
+  bg: string;
+}
+
+export const SUZUKA_ESL_CHECKPOINTS: readonly SuzukaEslCheckpointDef[] = [
+  { id: 'first_curve', labelEn: 'Turn 1 (Turn Right)', labelJa: '第1コーナー', frac: 0.09, title: 'FIRST CURVE · 第1コーナー', sub: 'TURN RIGHT! · 右へ曲がろう！', bg: '#0f172a' },
+  { id: 's_curves', labelEn: 'S-Curves (Left & Right)', labelJa: 'S字カーブ', frac: 0.18, title: 'TURN LEFT & RIGHT!', sub: 'S-CURVES · 右・左に曲がろう！', bg: '#1e3a8a' },
+  { id: 'degner', labelEn: 'Degner Curve', labelJa: 'デグナーカーブ', frac: 0.34, title: 'DEGNER CURVE · デグナー', sub: 'SHARP CORNER! · 鋭いカーブ！', bg: '#0369a1' },
+  { id: 'hairpin', labelEn: 'Hairpin (Slow Down 180°)', labelJa: 'ヘアピンカーブ', frac: 0.48, title: 'SLOW DOWN! 180°', sub: 'HAIRPIN TURN · 減速して回ろう！', bg: '#991b1b' },
+  { id: 'spoon', labelEn: 'Spoon Curve (Speed Up)', labelJa: 'スプーンカーブ', frac: 0.62, title: 'SPEED UP! GO!', sub: 'SPOON CURVE · 加速しよう！', bg: '#065f46' },
+  { id: '130r', labelEn: '130R (Go Straight)', labelJa: '130R高速ストレート', frac: 0.86, title: 'GO STRAIGHT! FAST!', sub: '130R HIGH SPEED · まっすぐ全速力！', bg: '#581c87' },
+];
+
+function appendEslCheckpointArchParts(
+  sample: Pick<SuzukaTrackSample, 'position' | 'quaternion'>,
+  cp: { title: string; sub: string; bg: string },
+  buckets: StaticSceneryBuckets
+): void {
+  const scLocalMat = new THREE.Matrix4();
+  const scWorldMat = new THREE.Matrix4();
+  const archMatrix = composeBakeMatrix(new THREE.Matrix4(), sample.position, sample.quaternion);
+
+  const archPillarGeo = new THREE.CylinderGeometry(0.20, 0.24, 7.9, 8);
+  const archPlinthGeo = new THREE.BoxGeometry(1.25, 0.7, 1.55);
+  const archRungGeo = new THREE.BoxGeometry(0.16, 0.16, 0.9);
+  const archBraceGeo = new THREE.CylinderGeometry(0.11, 0.11, 2.4, 6);
+  const archBeaconGeo = new THREE.BoxGeometry(0.55, 0.35, 0.55);
+
+  for (const sx of [-7.1, 7.1]) {
+    composeBakeMatrix(scLocalMat, [sx, 0.35, 0]);
+    scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
+    buckets.concreteParts.push(bakeTransformedGeo(archPlinthGeo, scWorldMat, { keepUv: false }));
+
+    for (const sz of [-0.42, 0.42]) {
+      composeBakeMatrix(scLocalMat, [sx, 3.95, sz]);
+      scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
+      buckets.steelParts.push(bakeTransformedGeo(archPillarGeo, scWorldMat, { keepUv: false }));
+    }
+
+    for (const ry of [2.4, 4.8]) {
+      composeBakeMatrix(scLocalMat, [sx, ry, 0]);
+      scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
+      buckets.steelParts.push(bakeTransformedGeo(archRungGeo, scWorldMat, { keepUv: false }));
+    }
+
+    const braceTilt = sx < 0 ? -0.72 : 0.72;
+    composeBakeMatrix(scLocalMat, [sx + (sx < 0 ? 0.85 : -0.85), 6.2, 0], [0, 0, braceTilt]);
+    scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(archBraceGeo, scWorldMat, { keepUv: false }));
+
+    composeBakeMatrix(scLocalMat, [sx, 8.32, 0]);
+    scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(archBeaconGeo, scWorldMat, { colorHex: 0xf59e0b, keepUv: false })
+    );
+  }
+
+  buckets.signs.push({
+    w: 14.6,
+    h: 1.55,
+    d: 0.5,
+    worldMatrix: composeBakeMatrix(
+      new THREE.Matrix4(),
+      [sample.position.x, sample.position.y + 7.4, sample.position.z],
+      sample.quaternion
+    ),
+    title: cp.title,
+    sub: cp.sub,
+    bg: cp.bg,
+    textCol: '#ffffff',
+  });
+
+  archPillarGeo.dispose();
+  archPlinthGeo.dispose();
+  archRungGeo.dispose();
+  archBraceGeo.dispose();
+  archBeaconGeo.dispose();
+}
+
+function appendMotopiaFerrisWheelPlaza(
+  fwPos: THREE.Vector3,
+  theme: SuzukaTrackThemeConfig,
+  buckets: StaticSceneryBuckets,
+  steelMat: THREE.MeshStandardMaterial,
+  sceneryGroup: THREE.Group
+): {
+  ferrisWheelRoot: THREE.Group;
+  ferrisWheelRotating: THREE.Group;
+  ferrisRimMat: THREE.MeshStandardMaterial;
+  ferrisGondolaMat: THREE.MeshStandardMaterial;
+  hasFerrisSteel: boolean;
+} {
+  const scLocalMat = new THREE.Matrix4();
+  const scWorldMat = new THREE.Matrix4();
+  const ferrisWheelRoot = new THREE.Group();
+  ferrisWheelRoot.position.set(fwPos.x, 0.0, fwPos.z);
+  const fwMatrix = composeBakeMatrix(new THREE.Matrix4(), [fwPos.x, 0.0, fwPos.z]);
+
+  const plazaBaseGeo = new THREE.CylinderGeometry(18.5, 19.8, 0.6, 24);
+  composeBakeMatrix(scLocalMat, [0, 0.3, 0]);
+  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(plazaBaseGeo, scWorldMat, { keepUv: false }));
+  plazaBaseGeo.dispose();
+
+  const stationDeckGeo = new THREE.BoxGeometry(7.2, 0.85, 11.0);
+  composeBakeMatrix(scLocalMat, [0, 0.85, 0]);
+  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(stationDeckGeo, scWorldMat, { keepUv: false }));
+  stationDeckGeo.dispose();
+
+  const pierPadGeo = new THREE.BoxGeometry(2.4, 1.1, 2.4);
+  for (const px of [-5.5, 5.5]) {
+    for (const pz of [-12.5, 12.5]) {
+      composeBakeMatrix(scLocalMat, [px, 0.55, pz]);
+      scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+      buckets.concreteParts.push(bakeTransformedGeo(pierPadGeo, scWorldMat, { keepUv: false }));
+    }
+  }
+  pierPadGeo.dispose();
+
+  const stationRailGeo = new THREE.BoxGeometry(0.14, 0.95, 10.6);
+  for (const rx of [-3.3, 3.3]) {
+    composeBakeMatrix(scLocalMat, [rx, 1.75, 0]);
+    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(stationRailGeo, scWorldMat, { keepUv: false }));
+  }
+  stationRailGeo.dispose();
+
+  const kioskBodyGeo = new THREE.BoxGeometry(3.2, 2.5, 2.6);
+  composeBakeMatrix(scLocalMat, [0, 1.85, 15.8]);
+  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(kioskBodyGeo, scWorldMat, { colorHex: 0xf8fafc, keepUv: false })
+  );
+  kioskBodyGeo.dispose();
+
+  const kioskRoofGeo = new THREE.BoxGeometry(3.8, 0.45, 3.2);
+  composeBakeMatrix(scLocalMat, [0, 3.3, 15.8]);
+  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(kioskRoofGeo, scWorldMat, { colorHex: 0xe11d48, keepUv: false })
+  );
+  kioskRoofGeo.dispose();
+
+  const tentConeGeo = new THREE.ConeGeometry(4.3, 3.0, 8);
+  const tentBandGeo = new THREE.CylinderGeometry(4.2, 4.35, 0.45, 8);
+  const tentBodyGeo = new THREE.CylinderGeometry(3.4, 3.4, 2.8, 8);
+  const tentPostGeo = new THREE.CylinderGeometry(0.11, 0.11, 3.2, 6);
+  const tentFinialGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.5, 5);
+  const tentRoofColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981];
+  for (let tIdx = 0; tIdx < 4; tIdx++) {
+    const tAngle = (tIdx / 4) * Math.PI * 2 + 0.4;
+    const tx = Math.cos(tAngle) * 13.5;
+    const tz = Math.sin(tAngle) * 13.5;
+
+    composeBakeMatrix(scLocalMat, [tx, 1.7, tz]);
+    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(tentBodyGeo, scWorldMat, { colorHex: 0xf8fafc, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [tx, 3.3, tz]);
+    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(tentBandGeo, scWorldMat, { colorHex: 0xffffff, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [tx, 4.95, tz]);
+    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+    buckets.paintedParts.push(
+      bakeTransformedGeo(tentConeGeo, scWorldMat, { colorHex: tentRoofColors[tIdx], keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [tx, 6.9, tz]);
+    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+    buckets.steelParts.push(bakeTransformedGeo(tentFinialGeo, scWorldMat, { keepUv: false }));
+
+    for (let c = 0; c < 4; c++) {
+      const ca = (c / 4) * Math.PI * 2 + 0.3;
+      composeBakeMatrix(scLocalMat, [tx + Math.cos(ca) * 3.55, 1.85, tz + Math.sin(ca) * 3.55]);
+      scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
+      buckets.steelParts.push(bakeTransformedGeo(tentPostGeo, scWorldMat, { keepUv: false }));
+    }
+  }
+  tentBodyGeo.dispose();
+  tentBandGeo.dispose();
+  tentConeGeo.dispose();
+  tentPostGeo.dispose();
+  tentFinialGeo.dispose();
+
+  const legMat = new THREE.MeshStandardMaterial({ color: theme.ferrisRimHex, roughness: 0.3, metalness: 0.6 });
+  const ferrisRimMat = new THREE.MeshStandardMaterial({
+    color: theme.ferrisRimHex,
+    roughness: 0.28,
+    metalness: 0.5,
+    emissive: theme.ferrisRimEmissiveHex,
+    emissiveIntensity: theme.ferrisEmissiveIntensity,
+  });
+
+  const hubHeight = 34.0;
+  const wheelRadius = 25.0;
+  const pHubL = new THREE.Vector3(-2.0, hubHeight, 0);
+  const pHubR = new THREE.Vector3(2.0, hubHeight, 0);
+
+  const ferrisLegParts: THREE.BufferGeometry[] = [];
+  const legMid = new THREE.Vector3();
+  const legQuat = new THREE.Quaternion();
+  const legUp = new THREE.Vector3(0, 1, 0);
+  const bakeStrutPart = (p0: THREE.Vector3, p1: THREE.Vector3, r0: number, r1: number) => {
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const len = dir.length();
+    const strutGeo = new THREE.CylinderGeometry(r1, r0, len, 8);
+    legMid.lerpVectors(p0, p1, 0.5);
+    legQuat.setFromUnitVectors(legUp, dir.normalize());
+    composeBakeMatrix(scLocalMat, legMid, legQuat);
+    ferrisLegParts.push(bakeTransformedGeo(strutGeo, scLocalMat, { keepUv: false }));
+    strutGeo.dispose();
+  };
+
+  bakeStrutPart(new THREE.Vector3(-5.5, 0.5, -12.5), pHubL, 0.68, 0.46);
+  bakeStrutPart(new THREE.Vector3(-5.5, 0.5, 12.5), pHubL, 0.68, 0.46);
+  bakeStrutPart(new THREE.Vector3(5.5, 0.5, -12.5), pHubR, 0.68, 0.46);
+  bakeStrutPart(new THREE.Vector3(5.5, 0.5, 12.5), pHubR, 0.68, 0.46);
+
+  bakeStrutPart(new THREE.Vector3(-4.2, 13.0, -7.8), new THREE.Vector3(-4.2, 13.0, 7.8), 0.24, 0.24);
+  bakeStrutPart(new THREE.Vector3(4.2, 13.0, -7.8), new THREE.Vector3(4.2, 13.0, 7.8), 0.24, 0.24);
+  bakeStrutPart(new THREE.Vector3(-3.1, 23.0, -4.1), new THREE.Vector3(-3.1, 23.0, 4.1), 0.20, 0.20);
+  bakeStrutPart(new THREE.Vector3(3.1, 23.0, -4.1), new THREE.Vector3(3.1, 23.0, 4.1), 0.20, 0.20);
+  bakeStrutPart(new THREE.Vector3(-4.6, 9.5, -9.2), new THREE.Vector3(4.6, 9.5, -9.2), 0.22, 0.22);
+  bakeStrutPart(new THREE.Vector3(-4.6, 9.5, 9.2), new THREE.Vector3(4.6, 9.5, 9.2), 0.22, 0.22);
+
+  const mergedLegsGeo = mergeStaticParts(ferrisLegParts);
+  if (mergedLegsGeo) {
+    ferrisWheelRoot.add(new THREE.Mesh(mergedLegsGeo, legMat));
+  } else {
+    legMat.dispose();
+  }
+
+  const ferrisWheelRotating = new THREE.Group();
+  ferrisWheelRotating.position.set(0, hubHeight, 0);
+
+  const ferrisSteelParts: THREE.BufferGeometry[] = [];
+  const hubGeo = new THREE.CylinderGeometry(2.2, 2.2, 4.8, 14);
+  hubGeo.rotateZ(Math.PI / 2);
+  composeBakeMatrix(scLocalMat, [0, 0, 0]);
+  ferrisSteelParts.push(bakeTransformedGeo(hubGeo, scLocalMat, { keepUv: false }));
+  hubGeo.dispose();
+
+  const hubFlangeGeo = new THREE.CylinderGeometry(3.2, 3.2, 0.32, 16);
+  hubFlangeGeo.rotateZ(Math.PI / 2);
+  for (const fx of [-1.45, 1.45]) {
+    composeBakeMatrix(scLocalMat, [fx, 0, 0]);
+    ferrisSteelParts.push(bakeTransformedGeo(hubFlangeGeo, scLocalMat, { keepUv: false }));
+  }
+  hubFlangeGeo.dispose();
+
+  const innerRimGeo = new THREE.TorusGeometry(wheelRadius - 3.2, 0.22, 6, 28);
+  for (const rx of [-1.3, 1.3]) {
+    composeBakeMatrix(scLocalMat, [rx, 0, 0], [0, Math.PI / 2, 0]);
+    ferrisSteelParts.push(bakeTransformedGeo(innerRimGeo, scLocalMat, { keepUv: false }));
+  }
+  innerRimGeo.dispose();
+
+  const ferrisRimParts: THREE.BufferGeometry[] = [];
+  const rimGeo = new THREE.TorusGeometry(wheelRadius, 0.40, 8, 28);
+  composeBakeMatrix(scLocalMat, [-1.3, 0, 0], [0, Math.PI / 2, 0]);
+  ferrisRimParts.push(bakeTransformedGeo(rimGeo, scLocalMat, { keepUv: false }));
+  composeBakeMatrix(scLocalMat, [1.3, 0, 0], [0, Math.PI / 2, 0]);
+  ferrisRimParts.push(bakeTransformedGeo(rimGeo, scLocalMat, { keepUv: false }));
+  rimGeo.dispose();
+
+  const mergedRimsGeo = mergeStaticParts(ferrisRimParts);
+  if (mergedRimsGeo) {
+    ferrisWheelRotating.add(new THREE.Mesh(mergedRimsGeo, ferrisRimMat));
+  } else {
+    ferrisRimMat.dispose();
+  }
+
+  const gondolaColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0x8b5cf6, 0xec4899];
+  const spokeGeo = new THREE.CylinderGeometry(0.13, 0.13, wheelRadius, 6);
+  spokeGeo.translate(0, wheelRadius * 0.5, 0);
+  const yokeGeo = new THREE.BoxGeometry(2.7, 0.16, 0.22);
+  const gondolaHullGeo = new THREE.BoxGeometry(1.95, 1.35, 1.85);
+  const gondolaWinGeo = new THREE.BoxGeometry(1.82, 0.56, 1.72);
+  const gondolaRoofGeo = new THREE.BoxGeometry(2.1, 0.24, 2.02);
+
+  const bakeWheelStrut = (p0: THREE.Vector3, p1: THREE.Vector3, r: number) => {
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const len = dir.length();
+    const strutGeo = new THREE.CylinderGeometry(r, r, len, 5);
+    legMid.lerpVectors(p0, p1, 0.5);
+    legQuat.setFromUnitVectors(legUp, dir.normalize());
+    composeBakeMatrix(scLocalMat, legMid, legQuat);
+    ferrisSteelParts.push(bakeTransformedGeo(strutGeo, scLocalMat, { keepUv: false }));
+    strutGeo.dispose();
+  };
+
+  const innerRadius = wheelRadius - 3.2;
+  const gondolaParts: THREE.BufferGeometry[] = [];
+  for (let g = 0; g < 16; g++) {
+    const angle = (g / 16) * Math.PI * 2;
+    const midAngle = ((g + 0.5) / 16) * Math.PI * 2;
+    const nextAngle = ((g + 1) / 16) * Math.PI * 2;
+
+    const gy = Math.cos(angle) * wheelRadius;
+    const gz = Math.sin(angle) * wheelRadius;
+    const my = Math.cos(midAngle) * innerRadius;
+    const mz = Math.sin(midAngle) * innerRadius;
+    const ny = Math.cos(nextAngle) * wheelRadius;
+    const nz = Math.sin(nextAngle) * wheelRadius;
+
+    for (const sx of [-1.25, 1.25]) {
+      composeBakeMatrix(scLocalMat, [sx, 0, 0], [angle, 0, 0]);
+      ferrisSteelParts.push(bakeTransformedGeo(spokeGeo, scLocalMat, { keepUv: false }));
+
+      bakeWheelStrut(new THREE.Vector3(sx, gy, gz), new THREE.Vector3(sx, my, mz), 0.08);
+      bakeWheelStrut(new THREE.Vector3(sx, my, mz), new THREE.Vector3(sx, ny, nz), 0.08);
+    }
+
+    composeBakeMatrix(scLocalMat, [0, gy, gz]);
+    ferrisSteelParts.push(bakeTransformedGeo(yokeGeo, scLocalMat, { keepUv: false }));
+
+    const gCol = gondolaColors[g % gondolaColors.length];
+    composeBakeMatrix(scLocalMat, [0, gy - 0.85, gz]);
+    gondolaParts.push(
+      bakeTransformedGeo(gondolaHullGeo, scLocalMat, { colorHex: gCol, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [0, gy - 0.16, gz]);
+    gondolaParts.push(
+      bakeTransformedGeo(gondolaWinGeo, scWorldMat.identity().copy(scLocalMat), { colorHex: 0x0f172a, keepUv: false })
+    );
+
+    composeBakeMatrix(scLocalMat, [0, gy + 0.22, gz]);
+    gondolaParts.push(
+      bakeTransformedGeo(gondolaRoofGeo, scLocalMat, { colorHex: 0xf8fafc, keepUv: false })
+    );
+  }
+  const ferrisGondolaMat = createVertexEmissiveMaterial(theme.ferrisEmissiveIntensity * 0.65, 0.4, 0.2);
+  const mergedGondolasGeo = mergeStaticParts(gondolaParts);
+  if (mergedGondolasGeo) {
+    ferrisWheelRotating.add(new THREE.Mesh(mergedGondolasGeo, ferrisGondolaMat));
+  } else {
+    ferrisGondolaMat.dispose();
+  }
+  spokeGeo.dispose();
+  yokeGeo.dispose();
+  gondolaHullGeo.dispose();
+  gondolaWinGeo.dispose();
+  gondolaRoofGeo.dispose();
+
+  const mergedFerrisSteelGeo = mergeStaticParts(ferrisSteelParts);
+  if (mergedFerrisSteelGeo) {
+    ferrisWheelRotating.add(new THREE.Mesh(mergedFerrisSteelGeo, steelMat));
+  }
+
+  ferrisWheelRoot.add(ferrisWheelRotating);
+  sceneryGroup.add(ferrisWheelRoot);
+
+  return {
+    ferrisWheelRoot,
+    ferrisWheelRotating,
+    ferrisRimMat,
+    ferrisGondolaMat,
+    hasFerrisSteel: Boolean(mergedFerrisSteelGeo),
+  };
+}
+
+function appendInfieldLakeDecorParts(
+  lakeX: number,
+  lakeZ: number,
+  lakeRadius: number,
+  theme: SuzukaTrackThemeConfig,
+  buckets: StaticSceneryBuckets,
+  lakeShoreMat: THREE.MeshStandardMaterial,
+  lakeWaterMat: THREE.MeshStandardMaterial,
+  sceneryGroup: THREE.Group
+): void {
+  const scLocalMat = new THREE.Matrix4();
+  const scWorldMat = new THREE.Matrix4();
+
+  const lakeShoreMesh = new THREE.Mesh(new THREE.CircleGeometry(lakeRadius * 1.14, 32), lakeShoreMat);
+  lakeShoreMesh.rotation.x = -Math.PI / 2;
+  lakeShoreMesh.position.set(lakeX, -0.075, lakeZ);
+  lakeShoreMesh.scale.set(1.12, 0.94, 1);
+  sceneryGroup.add(lakeShoreMesh);
+
+  const lakeWaterMesh = new THREE.Mesh(new THREE.CircleGeometry(lakeRadius, 32), lakeWaterMat);
+  lakeWaterMesh.rotation.x = -Math.PI / 2;
+  lakeWaterMesh.position.set(lakeX, -0.045, lakeZ);
+  lakeWaterMesh.scale.set(1.12, 0.94, 1);
+  sceneryGroup.add(lakeWaterMesh);
+
+  const pierAngle = 0.65;
+  const pierDirX = Math.cos(pierAngle);
+  const pierDirZ = Math.sin(pierAngle);
+  const pierOriginX = lakeX + pierDirX * (lakeRadius * 0.72);
+  const pierOriginZ = lakeZ + pierDirZ * (lakeRadius * 0.72);
+  const pierRotY = Math.atan2(-pierDirX, -pierDirZ);
+  const pierMat = composeBakeMatrix(new THREE.Matrix4(), [pierOriginX, 0, pierOriginZ], [0, pierRotY, 0]);
+  const pierLength = Math.max(8.5, lakeRadius * 0.42);
+
+  const pierAbutGeo = new THREE.BoxGeometry(2.6, 0.36, 1.4);
+  composeBakeMatrix(scLocalMat, [0, 0.14, -pierLength * 0.45]);
+  scWorldMat.multiplyMatrices(pierMat, scLocalMat);
+  buckets.concreteParts.push(bakeTransformedGeo(pierAbutGeo, scWorldMat, { keepUv: false }));
+  pierAbutGeo.dispose();
+
+  const pierDeckGeo = new THREE.BoxGeometry(2.2, 0.22, pierLength);
+  composeBakeMatrix(scLocalMat, [0, 0.28, 0]);
+  scWorldMat.multiplyMatrices(pierMat, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(pierDeckGeo, scWorldMat, { colorHex: 0x92400e, keepUv: false })
+  );
+  pierDeckGeo.dispose();
+
+  const pierHeadGeo = new THREE.BoxGeometry(4.4, 0.24, 2.8);
+  composeBakeMatrix(scLocalMat, [0, 0.29, pierLength * 0.5]);
+  scWorldMat.multiplyMatrices(pierMat, scLocalMat);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(pierHeadGeo, scWorldMat, { colorHex: 0x78350f, keepUv: false })
+  );
+  pierHeadGeo.dispose();
+
+  const pilingGeo = new THREE.CylinderGeometry(0.14, 0.16, 1.35, 6);
+  for (const px of [-1.05, 1.05]) {
+    for (const pz of [-pierLength * 0.3, 0, pierLength * 0.35, pierLength * 0.62]) {
+      composeBakeMatrix(scLocalMat, [px, 0.32, pz]);
+      scWorldMat.multiplyMatrices(pierMat, scLocalMat);
+      buckets.steelParts.push(bakeTransformedGeo(pilingGeo, scWorldMat, { keepUv: false }));
+    }
+  }
+  pilingGeo.dispose();
+
+  const buoyBaseGeo = new THREE.CylinderGeometry(1.15, 1.35, 0.45, 12);
+  composeBakeMatrix(scLocalMat, [lakeX, 0.18, lakeZ]);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(buoyBaseGeo, scLocalMat, { colorHex: 0xef4444, keepUv: false })
+  );
+  buoyBaseGeo.dispose();
+
+  const buoyCollarGeo = new THREE.CylinderGeometry(0.65, 0.85, 0.55, 10);
+  composeBakeMatrix(scLocalMat, [lakeX, 0.65, lakeZ]);
+  buckets.paintedParts.push(
+    bakeTransformedGeo(buoyCollarGeo, scLocalMat, { colorHex: 0xf8fafc, keepUv: false })
+  );
+  buoyCollarGeo.dispose();
+
+  const buoyMastGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.6, 6);
+  composeBakeMatrix(scLocalMat, [lakeX, 1.4, lakeZ]);
+  buckets.steelParts.push(bakeTransformedGeo(buoyMastGeo, scLocalMat, { keepUv: false }));
+  buoyMastGeo.dispose();
+}
+
+function finalizeStaticSceneryBuckets(
+  buckets: StaticSceneryBuckets,
+  makeSignMaterial: (tex: THREE.CanvasTexture, roughness?: number) => THREE.MeshStandardMaterial,
+  grandstandSeatMat: THREE.MeshStandardMaterial,
+  concreteMat: THREE.MeshStandardMaterial,
+  glassMat: THREE.MeshStandardMaterial,
+  steelMat: THREE.MeshStandardMaterial,
+  sceneryGroup: THREE.Group,
+  hasFerrisSteel = false
+): void {
+  const scLocalMat = new THREE.Matrix4();
+  const scWorldMat = new THREE.Matrix4();
+
+  if (buckets.signs.length > 0) {
+    const signAtlas = createBillboardAtlasTexture(buckets.signs);
+    const unitSignGeo = new THREE.BoxGeometry(1, 1, 1);
+    const signParts: THREE.BufferGeometry[] = [];
+    buckets.signs.forEach((sign, idx) => {
+      composeBakeMatrix(scLocalMat, [0, 0, 0], undefined, [sign.w, sign.h, sign.d]);
+      scWorldMat.multiplyMatrices(sign.worldMatrix, scLocalMat);
+      signParts.push(bakeTransformedGeo(unitSignGeo, scWorldMat, { uvRect: signAtlas.rects[idx] }));
+    });
+    unitSignGeo.dispose();
+    const mergedSignsGeo = mergeStaticParts(signParts);
+    if (mergedSignsGeo) {
+      sceneryGroup.add(new THREE.Mesh(mergedSignsGeo, makeSignMaterial(signAtlas.tex, 0.38)));
+    }
+  }
+
+  const mergedSeatGeo = mergeStaticParts(buckets.seatParts);
+  if (mergedSeatGeo) {
+    const seatMesh = new THREE.Mesh(mergedSeatGeo, grandstandSeatMat);
+    seatMesh.castShadow = true;
+    seatMesh.receiveShadow = true;
+    sceneryGroup.add(seatMesh);
+  } else {
+    grandstandSeatMat.dispose();
+  }
+
+  const mergedConcreteGeo = mergeStaticParts(buckets.concreteParts);
+  if (mergedConcreteGeo) {
+    const staticConcreteMesh = new THREE.Mesh(mergedConcreteGeo, concreteMat);
+    staticConcreteMesh.castShadow = true;
+    staticConcreteMesh.receiveShadow = true;
+    sceneryGroup.add(staticConcreteMesh);
+  } else {
+    concreteMat.dispose();
+  }
+
+  const mergedGlassGeo = mergeStaticParts(buckets.glassParts);
+  if (mergedGlassGeo) {
+    sceneryGroup.add(new THREE.Mesh(mergedGlassGeo, glassMat));
+  } else {
+    glassMat.dispose();
+  }
+
+  const mergedPaintedGeo = mergeStaticParts(buckets.paintedParts);
+  if (mergedPaintedGeo) {
+    const staticPaintedMesh = new THREE.Mesh(
+      mergedPaintedGeo,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.15 })
+    );
+    staticPaintedMesh.castShadow = true;
+    staticPaintedMesh.receiveShadow = true;
+    sceneryGroup.add(staticPaintedMesh);
+  }
+
+  const mergedSteelGeo = mergeStaticParts(buckets.steelParts);
+  if (mergedSteelGeo) {
+    sceneryGroup.add(new THREE.Mesh(mergedSteelGeo, steelMat));
+  } else if (!hasFerrisSteel) {
+    steelMat.dispose();
+  }
 }
 
 /**
@@ -2316,161 +3525,13 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     signs: [],
   };
 
-  const gantryBarPos = startSample.position.clone().add(new THREE.Vector3(0, 8.2, 0));
-  const gantryFrameMat = composeBakeMatrix(new THREE.Matrix4(), startSample.position, startSample.quaternion);
-  const gantryLocal = new THREE.Matrix4();
-  const gantryWorld = new THREE.Matrix4();
-
-  // Twin-chord space-frame overhead truss (bottom chord y=7.65m, top chord y=8.85m)
-  const chordGeo = new THREE.BoxGeometry(17.2, 0.34, 1.35);
-  for (const cy of [7.65, 8.85]) {
-    composeBakeMatrix(gantryLocal, [0, cy, 0]);
-    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(chordGeo, gantryWorld, { keepUv: false }));
-  }
-  chordGeo.dispose();
-
-  // Diagonal Warren truss web struts between bottom & top chords
-  const webStrutGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.75, 6);
-  for (let wx = -7.2; wx <= 7.2; wx += 1.8) {
-    const tilt = Math.round(wx / 1.8) % 2 === 0 ? 0.68 : -0.68;
-    for (const wz of [-0.52, 0.52]) {
-      composeBakeMatrix(gantryLocal, [wx, 8.25, wz], [0, 0, tilt]);
-      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(webStrutGeo, gantryWorld, { keepUv: false }));
-    }
-  }
-  webStrutGeo.dispose();
-
-  // Twin A-frame lattice towers with concrete guard plinths & catwalk landings
-  const gantryPlinthGeo = new THREE.BoxGeometry(1.75, 0.85, 2.3);
-  const gantryLegGeo = new THREE.CylinderGeometry(0.24, 0.28, 8.85, 8);
-  const gantryCrossGeo = new THREE.BoxGeometry(0.22, 0.22, 1.45);
-  const gantryDiagGeo = new THREE.CylinderGeometry(0.11, 0.11, 2.55, 6);
-  const endCapTrimGeo = new THREE.BoxGeometry(1.35, 1.55, 1.45);
-
-  for (const sideX of [-7.9, 7.9]) {
-    composeBakeMatrix(gantryLocal, [sideX, 0.425, 0]);
-    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-    sceneryBuckets.concreteParts.push(bakeTransformedGeo(gantryPlinthGeo, gantryWorld, { keepUv: false }));
-
-    for (const lz of [-0.62, 0.62]) {
-      composeBakeMatrix(gantryLocal, [sideX, 4.425, lz]);
-      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(gantryLegGeo, gantryWorld, { keepUv: false }));
-    }
-
-    for (const ty of [2.2, 4.8, 7.2]) {
-      composeBakeMatrix(gantryLocal, [sideX, ty, 0]);
-      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(gantryCrossGeo, gantryWorld, { keepUv: false }));
-
-      composeBakeMatrix(gantryLocal, [sideX, ty - 1.1, 0], [0.58, 0, 0]);
-      gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(gantryDiagGeo, gantryWorld, { keepUv: false }));
-    }
-
-    // FIA Crimson & White end-cap livery boxes flanking the overhead gantry banner
-    composeBakeMatrix(gantryLocal, [sideX * 0.85, 9.55, 0]);
-    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(endCapTrimGeo, gantryWorld, { colorHex: theme.kerbPrimaryHex, keepUv: false })
-    );
-  }
-  gantryPlinthGeo.dispose();
-  gantryLegGeo.dispose();
-  gantryCrossGeo.dispose();
-  gantryDiagGeo.dispose();
-  endCapTrimGeo.dispose();
-
-  // Recessed Matte-Slate 5-Light Start Pod & Circular Hood Visors around startLightsInst
-  const lightPodBackGeo = new THREE.BoxGeometry(8.2, 1.02, 0.44);
-  composeBakeMatrix(gantryLocal, [0, 8.1, 0.42]);
-  gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-  sceneryBuckets.paintedParts.push(
-    bakeTransformedGeo(lightPodBackGeo, gantryWorld, { colorHex: 0x090d16, keepUv: false })
+  const { setStartLights } = appendStartFinishGantryParts(
+    startSample,
+    theme,
+    sceneryBuckets,
+    gantryGroup
   );
-  lightPodBackGeo.dispose();
-
-  const lampHoodGeo = new THREE.CylinderGeometry(0.41, 0.41, 0.46, 12, 1, true);
-  lampHoodGeo.rotateX(Math.PI / 2);
-  for (let l = 0; l < 5; l++) {
-    composeBakeMatrix(gantryLocal, [-2.8 + l * 1.4, 8.1, 0.72]);
-    gantryWorld.multiplyMatrices(gantryFrameMat, gantryLocal);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(lampHoodGeo, gantryWorld, { colorHex: 0x1e293b, keepUv: false })
-    );
-  }
-  lampHoodGeo.dispose();
-
-  const gantryHeaderGroup = new THREE.Group();
-  gantryHeaderGroup.position.copy(gantryBarPos);
-  gantryHeaderGroup.quaternion.copy(startSample.quaternion);
-  gantryGroup.add(gantryHeaderGroup);
-
-  const startBannerWorldPos = new THREE.Vector3(0, 1.45, 0)
-    .applyQuaternion(startSample.quaternion)
-    .add(gantryBarPos);
-  sceneryBuckets.signs.push({
-    w: 11.5,
-    h: 1.7,
-    d: 0.35,
-    worldMatrix: composeBakeMatrix(new THREE.Matrix4(), startBannerWorldPos, startSample.quaternion),
-    title: 'SUZUKA GRAND PRIX',
-    sub: theme.gantrySubText,
-    bg: '#0f172a',
-    textCol: '#f59e0b',
-  });
-
-  // 5 FIA Start Lights batched into 1 InstancedMesh draw call with emissive glow when lit
-  const sharedLampGeo = new THREE.SphereGeometry(0.32, 12, 12);
-  const startLightMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.25,
-    metalness: 0.2,
-  });
-  startLightMat.customProgramCacheKey = () => 'suzuka-start-lights-inst-v1';
-  startLightMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
-      float startLampLum = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
-      totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.08, 0.25, startLampLum) * 2.2;`
-    );
-  };
-  const startLightsInst = new THREE.InstancedMesh(sharedLampGeo, startLightMat, 5);
-  const _lampOffCol = new THREE.Color(0x0f172a);
-  const _lampRedCol = new THREE.Color(0xef4444);
-  const _lampGreenCol = new THREE.Color(0x10b981);
-  for (let l = 0; l < 5; l++) {
-    composeBakeMatrix(bridgeMat4, [-2.8 + l * 1.4, -0.1, 0.7]);
-    startLightsInst.setMatrixAt(l, bridgeMat4);
-    startLightsInst.setColorAt(l, _lampOffCol);
-  }
-  startLightsInst.instanceMatrix.needsUpdate = true;
-  if (startLightsInst.instanceColor) startLightsInst.instanceColor.needsUpdate = true;
-  startLightsInst.computeBoundingSphere();
-  gantryHeaderGroup.add(startLightsInst);
-
   root.add(gantryGroup);
-
-  let lastStartLightsCount = -1;
-  function setStartLights(count: number) {
-    if (count === lastStartLightsCount) return;
-    lastStartLightsCount = count;
-    for (let l = 0; l < 5; l++) {
-      if (count === 6) {
-        startLightsInst.setColorAt(l, _lampGreenCol);
-      } else if (count > l) {
-        startLightsInst.setColorAt(l, _lampRedCol);
-      } else {
-        startLightsInst.setColorAt(l, _lampOffCol);
-      }
-    }
-    if (startLightsInst.instanceColor) {
-      startLightsInst.instanceColor.needsUpdate = true;
-    }
-  }
 
   // -------------------------------------------------------------------------
   // 5. Rich Trackside World: 5 Grandstands, Pit Complex, Control Tower,
@@ -2523,85 +3584,12 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const scLocalMat = new THREE.Matrix4();
   const scWorldMat = new THREE.Matrix4();
 
-  // A. Main Grandstand on Start/Finish Straight
-  appendSpectatorGrandstandParts(
-    straightAnchor,
-    outfieldSign,
-    24.0,
-    72,
-    6,
-    0xf8fafc,
-    'SUZUKA CIRCUIT · 鈴鹿サーキット',
-    'MEXT ELEMENTARY ENGLISH GRAND PRIX',
-    '#0f172a',
-    flagPalette,
-    sceneryBuckets,
-    crowdSpritePlacements
-  );
-
-  for (let zOff = -38; zOff <= 38; zOff += 12) {
-    const p = straightAnchor.position
-      .clone()
-      .addScaledVector(straightAnchor.right, outfieldSign * 24.0)
-      .addScaledVector(straightAnchor.tangent, zOff);
-    exclusionZones.push({ x: p.x, z: p.z, r: 22 });
-  }
-
-  // B. 4 Additional Secondary Grandstands around the Circuit (Turn 1, S-Curves, Hairpin, Casio Chicane)
-  const secondaryStands = [
-    {
-      frac: 0.068,
-      offset: 24.0,
-      len: 44,
-      tiers: 5,
-      awning: 0xdc2626,
-      title: 'FIRST CURVE · 第1コーナー',
-      sub: 'BRAKE & TURN RIGHT! · 右へ曲がろう！',
-      bg: '#991b1b',
-    },
-    {
-      frac: 0.205,
-      offset: 23.0,
-      len: 38,
-      tiers: 4,
-      awning: 0x0284c7,
-      title: 'S-CURVES ARENA · S字コーナー',
-      sub: 'RHYTHM LEFT & RIGHT! · リズムよく走ろう！',
-      bg: '#1e3a8a',
-    },
-    {
-      frac: 0.488,
-      offset: 23.0,
-      len: 40,
-      tiers: 5,
-      awning: 0xf59e0b,
-      title: 'HAIRPIN STAND · ヘアピン席',
-      sub: 'SLOW IN, FAST OUT! · しっかり減速！',
-      bg: '#78350f',
-    },
-    {
-      frac: 0.935,
-      offset: 25.0,
-      len: 42,
-      tiers: 5,
-      awning: 0x10b981,
-      title: 'CASIO CHICANE · シケイン席',
-      sub: 'FINAL SPRINT TO FINISH! · ゴールへ全力！',
-      bg: '#064e3b',
-    },
-  ];
-
-  for (const st of secondaryStands) {
-    const sAnchor = samples[Math.floor(st.frac * N)];
-    const pPlus = sAnchor.position.clone().addScaledVector(sAnchor.right, st.offset);
-    const pMinus = sAnchor.position.clone().addScaledVector(sAnchor.right, -st.offset);
-    const side = getMinDistanceToTrack2D(pPlus.x, pPlus.z) >= getMinDistanceToTrack2D(pMinus.x, pMinus.z) ? 1 : -1;
-    const standPos = side === 1 ? pPlus : pMinus;
-
-    if (isClearOfAllTrack(standPos.x, standPos.z, 17.5)) {
+  // A & B. Main Grandstand + 4 Secondary Grandstands around the Circuit
+  for (const st of SUZUKA_GRANDSTAND_PRESETS) {
+    if (st.frac === null) {
       appendSpectatorGrandstandParts(
-        sAnchor,
-        side,
+        straightAnchor,
+        outfieldSign,
         st.offset,
         st.len,
         st.tiers,
@@ -2614,266 +3602,60 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
         crowdSpritePlacements
       );
 
-      for (let zOff = -st.len * 0.5; zOff <= st.len * 0.5; zOff += 12) {
-        const ep = standPos.clone().addScaledVector(sAnchor.tangent, zOff);
-        exclusionZones.push({ x: ep.x, z: ep.z, r: 20 });
+      for (let zOff = -38; zOff <= 38; zOff += 12) {
+        const p = straightAnchor.position
+          .clone()
+          .addScaledVector(straightAnchor.right, outfieldSign * st.offset)
+          .addScaledVector(straightAnchor.tangent, zOff);
+        exclusionZones.push({ x: p.x, z: p.z, r: 22 });
+      }
+    } else {
+      const sAnchor = samples[Math.floor(st.frac * N)];
+      const pPlus = sAnchor.position.clone().addScaledVector(sAnchor.right, st.offset);
+      const pMinus = sAnchor.position.clone().addScaledVector(sAnchor.right, -st.offset);
+      const side = getMinDistanceToTrack2D(pPlus.x, pPlus.z) >= getMinDistanceToTrack2D(pMinus.x, pMinus.z) ? 1 : -1;
+      const standPos = side === 1 ? pPlus : pMinus;
+
+      if (isClearOfAllTrack(standPos.x, standPos.z, 17.5)) {
+        appendSpectatorGrandstandParts(
+          sAnchor,
+          side,
+          st.offset,
+          st.len,
+          st.tiers,
+          st.awning,
+          st.title,
+          st.sub,
+          st.bg,
+          flagPalette,
+          sceneryBuckets,
+          crowdSpritePlacements
+        );
+
+        for (let zOff = -st.len * 0.5; zOff <= st.len * 0.5; zOff += 12) {
+          const ep = standPos.clone().addScaledVector(sAnchor.tangent, zOff);
+          exclusionZones.push({ x: ep.x, z: ep.z, r: 20 });
+        }
       }
     }
   }
 
   // B2. Single-Draw-Call Camera-Facing 2D Billboard Sprites for Cheering Students
-  //     Uses a 512x512 transparent RGBA texture atlas (4x2 grid) and cylindrical
-  //     billboarding in the vertex shader so all ~380 crowd clusters face the active
-  //     camera and bounce/wave at 60 FPS with 0 CPU overhead.
-  const crowdUniforms = {
+  const crowdResult = createCheeringCrowdBillboardMesh(
+    crowdSpritePlacements,
+    theme.crowdBrightness
+  );
+  const crowdUniforms = crowdResult?.crowdUniforms ?? {
     uAtlasTex: { value: createCheeringCrowdAtlasTexture() },
     uTime: { value: 0.0 },
     uCrowdBrightness: { value: theme.crowdBrightness },
   };
-
-  if (crowdSpritePlacements.length > 0) {
-    const billboardGeo = new THREE.PlaneGeometry(1.85, 2.25);
-    // Shift quad upward so y = 0 sits flush on the grandstand bench tier
-    billboardGeo.translate(0, 1.125, 0);
-
-    const crowdMetaArray = new Float32Array(crowdSpritePlacements.length * 3);
-    crowdSpritePlacements.forEach((cp, idx) => {
-      crowdMetaArray[idx * 3 + 0] = cp.atlasIndex;
-      crowdMetaArray[idx * 3 + 1] = cp.phase;
-      crowdMetaArray[idx * 3 + 2] = cp.scale;
-    });
-    const crowdMetaAttr = new THREE.InstancedBufferAttribute(crowdMetaArray, 3);
-    billboardGeo.setAttribute('aCrowdMeta', crowdMetaAttr);
-
-    const crowdBillboardMat = new THREE.ShaderMaterial({
-      uniforms: crowdUniforms,
-      transparent: false,
-      depthWrite: true,
-      side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
-        attribute vec3 aCrowdMeta;
-        uniform float uTime;
-        varying vec2 vAtlasUv;
-
-        void main() {
-          float cellIdx = aCrowdMeta.x;
-          float phase = aCrowdMeta.y;
-          float scale = aCrowdMeta.z;
-
-          // Compute 4x2 Texture Atlas sub-cell UV (with 2% inner padding to prevent bleeding)
-          float col = mod(cellIdx, 4.0);
-          float row = floor(cellIdx / 4.0);
-          // CanvasTexture has flipY=false so top of sprite (uv.y=1) maps to top of cell (y=0)
-          float uCell = (uv.x * 0.94 + 0.03 + col) * 0.25;
-          float vCell = ((1.0 - uv.y) * 0.94 + 0.03 + row) * 0.50;
-          vAtlasUv = vec2(uCell, vCell);
-
-          // Extract world-space anchor of this crowd sprite instance
-          vec3 worldCenter = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-
-          // Cylindrical Camera-Facing Billboarding around vertical Y axis
-          vec3 toCam = cameraPosition - worldCenter;
-          toCam.y = 0.0;
-          float distXZ = length(toCam);
-          vec3 forward = distXZ > 0.001 ? toCam / distXZ : vec3(0.0, 0.0, 1.0);
-          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), forward));
-          vec3 up = vec3(0.0, 1.0, 0.0);
-
-          // Rhythmic cheering bounce & upper-body wave animation
-          float bounce = abs(sin(uTime * 5.2 + phase)) * 0.18;
-          float sway = sin(uTime * 3.8 + phase * 1.3) * 0.09 * uv.y;
-
-          vec3 localPos = position * scale;
-          vec3 worldPos = worldCenter
-            + right * (localPos.x + sway)
-            + up * (localPos.y + bounce)
-            + forward * localPos.z;
-
-          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uAtlasTex;
-        uniform float uCrowdBrightness;
-        varying vec2 vAtlasUv;
-
-        void main() {
-          vec4 texel = texture2D(uAtlasTex, vAtlasUv);
-          if (texel.a < 0.5) discard;
-          gl_FragColor = vec4(texel.rgb * uCrowdBrightness, 1.0);
-        }
-      `,
-    });
-
-    const crowdInstanced = new THREE.InstancedMesh(
-      billboardGeo,
-      crowdBillboardMat,
-      crowdSpritePlacements.length
-    );
-    const crowdDummy = new THREE.Object3D();
-    crowdSpritePlacements.forEach((cp, idx) => {
-      crowdDummy.position.set(cp.x, cp.y, cp.z);
-      crowdDummy.rotation.set(0, 0, 0);
-      crowdDummy.scale.setScalar(1);
-      crowdDummy.updateMatrix();
-      crowdInstanced.setMatrixAt(idx, crowdDummy.matrix);
-    });
-    crowdInstanced.instanceMatrix.needsUpdate = true;
-    crowdInstanced.computeBoundingSphere();
-    spatialCuller.register(crowdInstanced, { extraAttrs: [crowdMetaAttr] });
-    sceneryGroup.add(crowdInstanced);
+  if (crowdResult) {
+    spatialCuller.register(crowdResult.crowdInstanced, { extraAttrs: [crowdResult.crowdMetaAttr] });
+    sceneryGroup.add(crowdResult.crowdInstanced);
   }
 
   // C. F1 Pit Building, 7 Team Garages, VIP Terrace, Pit-Wall Pods & 4-Tier Suzuka Control Tower
-  const pitPos = straightAnchor.position.clone().addScaledVector(straightAnchor.right, infieldSign * 19.5);
-  pitPos.y = 0.0;
-  const pitQuat = straightAnchor.quaternion;
-  const pitMatrix = composeBakeMatrix(new THREE.Matrix4(), pitPos, pitQuat);
-
-  const pitTowardTrackX = -infieldSign;
-  const pitLengthZ = 52;
-
-  const pitBldgGeo = new THREE.BoxGeometry(7.2, 7.6, pitLengthZ);
-  composeBakeMatrix(scLocalMat, [0, 3.8, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.paintedParts.push(
-    bakeTransformedGeo(pitBldgGeo, scWorldMat, { colorHex: theme.pitBuildingHex, keepUv: false })
-  );
-  pitBldgGeo.dispose();
-
-  // Concrete Pit-Lane Apron & Architectural Second-Floor Cantilevered Terrace Deck
-  const pitApronGeo = new THREE.BoxGeometry(3.2, 0.08, pitLengthZ + 2.0);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 5.0, 0.04, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.concreteParts.push(bakeTransformedGeo(pitApronGeo, scWorldMat, { keepUv: false }));
-  pitApronGeo.dispose();
-
-  const vipTerraceGeo = new THREE.BoxGeometry(1.5, 0.28, pitLengthZ + 0.6);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.25, 4.18, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.concreteParts.push(bakeTransformedGeo(vipTerraceGeo, scWorldMat, { keepUv: false }));
-  vipTerraceGeo.dispose();
-
-  // Architectural second-floor sun-visor overhang + shade louver ribs
-  const overhangGeo = new THREE.BoxGeometry(8.8, 0.42, pitLengthZ + 1.4);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 0.55, 7.62, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.steelParts.push(bakeTransformedGeo(overhangGeo, scWorldMat, { keepUv: false }));
-  overhangGeo.dispose();
-
-  const mullionGeo = new THREE.BoxGeometry(0.18, 3.1, 0.18);
-  const louverRibGeo = new THREE.BoxGeometry(1.6, 0.16, 0.18);
-  for (let mz = -24.5; mz <= 24.5; mz += 6.125) {
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.72, 5.75, mz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(mullionGeo, scWorldMat, { keepUv: false }));
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.15, 7.36, mz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(louverRibGeo, scWorldMat, { keepUv: false }));
-  }
-  mullionGeo.dispose();
-  louverRibGeo.dispose();
-
-  // Rooftop HVAC chiller units & broadcast uplink dish atop Pit Complex
-  const hvacGeo = new THREE.BoxGeometry(2.1, 0.95, 3.2);
-  for (const hz of [-15, 14]) {
-    composeBakeMatrix(scLocalMat, [-pitTowardTrackX * 1.4, 8.28, hz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(hvacGeo, scWorldMat, { keepUv: false }));
-  }
-  hvacGeo.dispose();
-
-  const roofDishGeo = new THREE.CylinderGeometry(1.1, 0.25, 0.55, 12);
-  composeBakeMatrix(scLocalMat, [-pitTowardTrackX * 1.5, 8.6, 21.0], [0.4, 0, pitTowardTrackX * -0.5]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.paintedParts.push(
-    bakeTransformedGeo(roofDishGeo, scWorldMat, { colorHex: 0xf8fafc, keepUv: false })
-  );
-  roofDishGeo.dispose();
-
-  // Rooftop Sponsor Billboard atop Pit Building (queued into unified billboard atlas)
-  const pitRoofWorldPos = new THREE.Vector3(pitTowardTrackX * 2.8, 9.6, 0)
-    .applyQuaternion(pitQuat)
-    .add(pitPos);
-  sceneryBuckets.signs.push({
-    w: 0.4,
-    h: 3.6,
-    d: 16.5,
-    worldMatrix: composeBakeMatrix(new THREE.Matrix4(), pitRoofWorldPos, pitQuat),
-    title: 'TEAM GARAGE & PIT LANE',
-    sub: 'KEEP UP YOUR ENGLISH STREAK!',
-    bg: '#1e293b',
-    textCol: '#38bdf8',
-  });
-
-  // 8 Structural Concrete Pilasters & 7 Sculpted Team Garages with Tool Cabinets & Tire Stacks
-  const pilasterGeo = new THREE.BoxGeometry(0.65, 4.15, 0.72);
-  for (let p = 0; p < 8; p++) {
-    const pz = -24.5 + p * 7.0;
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.68, 2.08, pz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.concreteParts.push(bakeTransformedGeo(pilasterGeo, scWorldMat, { keepUv: false }));
-  }
-  pilasterGeo.dispose();
-
-  const teamHeaderColors = [0xdc2626, 0x2563eb, 0xf97316, 0x0d9488, 0x16a34a, 0x9333ea, 0xe11d48];
-  const sharedDoorGeo = new THREE.BoxGeometry(0.24, 3.1, 5.0);
-  const sharedShutterGeo = new THREE.BoxGeometry(0.32, 0.55, 5.05);
-  const sharedHeaderGeo = new THREE.BoxGeometry(0.30, 0.62, 5.3);
-  const sharedTireStackGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.05, 10);
-  const sharedToolCabGeo = new THREE.BoxGeometry(0.65, 1.05, 1.3);
-  const sharedPitCurbGeo = new THREE.BoxGeometry(0.45, 0.14, 1.8);
-
-  for (let g = 0; g < 7; g++) {
-    const gz = -21.0 + g * 7.0;
-    const teamCol = teamHeaderColors[g % teamHeaderColors.length];
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.55, 1.55, gz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(sharedDoorGeo, scWorldMat, { colorHex: 0x0f172a, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.68, 2.86, gz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(sharedShutterGeo, scWorldMat, { colorHex: 0x334155, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.70, 3.45, gz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(sharedHeaderGeo, scWorldMat, { colorHex: teamCol, keepUv: false })
-    );
-
-    // Trackside team pit tool cabinet + stacked spare tire rack on apron
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.08, 0.525, gz - 1.75]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(sharedToolCabGeo, scWorldMat, { colorHex: teamCol, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.02, 0.525, gz + 1.85]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(sharedTireStackGeo, scWorldMat, { colorHex: 0x111827, keepUv: false })
-    );
-
-    // Pit-box alignment marker strips
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 5.35, 0.08, gz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(sharedPitCurbGeo, scWorldMat, { colorHex: teamCol, keepUv: false })
-    );
-  }
-  sharedDoorGeo.dispose();
-  sharedShutterGeo.dispose();
-  sharedHeaderGeo.dispose();
-  sharedTireStackGeo.dispose();
-  sharedToolCabGeo.dispose();
-  sharedPitCurbGeo.dispose();
-
   const glassMat = new THREE.MeshStandardMaterial({
     color: theme.glassHex,
     roughness: 0.1,
@@ -2881,181 +3663,14 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     emissive: theme.glassHex,
     emissiveIntensity: theme.glassEmissiveIntensity,
   });
-  const pitGlassGeo = new THREE.BoxGeometry(0.18, 2.3, pitLengthZ - 3);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 3.64, 5.6, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.glassParts.push(bakeTransformedGeo(pitGlassGeo, scWorldMat, { keepUv: false }));
-  pitGlassGeo.dispose();
-
-  const vipGlassRailGeo = new THREE.BoxGeometry(0.08, 0.72, pitLengthZ);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 4.94, 4.65, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.glassParts.push(bakeTransformedGeo(vipGlassRailGeo, scWorldMat, { keepUv: false }));
-  vipGlassRailGeo.dispose();
-
-  const pitWallGeo = new THREE.BoxGeometry(0.48, 1.18, pitLengthZ - 4);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.5, 0.59, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.concreteParts.push(bakeTransformedGeo(pitWallGeo, scWorldMat, { keepUv: false }));
-  pitWallGeo.dispose();
-
-  // Pit-wall safety catch-fence stanchions & top tension bar
-  const pitFencePostGeo = new THREE.BoxGeometry(0.11, 1.25, 0.11);
-  for (let pz = -23; pz <= 23; pz += 4.6) {
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.5, 1.8, pz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(pitFencePostGeo, scWorldMat, { keepUv: false }));
-  }
-  pitFencePostGeo.dispose();
-
-  const pitFenceRailGeo = new THREE.BoxGeometry(0.10, 0.10, pitLengthZ - 4);
-  composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.5, 2.42, 0]);
-  scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-  sceneryBuckets.steelParts.push(bakeTransformedGeo(pitFenceRailGeo, scWorldMat, { keepUv: false }));
-  pitFenceRailGeo.dispose();
-
-  // Pit-Wall Race Engineer Telemetry Perches with 3-Monitor Consoles & Whip Antennas
-  const perchBoxGeo = new THREE.BoxGeometry(1.3, 2.1, 2.8);
-  const perchRoofGeo = new THREE.BoxGeometry(1.75, 0.22, 3.25);
-  const perchScreenGeo = new THREE.BoxGeometry(0.14, 0.42, 2.2);
-  const perchAntGeo = new THREE.CylinderGeometry(0.03, 0.05, 1.35, 5);
-  for (let pz = -16; pz <= 16; pz += 16) {
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.1, 1.6, pz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(perchBoxGeo, scWorldMat, { keepUv: false }));
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.1, 2.75, pz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(perchRoofGeo, scWorldMat, { colorHex: 0xdc2626, keepUv: false })
-    );
-
-    // Telemetry monitor strip facing track
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 6.72, 1.85, pz]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(perchScreenGeo, scWorldMat, { colorHex: 0x38bdf8, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [pitTowardTrackX * 5.8, 3.45, pz - 1.1]);
-    scWorldMat.multiplyMatrices(pitMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(perchAntGeo, scWorldMat, { keepUv: false }));
-  }
-  perchBoxGeo.dispose();
-  perchRoofGeo.dispose();
-  perchScreenGeo.dispose();
-  perchAntGeo.dispose();
-
-  // Iconic 4-Tier Suzuka Pagoda Race Control Tower at forward Turn-1 end of Pit Complex (z = -31.5)
-  const towerMatrix = new THREE.Matrix4().multiplyMatrices(
-    pitMatrix,
-    composeBakeMatrix(scLocalMat, [-pitTowardTrackX * 2.2, 0, -31.5])
+  const { towerWinMat } = appendPitAndControlTowerParts(
+    straightAnchor,
+    infieldSign,
+    19.5,
+    theme,
+    sceneryBuckets,
+    sceneryGroup
   );
-  const towerBaseWorldPos = new THREE.Vector3(-pitTowardTrackX * 2.2, 0, -31.5)
-    .applyQuaternion(pitQuat)
-    .add(pitPos);
-
-  const towerWinTex = createControlTowerWindowsTexture(theme);
-  const towerWinMat = new THREE.MeshStandardMaterial({
-    map: towerWinTex,
-    color: 0xffffff,
-    roughness: 0.25,
-    metalness: 0.5,
-    emissive: 0xffffff,
-    emissiveMap: towerWinTex,
-    emissiveIntensity: theme.towerWindowEmissiveIntensity,
-  });
-  const towerShaft = new THREE.Mesh(new THREE.BoxGeometry(7.6, 21.0, 7.6), towerWinMat);
-  towerShaft.position.copy(towerBaseWorldPos).add(new THREE.Vector3(0, 10.5, 0));
-  towerShaft.quaternion.copy(pitQuat);
-  sceneryGroup.add(towerShaft);
-
-  // Ground Concrete Podium & 4 Stepped Cantilevered Pagoda Galleries
-  const towerPodiumGeo = new THREE.BoxGeometry(11.0, 1.4, 11.0);
-  composeBakeMatrix(scLocalMat, [0, 0.7, 0]);
-  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-  sceneryBuckets.concreteParts.push(bakeTransformedGeo(towerPodiumGeo, scWorldMat, { keepUv: false }));
-  towerPodiumGeo.dispose();
-
-  const pagodaFloorY = [5.2, 10.2, 15.2, 19.6];
-  for (let f = 0; f < pagodaFloorY.length; f++) {
-    const fy = pagodaFloorY[f];
-    const span = 10.4 - f * 0.45;
-    const slabGeo = new THREE.BoxGeometry(span, 0.42, span);
-    composeBakeMatrix(scLocalMat, [0, fy, 0]);
-    scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-    sceneryBuckets.concreteParts.push(bakeTransformedGeo(slabGeo, scWorldMat, { keepUv: false }));
-    slabGeo.dispose();
-
-    const eaveGeo = new THREE.BoxGeometry(span + 0.45, 0.36, span + 0.45);
-    composeBakeMatrix(scLocalMat, [0, fy + 0.34, 0]);
-    scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(eaveGeo, scWorldMat, {
-        colorHex: f === pagodaFloorY.length - 1 ? theme.kerbPrimaryHex : theme.pitBuildingHex,
-        keepUv: false,
-      })
-    );
-    eaveGeo.dispose();
-
-    const galleryGlassGeo = new THREE.BoxGeometry(span - 0.85, 1.15, span - 0.85);
-    composeBakeMatrix(scLocalMat, [0, fy + 1.05, 0]);
-    scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-    sceneryBuckets.glassParts.push(bakeTransformedGeo(galleryGlassGeo, scWorldMat, { keepUv: false }));
-    galleryGlassGeo.dispose();
-  }
-
-  // 4 Vertical Corner Exoskeleton Steel Buttress Columns around Control Tower
-  const towerCornerColGeo = new THREE.BoxGeometry(0.48, 21.4, 0.48);
-  for (const cx of [-4.15, 4.15]) {
-    for (const cz of [-4.15, 4.15]) {
-      composeBakeMatrix(scLocalMat, [cx, 10.7, cz]);
-      scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(towerCornerColGeo, scWorldMat, { keepUv: false }));
-    }
-  }
-  towerCornerColGeo.dispose();
-
-  const obsDeckGeo = new THREE.CylinderGeometry(5.8, 4.9, 3.4, 12);
-  composeBakeMatrix(scLocalMat, [0, 22.2, 0]);
-  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-  sceneryBuckets.glassParts.push(bakeTransformedGeo(obsDeckGeo, scWorldMat, { keepUv: false }));
-  obsDeckGeo.dispose();
-
-  const towerCapGeo = new THREE.CylinderGeometry(2.4, 6.1, 1.8, 12);
-  composeBakeMatrix(scLocalMat, [0, 24.8, 0]);
-  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-  sceneryBuckets.paintedParts.push(
-    bakeTransformedGeo(towerCapGeo, scWorldMat, { colorHex: theme.pitBuildingHex, keepUv: false })
-  );
-  towerCapGeo.dispose();
-
-  // Observation Deck Safety Rail & Broadcast Parabolic Dish
-  const deckRailGeo = new THREE.TorusGeometry(5.65, 0.08, 6, 18);
-  deckRailGeo.rotateX(Math.PI / 2);
-  composeBakeMatrix(scLocalMat, [0, 24.25, 0]);
-  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-  sceneryBuckets.steelParts.push(bakeTransformedGeo(deckRailGeo, scWorldMat, { keepUv: false }));
-  deckRailGeo.dispose();
-
-  const antennaMastGeo = new THREE.CylinderGeometry(0.15, 0.25, 6.5, 8);
-  composeBakeMatrix(scLocalMat, [0, 28.5, 0]);
-  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-  sceneryBuckets.steelParts.push(bakeTransformedGeo(antennaMastGeo, scWorldMat, { keepUv: false }));
-  antennaMastGeo.dispose();
-
-  const mastCrossGeo = new THREE.BoxGeometry(2.6, 0.14, 0.14);
-  composeBakeMatrix(scLocalMat, [0, 29.4, 0]);
-  scWorldMat.multiplyMatrices(towerMatrix, scLocalMat);
-  sceneryBuckets.steelParts.push(bakeTransformedGeo(mastCrossGeo, scWorldMat, { keepUv: false }));
-  mastCrossGeo.dispose();
-
-  const mastBeacon = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xef4444 })
-  );
-  mastBeacon.position.copy(towerBaseWorldPos).add(new THREE.Vector3(0, 31.8, 0));
-  sceneryGroup.add(mastBeacon);
 
   for (let zOff = -28; zOff <= 40; zOff += 12) {
     const p = straightAnchor.position
@@ -3066,75 +3681,9 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   }
 
   // D. Diegetic ESL Sector Checkpoint Archways (Lattice Pillars, Gusset Braces & Beacon Caps)
-  const eslCheckpoints = [
-    { frac: 0.09, title: 'FIRST CURVE · 第1コーナー', sub: 'TURN RIGHT! · 右へ曲がろう！', bg: '#0f172a' },
-    { frac: 0.18, title: 'TURN LEFT & RIGHT!', sub: 'S-CURVES · 右・左に曲がろう！', bg: '#1e3a8a' },
-    { frac: 0.34, title: 'DEGNER CURVE · デグナー', sub: 'SHARP CORNER! · 鋭いカーブ！', bg: '#0369a1' },
-    { frac: 0.48, title: 'SLOW DOWN! 180°', sub: 'HAIRPIN TURN · 減速して回ろう！', bg: '#991b1b' },
-    { frac: 0.62, title: 'SPEED UP! GO!', sub: 'SPOON CURVE · 加速しよう！', bg: '#065f46' },
-    { frac: 0.86, title: 'GO STRAIGHT! FAST!', sub: '130R HIGH SPEED · まっすぐ全速力！', bg: '#581c87' },
-  ];
-
-  const archPillarGeo = new THREE.CylinderGeometry(0.20, 0.24, 7.9, 8);
-  const archPlinthGeo = new THREE.BoxGeometry(1.25, 0.7, 1.55);
-  const archRungGeo = new THREE.BoxGeometry(0.16, 0.16, 0.9);
-  const archBraceGeo = new THREE.CylinderGeometry(0.11, 0.11, 2.4, 6);
-  const archBeaconGeo = new THREE.BoxGeometry(0.55, 0.35, 0.55);
-  const archMatrix = new THREE.Matrix4();
-
-  for (const cp of eslCheckpoints) {
-    const s = samples[Math.floor(cp.frac * N)];
-    composeBakeMatrix(archMatrix, s.position, s.quaternion);
-
-    for (const sx of [-7.1, 7.1]) {
-      composeBakeMatrix(scLocalMat, [sx, 0.35, 0]);
-      scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
-      sceneryBuckets.concreteParts.push(bakeTransformedGeo(archPlinthGeo, scWorldMat, { keepUv: false }));
-
-      for (const sz of [-0.42, 0.42]) {
-        composeBakeMatrix(scLocalMat, [sx, 3.95, sz]);
-        scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
-        sceneryBuckets.steelParts.push(bakeTransformedGeo(archPillarGeo, scWorldMat, { keepUv: false }));
-      }
-
-      for (const ry of [2.4, 4.8]) {
-        composeBakeMatrix(scLocalMat, [sx, ry, 0]);
-        scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
-        sceneryBuckets.steelParts.push(bakeTransformedGeo(archRungGeo, scWorldMat, { keepUv: false }));
-      }
-
-      const braceTilt = sx < 0 ? -0.72 : 0.72;
-      composeBakeMatrix(scLocalMat, [sx + (sx < 0 ? 0.85 : -0.85), 6.2, 0], [0, 0, braceTilt]);
-      scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(archBraceGeo, scWorldMat, { keepUv: false }));
-
-      composeBakeMatrix(scLocalMat, [sx, 8.32, 0]);
-      scWorldMat.multiplyMatrices(archMatrix, scLocalMat);
-      sceneryBuckets.paintedParts.push(
-        bakeTransformedGeo(archBeaconGeo, scWorldMat, { colorHex: 0xf59e0b, keepUv: false })
-      );
-    }
-
-    sceneryBuckets.signs.push({
-      w: 14.6,
-      h: 1.55,
-      d: 0.5,
-      worldMatrix: composeBakeMatrix(
-        new THREE.Matrix4(),
-        [s.position.x, s.position.y + 7.4, s.position.z],
-        s.quaternion
-      ),
-      title: cp.title,
-      sub: cp.sub,
-      bg: cp.bg,
-      textCol: '#ffffff',
-    });
+  for (const cp of SUZUKA_ESL_CHECKPOINTS) {
+    appendEslCheckpointArchParts(samples[Math.floor(cp.frac * N)], cp, sceneryBuckets);
   }
-  archPillarGeo.dispose();
-  archPlinthGeo.dispose();
-  archRungGeo.dispose();
-  archBraceGeo.dispose();
-  archBeaconGeo.dispose();
 
   // E. Corner Brake Distance Marker Boards (150m, 100m, 50m -> batched to 1 draw call via 3-cell atlas!)
   const brakeCorners = [0.065, 0.335, 0.475, 0.595, 0.935];
@@ -3174,278 +3723,14 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
 
   // F. Iconic Suzuka Ferris Wheel (観覧車) & Motopia Amusement Park Plaza outside Casio Chicane
   const sChicane = samples[Math.floor(0.95 * N)];
-  const ferrisWheelRoot = new THREE.Group();
   const fwPos = sChicane.position.clone().addScaledVector(sChicane.right, outfieldSign * 56.0);
-  ferrisWheelRoot.position.set(fwPos.x, 0.0, fwPos.z);
   exclusionZones.push({ x: fwPos.x, z: fwPos.z, r: 32 });
-  const fwMatrix = composeBakeMatrix(new THREE.Matrix4(), [fwPos.x, 0.0, fwPos.z]);
-
-  const plazaBaseGeo = new THREE.CylinderGeometry(18.5, 19.8, 0.6, 24);
-  composeBakeMatrix(scLocalMat, [0, 0.3, 0]);
-  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-  sceneryBuckets.concreteParts.push(bakeTransformedGeo(plazaBaseGeo, scWorldMat, { keepUv: false }));
-  plazaBaseGeo.dispose();
-
-  // Elevated Concrete Boarding Station Platform & Queue Railings underneath Ferris Wheel
-  const stationDeckGeo = new THREE.BoxGeometry(7.2, 0.85, 11.0);
-  composeBakeMatrix(scLocalMat, [0, 0.85, 0]);
-  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-  sceneryBuckets.concreteParts.push(bakeTransformedGeo(stationDeckGeo, scWorldMat, { keepUv: false }));
-  stationDeckGeo.dispose();
-
-  const pierPadGeo = new THREE.BoxGeometry(2.4, 1.1, 2.4);
-  for (const px of [-5.5, 5.5]) {
-    for (const pz of [-12.5, 12.5]) {
-      composeBakeMatrix(scLocalMat, [px, 0.55, pz]);
-      scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-      sceneryBuckets.concreteParts.push(bakeTransformedGeo(pierPadGeo, scWorldMat, { keepUv: false }));
-    }
-  }
-  pierPadGeo.dispose();
-
-  const stationRailGeo = new THREE.BoxGeometry(0.14, 0.95, 10.6);
-  for (const rx of [-3.3, 3.3]) {
-    composeBakeMatrix(scLocalMat, [rx, 1.75, 0]);
-    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(stationRailGeo, scWorldMat, { keepUv: false }));
-  }
-  stationRailGeo.dispose();
-
-  // Motopia Ticket Kiosk Booth at plaza rim
-  const kioskBodyGeo = new THREE.BoxGeometry(3.2, 2.5, 2.6);
-  composeBakeMatrix(scLocalMat, [0, 1.85, 15.8]);
-  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-  sceneryBuckets.paintedParts.push(
-    bakeTransformedGeo(kioskBodyGeo, scWorldMat, { colorHex: 0xf8fafc, keepUv: false })
-  );
-  kioskBodyGeo.dispose();
-
-  const kioskRoofGeo = new THREE.BoxGeometry(3.8, 0.45, 3.2);
-  composeBakeMatrix(scLocalMat, [0, 3.3, 15.8]);
-  scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-  sceneryBuckets.paintedParts.push(
-    bakeTransformedGeo(kioskRoofGeo, scWorldMat, { colorHex: 0xe11d48, keepUv: false })
-  );
-  kioskRoofGeo.dispose();
-
-  // Colorful Motopia Festival Pavilions flanking the Ferris Wheel (with crown trims & finials)
-  const tentConeGeo = new THREE.ConeGeometry(4.3, 3.0, 8);
-  const tentBandGeo = new THREE.CylinderGeometry(4.2, 4.35, 0.45, 8);
-  const tentBodyGeo = new THREE.CylinderGeometry(3.4, 3.4, 2.8, 8);
-  const tentPostGeo = new THREE.CylinderGeometry(0.11, 0.11, 3.2, 6);
-  const tentFinialGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.5, 5);
-  const tentRoofColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981];
-  for (let tIdx = 0; tIdx < 4; tIdx++) {
-    const tAngle = (tIdx / 4) * Math.PI * 2 + 0.4;
-    const tx = Math.cos(tAngle) * 13.5;
-    const tz = Math.sin(tAngle) * 13.5;
-
-    composeBakeMatrix(scLocalMat, [tx, 1.7, tz]);
-    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(tentBodyGeo, scWorldMat, { colorHex: 0xf8fafc, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [tx, 3.3, tz]);
-    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(tentBandGeo, scWorldMat, { colorHex: 0xffffff, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [tx, 4.95, tz]);
-    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(tentConeGeo, scWorldMat, { colorHex: tentRoofColors[tIdx], keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [tx, 6.9, tz]);
-    scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(tentFinialGeo, scWorldMat, { keepUv: false }));
-
-    for (let c = 0; c < 4; c++) {
-      const ca = (c / 4) * Math.PI * 2 + 0.3;
-      composeBakeMatrix(scLocalMat, [tx + Math.cos(ca) * 3.55, 1.85, tz + Math.sin(ca) * 3.55]);
-      scWorldMat.multiplyMatrices(fwMatrix, scLocalMat);
-      sceneryBuckets.steelParts.push(bakeTransformedGeo(tentPostGeo, scWorldMat, { keepUv: false }));
-    }
-  }
-  tentBodyGeo.dispose();
-  tentBandGeo.dispose();
-  tentConeGeo.dispose();
-  tentPostGeo.dispose();
-  tentFinialGeo.dispose();
-
-  const legMat = new THREE.MeshStandardMaterial({ color: theme.ferrisRimHex, roughness: 0.3, metalness: 0.6 });
-  const ferrisRimMat = new THREE.MeshStandardMaterial({
-    color: theme.ferrisRimHex,
-    roughness: 0.28,
-    metalness: 0.5,
-    emissive: theme.ferrisRimEmissiveHex,
-    emissiveIntensity: theme.ferrisEmissiveIntensity,
-  });
-
-  const hubHeight = 34.0;
-  const wheelRadius = 25.0;
-  const pHubL = new THREE.Vector3(-2.0, hubHeight, 0);
-  const pHubR = new THREE.Vector3(2.0, hubHeight, 0);
-
-  const ferrisLegParts: THREE.BufferGeometry[] = [];
-  const legMid = new THREE.Vector3();
-  const legQuat = new THREE.Quaternion();
-  const legUp = new THREE.Vector3(0, 1, 0);
-  const bakeStrutPart = (p0: THREE.Vector3, p1: THREE.Vector3, r0: number, r1: number) => {
-    const dir = new THREE.Vector3().subVectors(p1, p0);
-    const len = dir.length();
-    const strutGeo = new THREE.CylinderGeometry(r1, r0, len, 8);
-    legMid.lerpVectors(p0, p1, 0.5);
-    legQuat.setFromUnitVectors(legUp, dir.normalize());
-    composeBakeMatrix(scLocalMat, legMid, legQuat);
-    ferrisLegParts.push(bakeTransformedGeo(strutGeo, scLocalMat, { keepUv: false }));
-    strutGeo.dispose();
-  };
-
-  bakeStrutPart(new THREE.Vector3(-5.5, 0.5, -12.5), pHubL, 0.68, 0.46);
-  bakeStrutPart(new THREE.Vector3(-5.5, 0.5, 12.5), pHubL, 0.68, 0.46);
-  bakeStrutPart(new THREE.Vector3(5.5, 0.5, -12.5), pHubR, 0.68, 0.46);
-  bakeStrutPart(new THREE.Vector3(5.5, 0.5, 12.5), pHubR, 0.68, 0.46);
-
-  // Horizontal & X-bracing steel ties connecting A-frame support legs
-  bakeStrutPart(new THREE.Vector3(-4.2, 13.0, -7.8), new THREE.Vector3(-4.2, 13.0, 7.8), 0.24, 0.24);
-  bakeStrutPart(new THREE.Vector3(4.2, 13.0, -7.8), new THREE.Vector3(4.2, 13.0, 7.8), 0.24, 0.24);
-  bakeStrutPart(new THREE.Vector3(-3.1, 23.0, -4.1), new THREE.Vector3(-3.1, 23.0, 4.1), 0.20, 0.20);
-  bakeStrutPart(new THREE.Vector3(3.1, 23.0, -4.1), new THREE.Vector3(3.1, 23.0, 4.1), 0.20, 0.20);
-  bakeStrutPart(new THREE.Vector3(-4.6, 9.5, -9.2), new THREE.Vector3(4.6, 9.5, -9.2), 0.22, 0.22);
-  bakeStrutPart(new THREE.Vector3(-4.6, 9.5, 9.2), new THREE.Vector3(4.6, 9.5, 9.2), 0.22, 0.22);
-
-  const mergedLegsGeo = mergeStaticParts(ferrisLegParts);
-  if (mergedLegsGeo) {
-    ferrisWheelRoot.add(new THREE.Mesh(mergedLegsGeo, legMat));
-  } else {
-    legMat.dispose();
-  }
-
-  const ferrisWheelRotating = new THREE.Group();
-  ferrisWheelRotating.position.set(0, hubHeight, 0);
-
-  const ferrisSteelParts: THREE.BufferGeometry[] = [];
-  const hubGeo = new THREE.CylinderGeometry(2.2, 2.2, 4.8, 14);
-  hubGeo.rotateZ(Math.PI / 2);
-  composeBakeMatrix(scLocalMat, [0, 0, 0]);
-  ferrisSteelParts.push(bakeTransformedGeo(hubGeo, scLocalMat, { keepUv: false }));
-  hubGeo.dispose();
-
-  const hubFlangeGeo = new THREE.CylinderGeometry(3.2, 3.2, 0.32, 16);
-  hubFlangeGeo.rotateZ(Math.PI / 2);
-  for (const fx of [-1.45, 1.45]) {
-    composeBakeMatrix(scLocalMat, [fx, 0, 0]);
-    ferrisSteelParts.push(bakeTransformedGeo(hubFlangeGeo, scLocalMat, { keepUv: false }));
-  }
-  hubFlangeGeo.dispose();
-
-  // Concentric Inner Structural Truss Rim (r = 21.8m)
-  const innerRimGeo = new THREE.TorusGeometry(wheelRadius - 3.2, 0.22, 6, 28);
-  for (const rx of [-1.3, 1.3]) {
-    composeBakeMatrix(scLocalMat, [rx, 0, 0], [0, Math.PI / 2, 0]);
-    ferrisSteelParts.push(bakeTransformedGeo(innerRimGeo, scLocalMat, { keepUv: false }));
-  }
-  innerRimGeo.dispose();
-
-  const ferrisRimParts: THREE.BufferGeometry[] = [];
-  const rimGeo = new THREE.TorusGeometry(wheelRadius, 0.40, 8, 28);
-  composeBakeMatrix(scLocalMat, [-1.3, 0, 0], [0, Math.PI / 2, 0]);
-  ferrisRimParts.push(bakeTransformedGeo(rimGeo, scLocalMat, { keepUv: false }));
-  composeBakeMatrix(scLocalMat, [1.3, 0, 0], [0, Math.PI / 2, 0]);
-  ferrisRimParts.push(bakeTransformedGeo(rimGeo, scLocalMat, { keepUv: false }));
-  rimGeo.dispose();
-
-  const mergedRimsGeo = mergeStaticParts(ferrisRimParts);
-  if (mergedRimsGeo) {
-    ferrisWheelRotating.add(new THREE.Mesh(mergedRimsGeo, ferrisRimMat));
-  } else {
-    ferrisRimMat.dispose();
-  }
-
-  const gondolaColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0x8b5cf6, 0xec4899];
-  const spokeGeo = new THREE.CylinderGeometry(0.13, 0.13, wheelRadius, 6);
-  spokeGeo.translate(0, wheelRadius * 0.5, 0);
-  const yokeGeo = new THREE.BoxGeometry(2.7, 0.16, 0.22);
-  const gondolaHullGeo = new THREE.BoxGeometry(1.95, 1.35, 1.85);
-  const gondolaWinGeo = new THREE.BoxGeometry(1.82, 0.56, 1.72);
-  const gondolaRoofGeo = new THREE.BoxGeometry(2.1, 0.24, 2.02);
-
-  const bakeWheelStrut = (p0: THREE.Vector3, p1: THREE.Vector3, r: number) => {
-    const dir = new THREE.Vector3().subVectors(p1, p0);
-    const len = dir.length();
-    const strutGeo = new THREE.CylinderGeometry(r, r, len, 5);
-    legMid.lerpVectors(p0, p1, 0.5);
-    legQuat.setFromUnitVectors(legUp, dir.normalize());
-    composeBakeMatrix(scLocalMat, legMid, legQuat);
-    ferrisSteelParts.push(bakeTransformedGeo(strutGeo, scLocalMat, { keepUv: false }));
-    strutGeo.dispose();
-  };
-
-  const innerRadius = wheelRadius - 3.2;
-  const gondolaParts: THREE.BufferGeometry[] = [];
-  for (let g = 0; g < 16; g++) {
-    const angle = (g / 16) * Math.PI * 2;
-    const midAngle = ((g + 0.5) / 16) * Math.PI * 2;
-    const nextAngle = ((g + 1) / 16) * Math.PI * 2;
-
-    const gy = Math.cos(angle) * wheelRadius;
-    const gz = Math.sin(angle) * wheelRadius;
-    const my = Math.cos(midAngle) * innerRadius;
-    const mz = Math.sin(midAngle) * innerRadius;
-    const ny = Math.cos(nextAngle) * wheelRadius;
-    const nz = Math.sin(nextAngle) * wheelRadius;
-
-    for (const sx of [-1.25, 1.25]) {
-      composeBakeMatrix(scLocalMat, [sx, 0, 0], [angle, 0, 0]);
-      ferrisSteelParts.push(bakeTransformedGeo(spokeGeo, scLocalMat, { keepUv: false }));
-
-      // Exact Warren V-truss diagonal struts between outer ring (r=25m) and inner ring (r=21.8m)
-      bakeWheelStrut(new THREE.Vector3(sx, gy, gz), new THREE.Vector3(sx, my, mz), 0.08);
-      bakeWheelStrut(new THREE.Vector3(sx, my, mz), new THREE.Vector3(sx, ny, nz), 0.08);
-    }
-
-    composeBakeMatrix(scLocalMat, [0, gy, gz]);
-    ferrisSteelParts.push(bakeTransformedGeo(yokeGeo, scLocalMat, { keepUv: false }));
-
-    const gCol = gondolaColors[g % gondolaColors.length];
-    composeBakeMatrix(scLocalMat, [0, gy - 0.85, gz]);
-    gondolaParts.push(
-      bakeTransformedGeo(gondolaHullGeo, scLocalMat, { colorHex: gCol, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [0, gy - 0.16, gz]);
-    gondolaParts.push(
-      bakeTransformedGeo(gondolaWinGeo, scLocalMat, { colorHex: 0x0f172a, keepUv: false })
-    );
-
-    composeBakeMatrix(scLocalMat, [0, gy + 0.22, gz]);
-    gondolaParts.push(
-      bakeTransformedGeo(gondolaRoofGeo, scLocalMat, { colorHex: 0xf8fafc, keepUv: false })
-    );
-  }
-  const ferrisGondolaMat = createVertexEmissiveMaterial(theme.ferrisEmissiveIntensity * 0.65, 0.4, 0.2);
-  const mergedGondolasGeo = mergeStaticParts(gondolaParts);
-  if (mergedGondolasGeo) {
-    ferrisWheelRotating.add(new THREE.Mesh(mergedGondolasGeo, ferrisGondolaMat));
-  } else {
-    ferrisGondolaMat.dispose();
-  }
-  spokeGeo.dispose();
-  yokeGeo.dispose();
-  gondolaHullGeo.dispose();
-  gondolaWinGeo.dispose();
-  gondolaRoofGeo.dispose();
-
-  const mergedFerrisSteelGeo = mergeStaticParts(ferrisSteelParts);
-  if (mergedFerrisSteelGeo) {
-    ferrisWheelRotating.add(new THREE.Mesh(mergedFerrisSteelGeo, steelMat));
-  }
-
-  ferrisWheelRoot.add(ferrisWheelRotating);
-  sceneryGroup.add(ferrisWheelRoot);
+  const {
+    ferrisWheelRotating,
+    ferrisRimMat,
+    ferrisGondolaMat,
+    hasFerrisSteel,
+  } = appendMotopiaFerrisWheelPlaza(fwPos, theme, sceneryBuckets, steelMat, sceneryGroup);
 
   // G. 360° Panoramic Suzuka Mountain Range, Mt. Fuji / Grand Red-Rock Citadel Mesa & Volumetric 3D Sky Clouds
   const mountainHorizonGroup = new THREE.Group();
@@ -4119,81 +4404,18 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   });
 
   if (bestClearance >= 32) {
-    const lakeShoreMesh = new THREE.Mesh(new THREE.CircleGeometry(lakeRadius * 1.14, 32), lakeShoreMat);
-    lakeShoreMesh.rotation.x = -Math.PI / 2;
-    lakeShoreMesh.position.set(bestLakeX, -0.075, bestLakeZ);
-    lakeShoreMesh.scale.set(1.12, 0.94, 1);
-    sceneryGroup.add(lakeShoreMesh);
-
-    const lakeWaterMesh = new THREE.Mesh(new THREE.CircleGeometry(lakeRadius, 32), lakeWaterMat);
-    lakeWaterMesh.rotation.x = -Math.PI / 2;
-    lakeWaterMesh.position.set(bestLakeX, -0.045, bestLakeZ);
-    lakeWaterMesh.scale.set(1.12, 0.94, 1);
-    sceneryGroup.add(lakeWaterMesh);
+    appendInfieldLakeDecorParts(
+      bestLakeX,
+      bestLakeZ,
+      lakeRadius,
+      theme,
+      sceneryBuckets,
+      lakeShoreMat,
+      lakeWaterMat,
+      sceneryGroup
+    );
 
     exclusionZones.push({ x: bestLakeX, z: bestLakeZ, r: lakeRadius * 1.08 });
-
-    // Timber Lakeside Boardwalk Viewing Pier & Center Marker Buoy (baked into shared sceneryBuckets)
-    const pierAngle = 0.65;
-    const pierDirX = Math.cos(pierAngle);
-    const pierDirZ = Math.sin(pierAngle);
-    const pierOriginX = bestLakeX + pierDirX * (lakeRadius * 0.72);
-    const pierOriginZ = bestLakeZ + pierDirZ * (lakeRadius * 0.72);
-    const pierRotY = Math.atan2(-pierDirX, -pierDirZ);
-    const pierMat = composeBakeMatrix(new THREE.Matrix4(), [pierOriginX, 0, pierOriginZ], [0, pierRotY, 0]);
-    const pierLength = Math.max(8.5, lakeRadius * 0.42);
-
-    const pierAbutGeo = new THREE.BoxGeometry(2.6, 0.36, 1.4);
-    composeBakeMatrix(scLocalMat, [0, 0.14, -pierLength * 0.45]);
-    scWorldMat.multiplyMatrices(pierMat, scLocalMat);
-    sceneryBuckets.concreteParts.push(bakeTransformedGeo(pierAbutGeo, scWorldMat, { keepUv: false }));
-    pierAbutGeo.dispose();
-
-    const pierDeckGeo = new THREE.BoxGeometry(2.2, 0.22, pierLength);
-    composeBakeMatrix(scLocalMat, [0, 0.28, 0]);
-    scWorldMat.multiplyMatrices(pierMat, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(pierDeckGeo, scWorldMat, { colorHex: 0x92400e, keepUv: false })
-    );
-    pierDeckGeo.dispose();
-
-    const pierHeadGeo = new THREE.BoxGeometry(4.4, 0.24, 2.8);
-    composeBakeMatrix(scLocalMat, [0, 0.29, pierLength * 0.5]);
-    scWorldMat.multiplyMatrices(pierMat, scLocalMat);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(pierHeadGeo, scWorldMat, { colorHex: 0x78350f, keepUv: false })
-    );
-    pierHeadGeo.dispose();
-
-    const pilingGeo = new THREE.CylinderGeometry(0.14, 0.16, 1.35, 6);
-    for (const px of [-1.05, 1.05]) {
-      for (const pz of [-pierLength * 0.3, 0, pierLength * 0.35, pierLength * 0.62]) {
-        composeBakeMatrix(scLocalMat, [px, 0.32, pz]);
-        scWorldMat.multiplyMatrices(pierMat, scLocalMat);
-        sceneryBuckets.steelParts.push(bakeTransformedGeo(pilingGeo, scWorldMat, { keepUv: false }));
-      }
-    }
-    pilingGeo.dispose();
-
-    // Floating Center Fountain / Marker Buoy
-    const buoyBaseGeo = new THREE.CylinderGeometry(1.15, 1.35, 0.45, 12);
-    composeBakeMatrix(scLocalMat, [bestLakeX, 0.18, bestLakeZ]);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(buoyBaseGeo, scLocalMat, { colorHex: 0xef4444, keepUv: false })
-    );
-    buoyBaseGeo.dispose();
-
-    const buoyCollarGeo = new THREE.CylinderGeometry(0.65, 0.85, 0.55, 10);
-    composeBakeMatrix(scLocalMat, [bestLakeX, 0.65, bestLakeZ]);
-    sceneryBuckets.paintedParts.push(
-      bakeTransformedGeo(buoyCollarGeo, scLocalMat, { colorHex: 0xf8fafc, keepUv: false })
-    );
-    buoyCollarGeo.dispose();
-
-    const buoyMastGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.6, 6);
-    composeBakeMatrix(scLocalMat, [bestLakeX, 1.4, bestLakeZ]);
-    sceneryBuckets.steelParts.push(bakeTransformedGeo(buoyMastGeo, scLocalMat, { keepUv: false }));
-    buoyMastGeo.dispose();
 
     // Ring of 10 shoreline trees (Sakura in Temperate, Fan-Palms in Desert, Frosted Pines in Snow)
     const shoreTreeType = theme.id === 'SNOW' ? 'pine' : 'sakura';
@@ -4224,66 +4446,16 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   }
 
   // Consolidate all static scenery buckets + unified billboard atlas into 6 batched world meshes!
-  if (sceneryBuckets.signs.length > 0) {
-    const signAtlas = createBillboardAtlasTexture(sceneryBuckets.signs);
-    const unitSignGeo = new THREE.BoxGeometry(1, 1, 1);
-    const signParts: THREE.BufferGeometry[] = [];
-    sceneryBuckets.signs.forEach((sign, idx) => {
-      composeBakeMatrix(scLocalMat, [0, 0, 0], undefined, [sign.w, sign.h, sign.d]);
-      scWorldMat.multiplyMatrices(sign.worldMatrix, scLocalMat);
-      signParts.push(bakeTransformedGeo(unitSignGeo, scWorldMat, { uvRect: signAtlas.rects[idx] }));
-    });
-    unitSignGeo.dispose();
-    const mergedSignsGeo = mergeStaticParts(signParts);
-    if (mergedSignsGeo) {
-      sceneryGroup.add(new THREE.Mesh(mergedSignsGeo, makeSignMaterial(signAtlas.tex, 0.38)));
-    }
-  }
-
-  const mergedSeatGeo = mergeStaticParts(sceneryBuckets.seatParts);
-  if (mergedSeatGeo) {
-    const seatMesh = new THREE.Mesh(mergedSeatGeo, grandstandSeatMat);
-    seatMesh.castShadow = true;
-    seatMesh.receiveShadow = true;
-    sceneryGroup.add(seatMesh);
-  } else {
-    grandstandSeatMat.dispose();
-  }
-
-  const mergedConcreteGeo = mergeStaticParts(sceneryBuckets.concreteParts);
-  if (mergedConcreteGeo) {
-    const staticConcreteMesh = new THREE.Mesh(mergedConcreteGeo, concreteMat);
-    staticConcreteMesh.castShadow = true;
-    staticConcreteMesh.receiveShadow = true;
-    sceneryGroup.add(staticConcreteMesh);
-  } else {
-    concreteMat.dispose();
-  }
-
-  const mergedGlassGeo = mergeStaticParts(sceneryBuckets.glassParts);
-  if (mergedGlassGeo) {
-    sceneryGroup.add(new THREE.Mesh(mergedGlassGeo, glassMat));
-  } else {
-    glassMat.dispose();
-  }
-
-  const mergedPaintedGeo = mergeStaticParts(sceneryBuckets.paintedParts);
-  if (mergedPaintedGeo) {
-    const staticPaintedMesh = new THREE.Mesh(
-      mergedPaintedGeo,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.15 })
-    );
-    staticPaintedMesh.castShadow = true;
-    staticPaintedMesh.receiveShadow = true;
-    sceneryGroup.add(staticPaintedMesh);
-  }
-
-  const mergedSteelGeo = mergeStaticParts(sceneryBuckets.steelParts);
-  if (mergedSteelGeo) {
-    sceneryGroup.add(new THREE.Mesh(mergedSteelGeo, steelMat));
-  } else if (!mergedFerrisSteelGeo) {
-    steelMat.dispose();
-  }
+  finalizeStaticSceneryBuckets(
+    sceneryBuckets,
+    makeSignMaterial,
+    grandstandSeatMat,
+    concreteMat,
+    glassMat,
+    steelMat,
+    sceneryGroup,
+    hasFerrisSteel
+  );
 
   // L. 3D Rolling Terrain Hills / Desert Sand Dunes / Snowdrifts (1 InstancedMesh draw call)
   const hillGeo = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
@@ -4628,3 +4800,452 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     evaluate,
   };
 }
+
+// =============================================================================
+// 3D ASSET CATALOG LANDMARK SHOWCASE BUILDER (SINGLE SOURCE OF TRUTH)
+// =============================================================================
+
+export type SuzukaLandmarkId =
+  | 'start_gantry'
+  | 'grandstand'
+  | 'pit_complex'
+  | 'ferris_wheel'
+  | 'esl_archway'
+  | 'overpass_bridge'
+  | 'infield_lake';
+
+export interface SuzukaLandmarkShowcaseOptions {
+  variantId?: string;
+}
+
+export interface SuzukaLandmarkShowcaseHandle {
+  group: THREE.Group;
+  update?: (dt: number, elapsedSec: number) => void;
+  onAction?: (actionId: string, value: string) => void;
+  dispose: () => void;
+}
+
+function makeShowcaseSample(
+  pos: [number, number, number],
+  rotY: number = 0
+): SuzukaTrackSample {
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+  return {
+    index: 0,
+    t: 0,
+    distanceMeters: 0,
+    position: new THREE.Vector3(pos[0], pos[1], pos[2]),
+    tangent: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
+    normal: new THREE.Vector3(0, 1, 0),
+    right: new THREE.Vector3(1, 0, 0).applyQuaternion(q),
+    quaternion: q,
+    elevation: pos[1],
+    sector: SUZUKA_SECTORS[0],
+  };
+}
+
+function createTiledPlaneGeometry(
+  width: number,
+  depth: number,
+  uRepeat: number,
+  vRepeat: number
+): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(width, depth);
+  geo.rotateX(-Math.PI / 2);
+  const uv = geo.getAttribute('uv');
+  if (uv) {
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * uRepeat, uv.getY(i) * vRepeat);
+    }
+    uv.needsUpdate = true;
+  }
+  return geo;
+}
+
+function appendGroundedRoadStrip(
+  parent: THREE.Group,
+  theme: SuzukaTrackThemeConfig,
+  atmo: EvaluatedSuzukaAtmosphere,
+  lengthMeters: number,
+  options?: { includeCheckeredStart?: boolean; includeKerbs?: boolean; yOffset?: number; rotY?: number }
+): void {
+  const stripGroup = new THREE.Group();
+  stripGroup.position.y = options?.yOffset ?? 0.01;
+  if (options?.rotY) stripGroup.rotation.y = options.rotY;
+
+  const roadHalfWidth = 5.4;
+  const kerbWidth = 0.65;
+  const roadTex = createHighContrastAsphaltTexture(false, theme);
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: roadTex,
+    color: atmo.trackTintHex,
+    roughness: atmo.roadRoughness,
+    metalness: atmo.roadMetalness,
+    emissive: theme.roadEmissiveHex,
+    emissiveIntensity: atmo.roadEmissiveIntensity,
+  });
+  const roadMesh = new THREE.Mesh(
+    createTiledPlaneGeometry(roadHalfWidth * 2, lengthMeters, 1, Math.max(1, lengthMeters / 6)),
+    roadMat
+  );
+  roadMesh.receiveShadow = true;
+  stripGroup.add(roadMesh);
+
+  if (options?.includeKerbs ?? true) {
+    const kerbTex = createFiaKerbTexture();
+    const kerbMat = new THREE.MeshStandardMaterial({
+      map: kerbTex,
+      color: atmo.trackTintHex,
+      roughness: 0.65,
+      metalness: 0.05,
+    });
+    for (const side of [-1, 1]) {
+      const kMesh = new THREE.Mesh(
+        createTiledPlaneGeometry(kerbWidth, lengthMeters, 1, Math.max(1, lengthMeters / 2.6)),
+        kerbMat
+      );
+      kMesh.position.set(side * (roadHalfWidth + kerbWidth * 0.5), 0.012, 0);
+      stripGroup.add(kMesh);
+    }
+  }
+
+  if (options?.includeCheckeredStart) {
+    const checkTex = createCheckeredStartLineTexture();
+    const checkMat = new THREE.MeshStandardMaterial({
+      map: checkTex,
+      color: 0xffffff,
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const checkMesh = new THREE.Mesh(createTiledPlaneGeometry(roadHalfWidth * 2, 2.2, 4, 1), checkMat);
+    checkMesh.position.y = 0.018;
+    stripGroup.add(checkMesh);
+  }
+
+  parent.add(stripGroup);
+}
+
+function resolveShowcaseThemeAndAtmo(variantId?: string): {
+  theme: SuzukaTrackThemeConfig;
+  atmo: EvaluatedSuzukaAtmosphere;
+} {
+  const isMidnight = variantId === 'MIDNIGHT';
+  const biomeId: SuzukaTrackThemeId =
+    variantId === 'DESERT' || variantId === 'SNOW' ? variantId : 'TEMPERATE';
+  const theme = getTrackTheme(biomeId);
+  const atmo = evaluateSuzukaAtmosphere({
+    biome: biomeId,
+    timeOfDay: isMidnight ? 'NIGHT' : 'NOON',
+  });
+  return { theme, atmo };
+}
+
+/**
+ * Builds an isolated 1:1 world-meter showcase of any Suzuka trackside hero landmark
+ * using the exact same shared geometry/texture builders as `buildSuzuka3DTrack`.
+ */
+export function buildSuzukaLandmarkShowcase(
+  landmarkId: SuzukaLandmarkId,
+  options?: SuzukaLandmarkShowcaseOptions
+): SuzukaLandmarkShowcaseHandle {
+  const root = new THREE.Group();
+  root.name = `SuzukaShowcase_${landmarkId}`;
+
+  const { theme, atmo } = resolveShowcaseThemeAndAtmo(options?.variantId);
+
+  const signMaterials: THREE.MeshStandardMaterial[] = [];
+  const makeSignMaterial = (tex: THREE.CanvasTexture, roughness = 0.35) => {
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      color: 0xffffff,
+      roughness,
+      emissive: 0xffffff,
+      emissiveMap: tex,
+      emissiveIntensity: atmo.signEmissiveIntensity,
+    });
+    signMaterials.push(mat);
+    return mat;
+  };
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: theme.concreteHex,
+    roughness: 0.82,
+    metalness: 0.1,
+    side: THREE.FrontSide,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: theme.steelHex,
+    roughness: 0.42,
+    metalness: 0.32,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: theme.glassHex,
+    roughness: 0.1,
+    metalness: 0.85,
+    emissive: theme.glassHex,
+    emissiveIntensity: atmo.glassEmissiveIntensity,
+  });
+  const grandstandSeatMat = new THREE.MeshStandardMaterial({
+    map: createGrandstandSeatsTexture(),
+    color: 0xffffff,
+    roughness: 0.72,
+  });
+
+  const buckets: StaticSceneryBuckets = {
+    seatParts: [],
+    concreteParts: [],
+    steelParts: [],
+    glassParts: [],
+    paintedParts: [],
+    signs: [],
+  };
+  const sceneryGroup = new THREE.Group();
+  root.add(sceneryGroup);
+
+  const flagPalette = [0xef4444, 0xf59e0b, 0x3b82f6, 0x10b981, 0xec4899];
+  let hasFerrisSteel = false;
+  let updateFn: ((dt: number, elapsedSec: number) => void) | undefined;
+  let onActionFn: ((actionId: string, value: string) => void) | undefined;
+
+  if (landmarkId === 'start_gantry') {
+    const startSample = makeShowcaseSample([0, 0, 0], 0);
+    appendGroundedRoadStrip(root, theme, atmo, 18, {
+      includeCheckeredStart: true,
+      includeKerbs: true,
+      yOffset: 0.01,
+    });
+
+    const gantryGroup = new THREE.Group();
+    const { setStartLights } = appendStartFinishGantryParts(startSample, theme, buckets, gantryGroup);
+    root.add(gantryGroup);
+
+    let lightMode: 'AUTO' | 'ALL_RED' | 'GREEN' | 'OFF' = 'AUTO';
+    setStartLights(5);
+    updateFn = (_dt, elapsedSec) => {
+      if (lightMode !== 'AUTO') return;
+      const step = Math.floor(elapsedSec / 0.75) % 8;
+      // 0..5 red lights building up -> 6 all green -> 7 off
+      const count = step <= 5 ? step : step === 6 ? 6 : 0;
+      setStartLights(count);
+    };
+    onActionFn = (actionId, value) => {
+      if (actionId !== 'lights') return;
+      if (value === 'ALL_RED') {
+        lightMode = 'ALL_RED';
+        setStartLights(5);
+      } else if (value === 'GREEN') {
+        lightMode = 'GREEN';
+        setStartLights(6);
+      } else if (value === 'OFF') {
+        lightMode = 'OFF';
+        setStartLights(0);
+      } else {
+        lightMode = 'AUTO';
+      }
+    };
+  } else if (landmarkId === 'grandstand') {
+    const preset =
+      SUZUKA_GRANDSTAND_PRESETS.find((p) => p.id === options?.variantId) ??
+      SUZUKA_GRANDSTAND_PRESETS[0];
+    // Rotate +90deg around Y so front balustrade & cheering crowd face +Z toward the catalog camera
+    const standAnchor = makeShowcaseSample([0, 0, 0], Math.PI / 2);
+    const crowdPlacements: CrowdSpritePlacement[] = [];
+    appendSpectatorGrandstandParts(
+      standAnchor,
+      1,
+      0,
+      preset.len,
+      preset.tiers,
+      preset.awning,
+      preset.title,
+      preset.sub,
+      preset.bg,
+      flagPalette,
+      buckets,
+      crowdPlacements
+    );
+    const crowdResult = createCheeringCrowdBillboardMesh(crowdPlacements, atmo.crowdBrightness);
+    if (crowdResult) {
+      sceneryGroup.add(crowdResult.crowdInstanced);
+      updateFn = (_dt, elapsedSec) => {
+        crowdResult.crowdUniforms.uTime.value = elapsedSec;
+      };
+    }
+  } else if (landmarkId === 'pit_complex') {
+    // Rotate +90deg around Y and shift X slightly so 7-bay Pit Complex + Pagoda Tower center cleanly
+    const pitAnchor = makeShowcaseSample([3.0, 0, 0], Math.PI / 2);
+    appendGroundedRoadStrip(root, theme, atmo, 60, {
+      includeCheckeredStart: false,
+      includeKerbs: true,
+      yOffset: 0.01,
+      rotY: Math.PI / 2,
+    });
+    // Shift road strip slightly in front of pit wall (+Z)
+    root.children[root.children.length - 1].position.set(3.0, 0.01, 12.2);
+
+    const { towerWinMat } = appendPitAndControlTowerParts(
+      pitAnchor,
+      1,
+      0,
+      theme,
+      buckets,
+      sceneryGroup
+    );
+    towerWinMat.emissiveIntensity = atmo.towerWindowEmissiveIntensity;
+  } else if (landmarkId === 'ferris_wheel') {
+    const fw = appendMotopiaFerrisWheelPlaza(
+      new THREE.Vector3(0, 0, 0),
+      theme,
+      buckets,
+      steelMat,
+      sceneryGroup
+    );
+    hasFerrisSteel = fw.hasFerrisSteel;
+    fw.ferrisRimMat.emissiveIntensity = atmo.ferrisEmissiveIntensity;
+    if (fw.ferrisGondolaMat.userData.uVColEmissive) {
+      fw.ferrisGondolaMat.userData.uVColEmissive.value = atmo.ferrisEmissiveIntensity * 0.65;
+    }
+    updateFn = (dt) => {
+      fw.ferrisWheelRotating.rotation.x += dt * 0.14;
+    };
+  } else if (landmarkId === 'esl_archway') {
+    const cp =
+      SUZUKA_ESL_CHECKPOINTS.find((c) => c.id === options?.variantId) ?? SUZUKA_ESL_CHECKPOINTS[0];
+    const archSample = makeShowcaseSample([0, 0, 0], 0);
+    appendGroundedRoadStrip(root, theme, atmo, 16, {
+      includeCheckeredStart: false,
+      includeKerbs: true,
+      yOffset: 0.01,
+    });
+    appendEslCheckpointArchParts(archSample, cp, buckets);
+  } else if (landmarkId === 'overpass_bridge') {
+    // Representative straight Figure-8 Viaduct span (Y = 7.2m) crossing perpendicular over lower straight tarmac (Y = 0)
+    const deckY = 7.2;
+    const spanLen = 36;
+    const roadHalfWidth = 5.4;
+    const kerbWidth = 0.65;
+    const parapetInnerOffset = roadHalfWidth + kerbWidth;
+    const parapetOuterOffset = parapetInnerOffset + 0.5;
+    const m4 = new THREE.Matrix4();
+
+    // Lower crossing road perpendicular along X axis at Y = 0.01m
+    appendGroundedRoadStrip(root, theme, atmo, 26, {
+      includeCheckeredStart: false,
+      includeKerbs: true,
+      yOffset: 0.01,
+      rotY: Math.PI / 2,
+    });
+
+    // Upper elevated road tarmac & kerbs at deckY + 0.02m along Z axis
+    appendGroundedRoadStrip(root, theme, atmo, spanLen, {
+      includeCheckeredStart: false,
+      includeKerbs: true,
+      yOffset: deckY + 0.02,
+      rotY: 0,
+    });
+
+    // Concrete box-girder deck slab & side parapet walls
+    const deckSlabGeo = new THREE.BoxGeometry(parapetOuterOffset * 2, 1.3, spanLen);
+    composeBakeMatrix(m4, [0, deckY - 0.65, 0]);
+    buckets.concreteParts.push(bakeTransformedGeo(deckSlabGeo, m4, { keepUv: false }));
+    deckSlabGeo.dispose();
+
+    const parapetWallGeo = new THREE.BoxGeometry(0.5, 1.1, spanLen);
+    for (const side of [-1, 1]) {
+      composeBakeMatrix(m4, [side * (parapetInnerOffset + 0.25), deckY + 0.55, 0]);
+      buckets.concreteParts.push(bakeTransformedGeo(parapetWallGeo, m4, { keepUv: false }));
+    }
+    parapetWallGeo.dispose();
+
+    // Twin cylindrical concrete support bents flanking the lower roadway + cap beams & plinths
+    const colH = deckY - 1.05;
+    const pierGeo = new THREE.CylinderGeometry(1.05, 1.25, colH, 14);
+    const plinthGeo = new THREE.BoxGeometry(2.6, 0.6, 2.6);
+    const capBeamGeo = new THREE.BoxGeometry(11.4, 0.95, 2.2);
+    for (const bz of [-11.5, 11.5]) {
+      for (const bx of [-4.5, 4.5]) {
+        composeBakeMatrix(m4, [bx, colH * 0.5, bz]);
+        buckets.concreteParts.push(bakeTransformedGeo(pierGeo, m4, { keepUv: false }));
+        composeBakeMatrix(m4, [bx, 0.3, bz]);
+        buckets.concreteParts.push(bakeTransformedGeo(plinthGeo, m4, { keepUv: false }));
+      }
+      composeBakeMatrix(m4, [0, deckY - 1.2, bz]);
+      buckets.concreteParts.push(bakeTransformedGeo(capBeamGeo, m4, { keepUv: false }));
+    }
+    pierGeo.dispose();
+    plinthGeo.dispose();
+    capBeamGeo.dispose();
+
+    // Steel catch-fence stanchions & top rails along both parapets
+    const fencePostGeo = new THREE.BoxGeometry(0.14, 1.45, 0.14);
+    const fenceRailGeo = new THREE.BoxGeometry(0.12, 0.10, spanLen);
+    const fenceX = parapetInnerOffset + 0.25;
+    for (const side of [-1, 1]) {
+      for (let fz = -spanLen * 0.45; fz <= spanLen * 0.45; fz += 4.5) {
+        composeBakeMatrix(m4, [side * fenceX, deckY + 1.82, fz]);
+        buckets.steelParts.push(bakeTransformedGeo(fencePostGeo, m4, { keepUv: false }));
+      }
+      composeBakeMatrix(m4, [side * fenceX, deckY + 2.52, 0]);
+      buckets.steelParts.push(bakeTransformedGeo(fenceRailGeo, m4, { keepUv: false }));
+    }
+    fencePostGeo.dispose();
+    fenceRailGeo.dispose();
+
+    // Side chevron hazard warning plates at midspan bridge fascia
+    const hazardMat = new THREE.MeshStandardMaterial({
+      map: createHazardStripeTexture(),
+      color: 0xffffff,
+      roughness: 0.5,
+    });
+    const hazPlateGeo = new THREE.BoxGeometry(0.25, 0.65, 11.2);
+    const hazParts: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) {
+      composeBakeMatrix(m4, [side * (parapetOuterOffset + 0.12), deckY - 0.85, 0]);
+      hazParts.push(bakeTransformedGeo(hazPlateGeo, m4, { keepUv: true }));
+    }
+    hazPlateGeo.dispose();
+    const mergedHaz = mergeStaticParts(hazParts);
+    if (mergedHaz) {
+      sceneryGroup.add(new THREE.Mesh(mergedHaz, hazardMat));
+    } else {
+      hazardMat.dispose();
+    }
+  } else if (landmarkId === 'infield_lake') {
+    const lakeWaterMat = new THREE.MeshStandardMaterial({
+      map: createLakeWaterTexture(theme),
+      color: atmo.groundTintHex,
+      roughness: theme.id === 'SNOW' ? 0.08 : 0.14,
+      metalness: theme.id === 'SNOW' ? 0.32 : 0.62,
+      emissive: theme.id === 'DESERT' ? 0x0d9488 : 0x0284c7,
+      emissiveIntensity: 0.06 + atmo.nightLightFactor * 0.14,
+    });
+    const lakeShoreMat = new THREE.MeshStandardMaterial({
+      color: theme.id === 'DESERT' ? 0xfde68a : theme.id === 'SNOW' ? 0xe2e8f0 : 0xd6d3d1,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    // Raise sceneryGroup +0.085m so shoreline sits cleanly above studio grid (-0.005m)
+    sceneryGroup.position.y = 0.085;
+    appendInfieldLakeDecorParts(0, 0, 14.0, theme, buckets, lakeShoreMat, lakeWaterMat, sceneryGroup);
+  }
+
+  finalizeStaticSceneryBuckets(
+    buckets,
+    makeSignMaterial,
+    grandstandSeatMat,
+    concreteMat,
+    glassMat,
+    steelMat,
+    sceneryGroup,
+    hasFerrisSteel
+  );
+
+  return {
+    group: root,
+    update: updateFn,
+    onAction: onActionFn,
+    dispose: () => disposeObject3D(root),
+  };
+}
+

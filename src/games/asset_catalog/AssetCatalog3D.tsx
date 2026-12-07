@@ -475,6 +475,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
       activeAsset.id === 'commuter_train_lead' ||
       activeAsset.id === 'fumikiri_crossing' ||
       activeAsset.id === 'tamaire_basket' ||
+      activeAsset.id.startsWith('suzuka_') ||
       activeAsset.category === 'culinary';
 
     if (batchPreview && !skipAutoBatch && (mounted.group as THREE.Group).isGroup) {

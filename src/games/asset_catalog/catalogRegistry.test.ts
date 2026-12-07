@@ -51,10 +51,27 @@ test('Every category is populated and key flagship assets resolve via findCatalo
   const fallback = findCatalogAsset('non_existent_asset_xyz');
   assert.equal(fallback.id, ASSET_CATALOG[0].id);
 
-  // Verify consolidated flagship assets & unified student Undokai variants
-  for (const id of ['living_town_vehicle', 'suzuka_kart', 'polyhedral_dice']) {
+  // Verify consolidated flagship assets, Suzuka trackside landmarks & unified student Undokai variants
+  for (const id of [
+    'living_town_vehicle',
+    'suzuka_kart',
+    'suzuka_start_gantry',
+    'suzuka_grandstand',
+    'suzuka_pit_complex',
+    'suzuka_ferris_wheel',
+    'suzuka_esl_archway',
+    'suzuka_overpass_bridge',
+    'suzuka_infield_lake',
+    'polyhedral_dice',
+  ]) {
     assert.equal(findCatalogAsset(id).id, id, `Expected ${id} in ASSET_CATALOG`);
   }
+  assert.equal(findCatalogAsset('suzuka_grandstand').variants.length, 5);
+  assert.equal(findCatalogAsset('suzuka_esl_archway').variants.length, 6);
+  assert.ok(
+    findCatalogAsset('suzuka_start_gantry').actions?.some((a) => a.id === 'lights'),
+    'Expected FIA start lights action on suzuka_start_gantry'
+  );
   const student = findCatalogAsset('player_avatar');
   assert.ok(student.variants.some((v) => v.id === 'undokai_red'), 'Expected undokai_red variant on player_avatar');
   assert.ok(student.variants.some((v) => v.id === 'undokai_white'), 'Expected undokai_white variant on player_avatar');
@@ -84,10 +101,12 @@ test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding 
     moveTo: noop,
     lineTo: noop,
     arc: noop,
+    arcTo: noop,
     ellipse: noop,
     roundRect: noop,
     quadraticCurveTo: noop,
     bezierCurveTo: noop,
+    drawImage: noop,
     fill: noop,
     stroke: noop,
     clip: noop,

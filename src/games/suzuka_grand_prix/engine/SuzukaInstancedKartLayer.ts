@@ -375,6 +375,7 @@ export class SuzukaInstancedKartLayer {
   private readonly helmetInst: THREE.InstancedMesh;
   private readonly chromeTrimInst: THREE.InstancedMesh;
   private readonly wheelsInst: THREE.InstancedMesh;
+  private readonly wheelsLodInst: THREE.InstancedMesh | null = null;
   private readonly contactShadowInst: THREE.InstancedMesh;
   private readonly numberPlateInst: THREE.InstancedMesh;
 
@@ -407,6 +408,7 @@ export class SuzukaInstancedKartLayer {
   private readonly lastHelmetHex: Int32Array;
   private readonly lastVisorHex: Int32Array;
   private readonly lastRimHex: Int32Array;
+  private readonly lastLodRimHex: Int32Array;
   private readonly lastPlateNum: Int32Array;
 
   // Hoisted zero-allocation scratch math objects
@@ -423,6 +425,7 @@ export class SuzukaInstancedKartLayer {
   private readonly _scratchQuat2 = new THREE.Quaternion();
   private readonly _scratchEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly _scratchColor = new THREE.Color();
+  private readonly _kartSphere = new THREE.Sphere();
   private readonly _xAxis = new THREE.Vector3(1, 0, 0);
   private readonly _yAxis = new THREE.Vector3(0, 1, 0);
 
@@ -882,6 +885,23 @@ export class SuzukaInstancedKartLayer {
     };
     this.wheelsInst = this.makeInstanced(wheelGeo, wheelMat, capacity * 4, true);
 
+    if (capacity > 1) {
+      const lodTireCyl = new THREE.CylinderGeometry(0.0019, 0.0019, 0.0018, 12);
+      lodTireCyl.rotateZ(Math.PI / 2);
+      const lodRimDisc = new THREE.CylinderGeometry(0.00122, 0.00122, 0.00196, 10);
+      lodRimDisc.rotateZ(Math.PI / 2);
+      const lodWheelGeo = mergeScaledParts(
+        [
+          { geo: lodTireCyl, partMask: 0.0 },
+          { geo: lodRimDisc, partMask: 1.0 },
+        ],
+        { partMaskAttr: true }
+      );
+      lodTireCyl.dispose();
+      lodRimDisc.dispose();
+      this.wheelsLodInst = this.makeInstanced(lodWheelGeo, wheelMat, capacity * 4, true);
+    }
+
     // -----------------------------------------------------------------------
     // 7. Ground Contact Shadows (using shared classroom3d contact shadow texture)
     // -----------------------------------------------------------------------
@@ -1270,6 +1290,7 @@ export class SuzukaInstancedKartLayer {
     this.lastHelmetHex = new Int32Array(capacity).fill(-1);
     this.lastVisorHex = new Int32Array(capacity).fill(-1);
     this.lastRimHex = new Int32Array(capacity).fill(-1);
+    this.lastLodRimHex = new Int32Array(capacity).fill(-1);
     this.lastPlateNum = new Int32Array(capacity).fill(-1);
   }
 
@@ -1314,7 +1335,10 @@ export class SuzukaInstancedKartLayer {
     elapsedSec: number,
     isNight: boolean | number,
     isWet: boolean | 'NONE' | 'RAIN' | 'SNOW',
-    activeCount?: number
+    activeCount?: number,
+    frustum?: THREE.Frustum,
+    cameraPos?: THREE.Vector3,
+    farLodDist = 95
   ): void {
     const total = Math.min(this.capacity, activeCount ?? karts.length);
     const nightFactor =
@@ -1324,13 +1348,21 @@ export class SuzukaInstancedKartLayer {
         ? 1.0
         : 0.0;
     const lightsOn = nightFactor > 0.02;
+    const cullRadius = lightsOn ? 7.0 : 2.8;
+    const farLodDistSq = farLodDist * farLodDist;
+    const subPixelDetailDistSq = 220 * 220;
 
     const sprayMode: 'NONE' | 'RAIN' | 'SNOW' =
       typeof isWet === 'string' ? isWet : isWet ? 'RAIN' : 'NONE';
     const wetActive = sprayMode !== 'NONE';
 
     let visibleKarts = 0;
+    let chromeIdx = 0;
+    let plateIdx = 0;
     let wheelIdx = 0;
+    let wheelLodIdx = 0;
+    let nearWheelKartSlot = 0;
+    let lodWheelKartSlot = 0;
     let boostIdx = 0;
     let headBeamIdx = 0;
     let volConeIdx = 0;
@@ -1343,6 +1375,7 @@ export class SuzukaInstancedKartLayer {
     let helmetColorsDirty = false;
     let visorColorsDirty = false;
     let rimColorsDirty = false;
+    let lodRimColorsDirty = false;
     let platesDirty = false;
 
     const stripeColorArr = this.stripeColorAttr.array as Float32Array;
@@ -1361,9 +1394,8 @@ export class SuzukaInstancedKartLayer {
       const k = karts[i];
       if (!k || !k.visible) continue;
 
-      const slot = visibleKarts++;
-
-      // 1. Persistent wheel spin, front steer & chassis suspension dynamics
+      // 1. Always integrate persistent wheel spin, front steer & chassis dynamics
+      //    so karts entering the frustum have smooth continuous animation state.
       k.wheelSpinRad += (k.speedMs / 0.26) * dt;
       const targetSteerRad = THREE.MathUtils.clamp(
         -k.steerInput * 0.45 - k.driftAngle * 0.35,
@@ -1373,6 +1405,20 @@ export class SuzukaInstancedKartLayer {
       k.frontSteerRad += (targetSteerRad - k.frontSteerRad) * lerp16;
       k.chassisYawRad += (k.driftAngle - k.chassisYawRad) * lerp14;
       k.chassisRollRad += (k.steerInput * 0.09 - k.chassisRollRad) * lerp12;
+
+      // Per-kart frustum cull (0 extra draw calls)
+      if (frustum) {
+        this._kartSphere.set(k.position, cullRadius);
+        if (!frustum.intersectsSphere(this._kartSphere)) {
+          continue;
+        }
+      }
+
+      const distSq = cameraPos ? cameraPos.distanceToSquared(k.position) : 0;
+      const isFarWheelLod = Boolean(this.wheelsLodInst && cameraPos && distSq > farLodDistSq);
+      const skipTinyDetails = Boolean(cameraPos && distSq > subPixelDetailDistSq);
+
+      const slot = visibleKarts++;
 
       // 2. Kart Root World Matrix (flat on tarmac — used by contact shadow & headlight ground beam)
       this._rootMat4.compose(k.position, k.quaternion, this._unitScale);
@@ -1393,14 +1439,23 @@ export class SuzukaInstancedKartLayer {
       this.fairingInst.setMatrixAt(slot, this._chassisWorldMat4);
       this.carbonInst.setMatrixAt(slot, this._chassisWorldMat4);
       this.suitInst.setMatrixAt(slot, this._chassisWorldMat4);
-      this.chromeTrimInst.setMatrixAt(slot, this._chassisWorldMat4);
-      this.numberPlateInst.setMatrixAt(slot, this._chassisWorldMat4);
+
+      if (!skipTinyDetails) {
+        this.chromeTrimInst.setMatrixAt(chromeIdx++, this._chassisWorldMat4);
+        const pSlot = plateIdx++;
+        this.numberPlateInst.setMatrixAt(pSlot, this._chassisWorldMat4);
+        if (this.lastPlateNum[pSlot] !== k.number) {
+          this.lastPlateNum[pSlot] = k.number;
+          getAtlasRectForNumber(k.number, plateRectArr, pSlot * 4);
+          platesDirty = true;
+        }
+      }
 
       if (lightsOn) {
         this.volumetricLightConeInst.setMatrixAt(volConeIdx++, this._chassisWorldMat4);
       }
 
-      // Dirty-checked per-slot livery colors & number plate atlas rect
+      // Dirty-checked per-slot livery colors
       if (this.lastFairingHex[slot] !== k.colorHex) {
         this.lastFairingHex[slot] = k.colorHex;
         this.fairingInst.setColorAt(slot, this._scratchColor.setHex(k.colorHex));
@@ -1434,11 +1489,6 @@ export class SuzukaInstancedKartLayer {
         visorColorArr[slot * 3 + 2] = this._scratchColor.b;
         visorColorsDirty = true;
       }
-      if (this.lastPlateNum[slot] !== k.number) {
-        this.lastPlateNum[slot] = k.number;
-        getAtlasRectForNumber(k.number, plateRectArr, slot * 4);
-        platesDirty = true;
-      }
 
       // 4. Articulated Driver Helmet (head pivot at [0, 0.0078*S, -0.0004*S], leans into turns)
       this._scratchPos.set(0, 0.0078 * KART_WORLD_SCALE, -0.0004 * KART_WORLD_SCALE);
@@ -1448,12 +1498,25 @@ export class SuzukaInstancedKartLayer {
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
       this.helmetInst.setMatrixAt(slot, this._subWorldMat4);
 
-      // 5. Four Wheels (2 steerable front slicks + 2 wider rear drive slicks)
-      const rimChanged = this.lastRimHex[slot] !== k.rimHex;
-      if (rimChanged) {
-        this.lastRimHex[slot] = k.rimHex;
-        this._scratchColor.setHex(k.rimHex);
-        rimColorsDirty = true;
+      // 5. Four Wheels (Near: 1,460-tri 5-spoke slicks | Far LOD: 112-tri slicks)
+      const targetWheelInst = isFarWheelLod ? this.wheelsLodInst! : this.wheelsInst;
+      let rimChanged = false;
+      if (isFarWheelLod) {
+        const lSlot = lodWheelKartSlot++;
+        if (this.lastLodRimHex[lSlot] !== k.rimHex) {
+          this.lastLodRimHex[lSlot] = k.rimHex;
+          this._scratchColor.setHex(k.rimHex);
+          rimChanged = true;
+          lodRimColorsDirty = true;
+        }
+      } else {
+        const nSlot = nearWheelKartSlot++;
+        if (this.lastRimHex[nSlot] !== k.rimHex) {
+          this.lastRimHex[nSlot] = k.rimHex;
+          this._scratchColor.setHex(k.rimHex);
+          rimChanged = true;
+          rimColorsDirty = true;
+        }
       }
 
       // Spin quaternion (shared by all 4 wheels on this kart)
@@ -1466,33 +1529,33 @@ export class SuzukaInstancedKartLayer {
       this._scratchPos.set(-0.0056 * KART_WORLD_SCALE, 0.00185 * KART_WORLD_SCALE, 0.0054 * KART_WORLD_SCALE);
       this._subLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
-      this.wheelsInst.setMatrixAt(wheelIdx, this._subWorldMat4);
-      if (rimChanged) this.wheelsInst.setColorAt(wheelIdx, this._scratchColor);
-      wheelIdx++;
+      const wIdx0 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
+      targetWheelInst.setMatrixAt(wIdx0, this._subWorldMat4);
+      if (rimChanged) targetWheelInst.setColorAt(wIdx0, this._scratchColor);
 
       // Front-Right
       this._scratchPos.set(0.0056 * KART_WORLD_SCALE, 0.00185 * KART_WORLD_SCALE, 0.0054 * KART_WORLD_SCALE);
       this._subLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
-      this.wheelsInst.setMatrixAt(wheelIdx, this._subWorldMat4);
-      if (rimChanged) this.wheelsInst.setColorAt(wheelIdx, this._scratchColor);
-      wheelIdx++;
+      const wIdx1 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
+      targetWheelInst.setMatrixAt(wIdx1, this._subWorldMat4);
+      if (rimChanged) targetWheelInst.setColorAt(wIdx1, this._scratchColor);
 
       // Rear-Left (spin only, wider/taller slick scale)
       this._scratchPos.set(-0.0061 * KART_WORLD_SCALE, 0.00215 * KART_WORLD_SCALE, -0.0054 * KART_WORLD_SCALE);
       this._subLocalMat4.compose(this._scratchPos, this._scratchQuat2, this._rearWheelScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
-      this.wheelsInst.setMatrixAt(wheelIdx, this._subWorldMat4);
-      if (rimChanged) this.wheelsInst.setColorAt(wheelIdx, this._scratchColor);
-      wheelIdx++;
+      const wIdx2 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
+      targetWheelInst.setMatrixAt(wIdx2, this._subWorldMat4);
+      if (rimChanged) targetWheelInst.setColorAt(wIdx2, this._scratchColor);
 
       // Rear-Right
       this._scratchPos.set(0.0061 * KART_WORLD_SCALE, 0.00215 * KART_WORLD_SCALE, -0.0054 * KART_WORLD_SCALE);
       this._subLocalMat4.compose(this._scratchPos, this._scratchQuat2, this._rearWheelScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
-      this.wheelsInst.setMatrixAt(wheelIdx, this._subWorldMat4);
-      if (rimChanged) this.wheelsInst.setColorAt(wheelIdx, this._scratchColor);
-      wheelIdx++;
+      const wIdx3 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
+      targetWheelInst.setMatrixAt(wIdx3, this._subWorldMat4);
+      if (rimChanged) targetWheelInst.setColorAt(wIdx3, this._scratchColor);
 
       // 6. Conditional Boost Exhaust Flames (2 pipes per boosting kart)
       if (k.isBoosting) {
@@ -1558,18 +1621,22 @@ export class SuzukaInstancedKartLayer {
     this.carbonInst.count = visibleKarts;
     this.suitInst.count = visibleKarts;
     this.helmetInst.count = visibleKarts;
-    this.chromeTrimInst.count = visibleKarts;
+    this.chromeTrimInst.count = chromeIdx;
     this.contactShadowInst.count = visibleKarts;
-    this.numberPlateInst.count = visibleKarts;
+    this.numberPlateInst.count = plateIdx;
     this.wheelsInst.count = wheelIdx;
+    if (this.wheelsLodInst) {
+      this.wheelsLodInst.count = wheelLodIdx;
+      this.wheelsLodInst.visible = wheelLodIdx > 0;
+    }
 
     this.fairingInst.visible = hasKarts;
     this.carbonInst.visible = hasKarts;
     this.suitInst.visible = hasKarts;
     this.helmetInst.visible = hasKarts;
-    this.chromeTrimInst.visible = hasKarts;
+    this.chromeTrimInst.visible = chromeIdx > 0;
     this.contactShadowInst.visible = hasKarts;
-    this.numberPlateInst.visible = hasKarts;
+    this.numberPlateInst.visible = plateIdx > 0;
     this.wheelsInst.visible = wheelIdx > 0;
 
     if (hasKarts) {
@@ -1577,10 +1644,13 @@ export class SuzukaInstancedKartLayer {
       this.carbonInst.instanceMatrix.needsUpdate = true;
       this.suitInst.instanceMatrix.needsUpdate = true;
       this.helmetInst.instanceMatrix.needsUpdate = true;
-      this.chromeTrimInst.instanceMatrix.needsUpdate = true;
       this.contactShadowInst.instanceMatrix.needsUpdate = true;
-      this.numberPlateInst.instanceMatrix.needsUpdate = true;
-      this.wheelsInst.instanceMatrix.needsUpdate = true;
+      if (chromeIdx > 0) this.chromeTrimInst.instanceMatrix.needsUpdate = true;
+      if (plateIdx > 0) this.numberPlateInst.instanceMatrix.needsUpdate = true;
+      if (wheelIdx > 0) this.wheelsInst.instanceMatrix.needsUpdate = true;
+      if (this.wheelsLodInst && wheelLodIdx > 0) {
+        this.wheelsLodInst.instanceMatrix.needsUpdate = true;
+      }
 
       if (fairingColorsDirty && this.fairingInst.instanceColor) {
         this.fairingInst.instanceColor.needsUpdate = true;
@@ -1599,6 +1669,9 @@ export class SuzukaInstancedKartLayer {
       }
       if (rimColorsDirty && this.wheelsInst.instanceColor) {
         this.wheelsInst.instanceColor.needsUpdate = true;
+      }
+      if (lodRimColorsDirty && this.wheelsLodInst?.instanceColor) {
+        this.wheelsLodInst.instanceColor.needsUpdate = true;
       }
       if (platesDirty) {
         this.plateRectAttr.needsUpdate = true;

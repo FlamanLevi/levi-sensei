@@ -1323,6 +1323,8 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     // -------------------------------------------------------------------------
     // 2. 60 FPS Physics Integration, Adaptive Resolution Governor & Steadicam
     // -------------------------------------------------------------------------
+    const _cameraFrustum = new THREE.Frustum();
+    const _projScreenMatrix = new THREE.Matrix4();
     function tick() {
       if (isDisposed) return;
       frameCount++;
@@ -1607,14 +1609,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         telemetryCount++;
       }
 
-      kartLayer.syncFrame(
-        _frameKarts,
-        dt,
-        elapsedTime,
-        currentNightFactor,
-        currentWeatherSprayMode,
-        frameKartCount
-      );
+      // Deferred until after camera update so per-kart frustum culling uses the current frame's frustum.
 
       // Throttled ~2.2 Hz React telemetry sync (snapshots shallow copies only when callback is mounted)
       telemetryTimer += dt;
@@ -2079,6 +2074,29 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       if (trackWorld.updateScenery) {
         trackWorld.updateScenery(dt);
       }
+
+      camera.updateMatrixWorld();
+      _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _cameraFrustum.setFromProjectionMatrix(_projScreenMatrix);
+
+      const farWheelLodDist = gpuProfile.isLowPower ? 75 : 95;
+      kartLayer.syncFrame(
+        _frameKarts,
+        dt,
+        elapsedTime,
+        currentNightFactor,
+        currentWeatherSprayMode,
+        frameKartCount,
+        _cameraFrustum,
+        camera.position,
+        farWheelLodDist
+      );
+
+      trackWorld.updateFrustumCulling?.(_cameraFrustum, camera.position, {
+        smallDetailMaxDist:
+          currentCamMode === 'ISOMETRIC' ? 0 : gpuProfile.isLowPower ? 320 : 380,
+        includeShadowPadding: gpuProfile.enableDynamicShadows,
+      });
 
       // Update dynamic skybox cloud animation time & center sky dome + precipitation on camera
       skyDome.uniforms.uTime.value = elapsedTime;

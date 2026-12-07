@@ -8,6 +8,10 @@ import {
   getTrackTheme,
   DEFAULT_TRACK_THEME_ID,
 } from '../trackThemes';
+import {
+  SpatialInstancedCuller,
+  SpatialCullUpdateOptions,
+} from './spatialInstancedCuller';
 
 export interface SuzukaTrackSample {
   index: number;
@@ -31,6 +35,11 @@ export interface SuzukaTrackWorld {
   gantryGroup: THREE.Group;
   sceneryGroup: THREE.Group;
   updateScenery?: (dt: number) => void;
+  updateFrustumCulling?: (
+    frustum: THREE.Frustum,
+    cameraPos: THREE.Vector3,
+    options?: SpatialCullUpdateOptions
+  ) => void;
   applyAtmosphere?: (atmo: EvaluatedSuzukaAtmosphere) => void;
   setStartLights: (count: number) => void;
   samples: SuzukaTrackSample[];
@@ -1409,6 +1418,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
 
   const root = new THREE.Group();
   root.name = 'Suzuka3DTrackRoot';
+  const spatialCuller = new SpatialInstancedCuller();
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const path = document.createElementNS(svgNS, 'path');
@@ -1744,9 +1754,12 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   }
 
   // -------------------------------------------------------------------------
-  // 2B. High-Definition 3D Serrated FIA Kerb Segments (1 Merged Draw Call Total!)
+  // 2B. High-Definition 3D Serrated FIA Kerb Segments (3 Spatial Sectors for Frustum Culling)
   // -------------------------------------------------------------------------
-  function build3DSerratedKerbGeometry(sideSign: -1 | 1): THREE.BufferGeometry {
+  function build3DSerratedKerbGeometry(
+    sideSign: -1 | 1,
+    sectorPredicate: (x: number) => boolean
+  ): THREE.BufferGeometry | null {
     const pos: number[] = [];
     const col: number[] = [];
     const uvs: number[] = [];
@@ -1795,6 +1808,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
 
     for (let i = 0; i < N; i++) {
       const s0 = samples[i];
+      if (!sectorPredicate(s0.position.x)) continue;
       const s1 = samples[(i + 1) % N];
 
       const isPrimaryBlock = i % 2 === 0;
@@ -1859,12 +1873,14 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
       pushQuad(p1_top_low, p1_lip_low, p1_lip, p1_top, rCol * 0.72, gCol * 0.72, bCol * 0.72, 0.22, 0.88);
     }
 
+    if (indices.length === 0) return null;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     geo.computeVertexNormals();
+    geo.computeBoundingSphere();
     return geo;
   }
 
@@ -1878,18 +1894,32 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     side: THREE.FrontSide,
   });
 
-  const leftKerbGeo = build3DSerratedKerbGeometry(-1);
-  const rightKerbGeo = build3DSerratedKerbGeometry(1);
-  const mergedKerbGeo = mergeGeometries([leftKerbGeo, rightKerbGeo], false) || leftKerbGeo;
-  if (mergedKerbGeo !== leftKerbGeo) leftKerbGeo.dispose();
-  rightKerbGeo.dispose();
-
-  const kerbMesh = new THREE.Mesh(mergedKerbGeo, kerbMat);
-  kerbMesh.castShadow = false;
-  kerbMesh.receiveShadow = true;
-  root.add(kerbMesh);
-  const leftKerbMesh = kerbMesh;
-  const rightKerbMesh = kerbMesh;
+  const kerbSectorPredicates: Array<(x: number) => boolean> = [
+    (x) => x < -110,
+    (x) => x >= -110 && x <= 110,
+    (x) => x > 110,
+  ];
+  const kerbMeshes: THREE.Mesh[] = [];
+  for (const pred of kerbSectorPredicates) {
+    const leftKerbGeo = build3DSerratedKerbGeometry(-1, pred);
+    const rightKerbGeo = build3DSerratedKerbGeometry(1, pred);
+    const parts: THREE.BufferGeometry[] = [];
+    if (leftKerbGeo) parts.push(leftKerbGeo);
+    if (rightKerbGeo) parts.push(rightKerbGeo);
+    if (parts.length === 0) continue;
+    const sectorGeo = parts.length === 2 ? (mergeGeometries(parts, false) || parts[0]) : parts[0];
+    for (const p of parts) {
+      if (p !== sectorGeo) p.dispose();
+    }
+    sectorGeo.computeBoundingSphere();
+    const sectorKerbMesh = new THREE.Mesh(sectorGeo, kerbMat);
+    sectorKerbMesh.castShadow = false;
+    sectorKerbMesh.receiveShadow = true;
+    root.add(sectorKerbMesh);
+    kerbMeshes.push(sectorKerbMesh);
+  }
+  const leftKerbMesh = kerbMeshes[0];
+  const rightKerbMesh = kerbMeshes[kerbMeshes.length - 1] || kerbMeshes[0];
 
   // -------------------------------------------------------------------------
   // 3. Figure-8 Solid 3D Bridge Overpass & Viaduct Substructure
@@ -2378,7 +2408,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
       crowdMetaArray[idx * 3 + 1] = cp.phase;
       crowdMetaArray[idx * 3 + 2] = cp.scale;
     });
-    billboardGeo.setAttribute('aCrowdMeta', new THREE.InstancedBufferAttribute(crowdMetaArray, 3));
+    const crowdMetaAttr = new THREE.InstancedBufferAttribute(crowdMetaArray, 3);
+    billboardGeo.setAttribute('aCrowdMeta', crowdMetaAttr);
 
     const crowdBillboardMat = new THREE.ShaderMaterial({
       uniforms: crowdUniforms,
@@ -2455,7 +2486,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     });
     crowdInstanced.instanceMatrix.needsUpdate = true;
     crowdInstanced.computeBoundingSphere();
-    crowdInstanced.frustumCulled = false;
+    spatialCuller.register(crowdInstanced, { extraAttrs: [crowdMetaAttr] });
     sceneryGroup.add(crowdInstanced);
   }
 
@@ -2927,6 +2958,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   mtnInstanced.instanceMatrix.needsUpdate = true;
   if (mtnInstanced.instanceColor) mtnInstanced.instanceColor.needsUpdate = true;
   mtnInstanced.computeBoundingSphere();
+  spatialCuller.register(mtnInstanced);
   mountainHorizonGroup.add(mtnInstanced);
   sceneryGroup.add(mountainHorizonGroup);
 
@@ -2965,6 +2997,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   }
   cloudInstanced.instanceMatrix.needsUpdate = true;
   cloudInstanced.computeBoundingSphere();
+  spatialCuller.register(cloudInstanced, { isRotating: true });
   sceneryGroup.add(cloudInstanced);
 
   // 5 Animated Multi-Part Hot Air Balloons over the circuit (1 InstancedMesh draw call!)
@@ -3170,6 +3203,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     tireInstanced.instanceMatrix.needsUpdate = true;
     if (tireInstanced.instanceColor) tireInstanced.instanceColor.needsUpdate = true;
     tireInstanced.computeBoundingSphere();
+    spatialCuller.register(tireInstanced, { isSmallDetail: true });
     sceneryGroup.add(tireInstanced);
   } else {
     mergedTireStackGeo.dispose();
@@ -3183,16 +3217,16 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   flagPoleInstGeo.translate(0, 2.1, 0);
   const flagWindUniforms = { uFlagTime: { value: 0 } };
   const flagMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
+  flagMat.customProgramCacheKey = () => 'suzuka-nobori-flag-phase-v1';
   flagMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFlagTime = flagWindUniforms.uFlagTime;
     shader.vertexShader =
-      `uniform float uFlagTime;\n` +
+      `uniform float uFlagTime;\nattribute float aFlagPhase;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         float flagFlutter = clamp((position.x - 0.05) / 0.82, 0.0, 1.0);
-        float flagPhase = float(gl_InstanceID) * 1.37;
-        transformed.z += sin(uFlagTime * 5.8 - position.x * 7.2 + position.y * 1.8 + flagPhase) * 0.14 * flagFlutter;`
+        transformed.z += sin(uFlagTime * 5.8 - position.x * 7.2 + position.y * 1.8 + aFlagPhase) * 0.14 * flagFlutter;`
       );
   };
 
@@ -3214,6 +3248,13 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   }
 
   if (noboriPlacements.length > 0) {
+    const flagPhaseArray = new Float32Array(noboriPlacements.length);
+    for (let idx = 0; idx < noboriPlacements.length; idx++) {
+      flagPhaseArray[idx] = idx * 1.37;
+    }
+    const flagPhaseAttr = new THREE.InstancedBufferAttribute(flagPhaseArray, 1);
+    flagBannerGeo.setAttribute('aFlagPhase', flagPhaseAttr);
+
     const clothInst = new THREE.InstancedMesh(flagBannerGeo, flagMat, noboriPlacements.length);
     noboriPlacements.forEach((np, idx) => {
       dummyObj.position.set(np.x, 0, np.z);
@@ -3227,6 +3268,10 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     clothInst.instanceMatrix.needsUpdate = true;
     if (clothInst.instanceColor) clothInst.instanceColor.needsUpdate = true;
     clothInst.computeBoundingSphere();
+    spatialCuller.register(clothInst, {
+      isSmallDetail: true,
+      extraAttrs: [flagPhaseAttr],
+    });
     sceneryGroup.add(clothInst);
   } else {
     flagBannerGeo.dispose();
@@ -3327,6 +3372,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     floodConeInst.instanceMatrix.needsUpdate = true;
     floodHeadInst.computeBoundingSphere();
     floodConeInst.computeBoundingSphere();
+    spatialCuller.register(floodHeadInst);
+    spatialCuller.register(floodConeInst, { logicalVisible: false });
     sceneryGroup.add(floodHeadInst);
     sceneryGroup.add(floodConeInst);
   } else {
@@ -3628,6 +3675,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     hillInst.instanceMatrix.needsUpdate = true;
     hillInst.computeBoundingSphere();
     hillInst.receiveShadow = true;
+    spatialCuller.register(hillInst);
     sceneryGroup.add(hillInst);
   } else {
     hillGeo.dispose();
@@ -3706,6 +3754,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     });
     treeShadowInst.instanceMatrix.needsUpdate = true;
     treeShadowInst.computeBoundingSphere();
+    spatialCuller.register(treeShadowInst, { isSmallDetail: true });
     sceneryGroup.add(treeShadowInst);
   } else {
     treeShadowGeo.dispose();
@@ -3729,6 +3778,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     });
     trunkInstanced.instanceMatrix.needsUpdate = true;
     trunkInstanced.computeBoundingSphere();
+    spatialCuller.register(trunkInstanced, { isSmallDetail: true });
     sceneryGroup.add(trunkInstanced);
   } else {
     treeTrunkGeo.dispose();
@@ -3754,6 +3804,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     inst.computeBoundingSphere();
     inst.castShadow = true;
+    spatialCuller.register(inst, { isShadowCaster: true });
     sceneryGroup.add(inst);
   };
 
@@ -3885,7 +3936,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     if (floodConeInst) {
       const coneOp = atmo.nightLightFactor * 0.28;
       floodConeMat.opacity = coneOp;
-      floodConeInst.visible = coneOp > 0.01;
+      spatialCuller.setLogicalVisible(floodConeInst, coneOp > 0.01);
     }
     ferrisRimMat.emissiveIntensity = atmo.ferrisEmissiveIntensity;
     if (ferrisGondolaMat.userData.uVColEmissive) {
@@ -3904,9 +3955,17 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     cloudMat.color.setHex(atmo.cloudMeshHex);
     cloudMat.emissive.setHex(atmo.cloudMeshHex);
     cloudMat.emissiveIntensity = atmo.nightLightFactor * 0.12;
-    cloudInstanced.visible = atmo.cloudCoverage > 0.16;
+    spatialCuller.setLogicalVisible(cloudInstanced, atmo.cloudCoverage > 0.16);
 
     crowdUniforms.uCrowdBrightness.value = atmo.crowdBrightness;
+  }
+
+  function updateFrustumCulling(
+    frustum: THREE.Frustum,
+    cameraPos: THREE.Vector3,
+    options?: SpatialCullUpdateOptions
+  ) {
+    spatialCuller.update(frustum, cameraPos, options);
   }
 
   return {
@@ -3918,6 +3977,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     gantryGroup,
     sceneryGroup,
     updateScenery,
+    updateFrustumCulling,
     setStartLights,
     applyAtmosphere,
     samples,

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { createStandardSignTexture } from './signCanvasHelper';
+import {
+  buildJapaneseEaveBrackets,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 let cachedParkSignTex: THREE.CanvasTexture | null = null;
 let cachedParkClockTex: THREE.CanvasTexture | null = null;
@@ -349,6 +353,16 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
     post.position.set(px, 1.22, pz);
     group.add(post);
   });
+  const pergolaBrackets = buildJapaneseEaveBrackets({
+    width: 1.85,
+    depth: 1.05,
+    y: 2.26,
+    woodColor: 0x78350f,
+    capColor: 0xfacc15,
+    rafterSpacing: 0.55,
+  });
+  pergolaBrackets.position.set(3.6, 0, 3.6);
+  group.add(pergolaBrackets);
   const wisteriaMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.75 });
   for (let rx = 2.65; rx <= 4.55; rx += 0.36) {
     const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.25), woodMat);
@@ -359,6 +373,15 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
     vine.position.set(rx, 2.12, 3.25 + ((Math.round(rx * 10) % 2) * 0.65));
     group.add(vine);
   }
+
+  // Scalloped Stone Planter Border flanking front entrance path
+  [-1.9, 1.9].forEach((px) => {
+    for (let i = 0; i < 4; i++) {
+      const curbStone = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 8), foundationMat);
+      curbStone.position.set(px + (i - 1.5) * 0.26, 0.24, 4.02);
+      group.add(curbStone);
+    }
+  });
 
   // Closed Perimeter Wooden Park Fence (West, East, North & Front) + Entrance Bollards
   [-5.8, 5.8].forEach((fx) => {
@@ -390,7 +413,7 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
     group.add(bollard);
   });
 
-  // 3 Warm Vintage Globe Park Lamps
+  // 3 Warm Vintage Globe Park Lamps with Wrought-Iron Wall Brackets
   [
     [-2.2, 3.4],
     [2.2, 3.4],
@@ -398,9 +421,9 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
   ].forEach(([lx, lz]) => {
     const lPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.35, 8), darkMetalMat);
     lPole.position.set(lx, 1.32, lz);
-    const lGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), warmGlowMat);
-    lGlobe.position.set(lx, 2.58, lz);
-    group.add(lPole, lGlobe);
+    const wLamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0xfef08a });
+    wLamp.position.set(lx, 2.35, lz);
+    group.add(lPole, wLamp);
   });
 
   // Classic Japanese Park Clock Post with Crisp CanvasTexture Face (X = 0, Z = -0.8m)

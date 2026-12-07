@@ -148,11 +148,11 @@ test('Town Navigator batching stays under 60 visible draw calls and culls >= 50%
   );
 
   assert.ok(
-    avgVisibleCalls < 80,
-    `Expected average visible draw calls < 80, got ${avgVisibleCalls.toFixed(1)}`
+    avgVisibleCalls < 60,
+    `Expected average visible draw calls < 60, got ${avgVisibleCalls.toFixed(1)}`
   );
   assert.ok(
-    culledPct >= 40,
-    `Expected >= 40% frustum triangle culling, got ${culledPct.toFixed(1)}%`
+    culledPct >= 52,
+    `Expected >= 52% frustum triangle culling, got ${culledPct.toFixed(1)}%`
   );
 });

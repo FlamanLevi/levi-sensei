@@ -8,6 +8,11 @@ import {
   buildPerimeterRailing,
 } from './wallTextures';
 import { createStandardSignTexture } from './signCanvasHelper';
+import {
+  buildAshlarQuoinStack,
+  buildJapaneseEaveBrackets,
+  buildSculptedToroLantern,
+} from './heroDetailKit';
 
 export interface CastlePalette {
   id: string;
@@ -331,6 +336,23 @@ export function buildCastleMesh(options: CastleOptions = {}): THREE.Group {
     keepGroup.add(sWall, sCoping);
   });
 
+  // Rampart Ashlar Quoins + Sculpted Tōrō Lanterns flanking Ōtemon Gatehouse
+  const rampartQuoins = buildAshlarQuoinStack({
+    width: 10.6,
+    depth: 10.6,
+    height: 2.35,
+    quoinColor: 0x64748b,
+    plinthColor: 0x475569,
+    frontOpenWidth: 3.2,
+  });
+  keepGroup.add(rampartQuoins);
+
+  [-2.1, 2.1].forEach((tx) => {
+    const toro = buildSculptedToroLantern({ stoneColor: 0x94a3b8, glowColor: 0xfef08a, scale: 0.9 });
+    toro.position.set(tx, 0, 5.85);
+    keepGroup.add(toro);
+  });
+
   // Authentic Two-Story Ōtemon Yagura-mon Gatehouse (Clear X=0 center corridor for detail2!)
   [-1.35, 1.35].forEach((gx) => {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.48, 2.4, 0.95), darkTimberMat);
@@ -401,6 +423,14 @@ export function buildCastleMesh(options: CastleOptions = {}): THREE.Group {
   const tier1Fascia = new THREE.Mesh(new THREE.BoxGeometry(10.25, 0.10, 10.25), darkTimberMat);
   tier1Fascia.position.set(0, 7.0, 0);
   keepGroup.add(tier1Roof, tier1Fascia);
+  keepGroup.add(buildJapaneseEaveBrackets({
+    width: 8.1,
+    depth: 8.1,
+    y: 6.92,
+    woodColor: pal.timberHex,
+    capColor: pal.goldHex,
+    rafterSpacing: 0.9,
+  }));
 
   // Twin Chidori-hafu Triangular Dormer Gables on Tier 1 Front & Back Roofs
   [-2.1, 2.1].forEach((dx) => {
@@ -445,6 +475,14 @@ export function buildCastleMesh(options: CastleOptions = {}): THREE.Group {
   const tier2Fascia = new THREE.Mesh(new THREE.BoxGeometry(8.05, 0.09, 8.05), darkTimberMat);
   tier2Fascia.position.set(0, 11.0, 0);
   keepGroup.add(tier2Roof, tier2Fascia);
+  keepGroup.add(buildJapaneseEaveBrackets({
+    width: 6.3,
+    depth: 6.3,
+    y: 10.92,
+    woodColor: pal.timberHex,
+    capColor: pal.goldHex,
+    rafterSpacing: 0.85,
+  }));
 
   // Central Grand Dormer Gables on Tier 2 Front, East & West Roofs
   const centerDormer = buildChidoriHafuDormer(2.4, 1.15, 1.0, whitePlasterMat, roofTileMat, goldFinialMat);

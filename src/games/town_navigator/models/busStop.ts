@@ -783,6 +783,13 @@ export function buildBusStopMesh(options: BusStopOptions = {}): THREE.Group {
     ridge.position.set(i * (roofW / 9.5), shelterH + 0.11, 0.05);
     shelter.add(ridge);
   }
+  [-shelterW * 0.42, 0, shelterW * 0.42].forEach((tx) => {
+    const archRib = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.025, 5, 10, Math.PI * 0.48), metalMat);
+    archRib.rotation.y = Math.PI / 2;
+    archRib.rotation.z = Math.PI * 0.26;
+    archRib.position.set(tx, shelterH - 0.35, -0.05);
+    shelter.add(archRib);
+  });
 
   // Warm Interior Ceiling Light Strip + Overhead LED Next-Bus Display
   const ceilingLight = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.03, 0.12), warmGlowMat);

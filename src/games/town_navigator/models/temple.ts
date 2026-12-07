@@ -7,6 +7,10 @@ import {
   getArchitecturalBumpMap,
   buildJapaneseIrimoyaRoof,
 } from './wallTextures';
+import {
+  buildJapaneseEaveBrackets,
+  buildSculptedToroLantern,
+} from './heroDetailKit';
 
 let cachedTempleSignTex: THREE.CanvasTexture | null = null;
 
@@ -249,6 +253,14 @@ export function buildTempleMesh(options: TempleOptions = {}): THREE.Group {
   hondoRoof.position.set(0, 0.55 + bH, 0);
   hondoGroup.add(hondoRoof);
 
+  hondoGroup.add(buildJapaneseEaveBrackets({
+    width: bW + 0.8,
+    depth: bD + 0.8,
+    y: 0.55 + bH - 0.15,
+    woodColor: 0x78350f,
+    capColor: 0xfacc15,
+  }));
+
   [-3.6, -1.4, 1.4, 3.6].forEach((px) => {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, bH, 12), timberMat);
     post.position.set(px, bH / 2 + 0.55, bD / 2 + 0.42);
@@ -285,22 +297,20 @@ export function buildTempleMesh(options: TempleOptions = {}): THREE.Group {
 
   group.add(hondoGroup);
 
-  // 2b. Paired Carved Stone Tōrō Lanterns flanking the Walkway (X = ±1.8m, Z = 3.2m)
+  // 2b. Paired Sculpted Stone Tōrō Lanterns & Hexagonal Bronze Incense Burner (Jōkōro)
   [-1.8, 1.8].forEach((tx) => {
-    const toro = new THREE.Group();
+    const toro = buildSculptedToroLantern({ stoneColor: 0x94a3b8, glowColor: 0xfef08a, scale: 1.05 });
     toro.position.set(tx, 0.15, 3.2);
-    const tBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.46), stonePlinthMat);
-    tBase.position.y = 0.12;
-    const tPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.72, 8), stonePlinthMat);
-    tPillar.position.y = 0.6;
-    const tBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.32), lanternGlowMat);
-    tBox.position.y = 1.1;
-    const tRoof = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.26, 4), stonePlinthMat);
-    tRoof.rotateY(Math.PI / 4);
-    tRoof.position.y = 1.37;
-    toro.add(tBase, tPillar, tBox, tRoof);
     group.add(toro);
   });
+
+  const jokoroPed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.42, 6), stonePlinthMat);
+  jokoroPed.position.set(0, 0.36, 2.55);
+  const jokoroBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.32, 6), darkTimberMat);
+  jokoroBowl.position.set(0, 0.72, 2.55);
+  const jokoroRoof = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.28, 6), darkTimberMat);
+  jokoroRoof.position.set(0, 1.08, 2.55);
+  group.add(jokoroPed, jokoroBowl, jokoroRoof);
 
   // 2c. Wooden Ema Wish-Plaque Stand (Shifted clear of left tōrō: X = -2.55m, Z = 2.45m)
   const emaGroup = new THREE.Group();

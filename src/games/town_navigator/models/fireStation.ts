@@ -10,6 +10,11 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildMoldedWindowRow,
+} from './heroDetailKit';
 
 let cachedFireStationSignTex: THREE.CanvasTexture | null = null;
 
@@ -345,6 +350,35 @@ export function buildFireStationMesh(options: FireStationOptions = {}): THREE.Gr
     frontOpenWidth: bW - 0.3,
   });
   stationGroup.add(firePilasters);
+
+  stationGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x991b1b,
+    plinthColor: 0x334155,
+    frontOpenWidth: bW - 0.6,
+  }));
+  stationGroup.add(buildDentilCornice({ width: bW + 0.14, depth: bD + 0.14, y: bH, color: 0x991b1b }));
+  stationGroup.add(buildMoldedWindowRow({
+    xs: [-2.8, -1.0, 1.0, 2.8],
+    y: 5.1,
+    z: bD / 2,
+    winW: 1.05,
+    winH: 1.2,
+    frameColor: 0x1e293b,
+    sillColor: 0xcbd5e1,
+  }));
+
+  // Classic Red Street Fire Hydrant at Front Right Apron
+  const apronHydrantBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.56, 8), redTrimMat);
+  apronHydrantBody.position.set(3.85, 0.28, bD / 2 + 0.45);
+  const apronHydrantCap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.12, 8), steelMat);
+  apronHydrantCap.position.set(3.85, 0.62, bD / 2 + 0.45);
+  const apronHydrantNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.32, 6), steelMat);
+  apronHydrantNozzle.rotation.z = Math.PI / 2;
+  apronHydrantNozzle.position.set(3.85, 0.42, bD / 2 + 0.45);
+  stationGroup.add(apronHydrantBody, apronHydrantCap, apronHydrantNozzle);
 
   const fireSideBracket = buildProjectingBladeBracket({
     armLength: 0.56,

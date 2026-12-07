@@ -6,6 +6,10 @@ import {
   getArchitecturalBumpMap,
   buildJapaneseIrimoyaRoof,
 } from './wallTextures';
+import {
+  buildJapaneseEaveBrackets,
+  buildSculptedToroLantern,
+} from './heroDetailKit';
 
 let cachedShrineSignTex: THREE.CanvasTexture | null = null;
 let cachedOmikujiSignTex: THREE.CanvasTexture | null = null;
@@ -257,6 +261,14 @@ export function buildShrineMesh(options: ShrineOptions = {}): THREE.Group {
   copperRoof.position.set(0, 0.45 + bH, 0);
   haidenGroup.add(copperRoof);
 
+  haidenGroup.add(buildJapaneseEaveBrackets({
+    width: bW + 0.6,
+    depth: bD + 0.6,
+    y: 0.45 + bH - 0.14,
+    woodColor: 0xb91c1c,
+    capColor: 0xfacc15,
+  }));
+
   // Sacred Crossed Ridge Finials (*Chigi*) and Horizontal Log Weights (*Katsuogi*) on Top Ridge
   [-2.6, 2.6].forEach((cx) => {
     const chigi1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.25, 0.1), goldMat);
@@ -372,22 +384,28 @@ export function buildShrineMesh(options: ShrineOptions = {}): THREE.Group {
     group.add(nPole, nFlag, nStripe);
   });
 
-  // 4. TWIN STONE GUARDIAN LION-DOGS (Komainu - Sculpted Torso, Head, Mane & Tail)
+  // 4. TWIN STONE GUARDIAN LION-DOGS (Komainu - Sculpted Torso, Head, Mane & Tail) + Sculpted Tōrō
   [-2.1, 2.1].forEach((kx) => {
     const komainu = new THREE.Group();
     komainu.position.set(kx, 0.15, 3.6);
 
+    const kSubBase = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.82), stoneMat);
+    kSubBase.position.y = 0.07;
     const kBase = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.68), stoneMat);
-    kBase.position.y = 0.29;
+    kBase.position.y = 0.36;
     const kBody = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.48, 10), stoneMat);
-    kBody.position.set(0, 0.78, 0.04);
+    kBody.position.set(0, 0.85, 0.04);
     const kHead = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8), stoneMat);
-    kHead.position.set(0, 1.06, 0.10);
+    kHead.position.set(0, 1.13, 0.10);
     const kTail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 8), stoneMat);
-    kTail.position.set(0, 0.88, -0.18);
+    kTail.position.set(0, 0.95, -0.18);
     kTail.rotation.x = -0.35;
-    komainu.add(kBase, kBody, kHead, kTail);
+    komainu.add(kSubBase, kBase, kBody, kHead, kTail);
     group.add(komainu);
+
+    const toro = buildSculptedToroLantern({ stoneColor: 0x94a3b8, glowColor: 0xfef08a, scale: 0.95 });
+    toro.position.set(kx * 0.72, 0.15, 2.65);
+    group.add(toro);
   });
 
   // 5. WATER PURIFICATION PAVILION (Temizuya) with Translucent Water, Bamboo Spout & Ladles

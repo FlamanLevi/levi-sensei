@@ -10,6 +10,13 @@ import {
   buildRecessedEntrance,
   buildCornerPilastersAndWainscot,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+  buildMoldedWindowRow,
+} from './heroDetailKit';
 
 let cachedHospitalSignTex: THREE.CanvasTexture | null = null;
 let cachedEmergencyBannerTex: THREE.CanvasTexture | null = null;
@@ -169,6 +176,7 @@ export interface HospitalOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -176,7 +184,7 @@ export interface HospitalOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0 } = options;
+  const { includeRoad = true, scale = 1.0, interiorDiorama = true } = options;
 
   const group = new THREE.Group();
   group.name = 'Hospital_hwg5_u19_08';
@@ -381,8 +389,13 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
   hospitalGroup.add(canRcV, canRcH);
 
   [-1.6, 1.6].forEach(px => {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.7, 12), darkMetalMat);
-    pillar.position.set(-2.4 + px, 1.35, bD / 2 + 1.7);
+    const pillar = buildFlutedColumn({
+      radius: 0.075,
+      height: 2.7,
+      color: 0xe2e8f0,
+      baseColor: 0x0f766e,
+    });
+    pillar.position.set(-2.4 + px, 0, bD / 2 + 1.7);
     hospitalGroup.add(pillar);
   });
 
@@ -397,6 +410,39 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
     frontOpenWidth: 6.2,
   });
   hospitalGroup.add(hospWainscot);
+
+  hospitalGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x0f766e,
+    plinthColor: 0x334155,
+    frontOpenWidth: 6.4,
+  }));
+  hospitalGroup.add(buildDentilCornice({ width: bW + 0.14, depth: bD + 0.14, y: bH, color: 0x0f766e }));
+  [4.2, 7.0].forEach((wy) => {
+    hospitalGroup.add(buildMoldedWindowRow({
+      xs: [-3.5, -1.8, 1.8, 3.5],
+      y: wy,
+      z: bD / 2,
+      winW: 1.05,
+      winH: 1.25,
+      frameColor: 0x0f766e,
+      sillColor: 0xcbd5e1,
+    }));
+  });
+
+  if (interiorDiorama) {
+    const hospDiorama = buildInteriorDioramaBox({
+      width: 2.35,
+      height: 2.2,
+      depth: 0.72,
+      theme: 'HOSPITAL_LOBBY',
+      accentColor: 0x0f766e,
+    });
+    hospDiorama.position.set(-2.4, 1.15, bD / 2 - 0.38);
+    hospitalGroup.add(hospDiorama);
+  }
 
   const outpatientDoors = buildRecessedEntrance({
     width: 2.4,
@@ -424,8 +470,13 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
   erCanopy.castShadow = true;
   hospitalGroup.add(erCanopy);
   [-1.65, 1.65].forEach((px) => {
-    const erCol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), steelMat);
-    erCol.position.set(2.8 + px, 1.6, bD / 2 + 2.0);
+    const erCol = buildFlutedColumn({
+      radius: 0.085,
+      height: 3.2,
+      color: 0xe2e8f0,
+      baseColor: 0x0f766e,
+    });
+    erCol.position.set(2.8 + px, 0, bD / 2 + 2.0);
     hospitalGroup.add(erCol);
   });
   const erRecessedDoors = buildRecessedEntrance({

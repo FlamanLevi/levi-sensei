@@ -8,6 +8,11 @@ import {
 } from './wallTextures';
 import { batchStaticMeshes } from '../staticBatcher';
 import { buildCornerPilastersAndWainscot } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface AquariumOptions {
   includeRoad?: boolean;
@@ -562,6 +567,20 @@ export function buildAquariumMesh(options: AquariumOptions = {}): THREE.Group {
     frontOpenWidth: 12.0,
   });
   buildingGroup.add(aquaPilasters);
+  buildingGroup.add(buildAshlarQuoinStack({
+    width: 15.6,
+    depth: 11.0,
+    height: 7.2,
+    quoinColor: 0x0284c7,
+    plinthColor: 0x334155,
+    frontOpenWidth: 12.2,
+  }));
+  buildingGroup.add(buildDentilCornice({ width: 15.8, depth: 11.2, y: 7.2, color: 0x0284c7 }));
+  [-6.2, 6.2].forEach((lx) => {
+    const lamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0x7dd3fc });
+    lamp.position.set(lx, 2.45, 5.52);
+    buildingGroup.add(lamp);
+  });
 
   // 3. GIANT TWO-STORY KUROSHIO OCEAN TANK ATRIUM (detail1: Unobstructed in front cavity!)
   const tankGroup = new THREE.Group();

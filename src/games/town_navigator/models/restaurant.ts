@@ -14,6 +14,12 @@ import {
   buildDisplayWindowBay,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildMoldedWindowRow,
+  buildInteriorDioramaBox,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface RestaurantPalette {
   id: string;
@@ -302,6 +308,7 @@ export interface RestaurantOptions {
   includeLandscaping?: boolean;
   scale?: number;
   palette?: string | RestaurantPalette;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -617,9 +624,22 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
 
   const winW = 2.0;
   const winH = 1.65;
-  const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.55), interiorMat);
-  interiorPlane.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.043);
-  bGroup.add(interiorPlane);
+  if (options.interiorDiorama ?? true) {
+    const diorama = buildInteriorDioramaBox({
+      width: winW - 0.08,
+      height: winH - 0.06,
+      depth: 0.80,
+      theme: 'CAFE_BISTRO',
+      accentColor: pal.awningPrimaryHex,
+      woodColor: pal.trimHex,
+    });
+    diorama.position.set(-1.0, 0.38, bD / 2 + 0.04);
+    bGroup.add(diorama);
+  } else {
+    const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.55), interiorMat);
+    interiorPlane.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.043);
+    bGroup.add(interiorPlane);
+  }
 
   const foodBay = buildDisplayWindowBay({
     width: winW,
@@ -644,6 +664,37 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
   });
   recessedDoor.position.set(1.25, 0, bD / 2);
   bGroup.add(recessedDoor);
+
+  // Traditional 3D *noren* curtain flaps above doorway + ashlar quoins + wall lamps
+  [-0.32, 0, 0.32].forEach((nx) => {
+    const noren = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.03), awningOrangeMat);
+    noren.position.set(1.25 + nx, 2.02, bD / 2 + 0.14);
+    bGroup.add(noren);
+  });
+  bGroup.add(
+    buildAshlarQuoinStack({
+      width: bW,
+      depth: bD,
+      height: bEavesH,
+      quoinColor: pal.brickHex,
+      plinthColor: 0x57534e,
+      frontOpenWidth: 3.8,
+    })
+  );
+  bGroup.add(
+    buildMoldedWindowRow({
+      xs: [rWinX],
+      y: rWinY,
+      z: bD / 2,
+      winW: 0.84,
+      winH: 0.84,
+      frameColor: pal.trimHex,
+      sillColor: 0xfef3c7,
+    })
+  );
+  const restLamp = buildWroughtIronWallLamp({ glowColor: 0xfef08a });
+  restLamp.position.set(-1.75, 2.95, bD / 2 + 0.02);
+  bGroup.add(restLamp);
 
   [0.62, 1.88].forEach((lx) => {
     const lBracket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.10), ironBoxMat);

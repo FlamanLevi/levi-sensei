@@ -13,6 +13,13 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildMoldedWindowRow,
+  buildInteriorDioramaBox,
+  buildDentilCornice,
+  buildFlutedColumn,
+} from './heroDetailKit';
 
 let cachedPoliceStationSignTex: THREE.CanvasTexture | null = null;
 let cachedPatrolCarDoorTex: THREE.CanvasTexture | null = null;
@@ -267,6 +274,7 @@ export interface PoliceStationOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -479,11 +487,36 @@ export function buildPoliceStationMesh(options: PoliceStationOptions = {}): THRE
   hqGroup.add(canopy);
 
   [0.4, 3.6].forEach((px) => {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.7, 12), steelMat);
-    col.position.set(px, 1.35, bD / 2 + 1.45);
-    const redGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), redBeaconMat);
+    const col = buildFlutedColumn({ radius: 0.14, height: 2.7, color: 0xe2e8f0, baseColor: 0x94a3b8 });
+    col.position.set(px, 0, bD / 2 + 1.45);
+    const redGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), redBeaconMat);
     redGlobe.position.set(px, 3.05, bD / 2 + 1.45);
     hqGroup.add(col, redGlobe);
+  });
+
+  hqGroup.add(
+    buildAshlarQuoinStack({
+      width: bW,
+      depth: bD,
+      height: bH,
+      quoinColor: 0x334155,
+      plinthColor: 0x1e293b,
+      frontOpenWidth: 6.4,
+    })
+  );
+  hqGroup.add(buildDentilCornice({ width: bW, depth: bD, y: bH - 0.12, color: 0x1e3a8a }));
+  [4.2, 7.0].forEach((wy) => {
+    hqGroup.add(
+      buildMoldedWindowRow({
+        xs: [-3.6, -1.8, 0.0, 1.8, 3.6],
+        y: wy,
+        z: bD / 2,
+        winW: 1.18,
+        winH: 1.25,
+        frameColor: 0x1e293b,
+        sillColor: 0xcbd5e1,
+      })
+    );
   });
 
   const hqRecessedDoors = buildRecessedEntrance({
@@ -868,14 +901,50 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
     emissiveIntensity: 0.45,
     roughness: 0.5,
   });
-  const lobbyBack = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9), warmLobbyMat);
-  lobbyBack.position.set(0.25, 1.15, kD / 2 + 0.008);
-  const deskCounter = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.72, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 })
+  if (options.interiorDiorama ?? true) {
+    const diorama = buildInteriorDioramaBox({
+      width: 3.1,
+      height: 1.9,
+      depth: 0.78,
+      theme: 'POLICE_DESK',
+      accentColor: 0x1e3a8a,
+      woodColor: 0x78350f,
+    });
+    diorama.position.set(0.25, 0.14, kD / 2 + 0.01);
+    kGroup.add(diorama);
+  } else {
+    const lobbyBack = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9), warmLobbyMat);
+    lobbyBack.position.set(0.25, 1.15, kD / 2 + 0.008);
+    const deskCounter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.72, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 })
+    );
+    deskCounter.position.set(1.2, 0.50, kD / 2 + 0.02);
+    kGroup.add(lobbyBack, deskCounter);
+  }
+
+  kGroup.add(
+    buildAshlarQuoinStack({
+      width: kW,
+      depth: kD,
+      height: kH,
+      quoinColor: 0x1e3a8a,
+      plinthColor: 0x334155,
+      frontOpenWidth: 2.2,
+    })
   );
-  deskCounter.position.set(1.2, 0.50, kD / 2 + 0.02);
-  kGroup.add(lobbyBack, deskCounter);
+  kGroup.add(buildDentilCornice({ width: kW, depth: kD, y: kH - 0.10, color: 0x1e3a8a }));
+  kGroup.add(
+    buildMoldedWindowRow({
+      xs: [-1.1, 0, 1.1],
+      y: 3.35,
+      z: kD / 2,
+      winW: 0.85,
+      winH: 0.80,
+      frameColor: 0x1e3a8a,
+      sillColor: 0xe2e8f0,
+    })
+  );
 
   const recessedKobanDoor = buildRecessedEntrance({
     width: 1.6,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createStandardSignTexture } from './signCanvasHelper';
 import { getBrickTileTexture, getConcretePanelTexture } from './wallTextures';
+import { buildAshlarQuoinStack } from './heroDetailKit';
 
 export interface SwimmingPoolOptions {
   includeRoad?: boolean;
@@ -165,6 +166,48 @@ export function buildSwimmingPoolMesh(options: SwimmingPoolOptions = {}): THREE.
   const step2 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.125, 0.24), deckMat);
   step2.position.set(0, 0.337, 4.18);
   group.add(step1, step2);
+
+  // Poolside Entry Pavilion Arch + Ashlar Quoin Deck Corners
+  const pavilionArch = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.08, 8, 16, Math.PI), chromeMat);
+  pavilionArch.position.set(0, 2.3, 4.2);
+  [-1.65, 1.65].forEach((ax) => {
+    const archPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.0, 8), chromeMat);
+    archPost.position.set(ax, 1.35, 4.2);
+    group.add(archPost);
+  });
+  group.add(pavilionArch);
+
+  const deckQuoins = buildAshlarQuoinStack({
+    width: lotSize,
+    depth: 10.2,
+    height: 0.45,
+    quoinColor: 0x64748b,
+    plinthColor: 0x94a3b8,
+    frontOpenWidth: 3.4,
+  });
+  deckQuoins.position.set(0, 0, -0.6);
+  group.add(deckQuoins);
+
+  // Elevated Lifeguard Chair at West Deck + 5 Starting Blocks on South Rim
+  const lgLegL = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), chromeMat);
+  lgLegL.position.set(-4.85, 1.15, -1.85);
+  const lgLegR = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), chromeMat);
+  lgLegR.position.set(-4.85, 1.15, -1.35);
+  const lgSeat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.52), whiteMat);
+  lgSeat.position.set(-4.85, 1.85, -1.6);
+  const lgBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.52), whiteMat);
+  lgBack.position.set(-5.05, 2.06, -1.6);
+  group.add(lgLegL, lgLegR, lgSeat, lgBack);
+
+  for (let b = 0; b < 5; b++) {
+    const bx = -poolW / 2 + (b + 0.5) * (poolW / 5);
+    const blockPed = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.45), whiteMat);
+    blockPed.position.set(bx, 0.58, poolZ + poolD / 2 + 0.25);
+    const blockTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.48), darkMetalMat);
+    blockTop.position.set(bx, 0.78, poolZ + poolD / 2 + 0.22);
+    blockTop.rotation.x = 0.14;
+    group.add(blockPed, blockTop);
+  }
 
   const curbGeo = new THREE.BoxGeometry(lotSize, 0.18, 0.12);
   const curb = new THREE.Mesh(curbGeo, curbMat);

@@ -6,6 +6,10 @@ import {
   getRakedGravelTexture,
   buildJapaneseIrimoyaRoof,
 } from './wallTextures';
+import {
+  buildJapaneseEaveBrackets,
+  buildSculptedToroLantern,
+} from './heroDetailKit';
 
 let cachedGardenSignTex: THREE.CanvasTexture | null = null;
 
@@ -238,20 +242,10 @@ export function buildGardenMesh(options: GardenOptions = {}): THREE.Group {
     group.add(stepStone);
   });
 
-  // 2b. Paired Stone Tōrō Lanterns flanking the Bridge Approach (X = ±1.45m, Z = 2.7m)
+  // 2b. Paired Sculpted Stone Tōrō Lanterns flanking the Bridge Approach (X = ±1.45m, Z = 2.7m)
   [-1.45, 1.45].forEach((tx) => {
-    const toro = new THREE.Group();
+    const toro = buildSculptedToroLantern({ stoneColor: 0x94a3b8, glowColor: 0xfef08a, scale: 0.95 });
     toro.position.set(tx, 0.15, 2.7);
-    const tBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.42), stoneMat);
-    tBase.position.y = 0.1;
-    const tPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.65, 8), stoneMat);
-    tPillar.position.y = 0.525;
-    const tBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.28), lanternGlowMat);
-    tBox.position.y = 0.97;
-    const tRoof = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.22, 4), stoneMat);
-    tRoof.rotateY(Math.PI / 4);
-    tRoof.position.y = 1.2;
-    toro.add(tBase, tPillar, tBox, tRoof);
     group.add(toro);
   });
 
@@ -355,6 +349,14 @@ export function buildGardenMesh(options: GardenOptions = {}): THREE.Group {
   });
   teaRoof.position.set(0, 2.5, 0);
   azumaya.add(teaRoof);
+  azumaya.add(buildJapaneseEaveBrackets({
+    width: 2.3,
+    depth: 2.3,
+    y: 2.42,
+    woodColor: 0x78350f,
+    capColor: 0xfacc15,
+    rafterSpacing: 0.65,
+  }));
 
   // Hanging Chōchin Lantern + Red-Cloth Tea Bench + Nodategasa Tea Parasol
   const chochin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.28, 10), lanternGlowMat);

@@ -11,6 +11,12 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildInteriorDioramaBox,
+  buildMoldedWindowRow,
+} from './heroDetailKit';
 
 let cachedLibrarySignTex: THREE.CanvasTexture | null = null;
 let cachedBookReturnTex: THREE.CanvasTexture | null = null;
@@ -79,6 +85,7 @@ export interface LibraryOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -86,7 +93,7 @@ export interface LibraryOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0 } = options;
+  const { includeRoad = true, scale = 1.0, interiorDiorama = true } = options;
 
   const group = new THREE.Group();
   group.name = 'Library_hwg5_u19_04';
@@ -278,6 +285,18 @@ export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
     libGroup.add(col);
   });
 
+  if (interiorDiorama) {
+    const libDiorama = buildInteriorDioramaBox({
+      width: 5.1,
+      height: 2.75,
+      depth: 0.85,
+      theme: 'LIBRARY_STACKS',
+      accentColor: 0x059669,
+    });
+    libDiorama.position.set(-1.55, 1.45, bD / 2 - 0.48);
+    libGroup.add(libDiorama);
+  }
+
   const libPilasters = buildCornerPilastersAndWainscot({
     width: bW,
     depth: bD,
@@ -289,6 +308,25 @@ export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
     frontOpenWidth: bW - 0.3,
   });
   libGroup.add(libPilasters);
+
+  libGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x334155,
+    plinthColor: 0x475569,
+    frontOpenWidth: bW - 0.6,
+  }));
+  libGroup.add(buildDentilCornice({ width: bW + 0.12, depth: bD + 0.12, y: bH, color: 0x065f46 }));
+  libGroup.add(buildMoldedWindowRow({
+    xs: [2.2, 3.8],
+    y: 4.8,
+    z: bD / 2,
+    winW: 1.15,
+    winH: 1.4,
+    frameColor: 0x1e293b,
+    sillColor: 0xd6d3d1,
+  }));
 
   const libSideBracket = buildProjectingBladeBracket({
     armLength: 0.56,

@@ -10,6 +10,12 @@ import {
   buildSculptedAwning,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+} from './heroDetailKit';
 
 export interface DepartmentStorePalette {
   id: string;
@@ -106,6 +112,7 @@ export interface DepartmentStoreOptions {
   includeRoad?: boolean;
   scale?: number;
   palette?: string | DepartmentStorePalette;
+  interiorDiorama?: boolean;
 }
 
 const cachedDepatoBillboardTexMap = new Map<string, THREE.CanvasTexture>();
@@ -180,7 +187,7 @@ function createCanopyMarqueeTexture(pal: DepartmentStorePalette): THREE.CanvasTe
  * Matching MEXT Here We Go 6 Unit 11 p.9 card hwg6_u09_21.
  */
 export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): THREE.Group {
-  const { scale = 1.0, palette } = options;
+  const { scale = 1.0, palette, interiorDiorama = true } = options;
   const pal = resolveDepartmentStorePalette(palette);
   const group = new THREE.Group();
   group.name = 'DepartmentStore_hwg6_u09_21';
@@ -355,9 +362,21 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
     new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45 }),
   ];
   [-3.9, 3.9].forEach((wx) => {
-    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.1), warmDisplayMat);
-    backdrop.position.set(wx, 1.25, bD / 2 - 0.18);
-    storeTower.add(backdrop);
+    if (interiorDiorama) {
+      const vitrineDiorama = buildInteriorDioramaBox({
+        width: 2.3,
+        height: 2.05,
+        depth: 0.72,
+        theme: 'LUXURY_BOUTIQUE',
+        accentColor: pal.primaryHex,
+      });
+      vitrineDiorama.position.set(wx, 1.2, bD / 2 - 0.36);
+      storeTower.add(vitrineDiorama);
+    } else {
+      const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.1), warmDisplayMat);
+      backdrop.position.set(wx, 1.25, bD / 2 - 0.18);
+      storeTower.add(backdrop);
+    }
 
     const swGeo = new THREE.BoxGeometry(2.4, 2.2, 0.06);
     const sw = new THREE.Mesh(swGeo, clearGlassMat);
@@ -391,6 +410,17 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
     awning.position.set(wx, 2.38, bD / 2 + 0.02);
     storeTower.add(awning);
   });
+
+  storeTower.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: pal.trimMetalHex,
+    plinthColor: 0x334155,
+    frontOpenWidth: bW - 0.6,
+  }));
+  storeTower.add(buildDentilCornice({ width: bW + 0.16, depth: bD + 0.16, y: 2.85, color: pal.trimMetalHex }));
+  storeTower.add(buildDentilCornice({ width: bW + 0.28, depth: bD + 0.28, y: bH, color: pal.trimMetalHex }));
 
   const deptSideBracket = buildProjectingBladeBracket({
     armLength: 0.62,
@@ -431,9 +461,13 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   storeTower.add(marqueeBoard);
 
   [-entranceW / 2 + 0.2, entranceW / 2 - 0.2].forEach((px) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 3.1, 12), accentGoldMat);
-    post.position.set(px, 1.55, bD / 2 + canopyD - 0.2);
-    post.castShadow = true;
+    const post = buildFlutedColumn({
+      radius: 0.095,
+      height: 3.1,
+      color: pal.trimMetalHex,
+      baseColor: 0x334155,
+    });
+    post.position.set(px, 0, bD / 2 + canopyD - 0.2);
     storeTower.add(post);
   });
 

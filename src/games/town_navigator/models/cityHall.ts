@@ -10,6 +10,13 @@ import {
   buildRecessedEntrance,
   buildCornerPilastersAndWainscot,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildMoldedWindowRow,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 let cachedTowerClockTex: THREE.CanvasTexture | null = null;
 let cachedCityHallSignTex: THREE.CanvasTexture | null = null;
@@ -377,14 +384,14 @@ export function buildCityHallMesh(options: CityHallOptions = {}): THREE.Group {
   // 4 Fluted Stone Columns with Bases & Capitals
   [-1.6, -0.55, 0.55, 1.6].forEach(cx => {
     const colZ = bD / 2 + porticoD - 0.18;
-    const colBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.42), stoneDarkMat);
-    colBase.position.set(cx, 0.46, colZ);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, porticoH - 0.6, 16), stoneMat);
-    col.position.set(cx, (porticoH - 0.6) / 2 + 0.46, colZ);
-    col.castShadow = true;
-    const colCap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.20, 0.44), stoneDarkMat);
-    colCap.position.set(cx, porticoH - 0.1, colZ);
-    hallGroup.add(colBase, col, colCap);
+    const col = buildFlutedColumn({
+      radius: 0.16,
+      height: porticoH - 0.12,
+      color: 0xe2e8f0,
+      baseColor: 0x475569,
+    });
+    col.position.set(cx, 0.36, colZ);
+    hallGroup.add(col);
   });
 
   for (let s = 0; s < 3; s++) {
@@ -413,6 +420,36 @@ export function buildCityHallMesh(options: CityHallOptions = {}): THREE.Group {
     frontOpenWidth: 4.2,
   });
   hallGroup.add(hallWainscot);
+
+  hallGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x475569,
+    plinthColor: 0x64748b,
+    frontOpenWidth: 4.2,
+  }));
+  hallGroup.add(buildDentilCornice({ width: bW + 0.24, depth: bD + 0.24, y: bH, color: 0x475569 }));
+
+  // Molded Stone Window Surrounds on 2F & 3F Front Flanking Bays
+  [4.1, 6.8].forEach((wy) => {
+    hallGroup.add(buildMoldedWindowRow({
+      xs: [-3.8, -2.3, 2.3, 3.8],
+      y: wy,
+      z: bD / 2,
+      winW: 1.0,
+      winH: 1.35,
+      frameColor: 0x334155,
+      sillColor: 0xcbd5e1,
+    }));
+  });
+
+  // Wrought-Iron Wall Lamps flanking Entrance Doors
+  [-1.35, 1.35].forEach((lx) => {
+    const lamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0xfef08a });
+    lamp.position.set(lx, 2.35, bD / 2 + 0.02);
+    hallGroup.add(lamp);
+  });
 
   const hallDoors = buildRecessedEntrance({
     width: 2.2,

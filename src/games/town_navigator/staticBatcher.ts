@@ -152,8 +152,23 @@ function materialSignature(
   }
 
   if (bakeVertexColors && canBakeVertexColor(mat)) {
-    const qRough = quantizeStep(mat.roughness, mat.map ? 0.50 : 0.35);
-    const qMetal = quantizeStep(mat.metalness, 0.50);
+    let qRough: number;
+    let qMetal: number;
+    if (mat.map?.userData?.isArchitecturalTex) {
+      qRough = mat.roughness < 0.30 ? 0.0 : 0.78;
+      qMetal = 0.0;
+    } else if (!mat.map) {
+      if (mat.metalness >= 0.35) {
+        qRough = 0.32;
+        qMetal = 0.65;
+      } else {
+        qRough = mat.roughness < 0.55 ? 0.35 : 0.78;
+        qMetal = 0.0;
+      }
+    } else {
+      qRough = quantizeStep(mat.roughness, 0.50);
+      qMetal = quantizeStep(mat.metalness, 0.50);
+    }
     const qBump = (mat.bumpScale ?? 0) > 0 ? 0.02 : 0;
     const parts: string[] = [
       'BakedStd',
@@ -171,11 +186,10 @@ function materialSignature(
 
   if (bakeVertexColors && canBakeEmissiveVertexColor(mat)) {
     const gain = (mat.emissiveIntensity ?? 1) <= 0.6 ? 0.45 : 1.15;
-    const qRough = quantizeStep(mat.roughness, 0.25);
     const parts: string[] = [
       'BakedEmissive',
       `g=${gain.toFixed(2)}`,
-      `r=${qRough.toFixed(2)}`,
+      `r=0.40`,
       `s=${mat.side}`,
     ];
     return { sig: parts.join('|'), baked: true, emissiveBaked: true, emissiveGain: gain, glassBaked: false };
@@ -477,9 +491,7 @@ function classifyAtlasCandidate(
     ) {
       return null; // flat colored emissive without emissiveMap
     }
-    // Keep glossy/matte signs together so ~40 building signs pack into 1 draw call;
-    // keep roughness <= 0.5 so weatherAndTimeSystem signage night-glow still applies.
-    roughness = std.roughness <= 0.55 ? 0.42 : 0.72;
+    roughness = 0.45;
     metalness = std.metalness <= 0.3 ? 0.05 : quantizeStep(std.metalness, 0.25);
   } else {
     const basic = mat as THREE.MeshBasicMaterial;
@@ -804,8 +816,21 @@ export function batchStaticMeshes(
         const cloned = std.clone();
         cloned.color.setHex(0xffffff);
         cloned.vertexColors = true;
-        cloned.roughness = quantizeStep(std.roughness, std.map ? 0.50 : 0.35);
-        cloned.metalness = quantizeStep(std.metalness, 0.50);
+        if (std.map?.userData?.isArchitecturalTex) {
+          cloned.roughness = std.roughness < 0.30 ? 0.0 : 0.78;
+          cloned.metalness = 0.0;
+        } else if (!std.map) {
+          if (std.metalness >= 0.35) {
+            cloned.roughness = 0.32;
+            cloned.metalness = 0.65;
+          } else {
+            cloned.roughness = std.roughness < 0.55 ? 0.35 : 0.78;
+            cloned.metalness = 0.0;
+          }
+        } else {
+          cloned.roughness = quantizeStep(std.roughness, 0.50);
+          cloned.metalness = quantizeStep(std.metalness, 0.50);
+        }
         cloned.envMapIntensity = 1.0;
         if (cloned.bumpMap) {
           cloned.bumpScale = (std.bumpScale ?? 0) > 0 ? 0.02 : 0;

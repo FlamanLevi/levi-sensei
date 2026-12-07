@@ -386,8 +386,8 @@ export function generateTownHouseDeck(rng: () => number, count: number = 40): Ho
 
 const tileTextureCache = new Map<string, THREE.CanvasTexture>();
 
-function createRoofTileTexture(tileColorHex: number, accentColorHex: number): THREE.CanvasTexture {
-  const cacheKey = `${tileColorHex.toString(16)}_${accentColorHex.toString(16)}`;
+function createRoofTileTexture(_tileColorHex: number, _accentColorHex: number): THREE.CanvasTexture {
+  const cacheKey = 'shared_neutral_tile';
   const existing = tileTextureCache.get(cacheKey);
   if (existing) return existing;
 
@@ -401,8 +401,8 @@ function createRoofTileTexture(tileColorHex: number, accentColorHex: number): TH
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  const baseCol = '#' + tileColorHex.toString(16).padStart(6, '0');
-  const accentCol = '#' + accentColorHex.toString(16).padStart(6, '0');
+  const baseCol = '#f8fafc';
+  const accentCol = '#94a3b8';
 
   ctx.fillStyle = baseCol;
   ctx.fillRect(0, 0, 256, 256);
@@ -882,7 +882,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
   const tileTexture = createRoofTileTexture(palette.roofTile, palette.roofTileAccent);
   const tileRoofMat = new THREE.MeshStandardMaterial({
     map: tileTexture,
-    color: 0xffffff,
+    color: palette.roofTile,
     roughness: 0.6,
   });
   const kawaraRoofMat = new THREE.MeshStandardMaterial({

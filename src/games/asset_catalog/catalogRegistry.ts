@@ -513,10 +513,42 @@ function makeBuildingEntry(
   };
 }
 
+const INTERIOR_TOGGLE_VARIANTS: AssetVariantDef[] = [
+  { id: 'interior', label: '3D Interior' },
+  { id: 'exterior_only', label: 'Exterior Only' },
+];
+
+function withInteriorToggleVariants(baseVariants: AssetVariantDef[]): AssetVariantDef[] {
+  const first = baseVariants[0];
+  if (!first) return INTERIOR_TOGGLE_VARIANTS;
+  return [
+    ...baseVariants.map((v) => ({ ...v, label: `${v.label} (3D Interior)` })),
+    {
+      id: `${first.id}__exterior_only`,
+      label: `${first.label} (Exterior Only)`,
+      swatch: first.swatch,
+    },
+  ];
+}
+
+function parseInteriorVariant(variantId: string): { palette: string; interiorDiorama: boolean } {
+  if (variantId.endsWith('__exterior_only')) {
+    return {
+      palette: variantId.slice(0, -'__exterior_only'.length),
+      interiorDiorama: false,
+    };
+  }
+  return {
+    palette: variantId,
+    interiorDiorama: variantId !== 'exterior_only',
+  };
+}
+
 const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
-  makeBuildingEntry('STATION', 'Train Station', '駅', 'Tier 2 · 12m', 'station.ts', stationLineVariants, (v) =>
-    buildStationMesh({ palette: v })
-  ),
+  makeBuildingEntry('STATION', 'Train Station', '駅', 'Tier 2 · 12m', 'station.ts', withInteriorToggleVariants(stationLineVariants), (v) => {
+    const { palette, interiorDiorama } = parseInteriorVariant(v);
+    return buildStationMesh({ palette, interiorDiorama });
+  }),
   makeBuildingEntry('HOUSE', 'Suburban House', '家', 'Tier 1 · 6m', 'house.ts', houseVariants, (v) =>
     buildHouseMesh({ palette: v })
   ),
@@ -532,8 +564,13 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     'コンビニ',
     'Tier 1 · 6m',
     'convenienceStore.ts',
-    paletteVariantsFromRecord(CONVENIENCE_STORE_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
-    (v) => buildConvenienceStoreMesh({ palette: v })
+    withInteriorToggleVariants(
+      paletteVariantsFromRecord(CONVENIENCE_STORE_PALETTES as Record<string, { label?: string; primaryHex?: number }>)
+    ),
+    (v) => {
+      const { palette, interiorDiorama } = parseInteriorVariant(v);
+      return buildConvenienceStoreMesh({ palette, interiorDiorama });
+    }
   ),
   makeBuildingEntry(
     'RESTAURANT',
@@ -541,8 +578,13 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     'レストラン',
     'Tier 1 · 6m',
     'restaurant.ts',
-    paletteVariantsFromRecord(RESTAURANT_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
-    (v) => buildRestaurantMesh({ palette: v })
+    withInteriorToggleVariants(
+      paletteVariantsFromRecord(RESTAURANT_PALETTES as Record<string, { label?: string; primaryHex?: number }>)
+    ),
+    (v) => {
+      const { palette, interiorDiorama } = parseInteriorVariant(v);
+      return buildRestaurantMesh({ palette, interiorDiorama });
+    }
   ),
   makeBuildingEntry(
     'BOOKSTORE',
@@ -550,8 +592,13 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     '本屋',
     'Tier 1 · 6m',
     'bookstore.ts',
-    paletteVariantsFromRecord(BOOKSTORE_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
-    (v) => buildBookstoreMesh({ palette: v })
+    withInteriorToggleVariants(
+      paletteVariantsFromRecord(BOOKSTORE_PALETTES as Record<string, { label?: string; primaryHex?: number }>)
+    ),
+    (v) => {
+      const { palette, interiorDiorama } = parseInteriorVariant(v);
+      return buildBookstoreMesh({ palette, interiorDiorama });
+    }
   ),
   makeBuildingEntry(
     'FLOWER_SHOP',
@@ -559,8 +606,13 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     '花屋',
     'Tier 1 · 6m',
     'flowerShop.ts',
-    paletteVariantsFromRecord(FLOWER_SHOP_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
-    (v) => buildFlowerShopMesh({ palette: v })
+    withInteriorToggleVariants(
+      paletteVariantsFromRecord(FLOWER_SHOP_PALETTES as Record<string, { label?: string; primaryHex?: number }>)
+    ),
+    (v) => {
+      const { palette, interiorDiorama } = parseInteriorVariant(v);
+      return buildFlowerShopMesh({ palette, interiorDiorama });
+    }
   ),
   makeBuildingEntry(
     'BUS_STOP',
@@ -571,11 +623,11 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     paletteVariantsFromRecord(BUS_STOP_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
     (v) => buildBusStopMesh({ palette: v })
   ),
-  makeBuildingEntry('POST_OFFICE', 'Post Office', '郵便局', 'Tier 1 · 6m', 'postOffice.ts', [], () =>
-    buildPostOfficeMesh()
+  makeBuildingEntry('POST_OFFICE', 'Post Office', '郵便局', 'Tier 1 · 6m', 'postOffice.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildPostOfficeMesh({ interiorDiorama: v !== 'exterior_only' })
   ),
-  makeBuildingEntry('POLICE_BOX', 'Police Box (Koban)', '交番', 'Tier 1 · 6m', 'policeStation.ts', [], () =>
-    buildPoliceBoxMesh()
+  makeBuildingEntry('POLICE_BOX', 'Police Box (Koban)', '交番', 'Tier 1 · 6m', 'policeStation.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildPoliceBoxMesh({ interiorDiorama: v !== 'exterior_only' })
   ),
   makeBuildingEntry(
     'SUPERMARKET',
@@ -583,8 +635,13 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     'スーパー',
     'Tier 2 · 12m',
     'supermarket.ts',
-    paletteVariantsFromRecord(SUPERMARKET_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
-    (v) => buildSupermarketMesh({ palette: v })
+    withInteriorToggleVariants(
+      paletteVariantsFromRecord(SUPERMARKET_PALETTES as Record<string, { label?: string; primaryHex?: number }>)
+    ),
+    (v) => {
+      const { palette, interiorDiorama } = parseInteriorVariant(v);
+      return buildSupermarketMesh({ palette, interiorDiorama });
+    }
   ),
   makeBuildingEntry(
     'DEPARTMENT_STORE',
@@ -592,14 +649,23 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     'デパート',
     'Tier 2 · 12m',
     'departmentStore.ts',
-    paletteVariantsFromRecord(DEPARTMENT_STORE_PALETTES as Record<string, { label?: string; primaryHex?: number }>),
-    (v) => buildDepartmentStoreMesh({ palette: v })
+    withInteriorToggleVariants(
+      paletteVariantsFromRecord(DEPARTMENT_STORE_PALETTES as Record<string, { label?: string; primaryHex?: number }>)
+    ),
+    (v) => {
+      const { palette, interiorDiorama } = parseInteriorVariant(v);
+      return buildDepartmentStoreMesh({ palette, interiorDiorama });
+    }
   ),
-  makeBuildingEntry('SCHOOL', 'Elementary School', '小学校', 'Tier 2 · 12m', 'school.ts', [], () => buildSchoolMesh()),
-  makeBuildingEntry('JUNIOR_HIGH_SCHOOL', 'Junior High School', '中学校', 'Tier 2 · 12m', 'juniorHighSchool.ts', [], () =>
-    buildJuniorHighSchoolMesh()
+  makeBuildingEntry('SCHOOL', 'Elementary School', '小学校', 'Tier 2 · 12m', 'school.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildSchoolMesh({ interiorDiorama: v !== 'exterior_only' })
   ),
-  makeBuildingEntry('HOSPITAL', 'Hospital', '病院', 'Tier 2 · 12m', 'hospital.ts', [], () => buildHospitalMesh()),
+  makeBuildingEntry('JUNIOR_HIGH_SCHOOL', 'Junior High School', '中学校', 'Tier 2 · 12m', 'juniorHighSchool.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildJuniorHighSchoolMesh({ interiorDiorama: v !== 'exterior_only' })
+  ),
+  makeBuildingEntry('HOSPITAL', 'Hospital', '病院', 'Tier 2 · 12m', 'hospital.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildHospitalMesh({ interiorDiorama: v !== 'exterior_only' })
+  ),
   makeBuildingEntry('FIRE_STATION', 'Fire Station', '消防署', 'Tier 2 · 12m', 'fireStation.ts', [], () =>
     buildFireStationMesh()
   ),
@@ -607,9 +673,15 @@ const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
     buildPoliceStationMesh()
   ),
   makeBuildingEntry('CITY_HALL', 'City Hall', '市役所', 'Tier 2 · 12m', 'cityHall.ts', [], () => buildCityHallMesh()),
-  makeBuildingEntry('LIBRARY', 'Library', '図書館', 'Tier 2 · 12m', 'library.ts', [], () => buildLibraryMesh()),
-  makeBuildingEntry('MUSEUM', 'Museum', '博物館', 'Tier 2 · 12m', 'museum.ts', [], () => buildMuseumMesh()),
-  makeBuildingEntry('GYM', 'Gymnasium', '体育館', 'Tier 2 · 12m', 'gym.ts', [], () => buildGymMesh()),
+  makeBuildingEntry('LIBRARY', 'Library', '図書館', 'Tier 2 · 12m', 'library.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildLibraryMesh({ interiorDiorama: v !== 'exterior_only' })
+  ),
+  makeBuildingEntry('MUSEUM', 'Museum', '博物館', 'Tier 2 · 12m', 'museum.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildMuseumMesh({ interiorDiorama: v !== 'exterior_only' })
+  ),
+  makeBuildingEntry('GYM', 'Gymnasium', '体育館', 'Tier 2 · 12m', 'gym.ts', INTERIOR_TOGGLE_VARIANTS, (v) =>
+    buildGymMesh({ interiorDiorama: v !== 'exterior_only' })
+  ),
   makeBuildingEntry('SWIMMING_POOL', 'Swimming Pool', 'プール', 'Tier 2 · 12m', 'swimmingPool.ts', [], () =>
     buildSwimmingPoolMesh()
   ),

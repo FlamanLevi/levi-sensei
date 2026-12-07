@@ -7,6 +7,10 @@ import {
   getSidewalkPaverTexture,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildAshlarQuoinStack,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface ZooOptions {
   includeRoad?: boolean;
@@ -999,9 +1003,20 @@ export function buildZooMesh(options: ZooOptions = {}): THREE.Group {
   [-3.8, 3.8].forEach((px) => {
     const logPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.68), curbMat);
     logPlinth.position.set(px, 0.17, 0);
-    gateGroup.add(logPlinth);
+    const gateLamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0xfef08a });
+    gateLamp.position.set(px, 2.65, 0.32);
+    gateGroup.add(logPlinth, gateLamp);
   });
-  gateGroup.add(booth, boothPlinth, boothRoof, boothWindow, counterLedge);
+  const boothQuoins = buildAshlarQuoinStack({
+    width: 1.6,
+    depth: 1.4,
+    height: 2.3,
+    quoinColor: 0x78350f,
+    plinthColor: 0x475569,
+    frontOpenWidth: 1.1,
+  });
+  boothQuoins.position.set(-5.3, 0, 0);
+  gateGroup.add(booth, boothPlinth, boothRoof, boothWindow, counterLedge, boothQuoins);
 
   // Zoo Trail Map Kiosk & Directional Safari Signpost on East side of gate
   const mapPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6), woodFenceMat);

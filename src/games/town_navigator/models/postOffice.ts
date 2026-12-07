@@ -12,6 +12,12 @@ import {
   buildDisplayWindowBay,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildMoldedWindowRow,
+  buildInteriorDioramaBox,
+  buildDentilCornice,
+} from './heroDetailKit';
 
 let cachedPostSignTex: THREE.CanvasTexture | null = null;
 let cachedMailboxTex: THREE.CanvasTexture | null = null;
@@ -142,6 +148,7 @@ export interface PostOfficeOptions {
   includeRoad?: boolean;
   includeTrees?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -444,10 +451,45 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
 
   const doorW = 1.8;
   const doorH = 2.15;
-  // Warm glowing lobby interior backdrop behind clear 1F door & counter glass
-  const lobbyBack = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.0), warmInteriorMat);
-  lobbyBack.position.set(0.25, 1.15, bD / 2 + 0.01);
-  buildingGroup.add(lobbyBack);
+  if (options.interiorDiorama ?? true) {
+    const diorama = buildInteriorDioramaBox({
+      width: 3.7,
+      height: 1.95,
+      depth: 0.80,
+      theme: 'POST_TELLER',
+      accentColor: 0xdc2626,
+      woodColor: 0x334155,
+    });
+    diorama.position.set(0.25, 0.12, bD / 2 + 0.01);
+    buildingGroup.add(diorama);
+  } else {
+    const lobbyBack = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.0), warmInteriorMat);
+    lobbyBack.position.set(0.25, 1.15, bD / 2 + 0.01);
+    buildingGroup.add(lobbyBack);
+  }
+
+  buildingGroup.add(
+    buildAshlarQuoinStack({
+      width: bW,
+      depth: bD,
+      height: bH,
+      quoinColor: 0x991b1b,
+      plinthColor: 0x475569,
+      frontOpenWidth: 3.8,
+    })
+  );
+  buildingGroup.add(buildDentilCornice({ width: bW, depth: bD, y: bH - 0.12, color: 0xe2e8f0 }));
+  buildingGroup.add(
+    buildMoldedWindowRow({
+      xs: [-1.4, 0, 1.4],
+      y: 3.35,
+      z: bD / 2,
+      winW: 0.95,
+      winH: 0.85,
+      frameColor: 0x1e293b,
+      sillColor: 0xe2e8f0,
+    })
+  );
 
   const recessedDoor = buildRecessedEntrance({
     width: doorW,

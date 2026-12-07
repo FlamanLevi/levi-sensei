@@ -10,11 +10,18 @@ import {
   buildRecessedEntrance,
   buildCornerPilastersAndWainscot,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildInteriorDioramaBox,
+  buildMoldedWindowRow,
+} from './heroDetailKit';
 import { createAspectMatchedSignTexture, createStandardSignTexture, drawFittedText, SIGN_FONT_STACK } from './signCanvasHelper';
 
 export interface JuniorHighSchoolOptions {
   includeRoad?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 let cachedJhsClockTex: THREE.CanvasTexture | null = null;
@@ -138,7 +145,7 @@ function createClubBannerTexture(): THREE.CanvasTexture {
  * Matching MEXT Here We Go 6 Unit 11 p.9 card hwg6_u09_20.
  */
 export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {}): THREE.Group {
-  const { scale = 1.0 } = options;
+  const { scale = 1.0, interiorDiorama = true } = options;
   const group = new THREE.Group();
   group.name = 'JuniorHighSchool_hwg6_u09_20';
 
@@ -337,6 +344,41 @@ export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {})
     frontOpenWidth: canopyW,
   });
   schoolGroup.add(jhsPilasters);
+
+  schoolGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x334155,
+    plinthColor: 0x475569,
+    frontOpenWidth: canopyW + 0.4,
+  }));
+  schoolGroup.add(buildDentilCornice({ width: bW + 0.12, depth: bD + 0.12, y: bH, color: 0x334155 }));
+  [4.75, 7.85].forEach((wy) => {
+    schoolGroup.add(buildMoldedWindowRow({
+      xs: [-4.0, -2.4, -0.8, 0.8, 2.4, 4.0],
+      y: wy,
+      z: bD / 2,
+      winW: 1.3,
+      winH: 1.4,
+      frameColor: 0x1e293b,
+      sillColor: 0xcbd5e1,
+    }));
+  });
+
+  if (interiorDiorama) {
+    [-3.2, 3.2].forEach((dx) => {
+      const lobbyDiorama = buildInteriorDioramaBox({
+        width: 2.3,
+        height: 1.45,
+        depth: 0.65,
+        theme: 'SCHOOL_LOBBY',
+        accentColor: 0x2563eb,
+      });
+      lobbyDiorama.position.set(dx, 1.65, bD / 2 - 0.34);
+      schoolGroup.add(lobbyDiorama);
+    });
+  }
 
   const jhsDoors = buildRecessedEntrance({
     width: canopyW - 0.6,

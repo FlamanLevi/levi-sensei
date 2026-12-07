@@ -266,7 +266,6 @@ function getRoadSignAtlasTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.isSharedResource = true;
-  tex.userData.isArchitecturalTex = true;
   cachedRoadSignAtlasTex = tex;
   return tex;
 }
@@ -313,7 +312,6 @@ function getBulletinPosterTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.isSharedResource = true;
-  tex.userData.isArchitecturalTex = true;
   cachedBulletinTex = tex;
   return tex;
 }

@@ -13,6 +13,12 @@ import {
   buildDisplayWindowBay,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildMoldedWindowRow,
+  buildInteriorDioramaBox,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface FlowerShopPalette {
   id: string;
@@ -188,6 +194,7 @@ export interface FlowerShopOptions {
   includeLandscaping?: boolean;
   scale?: number;
   palette?: string | FlowerShopPalette;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -464,9 +471,22 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
 
   const winW = 2.2;
   const winH = 1.95;
-  const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 1.82), floralInteriorMat);
-  interiorPlane.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.043);
-  bGroup.add(interiorPlane);
+  if (options.interiorDiorama ?? true) {
+    const diorama = buildInteriorDioramaBox({
+      width: winW - 0.08,
+      height: winH - 0.06,
+      depth: 0.80,
+      theme: 'FLORIST',
+      accentColor: pal.awningPrimaryHex,
+      woodColor: pal.woodHex,
+    });
+    diorama.position.set(-0.95, 0.18, bD / 2 + 0.04);
+    bGroup.add(diorama);
+  } else {
+    const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 1.82), floralInteriorMat);
+    interiorPlane.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.043);
+    bGroup.add(interiorPlane);
+  }
 
   const flowerBay = buildDisplayWindowBay({
     width: winW,
@@ -491,6 +511,34 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
   });
   recessedDoor.position.set(1.25, 0, bD / 2);
   bGroup.add(recessedDoor);
+
+  bGroup.add(
+    buildAshlarQuoinStack({
+      width: bW,
+      depth: bD,
+      height: bH,
+      quoinColor: pal.woodHex,
+      plinthColor: 0x64748b,
+      frontOpenWidth: 3.8,
+    })
+  );
+  bGroup.add(
+    buildMoldedWindowRow({
+      xs: [-1.35, 0, 1.35],
+      y: 3.4,
+      z: bD / 2,
+      winW: 0.95,
+      winH: 0.85,
+      frameColor: pal.woodHex,
+      sillColor: 0xfef3c7,
+      withJulietBalcony: true,
+    })
+  );
+  [-1.65, 1.05].forEach((lx) => {
+    const lamp = buildWroughtIronWallLamp({ glowColor: 0xfef08a });
+    lamp.position.set(lx, 2.75, bD / 2 + 0.02);
+    bGroup.add(lamp);
+  });
 
   // Floral Garland Wooden Trellis Arch around Entrance Door (sides + top beam)
   [-0.58, 0.58].forEach((ax) => {

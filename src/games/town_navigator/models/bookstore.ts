@@ -13,6 +13,12 @@ import {
   buildDisplayWindowBay,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildMoldedWindowRow,
+  buildInteriorDioramaBox,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface BookstorePalette {
   id: string;
@@ -251,6 +257,7 @@ export interface BookstoreOptions {
   includeLandscaping?: boolean;
   scale?: number;
   palette?: string | BookstorePalette;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -536,10 +543,23 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   const winW = 2.2;
   const winH = 1.78;
   const winCenterY = 0.32 + winH / 2;
-  const shelfPlaneGeo = new THREE.PlaneGeometry(2.08, 1.66);
-  const shelfPlane = new THREE.Mesh(shelfPlaneGeo, shelfMat);
-  shelfPlane.position.set(-0.95, winCenterY, bD / 2 + 0.043);
-  bGroup.add(shelfPlane);
+  if (options.interiorDiorama ?? true) {
+    const diorama = buildInteriorDioramaBox({
+      width: winW - 0.08,
+      height: winH - 0.06,
+      depth: 0.78,
+      theme: 'BOOKSTORE',
+      accentColor: pal.awningHex,
+      woodColor: pal.woodHex,
+    });
+    diorama.position.set(-0.95, 0.35, bD / 2 + 0.04);
+    bGroup.add(diorama);
+  } else {
+    const shelfPlaneGeo = new THREE.PlaneGeometry(2.08, 1.66);
+    const shelfPlane = new THREE.Mesh(shelfPlaneGeo, shelfMat);
+    shelfPlane.position.set(-0.95, winCenterY, bD / 2 + 0.043);
+    bGroup.add(shelfPlane);
+  }
 
   const bookBay = buildDisplayWindowBay({
     width: winW,
@@ -564,6 +584,35 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   });
   recessedDoor.position.set(1.25, 0, bD / 2);
   bGroup.add(recessedDoor);
+
+  // Ashlar corner quoins, molded 2F Juliet windows & wrought-iron wall lamps
+  bGroup.add(
+    buildAshlarQuoinStack({
+      width: bW,
+      depth: bD,
+      height: bH,
+      quoinColor: pal.woodHex,
+      plinthColor: 0x64748b,
+      frontOpenWidth: 3.8,
+    })
+  );
+  bGroup.add(
+    buildMoldedWindowRow({
+      xs: [-1.35, 0, 1.35],
+      y: 3.4,
+      z: bD / 2,
+      winW: 0.95,
+      winH: 0.85,
+      frameColor: pal.woodHex,
+      sillColor: 0xfef3c7,
+      withJulietBalcony: true,
+    })
+  );
+  [-1.65, 1.05].forEach((lx) => {
+    const wallLamp = buildWroughtIronWallLamp({ glowColor: 0xfef08a });
+    wallLamp.position.set(lx, 2.75, bD / 2 + 0.02);
+    bGroup.add(wallLamp);
+  });
 
   // Second Floor Windows
   for (let i = -1; i <= 1; i++) {

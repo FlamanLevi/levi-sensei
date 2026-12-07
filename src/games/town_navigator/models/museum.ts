@@ -5,6 +5,13 @@ import {
   buildRecessedEntrance,
   buildCornerPilastersAndWainscot,
 } from './heroFacadeKit';
+import {
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+  buildMoldedWindowRow,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 let cachedMuseumSignTex: THREE.CanvasTexture | null = null;
 
@@ -88,10 +95,11 @@ export interface MuseumOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0 } = options;
+  const { includeRoad = true, scale = 1.0, interiorDiorama = true } = options;
 
   const group = new THREE.Group();
   group.name = 'Museum_hwg5_u19_19';
@@ -176,6 +184,16 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.3, 0.42, bD + 0.3), darkStoneMat);
   cornice.position.y = bH + 0.21;
   museumGroup.add(cornice);
+  museumGroup.add(buildDentilCornice({ width: bW + 0.3, depth: bD + 0.3, y: bH, color: 0x475569 }));
+  museumGroup.add(buildMoldedWindowRow({
+    xs: [-3.4, -2.0, 2.0, 3.4],
+    y: 5.0,
+    z: bD / 2,
+    winW: 1.1,
+    winH: 1.5,
+    frameColor: 0x475569,
+    sillColor: 0xcbd5e1,
+  }));
 
   const roofRail = buildPerimeterRailing(bW - 0.2, bD - 0.2, 0.55, darkStoneMat, 1.6);
   roofRail.position.set(0, bH + 0.42, 0);
@@ -294,9 +312,24 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
     }
   });
 
-  // Interior Display Vitrines Positioned Directly Behind Clear Gallery Windows (x = ±2.8)
+  // Interior Display Vitrines & Diorama Positioned Directly Behind Clear Gallery Windows (x = ±2.8)
   const vitrineGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.25 });
   [-2.8, 2.8].forEach((vx) => {
+    if (interiorDiorama) {
+      const diorama = buildInteriorDioramaBox({
+        width: 1.85,
+        height: 1.9,
+        depth: 0.72,
+        theme: 'MUSEUM_GALLERY',
+        accentColor: 0xfacc15,
+      });
+      diorama.position.set(vx, 1.35, bD / 2 - 0.36);
+      museumGroup.add(diorama);
+
+      const galleryGlass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.95, 0.04), clearGlassMat);
+      galleryGlass.position.set(vx, 1.35, bD / 2 + 0.02);
+      museumGroup.add(galleryGlass);
+    }
     const ped = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.55, 0.42), darkStoneMat);
     ped.position.set(vx, 0.775, bD / 2 - 0.28);
     const artifact = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), vitrineGoldMat);
@@ -329,7 +362,7 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   });
   museumGroup.add(bannerL, bannerR);
 
-  // 4 Classical Columns with Bases, Capitals & Warm Portico Uplights
+  // 4 Classical Fluted Columns with Warm Portico Uplights
   const uplightMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
     emissive: 0xfde047,
@@ -338,16 +371,22 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   });
   [-1.8, -0.6, 0.6, 1.8].forEach(cx => {
     const colZ = bD / 2 + porticoD - 0.22;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.46), darkStoneMat);
-    base.position.set(cx, 0.48, colZ);
     const uplight = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.04, 12), uplightMat);
     uplight.position.set(cx, 0.61, colZ);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, colH - 0.6, 16), stoneMat);
-    shaft.position.set(cx, colH / 2 + 0.2, colZ);
-    shaft.castShadow = true;
-    const capital = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.48), darkStoneMat);
-    capital.position.set(cx, colH - 0.1, colZ);
-    museumGroup.add(base, uplight, shaft, capital);
+    const col = buildFlutedColumn({
+      radius: 0.18,
+      height: colH - 0.36,
+      color: 0xe2e8f0,
+      baseColor: 0x475569,
+    });
+    col.position.set(cx, 0.36, colZ);
+    museumGroup.add(uplight, col);
+  });
+
+  [-1.4, 1.4].forEach((lx) => {
+    const lamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0xfef08a });
+    lamp.position.set(lx, 2.45, bD / 2 + 0.02);
+    museumGroup.add(lamp);
   });
 
   // Bronze Museum Double Doors with Handles

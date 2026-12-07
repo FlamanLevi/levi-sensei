@@ -11,6 +11,12 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+} from './heroDetailKit';
 
 export interface SupermarketPalette {
   id: string;
@@ -249,6 +255,7 @@ export interface SupermarketOptions {
   includeLandscaping?: boolean;
   scale?: number;
   palette?: string | SupermarketPalette;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -256,7 +263,7 @@ export interface SupermarketOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0, palette } = options;
+  const { includeRoad = true, scale = 1.0, palette, interiorDiorama = true } = options;
   const pal = resolveSupermarketPalette(palette);
 
   const group = new THREE.Group();
@@ -371,17 +378,29 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
   });
 
   // Illuminated Interior Grocery Aisles & Sale Banners behind Clear Glass
-  const interiorTex = createGroceryInteriorTexture();
-  const interiorMat = new THREE.MeshStandardMaterial({
-    map: interiorTex,
-    emissive: 0xffffff,
-    emissiveMap: interiorTex,
-    emissiveIntensity: 0.55,
-    roughness: 0.5,
-  });
-  const interiorBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(bW - 0.8, 3.0), interiorMat);
-  interiorBackdrop.position.set(0, 1.6, bD / 2 - 0.12);
-  marketGroup.add(interiorBackdrop);
+  if (interiorDiorama) {
+    const marketDiorama = buildInteriorDioramaBox({
+      width: bW - 0.8,
+      height: 2.8,
+      depth: 0.9,
+      theme: 'MARKET_AISLES',
+      accentColor: pal.primaryHex,
+    });
+    marketDiorama.position.set(0, 1.4, bD / 2 - 0.45);
+    marketGroup.add(marketDiorama);
+  } else {
+    const interiorTex = createGroceryInteriorTexture();
+    const interiorMat = new THREE.MeshStandardMaterial({
+      map: interiorTex,
+      emissive: 0xffffff,
+      emissiveMap: interiorTex,
+      emissiveIntensity: 0.55,
+      roughness: 0.5,
+    });
+    const interiorBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(bW - 0.8, 3.0), interiorMat);
+    interiorBackdrop.position.set(0, 1.6, bD / 2 - 0.12);
+    marketGroup.add(interiorBackdrop);
+  }
 
   // Full-Width Clear Glass Storefront, Supported Canopy & Framed Sliding Doors
   const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(bW - 0.4, 3.2, 0.04), clearGlassMat);
@@ -392,10 +411,22 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
   marketGroup.add(frontGlass, frontCanopy);
 
   [-4.6, 4.6].forEach((cx) => {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.3, 8), chromeMat);
-    col.position.set(cx, 1.65, bD / 2 + 1.08);
+    const col = buildFlutedColumn({
+      radius: 0.075,
+      height: 3.3,
+      color: 0xe2e8f0,
+      baseColor: 0x334155,
+    });
+    col.position.set(cx, 0, bD / 2 + 1.08);
     marketGroup.add(col);
   });
+
+  // Covered Outdoor Shopping Cart Corral on right apron
+  const corralFrame = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.92, 0.95), chromeMat);
+  corralFrame.position.set(4.1, 0.46, bD / 2 + 0.55);
+  const corralRoof = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.06, 1.05), greenBandMat);
+  corralRoof.position.set(4.1, 1.05, bD / 2 + 0.55);
+  marketGroup.add(corralFrame, corralRoof);
 
   const marketPilasters = buildCornerPilastersAndWainscot({
     width: bW,
@@ -408,6 +439,21 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
     frontOpenWidth: bW - 0.3,
   });
   marketGroup.add(marketPilasters);
+
+  marketGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x334155,
+    plinthColor: 0x475569,
+    frontOpenWidth: bW - 0.6,
+  }));
+  marketGroup.add(buildDentilCornice({
+    width: bW + 0.24,
+    depth: bD + 0.24,
+    y: bH,
+    color: pal.secondaryHex,
+  }));
 
   const sideBracket = buildProjectingBladeBracket({
     armLength: 0.56,

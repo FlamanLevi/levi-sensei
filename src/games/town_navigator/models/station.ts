@@ -5,6 +5,12 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+} from './heroDetailKit';
 
 export interface StationPalette {
   id: string;
@@ -296,6 +302,7 @@ export interface StationOptions {
   includeLandscaping?: boolean;
   scale?: number;
   palette?: string | StationPalette;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -304,7 +311,7 @@ export interface StationOptions {
  * between the ±63m ring road (+Z front) and the ±72.6m inner railway track (-Z back).
  */
 export function buildStationMesh(options: StationOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0, palette } = options;
+  const { includeRoad = true, scale = 1.0, palette, interiorDiorama = true } = options;
   const pal = resolveStationPalette(palette);
 
   const group = new THREE.Group();
@@ -416,6 +423,21 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   });
   concourseGroup.add(stationPilasters);
 
+  concourseGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: concourseH,
+    quoinColor: 0x334155,
+    plinthColor: 0x475569,
+    frontOpenWidth: bW - 0.6,
+  }));
+  concourseGroup.add(buildDentilCornice({
+    width: bW + 0.3,
+    depth: bD + 0.25,
+    y: concourseH,
+    color: pal.lineColorHex,
+  }));
+
   const stationSideBracket = buildProjectingBladeBracket({
     armLength: 0.62,
     signWidth: 0.48,
@@ -436,15 +458,27 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   roofTrim.castShadow = true;
   stationGroup.add(roofTrim);
 
-  // Front Entrance Drop-Off Canopy (z in [+1.9, +2.85], y = 3.55m) + Diagonal Steel Struts
+  // Front Entrance Drop-Off Canopy (z in [+1.9, +2.85], y = 3.55m) + Warren Diagonal Steel Truss Braces
   const entranceCanopy = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.16, 1.1), railBlueMat);
   entranceCanopy.position.set(0, 3.55, 2.38);
   entranceCanopy.castShadow = true;
   stationGroup.add(entranceCanopy);
 
+  [-4.8, -3.6, -2.4, -1.2, 1.2, 2.4, 3.6, 4.8].forEach((tx, idx) => {
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.95), chromeMat);
+    brace.position.set(tx, 3.43, 2.38);
+    brace.rotation.y = idx % 2 === 0 ? 0.55 : -0.55;
+    stationGroup.add(brace);
+  });
+
   [-5.4, -2.7, 2.7, 5.4].forEach((px) => {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.55, 8), chromeMat);
-    pillar.position.set(px, 1.775, 2.78);
+    const pillar = buildFlutedColumn({
+      radius: 0.085,
+      height: 3.55,
+      color: 0xe2e8f0,
+      baseColor: 0x334155,
+    });
+    pillar.position.set(px, 0, 2.78);
     const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.85), chromeMat);
     strut.position.set(px, 3.25, 2.38);
     strut.rotation.x = 0.45;
@@ -459,9 +493,25 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   });
 
   // 3. GROUND-LEVEL TICKET CONCOURSE & IC GATES (at Z = +1.9m front facade)
-  const concourseTactile = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.015, 1.15), tactileYellowMat);
+  const concourseTactile = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.015, 1.15), tactileYellowMat);
   concourseTactile.position.set(0, 0.01, 2.35);
   stationGroup.add(concourseTactile);
+
+  if (interiorDiorama) {
+    const concourseDiorama = buildInteriorDioramaBox({
+      width: 5.2,
+      height: 2.3,
+      depth: 0.75,
+      theme: 'STATION_HALL',
+      accentColor: pal.lineColorHex,
+    });
+    concourseDiorama.position.set(0, 1.15, 1.55);
+    stationGroup.add(concourseDiorama);
+
+    const concourseGlass = new THREE.Mesh(new THREE.BoxGeometry(5.3, 2.35, 0.04), clearGlassMat);
+    concourseGlass.position.set(0, 1.18, 1.92);
+    stationGroup.add(concourseGlass);
+  }
 
   // Illuminated Ticket Vending Machine Kiosk on Left (x = -4.2)
   const ticketMat = new THREE.MeshStandardMaterial({
@@ -488,16 +538,16 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   boothDesk.position.set(4.2, 0.96, 1.85);
   stationGroup.add(boothBase, boothGlass, boothRoof, boothDesk);
 
-  // 4 Electronic IC Card Automatic Ticket Gates (自動改札機)
-  [-1.2, -0.4, 0.4, 1.2].forEach((gx) => {
-    const gateStanchion = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.92, 1.1), chromeMat);
+  // 6 Electronic IC Card Automatic Ticket Gates (自動改札機)
+  [-1.75, -1.05, -0.35, 0.35, 1.05, 1.75].forEach((gx) => {
+    const gateStanchion = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.92, 1.1), chromeMat);
     gateStanchion.position.set(gx, 0.46, 1.95);
-    const topScanner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 1.05), darkMetalMat);
+    const topScanner = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.05, 1.05), darkMetalMat);
     topScanner.position.set(gx, 0.93, 1.95);
-    const ledPad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.24), gateGreenMat);
+    const ledPad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.24), gateGreenMat);
     ledPad.position.set(gx, 0.95, 2.25);
-    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 0.03), gateFlapRedMat);
-    flap.position.set(gx + 0.22, 0.46, 2.15);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.03), gateFlapRedMat);
+    flap.position.set(gx + 0.20, 0.46, 2.15);
     stationGroup.add(gateStanchion, topScanner, ledPad, flap);
   });
 

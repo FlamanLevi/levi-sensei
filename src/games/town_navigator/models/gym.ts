@@ -6,6 +6,12 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+} from './heroDetailKit';
 
 let cachedGymSignTex: THREE.CanvasTexture | null = null;
 let cachedBasketballCourtTex: THREE.CanvasTexture | null = null;
@@ -136,6 +142,7 @@ export interface GymOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -143,7 +150,7 @@ export interface GymOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildGymMesh(options: GymOptions = {}): THREE.Group {
-  const { includeRoad = true, scale = 1.0 } = options;
+  const { includeRoad = true, scale = 1.0, interiorDiorama = true } = options;
 
   const group = new THREE.Group();
   group.name = 'Gym_hwg5_u19_16';
@@ -346,6 +353,17 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
   }
 
   // Wide Clear Glass Foyer Curtain Wall, Aluminum Mullions & Supported Canopy
+  if (interiorDiorama) {
+    const sportsDiorama = buildInteriorDioramaBox({
+      width: 6.1,
+      height: 3.3,
+      depth: 0.85,
+      theme: 'SPORTS_FOYER',
+      accentColor: 0x2563eb,
+    });
+    sportsDiorama.position.set(0, 1.7, bD / 2 - 0.52);
+    gymGroup.add(sportsDiorama);
+  }
   const foyerGlass = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.6, 0.04), foyerGlassMat);
   foyerGlass.position.set(0, 1.8, bD / 2 - 0.05);
   [-2.1, -0.7, 0.7, 2.1].forEach((mx) => {
@@ -359,9 +377,13 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
   canopy.position.set(0, 3.7, bD / 2 + 0.65);
   canopy.castShadow = true;
   [-3.15, 3.15].forEach((cx) => {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 3.65, 10), chromeMat);
-    col.position.set(cx, 1.825, bD / 2 + 1.25);
-    col.castShadow = true;
+    const col = buildFlutedColumn({
+      radius: 0.095,
+      height: 3.65,
+      color: 0xe2e8f0,
+      baseColor: 0x334155,
+    });
+    col.position.set(cx, 0, bD / 2 + 1.25);
     gymGroup.add(col);
   });
   const gymPilasters = buildCornerPilastersAndWainscot({
@@ -375,6 +397,15 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
     frontOpenWidth: 6.4,
   });
   gymGroup.add(gymPilasters);
+  gymGroup.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x334155,
+    plinthColor: 0x475569,
+    frontOpenWidth: 6.6,
+  }));
+  gymGroup.add(buildDentilCornice({ width: bW + 0.14, depth: bD + 0.14, y: bH, color: 0x1e3a8a }));
 
   const gymSideBracket = buildProjectingBladeBracket({
     armLength: 0.56,

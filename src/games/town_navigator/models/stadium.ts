@@ -6,6 +6,11 @@ import {
   getLawnGrassTexture,
   getClearShowcaseGlassMaterial,
 } from './wallTextures';
+import {
+  buildAshlarQuoinStack,
+  buildFlutedColumn,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface StadiumPalette {
   id: string;
@@ -748,9 +753,26 @@ export function buildStadiumMesh(options: StadiumOptions = {}): THREE.Group {
     plinth.position.set(ax, 0.18, 0);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 0.82), pylonMat);
     cap.position.set(ax, 3.85, 0);
-    archGroup.add(plinth, cap);
+    const col = buildFlutedColumn({
+      radius: 0.14,
+      height: 3.8,
+      color: 0xe2e8f0,
+      baseColor: 0x334155,
+    });
+    col.position.set(ax + (ax < 0 ? -0.55 : 0.55), 0, 0.15);
+    const archLamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0xfef08a });
+    archLamp.position.set(ax, 2.65, 0.35);
+    archGroup.add(plinth, cap, col, archLamp);
   });
-  archGroup.add(leftCol, rightCol, banner, bannerSign);
+  const archQuoins = buildAshlarQuoinStack({
+    width: 7.0,
+    depth: 0.65,
+    height: 4.2,
+    quoinColor: 0x334155,
+    plinthColor: 0x475569,
+    frontOpenWidth: 5.4,
+  });
+  archGroup.add(leftCol, rightCol, banner, bannerSign, archQuoins);
   plazaGroup.add(archGroup);
 
   [-1.6, 0, 1.6].forEach((tx) => {

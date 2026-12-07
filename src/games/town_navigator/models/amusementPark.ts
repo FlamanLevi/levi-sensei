@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { createAspectMatchedSignTexture, drawFittedText } from './signCanvasHelper';
 import { getBrickTileTexture, getArchitecturalBumpMap, getClearShowcaseGlassMaterial } from './wallTextures';
 import { batchStaticMeshes } from '../staticBatcher';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildWroughtIronWallLamp,
+} from './heroDetailKit';
 
 export interface AmusementParkOptions {
   includeRoad?: boolean;
@@ -525,6 +530,21 @@ export function buildAmusementParkMesh(options: AmusementParkOptions = {}): THRE
   bannerSign.position.set(0, 4.8, 0.24);
 
   gateGroup.add(portalArch, bannerSign);
+  const gateQuoins = buildAshlarQuoinStack({
+    width: 7.6,
+    depth: 0.8,
+    height: 4.6,
+    quoinColor: 0xf472b6,
+    plinthColor: 0xe2e8f0,
+    frontOpenWidth: 5.6,
+  });
+  const gateCornice = buildDentilCornice({ width: 6.9, depth: 0.52, y: 5.52, color: 0xfef08a });
+  gateGroup.add(gateQuoins, gateCornice);
+  [-3.05, 3.05].forEach((lx) => {
+    const gateLamp = buildWroughtIronWallLamp({ ironColor: 0x1e293b, glowColor: 0xfef08a });
+    gateLamp.position.set(lx, 2.55, 0.35);
+    gateGroup.add(gateLamp);
+  });
 
   if (includeLandscaping) {
     // East Forecourt: Candy-Striped Balloon Cart with Spoked Wheels, Canopy Poles & Balloon Strings

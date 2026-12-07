@@ -8,6 +8,13 @@ import {
   buildRecessedEntrance,
   buildCornerPilastersAndWainscot,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildDentilCornice,
+  buildFlutedColumn,
+  buildInteriorDioramaBox,
+  buildMoldedWindowRow,
+} from './heroDetailKit';
 import { createStandardSignTexture } from './signCanvasHelper';
 
 let cachedSchoolClockTex: THREE.CanvasTexture | null = null;
@@ -127,6 +134,7 @@ export interface SchoolOptions {
   includeRoad?: boolean;
   includeLandscaping?: boolean;
   scale?: number;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -134,7 +142,7 @@ export interface SchoolOptions {
  * Standard 12.0m × 12.0m Lot (2U × 2U) within strict 12.0m height envelope
  */
 export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
-  const { includeRoad = true, includeLandscaping = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeLandscaping = true, scale = 1.0, interiorDiorama = true } = options;
 
   const group = new THREE.Group();
   group.name = 'School_hwg5_u19_01';
@@ -362,9 +370,13 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
   schoolBuilding.add(canopy);
 
   [-canopyW / 2 + 0.15, canopyW / 2 - 0.15].forEach(px => {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.7, 12), darkMetalMat);
-    pillar.position.set(px, 1.35, bD / 2 + canopyD - 0.15);
-    pillar.castShadow = true;
+    const pillar = buildFlutedColumn({
+      radius: 0.075,
+      height: 2.7,
+      color: 0xe2e8f0,
+      baseColor: 0x334155,
+    });
+    pillar.position.set(px, 0, bD / 2 + canopyD - 0.15);
     schoolBuilding.add(pillar);
   });
 
@@ -379,6 +391,41 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
     frontOpenWidth: canopyW,
   });
   schoolBuilding.add(schoolPilasters);
+
+  schoolBuilding.add(buildAshlarQuoinStack({
+    width: bW,
+    depth: bD,
+    height: bH,
+    quoinColor: 0x334155,
+    plinthColor: 0x78350f,
+    frontOpenWidth: canopyW + 0.4,
+  }));
+  schoolBuilding.add(buildDentilCornice({ width: bW + 0.12, depth: bD + 0.12, y: bH, color: 0x1e40af }));
+  [4.2, 7.0].forEach((wy) => {
+    schoolBuilding.add(buildMoldedWindowRow({
+      xs: [-3.2, -1.9, 1.9, 3.2],
+      y: wy,
+      z: bD / 2,
+      winW: 1.0,
+      winH: 1.32,
+      frameColor: 0x1e293b,
+      sillColor: 0xcbd5e1,
+    }));
+  });
+
+  if (interiorDiorama) {
+    [-2.8, 2.8].forEach((dx) => {
+      const lobbyDiorama = buildInteriorDioramaBox({
+        width: 2.1,
+        height: 1.35,
+        depth: 0.65,
+        theme: 'SCHOOL_LOBBY',
+        accentColor: 0x1e40af,
+      });
+      lobbyDiorama.position.set(dx, 1.4, bD / 2 - 0.34);
+      schoolBuilding.add(lobbyDiorama);
+    });
+  }
 
   const schoolDoors = buildRecessedEntrance({
     width: 1.9,

@@ -11,6 +11,10 @@ import {
   buildCornerPilastersAndWainscot,
   buildProjectingBladeBracket,
 } from './heroFacadeKit';
+import {
+  buildAshlarQuoinStack,
+  buildInteriorDioramaBox,
+} from './heroDetailKit';
 
 export interface ConvenienceStorePalette {
   id: string;
@@ -503,6 +507,7 @@ export interface ConvenienceStoreOptions {
   includeLandscaping?: boolean;
   scale?: number;
   palette?: string | ConvenienceStorePalette;
+  interiorDiorama?: boolean;
 }
 
 /**
@@ -698,10 +703,34 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
     emissiveIntensity: 0.55,
     roughness: 0.5,
   });
-  const interiorPlaneGeo = new THREE.PlaneGeometry(sW - 0.36, 2.28);
-  const interiorPlane = new THREE.Mesh(interiorPlaneGeo, shelfMat);
-  interiorPlane.position.set(0, 1.32, sD / 2 + 0.015);
-  storeGroup.add(interiorPlane);
+  if (options.interiorDiorama ?? true) {
+    const diorama = buildInteriorDioramaBox({
+      width: sW - 0.36,
+      height: 2.30,
+      depth: 0.85,
+      theme: 'KONBINI',
+      accentColor: pal.posterA,
+      woodColor: 0x334155,
+    });
+    diorama.position.set(0, 0.14, sD / 2 + 0.01);
+    storeGroup.add(diorama);
+  } else {
+    const interiorPlaneGeo = new THREE.PlaneGeometry(sW - 0.36, 2.28);
+    const interiorPlane = new THREE.Mesh(interiorPlaneGeo, shelfMat);
+    interiorPlane.position.set(0, 1.32, sD / 2 + 0.015);
+    storeGroup.add(interiorPlane);
+  }
+
+  storeGroup.add(
+    buildAshlarQuoinStack({
+      width: sW,
+      depth: sD,
+      height: sH,
+      quoinColor: 0x334155,
+      plinthColor: 0x475569,
+      frontOpenWidth: sW - 0.1,
+    })
+  );
 
   const frontGlassW = sW - 0.2;
   const frontGlassH = 2.45;

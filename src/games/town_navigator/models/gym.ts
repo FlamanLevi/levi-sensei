@@ -10,7 +10,7 @@ import {
   buildAshlarQuoinStack,
   buildDentilCornice,
   buildFlutedColumn,
-  buildInteriorDioramaBox,
+  buildHollowWindowFrame,
 } from './heroDetailKit';
 
 let cachedGymSignTex: THREE.CanvasTexture | null = null;
@@ -239,7 +239,7 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
   const bD = 7.0;
   const bH = 6.2;
 
-  // Rear & Side Structural Walls (Leaving a 6.4m wide × 3.8m tall open foyer window in front!)
+  // Rear & Side Structural Walls
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, 0.35), concreteMat);
   backWall.position.set(0, bH / 2, -bD / 2 + 0.175);
   backWall.castShadow = true;
@@ -259,7 +259,7 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
     });
   });
 
-  // Front Left & Right Corner Piers + Upper Clerestory Fascia Wall
+  // Front Left & Right Corner Piers + Upper Clerestory Fascia Wall (and solid center when Exterior Only)
   const pierL = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.8, 0.35), concreteMat);
   pierL.position.set(-bW / 2 + 1.0, 1.9, bD / 2 - 0.175);
   const pierR = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.8, 0.35), concreteMat);
@@ -268,37 +268,124 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
   frontUpperWall.position.set(0, 5.0, bD / 2 - 0.175);
   gymGroup.add(backWall, leftWall, rightWall, pierL, pierR, frontUpperWall);
 
-  // Interior Warm Back Backdrop + Raised Stage (舞台) & LED Scoreboard (Visible through clear foyer!)
-  const interiorBack = new THREE.Mesh(new THREE.PlaneGeometry(bW - 0.8, bH - 0.4), interiorWallMat);
-  interiorBack.position.set(0, bH / 2, -bD / 2 + 0.38);
-  gymGroup.add(interiorBack);
+  if (!interiorDiorama) {
+    const frontCenterWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.8, 0.35), concreteMat);
+    frontCenterWall.position.set(0, 1.9, bD / 2 - 0.175);
+    frontCenterWall.castShadow = true;
+    frontCenterWall.receiveShadow = true;
+    gymGroup.add(frontCenterWall);
 
-  const stageWoodMat = new THREE.MeshStandardMaterial({ color: 0x9a6432, roughness: 0.45 });
-  const stageDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.72, 1.15), stageWoodMat);
-  stageDeck.position.set(0, 0.36, -bD / 2 + 0.95);
-  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.65 });
-  const stageCurtain = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.35, 0.16), curtainMat);
-  stageCurtain.position.set(0, 2.55, -bD / 2 + 0.55);
-  const scoreboardBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.12), darkMetalMat);
-  scoreboardBody.position.set(0, 4.15, -bD / 2 + 0.52);
-  const scoreGlowMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.9 });
-  const scoreDots = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.45), scoreGlowMat);
-  scoreDots.position.set(0, 4.15, -bD / 2 + 0.59);
-  gymGroup.add(stageDeck, stageCurtain, scoreboardBody, scoreDots);
+    [-2.4, -1.6, 1.6, 2.4].forEach((wx) => {
+      const extWin = buildHollowWindowFrame({
+        width: 0.72,
+        height: 1.55,
+        frameColor: 0x1e293b,
+        sillColor: 0xcbd5e1,
+        includeGlass: true,
+      });
+      extWin.position.set(wx, 2.05, bD / 2 + 0.01);
+      gymGroup.add(extWin);
+    });
+  } else {
+    // Interior Warm Back Backdrop + Raised Stage (舞台) & LED Scoreboard (Visible through clear foyer!)
+    const interiorBack = new THREE.Mesh(new THREE.PlaneGeometry(bW - 0.8, bH - 0.4), interiorWallMat);
+    interiorBack.position.set(0, bH / 2, -bD / 2 + 0.38);
+    gymGroup.add(interiorBack);
 
-  // Polished Hardwood Basketball Court Floor & Twin Regulation Hoops (Visible through foyer!)
-  const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(bW - 0.7, 0.08, bD - 0.7), courtFloorMat);
-  floorMesh.position.set(0, 0.04, 0);
-  floorMesh.receiveShadow = true;
-  gymGroup.add(floorMesh);
+    const stageWoodMat = new THREE.MeshStandardMaterial({ color: 0x9a6432, roughness: 0.45 });
+    const stageDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.72, 1.15), stageWoodMat);
+    stageDeck.position.set(0, 0.36, -bD / 2 + 0.95);
+    const curtainMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.65 });
+    const stageCurtain = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.35, 0.16), curtainMat);
+    stageCurtain.position.set(0, 2.55, -bD / 2 + 0.55);
+    const scoreboardBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.12), darkMetalMat);
+    scoreboardBody.position.set(0, 4.15, -bD / 2 + 0.52);
+    const scoreGlowMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.9 });
+    const scoreDots = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.45), scoreGlowMat);
+    scoreDots.position.set(0, 4.15, -bD / 2 + 0.59);
+    gymGroup.add(stageDeck, stageCurtain, scoreboardBody, scoreDots);
 
-  const hoopWest = buildBasketballHoop();
-  hoopWest.position.set(-3.9, 0.08, -0.2);
-  hoopWest.rotation.y = Math.PI / 2;
-  const hoopEast = buildBasketballHoop();
-  hoopEast.position.set(3.9, 0.08, -0.2);
-  hoopEast.rotation.y = -Math.PI / 2;
-  gymGroup.add(hoopWest, hoopEast);
+    // Polished Hardwood Basketball Court Floor & Twin Regulation Hoops (protected from auto-paver!)
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(bW - 0.7, 0.08, bD - 0.7), courtFloorMat);
+    floorMesh.userData.noAutoPaver = true;
+    floorMesh.position.set(0, 0.04, 0);
+    floorMesh.receiveShadow = true;
+    gymGroup.add(floorMesh);
+
+    const hoopWest = buildBasketballHoop();
+    hoopWest.position.set(-3.9, 0.08, -0.2);
+    hoopWest.rotation.y = Math.PI / 2;
+    const hoopEast = buildBasketballHoop();
+    hoopEast.position.set(3.9, 0.08, -0.2);
+    hoopEast.rotation.y = -Math.PI / 2;
+    gymGroup.add(hoopWest, hoopEast);
+
+    // 3 Ceiling Steel Trusses (y=5.65) & 6 High-Bay LED Fixtures (emissiveIntensity: 1.1)
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xfef9c3,
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+    });
+    [-1.6, 0, 1.6].forEach((tz) => {
+      const trussBeam = new THREE.Mesh(new THREE.BoxGeometry(bW - 0.8, 0.14, 0.14), darkMetalMat);
+      trussBeam.position.set(0, 5.65, tz);
+      gymGroup.add(trussBeam);
+      [-2.6, 2.6].forEach((lx) => {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.35), darkMetalMat);
+        housing.position.set(lx, 5.52, tz);
+        const ledPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28), ledMat);
+        ledPanel.rotation.x = Math.PI / 2;
+        ledPanel.position.set(lx, 5.47, tz);
+        gymGroup.add(housing, ledPanel);
+      });
+    });
+
+    // Sideline Bleachers flanking stage
+    [-3.75, 3.75].forEach((bx) => {
+      [0, 1, 2].forEach((tier) => {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 0.32), stageWoodMat);
+        plank.position.set(bx, 0.28 + tier * 0.30, -2.55 + tier * 0.34);
+        gymGroup.add(plank);
+      });
+    });
+
+    // Open Ball Cage Rack + Orange Basketballs (right front court)
+    const bballMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45 });
+    const cageBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.55), chromeMat);
+    cageBase.position.set(2.35, 0.10, bD / 2 - 1.35);
+    const cageTop = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 0.55), chromeMat);
+    cageTop.position.set(2.35, 0.78, bD / 2 - 1.35);
+    gymGroup.add(cageBase, cageTop);
+    [[-0.44, -0.24], [0.44, -0.24], [-0.44, 0.24], [0.44, 0.24]].forEach(([px, pz]) => {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.68, 6), chromeMat);
+      bar.position.set(2.35 + px, 0.44, bD / 2 - 1.35 + pz);
+      gymGroup.add(bar);
+    });
+    for (let bi = 0; bi < 6; bi++) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), bballMat);
+      ball.position.set(2.08 + (bi % 3) * 0.26, 0.24 + Math.floor(bi / 3) * 0.25, bD / 2 - 1.35);
+      gymGroup.add(ball);
+    }
+
+    // Stacked Blue & Red Tumbling Mats (left front court)
+    const matBlue = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.65), sportsBlueMat);
+    matBlue.position.set(-2.35, 0.14, bD / 2 - 1.35);
+    const matRed = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.65), curtainMat);
+    matRed.position.set(-2.35, 0.26, bD / 2 - 1.35);
+    gymGroup.add(matBlue, matRed);
+
+    // Foyer Trophy Case (tucked along inner left pier)
+    const trophyBase = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.88, 0.36), stageWoodMat);
+    trophyBase.position.set(-2.82, 0.52, bD / 2 - 0.52);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.2 });
+    gymGroup.add(trophyBase);
+    [-0.20, 0, 0.20].forEach((tx) => {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.22, 8), goldMat);
+      cup.position.set(-2.82 + tx, 1.07, bD / 2 - 0.52);
+      gymGroup.add(cup);
+    });
+  }
 
   // Curved Barrel Vault Roof + Structural Standing-Seam Ribs, Eaves Gutters & Exhaust Cowls
   const archRadius = bW / 2;
@@ -354,25 +441,21 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
 
   // Wide Clear Glass Foyer Curtain Wall, Aluminum Mullions & Supported Canopy
   if (interiorDiorama) {
-    const sportsDiorama = buildInteriorDioramaBox({
-      width: 6.1,
-      height: 3.3,
-      depth: 0.85,
-      theme: 'SPORTS_FOYER',
-      accentColor: 0x2563eb,
+    const foyerGlass = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.6, 0.04), foyerGlassMat);
+    foyerGlass.userData.skipWindowEnhance = true;
+    foyerGlass.userData.keepTransparentGlass = true;
+    foyerGlass.position.set(0, 1.8, bD / 2 - 0.05);
+    gymGroup.add(foyerGlass);
+
+    [-2.1, -0.7, 0.7, 2.1].forEach((mx) => {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.6, 0.08), darkMetalMat);
+      mullion.position.set(mx, 1.8, bD / 2 - 0.05);
+      gymGroup.add(mullion);
     });
-    sportsDiorama.position.set(0, 1.7, bD / 2 - 0.52);
-    gymGroup.add(sportsDiorama);
+    const doorTransom = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.07, 0.09), darkMetalMat);
+    doorTransom.position.set(0, 2.35, bD / 2 - 0.05);
+    gymGroup.add(doorTransom);
   }
-  const foyerGlass = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.6, 0.04), foyerGlassMat);
-  foyerGlass.position.set(0, 1.8, bD / 2 - 0.05);
-  [-2.1, -0.7, 0.7, 2.1].forEach((mx) => {
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.6, 0.08), darkMetalMat);
-    mullion.position.set(mx, 1.8, bD / 2 - 0.05);
-    gymGroup.add(mullion);
-  });
-  const doorTransom = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.07, 0.09), darkMetalMat);
-  doorTransom.position.set(0, 2.35, bD / 2 - 0.05);
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.18, 1.5), sportsBlueMat);
   canopy.position.set(0, 3.7, bD / 2 + 0.65);
   canopy.castShadow = true;
@@ -429,9 +512,10 @@ export function buildGymMesh(options: GymOptions = {}): THREE.Group {
     thresholdColor: 0x94a3b8,
     glassMat: foyerGlassMat,
     isSliding: true,
+    openBack: interiorDiorama,
   });
-  gymDoors.position.set(0, 0, bD / 2 - 0.04);
-  gymGroup.add(foyerGlass, doorTransom, canopy, gymDoors);
+  gymDoors.position.set(0, 0, interiorDiorama ? bD / 2 - 0.04 : bD / 2 + 0.01);
+  gymGroup.add(canopy, gymDoors);
 
   // Prominent Header Signboard: "GYMNASIUM / 体育館"
   const signTexture = createGymSignTexture();

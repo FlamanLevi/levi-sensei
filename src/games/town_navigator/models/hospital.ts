@@ -12,8 +12,10 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildDentilCornice,
   buildFlutedColumn,
+  buildHollowWindowFrame,
   buildInteriorDioramaBox,
   buildMoldedWindowRow,
 } from './heroDetailKit';
@@ -273,11 +275,24 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
   const bD = 6.6;
   const bH = 8.6;
 
-  const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), hospitalWhiteMat);
-  bodyMesh.position.y = bH / 2;
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  hospitalGroup.add(bodyMesh);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH,
+      depth: bD,
+      baseY: 0,
+      recessDepth: 2.10,
+      cavities: [{ centerX: -2.0, width: 4.5, bottomY: 0, topY: 2.52 }],
+      wallMat: hospitalWhiteMat,
+    });
+    hospitalGroup.add(carvedShell);
+  } else {
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), hospitalWhiteMat);
+    bodyMesh.position.y = bH / 2;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    hospitalGroup.add(bodyMesh);
+  }
 
   [2.8, 5.6, bH].forEach(fy => {
     const band = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.12, 0.20, bD + 0.12), tealAccentMat);
@@ -304,12 +319,12 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
     frameMat: tealAccentMat,
   });
 
-  // Front Ward Windows Across 3 Stories (skip 1F outpatient & ER door bays)
+  // Front Ward Windows Across 3 Stories (skip 1F outpatient lobby cavity, entrance & ER door bays)
   for (let story = 0; story < 3; story++) {
     const wy = 1.4 + story * 2.8;
     for (let c = 0; c < 6; c++) {
       const wx = -3.8 + c * 1.5;
-      if (story === 0 && (Math.abs(wx + 2.4) < 1.35 || Math.abs(wx - 2.8) < 1.35)) continue;
+      if (story === 0 && ((interiorDiorama && wx > -4.3 && wx < 0.3) || Math.abs(wx + 2.4) < 1.35 || Math.abs(wx - 2.8) < 1.35)) continue;
 
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.38, 0.05), tealAccentMat);
       frame.position.set(wx, wy, bD / 2 + 0.015);
@@ -407,7 +422,7 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
     pilasterColor: 0x0f766e,
     wainscotColor: 0x334155,
     capColor: 0xe2e8f0,
-    frontOpenWidth: 6.2,
+    frontOpenWidth: interiorDiorama ? 8.6 : 6.2,
   });
   hospitalGroup.add(hospWainscot);
 
@@ -417,7 +432,7 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
     height: bH,
     quoinColor: 0x0f766e,
     plinthColor: 0x334155,
-    frontOpenWidth: 6.4,
+    frontOpenWidth: interiorDiorama ? 8.8 : 6.4,
   }));
   hospitalGroup.add(buildDentilCornice({ width: bW + 0.14, depth: bD + 0.14, y: bH, color: 0x0f766e }));
   [4.2, 7.0].forEach((wy) => {
@@ -434,14 +449,37 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
 
   if (interiorDiorama) {
     const hospDiorama = buildInteriorDioramaBox({
-      width: 2.35,
-      height: 2.2,
-      depth: 0.72,
+      width: 4.42,
+      height: 2.48,
+      depth: 2.04,
       theme: 'HOSPITAL_LOBBY',
       accentColor: 0x0f766e,
     });
-    hospDiorama.position.set(-2.4, 1.15, bD / 2 - 0.38);
+    hospDiorama.position.set(-2.0, 0.01, bD / 2 - 0.03);
     hospitalGroup.add(hospDiorama);
+
+    const waitingWinFrame = buildHollowWindowFrame({
+      width: 1.44,
+      height: 2.46,
+      frameColor: 0x0f766e,
+      sillColor: 0xcbd5e1,
+      mullionsX: 1,
+      transomY: 0.56,
+      includeGlass: true,
+    });
+    waitingWinFrame.position.set(-0.48, 1.24, bD / 2 + 0.01);
+    hospitalGroup.add(waitingWinFrame);
+
+    const leftSideliWin = buildHollowWindowFrame({
+      width: 0.66,
+      height: 2.46,
+      frameColor: 0x0f766e,
+      sillColor: 0xcbd5e1,
+      transomY: 0.56,
+      includeGlass: true,
+    });
+    leftSideliWin.position.set(-3.92, 1.24, bD / 2 + 0.01);
+    hospitalGroup.add(leftSideliWin);
   }
 
   const outpatientDoors = buildRecessedEntrance({
@@ -453,6 +491,7 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
     thresholdColor: 0x94a3b8,
     glassMat: clearGlassMat,
     isSliding: true,
+    openBack: interiorDiorama,
   });
   outpatientDoors.position.set(-2.4, 0, bD / 2);
   hospitalGroup.add(outpatientDoors);

@@ -10,8 +10,10 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildDentilCornice,
   buildFlutedColumn,
+  buildHollowWindowFrame,
   buildInteriorDioramaBox,
   buildMoldedWindowRow,
 } from './heroDetailKit';
@@ -223,11 +225,27 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
   baseMesh.receiveShadow = true;
   schoolBuilding.add(baseMesh);
 
-  const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), wallMat);
-  bodyMesh.position.y = bH / 2;
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  schoolBuilding.add(bodyMesh);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH,
+      depth: bD,
+      baseY: 0,
+      recessDepth: 2.10,
+      cavities: [
+        { centerX: -2.8, width: 2.6, bottomY: 0.92, topY: 2.65 },
+        { centerX: 2.8, width: 2.6, bottomY: 0.92, topY: 2.65 },
+      ],
+      wallMat,
+    });
+    schoolBuilding.add(carvedShell);
+  } else {
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), wallMat);
+    bodyMesh.position.y = bH / 2;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    schoolBuilding.add(bodyMesh);
+  }
 
   [2.8, 5.6, 8.4].forEach(sy => {
     const band = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.08, 0.16, bD + 0.08), accentMat);
@@ -254,14 +272,14 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
     frameMat: darkMetalMat,
   });
 
-  // Ribbon Windows Across all 3 Stories (Front Classrooms - skip center behind clock tower)
+  // Ribbon Windows Across all 3 Stories (Front Classrooms - skip center behind clock tower & 1F open classroom bays)
   const numCols = 6;
   const colSpacing = (bW - 2.4) / numCols;
   for (let story = 0; story < 3; story++) {
     const wy = 1.4 + story * 2.8;
     for (let c = 0; c < numCols; c++) {
       const wx = -(bW - 2.4) / 2 + (c + 0.5) * colSpacing;
-      if (Math.abs(wx) < 1.2) continue;
+      if (Math.abs(wx) < 1.2 || (story === 0 && interiorDiorama)) continue;
 
       const winFrame = new THREE.Mesh(new THREE.BoxGeometry(colSpacing * 0.82, 1.4, 0.04), darkMetalMat);
       winFrame.position.set(wx, wy, bD / 2 + 0.015);
@@ -384,7 +402,7 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
     width: bW,
     depth: bD,
     height: bH,
-    wainscotHeight: 0.90,
+    wainscotHeight: interiorDiorama ? 0.82 : 0.90,
     pilasterColor: 0x334155,
     wainscotColor: 0x78350f,
     capColor: 0xe2e8f0,
@@ -416,14 +434,26 @@ export function buildSchoolMesh(options: SchoolOptions = {}): THREE.Group {
   if (interiorDiorama) {
     [-2.8, 2.8].forEach((dx) => {
       const lobbyDiorama = buildInteriorDioramaBox({
-        width: 2.1,
-        height: 1.35,
-        depth: 0.65,
-        theme: 'SCHOOL_LOBBY',
+        width: 2.52,
+        height: 1.70,
+        depth: 2.04,
+        theme: 'SCHOOL_CLASSROOM',
         accentColor: 0x1e40af,
       });
-      lobbyDiorama.position.set(dx, 1.4, bD / 2 - 0.34);
+      lobbyDiorama.position.set(dx, 0.93, bD / 2 - 0.03);
       schoolBuilding.add(lobbyDiorama);
+
+      const bayFrame = buildHollowWindowFrame({
+        width: 2.64,
+        height: 1.76,
+        frameColor: 0x1e293b,
+        sillColor: 0xcbd5e1,
+        mullionsX: 1,
+        transomY: 0.44,
+        includeGlass: true,
+      });
+      bayFrame.position.set(dx, 1.79, bD / 2);
+      schoolBuilding.add(bayFrame);
     });
   }
 

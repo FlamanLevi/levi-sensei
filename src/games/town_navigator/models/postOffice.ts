@@ -14,6 +14,7 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildMoldedWindowRow,
   buildInteriorDioramaBox,
   buildDentilCornice,
@@ -304,12 +305,26 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
   bBase.receiveShadow = true;
   buildingGroup.add(bBase);
 
-  const bBodyGeo = new THREE.BoxGeometry(bW, bH - 0.18, bD);
-  const bBody = new THREE.Mesh(bBodyGeo, wallMat);
-  bBody.position.y = (bH + 0.18) / 2;
-  bBody.castShadow = true;
-  bBody.receiveShadow = true;
-  buildingGroup.add(bBody);
+  const interiorEnabled = options.interiorDiorama ?? true;
+  if (interiorEnabled) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH - 0.18,
+      depth: bD,
+      baseY: 0.18,
+      recessDepth: 1.85,
+      cavities: [{ centerX: 0.05, width: 3.9, bottomY: 0.18, topY: 2.15 }],
+      wallMat,
+    });
+    buildingGroup.add(carvedShell);
+  } else {
+    const bBodyGeo = new THREE.BoxGeometry(bW, bH - 0.18, bD);
+    const bBody = new THREE.Mesh(bBodyGeo, wallMat);
+    bBody.position.y = (bH + 0.18) / 2;
+    bBody.castShadow = true;
+    bBody.receiveShadow = true;
+    buildingGroup.add(bBody);
+  }
 
   const clearGlassMat = getClearShowcaseGlassMaterial();
 
@@ -451,17 +466,22 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
 
   const doorW = 1.8;
   const doorH = 2.15;
-  if (options.interiorDiorama ?? true) {
+  if (interiorEnabled) {
     const diorama = buildInteriorDioramaBox({
-      width: 3.7,
-      height: 1.95,
-      depth: 0.80,
+      width: 3.84,
+      height: 1.94,
+      depth: 1.80,
       theme: 'POST_TELLER',
       accentColor: 0xdc2626,
       woodColor: 0x334155,
     });
-    diorama.position.set(0.25, 0.12, bD / 2 + 0.01);
+    diorama.position.set(0.05, 0.19, bD / 2 - 0.03);
     buildingGroup.add(diorama);
+
+    // Neat knee-wall apron cleanly beneath right-side service window (x=1.2, y=0.18..0.84)
+    const mailApron = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.68, 0.08), wallMat);
+    mailApron.position.set(1.2, 0.51, bD / 2 + 0.01);
+    buildingGroup.add(mailApron);
   } else {
     const lobbyBack = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.0), warmInteriorMat);
     lobbyBack.position.set(0.25, 1.15, bD / 2 + 0.01);
@@ -500,6 +520,7 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
     thresholdColor: 0x94a3b8,
     glassMat: clearGlassMat,
     isSliding: true,
+    openBack: interiorEnabled,
   });
   recessedDoor.position.set(-0.6, 0, bD / 2);
   buildingGroup.add(recessedDoor);
@@ -530,6 +551,8 @@ export function buildPostOfficeMesh(options: PostOfficeOptions = {}): THREE.Grou
     sillColor: 0xcbd5e1,
     accentColor: 0xdc2626,
     theme: 'MAIL',
+    openBack: interiorEnabled,
+    includeProps: !interiorEnabled,
   });
   mailBay.position.set(winX, winY, bD / 2 + 0.02);
   buildingGroup.add(mailBay);

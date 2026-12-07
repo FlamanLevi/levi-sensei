@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getClearShowcaseGlassMaterial } from './wallTextures';
 
 /**
  * Shared Street-Level Hero Facade Architecture Kit (`y = 0–4.5m`, Front & Side Elevations).
@@ -17,6 +18,7 @@ export interface RecessedEntranceOptions {
   glassMat?: THREE.Material;
   isSliding?: boolean;
   withTransom?: boolean;
+  openBack?: boolean;
 }
 
 export function buildRecessedEntrance(opts: RecessedEntranceOptions): THREE.Group {
@@ -30,6 +32,7 @@ export function buildRecessedEntrance(opts: RecessedEntranceOptions): THREE.Grou
     interiorColor = 0xfef3c7,
     isSliding = false,
     withTransom = true,
+    openBack = false,
   } = opts;
 
   const group = new THREE.Group();
@@ -44,65 +47,89 @@ export function buildRecessedEntrance(opts: RecessedEntranceOptions): THREE.Grou
     roughness: 0.7,
   });
   const glassMat =
-    opts.glassMat ??
-    new THREE.MeshStandardMaterial({
-      color: 0xbae6fd,
-      roughness: 0.15,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.72,
-    });
+    openBack
+      ? (opts.glassMat ?? getClearShowcaseGlassMaterial())
+      : (opts.glassMat ??
+        new THREE.MeshStandardMaterial({
+          color: 0xbae6fd,
+          roughness: 0.15,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.72,
+        }));
+
+  const portalD = Math.min(0.22, depth * 0.6);
 
   // Beveled stone threshold step
-  const step = new THREE.Mesh(new THREE.BoxGeometry(width + 0.34, 0.07, depth + 0.24), stoneMat);
-  step.position.set(0, 0.035, 0.06);
+  const step = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.34, 0.07, openBack ? depth + 0.24 : portalD + 0.22),
+    stoneMat
+  );
+  step.position.set(0, 0.035, openBack ? 0.06 : portalD / 2 + 0.08);
   group.add(step);
 
-  // Side jambs & header lintel framing the recessed alcove
+  // Side jambs & header lintel framing the alcove (flush/proud when mounted on a solid wall!)
   const jambW = 0.12;
-  const jambGeo = new THREE.BoxGeometry(jambW, height, depth);
+  const jambGeo = new THREE.BoxGeometry(jambW, height, openBack ? depth : portalD);
+  const frameZ = openBack ? -depth / 2 + 0.06 : portalD / 2;
   const leftJamb = new THREE.Mesh(jambGeo, frameMat);
-  leftJamb.position.set(-width / 2 - jambW / 2, height / 2 + 0.05, -depth / 2 + 0.06);
+  leftJamb.position.set(-width / 2 - jambW / 2, height / 2 + 0.05, frameZ);
   const rightJamb = new THREE.Mesh(jambGeo, frameMat);
-  rightJamb.position.set(width / 2 + jambW / 2, height / 2 + 0.05, -depth / 2 + 0.06);
+  rightJamb.position.set(width / 2 + jambW / 2, height / 2 + 0.05, frameZ);
 
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(width + jambW * 2 + 0.08, 0.14, depth + 0.06), frameMat);
-  lintel.position.set(0, height + 0.1, -depth / 2 + 0.06);
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(width + jambW * 2 + 0.08, 0.14, openBack ? depth + 0.06 : portalD + 0.06),
+    frameMat
+  );
+  lintel.position.set(0, height + 0.1, openBack ? -depth / 2 + 0.06 : portalD / 2 + 0.02);
   group.add(leftJamb, rightJamb, lintel);
 
-  // Warm interior backing wall inside recess
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.04), interiorMat);
-  backWall.position.set(0, height / 2 + 0.05, -depth + 0.04);
-  group.add(backWall);
+  // Warm interior backing wall inside vestibule (proud of solid z=0 wall when !openBack; omitted when carved!)
+  if (!openBack) {
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.03), interiorMat);
+    backWall.position.set(0, height / 2 + 0.05, 0.02);
+    group.add(backWall);
+  }
 
   // Overhead transom glass + mullion bar
   const doorH = withTransom ? height * 0.76 : height;
+  const doorZ = openBack ? -depth * 0.68 : 0.095;
   if (withTransom) {
     const transomH = height - doorH - 0.06;
     const transomBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, 0.06), frameMat);
-    transomBar.position.set(0, doorH + 0.08, -depth * 0.68);
-    const transomGlass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, transomH, 0.03), glassMat);
-    transomGlass.position.set(0, doorH + 0.11 + transomH / 2, -depth * 0.68);
+    transomBar.position.set(0, doorH + 0.08, doorZ);
+    const transomGlass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, transomH, 0.025), glassMat);
+    transomGlass.position.set(0, doorH + 0.11 + transomH / 2, doorZ);
     transomGlass.userData.skipWindowEnhance = true;
+    transomGlass.userData.keepTransparentGlass = true;
     group.add(transomBar, transomGlass);
   }
 
-  // Double framed doors with brushed-chrome pull handles & kickplates
+  // Double framed hollow doors with glass panes, brushed-chrome pull handles & kickplates
   const leafW = width / 2 - 0.02;
-  const doorZ = -depth * 0.68;
   [-1, 1].forEach((side) => {
     const lx = side * (width / 4);
-    const leafFrame = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorH, 0.05), doorMat);
-    leafFrame.position.set(lx, doorH / 2 + 0.05, doorZ);
+    const stileW = 0.06;
+    const topRailH = 0.08;
+    const botPanelH = 0.24;
+    const leftStile = new THREE.Mesh(new THREE.BoxGeometry(stileW, doorH, 0.05), doorMat);
+    leftStile.position.set(lx - leafW / 2 + stileW / 2, doorH / 2 + 0.05, doorZ);
+    const rightStile = new THREE.Mesh(new THREE.BoxGeometry(stileW, doorH, 0.05), doorMat);
+    rightStile.position.set(lx + leafW / 2 - stileW / 2, doorH / 2 + 0.05, doorZ);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW - stileW * 2, topRailH, 0.05), doorMat);
+    topRail.position.set(lx, doorH + 0.05 - topRailH / 2, doorZ);
+    const botPanel = new THREE.Mesh(new THREE.BoxGeometry(leafW - stileW * 2, botPanelH, 0.05), doorMat);
+    botPanel.position.set(lx, botPanelH / 2 + 0.05, doorZ);
 
-    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.72, doorH * 0.62, 0.06), glassMat);
-    glassPane.position.set(lx, doorH * 0.58 + 0.05, doorZ);
+    const innerGlassH = doorH - topRailH - botPanelH;
+    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(leafW - stileW * 2, innerGlassH, 0.02), glassMat);
+    glassPane.position.set(lx, botPanelH + innerGlassH / 2 + 0.05, doorZ);
     glassPane.userData.skipWindowEnhance = true;
+    glassPane.userData.keepTransparentGlass = true;
 
-    const kickplate = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.94, 0.18, 0.06), chromeMat);
-    kickplate.position.set(lx, 0.14, doorZ);
-
-    group.add(leafFrame, glassPane, kickplate);
+    const kickplate = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.94, 0.16, 0.06), chromeMat);
+    kickplate.position.set(lx, 0.13, doorZ);
+    group.add(leftStile, rightStile, topRail, botPanel, glassPane, kickplate);
 
     if (!isSliding) {
       const handleX = lx - side * (leafW * 0.34);
@@ -295,6 +322,8 @@ export interface DisplayWindowBayOptions {
   sillColor?: number;
   accentColor?: number;
   theme: DisplayBayTheme;
+  openBack?: boolean;
+  includeProps?: boolean;
 }
 
 export function buildDisplayWindowBay(opts: DisplayWindowBayOptions): THREE.Group {
@@ -306,6 +335,8 @@ export function buildDisplayWindowBay(opts: DisplayWindowBayOptions): THREE.Grou
     sillColor = 0xcbd5e1,
     accentColor = 0xf59e0b,
     theme,
+    openBack = false,
+    includeProps = !openBack,
   } = opts;
 
   const group = new THREE.Group();
@@ -317,14 +348,7 @@ export function buildDisplayWindowBay(opts: DisplayWindowBayOptions): THREE.Grou
     emissiveIntensity: 0.25,
     roughness: 0.8,
   });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe,
-    roughness: 0.1,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.42,
-  });
-  glassMat.userData.isClearShowcaseGlass = true;
+  const glassMat = getClearShowcaseGlassMaterial();
 
   // Deep sill & cornice header
   const sill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, 0.08, depth + 0.12), sillMat);
@@ -332,73 +356,78 @@ export function buildDisplayWindowBay(opts: DisplayWindowBayOptions): THREE.Grou
   const header = new THREE.Mesh(new THREE.BoxGeometry(width + 0.14, 0.08, depth + 0.10), frameMat);
   header.position.set(0, height / 2 + 0.04, depth / 2);
 
-  // Side mullions + interior showcase backing + front clear glass
+  // Side mullions + front clear glass (plus optional opaque backing when exterior-only)
   [-width / 2, width / 2].forEach((mx) => {
     const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, height, depth), frameMat);
     mullion.position.set(mx, 0, depth / 2);
     group.add(mullion);
   });
 
-  const backPlane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, height - 0.04, 0.03), backMat);
-  backPlane.position.set(0, 0, 0.02);
+  if (!openBack) {
+    const backPlane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, height - 0.04, 0.03), backMat);
+    backPlane.position.set(0, 0, 0.02);
+    group.add(backPlane);
+  }
 
   const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.06, height - 0.04, 0.02), glassMat);
   frontGlass.position.set(0, 0, depth - 0.02);
   frontGlass.userData.skipWindowEnhance = true;
   frontGlass.userData.keepTransparentGlass = true;
 
-  group.add(sill, header, backPlane, frontGlass);
+  group.add(sill, header, frontGlass);
 
-  // Miniature 3D themed showcase props inside the bay
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.035, depth * 0.72), sillMat);
-  shelf.position.set(0, -height * 0.18, depth * 0.46);
-  group.add(shelf);
+  if (includeProps) {
+    // Miniature 3D themed showcase props inside the bay
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.035, depth * 0.72), sillMat);
+    shelf.position.set(0, -height * 0.18, depth * 0.46);
+    group.add(shelf);
 
-  const propMatA = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55 });
-  const propMatB = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
-  const propMatC = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.55 });
+    const propMatA = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.55 });
+    const propMatB = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
+    const propMatC = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.55 });
 
-  if (theme === 'BOOKS') {
-    const colors = [propMatA, propMatB, propMatC];
-    const count = Math.max(3, Math.floor(width / 0.26));
-    for (let i = 0; i < count; i++) {
-      const bx = -width * 0.34 + (i / Math.max(1, count - 1)) * width * 0.68;
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.05), colors[i % 3]);
-      book.position.set(bx, -height * 0.04, depth * 0.45);
-      book.rotation.y = (i % 2 === 0 ? 1 : -1) * 0.15;
-      group.add(book);
+    if (theme === 'BOOKS') {
+      const colors = [propMatA, propMatB, propMatC];
+      const count = Math.max(3, Math.floor(width / 0.26));
+      for (let i = 0; i < count; i++) {
+        const bx = -width * 0.34 + (i / Math.max(1, count - 1)) * width * 0.68;
+        const book = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.05), colors[i % 3]);
+        book.position.set(bx, -height * 0.04, depth * 0.45);
+        book.rotation.y = (i % 2 === 0 ? 1 : -1) * 0.15;
+        group.add(book);
+      }
+    } else if (theme === 'FOOD') {
+      // Illuminated *shokuhin sampuru* plates on two tiers
+      [-width * 0.24, 0, width * 0.24].forEach((px, idx) => {
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.03, 7), sillMat);
+        plate.position.set(px, -height * 0.13, depth * 0.45);
+        const dish = new THREE.Mesh(
+          new THREE.SphereGeometry(0.07, 6, 5),
+          idx === 1 ? propMatA : propMatC
+        );
+        dish.scale.set(1.1, 0.6, 1.1);
+        dish.position.set(px, -height * 0.09, depth * 0.45);
+        group.add(plate, dish);
+      });
+    } else if (theme === 'FLOWERS') {
+      [-width * 0.25, 0, width * 0.25].forEach((px, idx) => {
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.12, 6), sillMat);
+        pot.position.set(px, -height * 0.10, depth * 0.45);
+        const bloom = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.10, 0),
+          idx === 1 ? propMatA : propMatC
+        );
+        bloom.position.set(px, 0.02, depth * 0.45);
+        group.add(pot, bloom);
+      });
+    } else {
+      // Pedestal showcase boxes / parcels / trophies
+      [-width * 0.22, width * 0.22].forEach((px, idx) => {
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.14), idx === 0 ? propMatA : propMatB);
+        ped.position.set(px, -height * 0.08, depth * 0.46);
+        group.add(ped);
+      });
     }
-  } else if (theme === 'FOOD') {
-    // Illuminated *shokuhin sampuru* plates on two tiers
-    [-width * 0.24, 0, width * 0.24].forEach((px, idx) => {
-      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.03, 7), sillMat);
-      plate.position.set(px, -height * 0.13, depth * 0.45);
-      const dish = new THREE.Mesh(
-        new THREE.SphereGeometry(0.07, 6, 5),
-        idx === 1 ? propMatA : propMatC
-      );
-      dish.scale.set(1.1, 0.6, 1.1);
-      dish.position.set(px, -height * 0.09, depth * 0.45);
-      group.add(plate, dish);
-    });
-  } else if (theme === 'FLOWERS') {
-    [-width * 0.25, 0, width * 0.25].forEach((px, idx) => {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.12, 6), sillMat);
-      pot.position.set(px, -height * 0.10, depth * 0.45);
-      const bloom = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.10, 0),
-        idx === 1 ? propMatA : propMatC
-      );
-      bloom.position.set(px, 0.02, depth * 0.45);
-      group.add(pot, bloom);
-    });
-  } else {
-    // Pedestal showcase boxes / parcels / trophies
-    [-width * 0.22, width * 0.22].forEach((px, idx) => {
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.14), idx === 0 ? propMatA : propMatB);
-      ped.position.set(px, -height * 0.08, depth * 0.46);
-      group.add(ped);
-    });
   }
 
   return group;

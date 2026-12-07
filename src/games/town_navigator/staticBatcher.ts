@@ -798,7 +798,7 @@ export function batchStaticMeshes(
           emissive: 0x000000,
           emissiveIntensity: 0,
           vertexColors: true,
-          roughness: quantizeStep(std.roughness, 0.25),
+          roughness: 0.40,
           metalness: 0.05,
           side: std.side,
         });
@@ -806,7 +806,7 @@ export function batchStaticMeshes(
         cloned.onBeforeCompile = (shader) => {
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * ${emissiveGain.toFixed(2)};`
+            `#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance += vColor.rgb * ${emissiveGain.toFixed(2)};\n#endif`
           );
         };
         canonical = cloned;

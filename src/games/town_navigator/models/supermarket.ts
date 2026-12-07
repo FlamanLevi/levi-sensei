@@ -13,6 +13,7 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildDentilCornice,
   buildFlutedColumn,
   buildInteriorDioramaBox,
@@ -343,11 +344,24 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
   const bD = 6.6;
   const bH = 6.2;
 
-  const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), wallMat);
-  bodyMesh.position.y = bH / 2;
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  marketGroup.add(bodyMesh);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH,
+      depth: bD,
+      baseY: 0,
+      recessDepth: 2.60,
+      cavities: [{ centerX: 0, width: 9.6, bottomY: 0, topY: 3.20 }],
+      wallMat,
+    });
+    marketGroup.add(carvedShell);
+  } else {
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), wallMat);
+    bodyMesh.position.y = bH / 2;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    marketGroup.add(bodyMesh);
+  }
 
   // Orange & Green Parapet Fascia Header Band + Facade Trim Band
   const fasciaOrange = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.16, 0.48, bD + 0.16), orangeTrimMat);
@@ -380,13 +394,13 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
   // Illuminated Interior Grocery Aisles & Sale Banners behind Clear Glass
   if (interiorDiorama) {
     const marketDiorama = buildInteriorDioramaBox({
-      width: bW - 0.8,
-      height: 2.8,
-      depth: 0.9,
+      width: 9.52,
+      height: 3.16,
+      depth: 2.54,
       theme: 'MARKET_AISLES',
       accentColor: pal.primaryHex,
     });
-    marketDiorama.position.set(0, 1.4, bD / 2 - 0.45);
+    marketDiorama.position.set(0, 0.01, bD / 2 - 0.03);
     marketGroup.add(marketDiorama);
   } else {
     const interiorTex = createGroceryInteriorTexture();
@@ -398,12 +412,14 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
       roughness: 0.5,
     });
     const interiorBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(bW - 0.8, 3.0), interiorMat);
-    interiorBackdrop.position.set(0, 1.6, bD / 2 - 0.12);
+    interiorBackdrop.position.set(0, 1.6, bD / 2 + 0.015);
     marketGroup.add(interiorBackdrop);
   }
 
   // Full-Width Clear Glass Storefront, Supported Canopy & Framed Sliding Doors
   const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(bW - 0.4, 3.2, 0.04), clearGlassMat);
+  frontGlass.userData.skipWindowEnhance = true;
+  frontGlass.userData.keepTransparentGlass = true;
   frontGlass.position.set(0, 1.6, bD / 2 + 0.03);
   const frontCanopy = new THREE.Mesh(new THREE.BoxGeometry(bW, 0.18, 1.25), greenBandMat);
   frontCanopy.position.set(0, 3.35, bD / 2 + 0.6);
@@ -421,12 +437,28 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
     marketGroup.add(col);
   });
 
-  // Covered Outdoor Shopping Cart Corral on right apron
-  const corralFrame = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.92, 0.95), chromeMat);
-  corralFrame.position.set(4.1, 0.46, bD / 2 + 0.55);
+  // Covered Outdoor Shopping Cart Corral on right apron (open tubular rails)
+  const corralGroup = new THREE.Group();
+  corralGroup.position.set(4.1, 0, bD / 2 + 0.55);
+  [[-0.68, -0.43], [0.68, -0.43], [-0.68, 0.43], [0.68, 0.43]].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.02, 6), chromeMat);
+    post.position.set(px, 0.51, pz);
+    corralGroup.add(post);
+  });
+  [-0.68, 0.68].forEach((rx) => {
+    [0.38, 0.76].forEach((ry) => {
+      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.88), chromeMat);
+      sideRail.position.set(rx, ry, 0);
+      corralGroup.add(sideRail);
+    });
+  });
+  const rearRail = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.04, 0.04), chromeMat);
+  rearRail.position.set(0, 0.76, -0.43);
+  corralGroup.add(rearRail);
   const corralRoof = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.06, 1.05), greenBandMat);
-  corralRoof.position.set(4.1, 1.05, bD / 2 + 0.55);
-  marketGroup.add(corralFrame, corralRoof);
+  corralRoof.position.set(0, 1.05, 0);
+  corralGroup.add(corralRoof);
+  marketGroup.add(corralGroup);
 
   const marketPilasters = buildCornerPilastersAndWainscot({
     width: bW,
@@ -477,6 +509,7 @@ export function buildSupermarketMesh(options: SupermarketOptions = {}): THREE.Gr
     thresholdColor: 0x94a3b8,
     glassMat: clearGlassMat,
     isSliding: true,
+    openBack: interiorDiorama,
   });
   recessedDoors.position.set(0, 0, bD / 2);
   marketGroup.add(recessedDoors);

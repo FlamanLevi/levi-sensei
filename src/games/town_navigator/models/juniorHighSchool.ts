@@ -12,7 +12,9 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildDentilCornice,
+  buildHollowWindowFrame,
   buildInteriorDioramaBox,
   buildMoldedWindowRow,
 } from './heroDetailKit';
@@ -210,12 +212,28 @@ export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {})
   baseBand.receiveShadow = true;
   schoolGroup.add(baseBand);
 
-  const bodyGeo = new THREE.BoxGeometry(bW, bH - 0.3, bD);
-  const body = new THREE.Mesh(bodyGeo, wallMat);
-  body.position.set(0, (bH + 0.3) / 2, 0);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  schoolGroup.add(body);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH - 0.30,
+      depth: bD,
+      baseY: 0.30,
+      recessDepth: 2.10,
+      cavities: [
+        { centerX: -3.2, width: 2.8, bottomY: 0.92, topY: 2.65 },
+        { centerX: 3.2, width: 2.8, bottomY: 0.92, topY: 2.65 },
+      ],
+      wallMat,
+    });
+    schoolGroup.add(carvedShell);
+  } else {
+    const bodyGeo = new THREE.BoxGeometry(bW, bH - 0.3, bD);
+    const body = new THREE.Mesh(bodyGeo, wallMat);
+    body.position.set(0, (bH + 0.3) / 2, 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    schoolGroup.add(body);
+  }
 
   const fasciaGeo = new THREE.BoxGeometry(bW + 0.25, 0.42, bD + 0.25);
   const fascia = new THREE.Mesh(fasciaGeo, tileAccentMat);
@@ -248,10 +266,10 @@ export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {})
     schoolGroup.add(fBand);
   });
 
-  // Ribbon Windows on 3 Floors (Front Face: +Z, skip 1F center colliding with 3.0m entrance doors)
+  // Ribbon Windows on 3 Floors (Front Face: +Z, skip 1F bays when open interior dioramas are active)
   [1.65, 4.75, 7.85].forEach((yWin) => {
     [-4.0, -2.4, -0.8, 0.8, 2.4, 4.0].forEach((wx) => {
-      if (yWin < 2.2 && Math.abs(wx) < 1.5) return;
+      if (yWin < 2.2 && (interiorDiorama || Math.abs(wx) < 1.5)) return;
       const winGeo = new THREE.BoxGeometry(1.3, 1.4, 0.05);
       const win = new THREE.Mesh(winGeo, glassMat);
       win.position.set(wx, yWin, bD / 2 + 0.02);
@@ -337,7 +355,7 @@ export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {})
     width: bW,
     depth: bD,
     height: bH,
-    wainscotHeight: 0.90,
+    wainscotHeight: interiorDiorama ? 0.82 : 0.90,
     pilasterColor: 0x334155,
     wainscotColor: 0x475569,
     capColor: 0xe2e8f0,
@@ -367,16 +385,31 @@ export function buildJuniorHighSchoolMesh(options: JuniorHighSchoolOptions = {})
   });
 
   if (interiorDiorama) {
-    [-3.2, 3.2].forEach((dx) => {
+    [
+      { dx: -3.2, theme: 'JHS_SCIENCE_LAB' as const },
+      { dx: 3.2, theme: 'JHS_TROPHY_HALL' as const },
+    ].forEach(({ dx, theme }) => {
       const lobbyDiorama = buildInteriorDioramaBox({
-        width: 2.3,
-        height: 1.45,
-        depth: 0.65,
-        theme: 'SCHOOL_LOBBY',
+        width: 2.72,
+        height: 1.70,
+        depth: 2.04,
+        theme,
         accentColor: 0x2563eb,
       });
-      lobbyDiorama.position.set(dx, 1.65, bD / 2 - 0.34);
+      lobbyDiorama.position.set(dx, 0.93, bD / 2 - 0.03);
       schoolGroup.add(lobbyDiorama);
+
+      const bayFrame = buildHollowWindowFrame({
+        width: 2.84,
+        height: 1.76,
+        frameColor: 0x1e293b,
+        sillColor: 0xcbd5e1,
+        mullionsX: 1,
+        transomY: 0.44,
+        includeGlass: true,
+      });
+      bayFrame.position.set(dx, 1.79, bD / 2);
+      schoolGroup.add(bayFrame);
     });
   }
 

@@ -15,10 +15,12 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildMoldedWindowRow,
   buildInteriorDioramaBox,
   buildDentilCornice,
   buildFlutedColumn,
+  buildHollowWindowFrame,
 } from './heroDetailKit';
 
 let cachedPoliceStationSignTex: THREE.CanvasTexture | null = null;
@@ -677,7 +679,7 @@ function createBulletinBoardTexture(): THREE.CanvasTexture {
  * Builds the 6.0m × 6.0m (1U × 1U) Tier 0 Neighborhood Police Box (交番 / Kōban)
  */
 export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Group {
-  const { includeRoad = true, includeLandscaping = true, scale = 1.0 } = options;
+  const { includeRoad = true, includeLandscaping = true, scale = 1.0, interiorDiorama = true } = options;
 
   const group = new THREE.Group();
   group.name = 'PoliceBox_Koban';
@@ -765,11 +767,24 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
   kBase.receiveShadow = true;
   kGroup.add(kBase);
 
-  const kBody = new THREE.Mesh(new THREE.BoxGeometry(kW, kH - 0.18, kD), wallMat);
-  kBody.position.y = (kH + 0.18) / 2;
-  kBody.castShadow = true;
-  kBody.receiveShadow = true;
-  kGroup.add(kBody);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: kW,
+      height: kH - 0.18,
+      depth: kD,
+      baseY: 0.18,
+      recessDepth: 1.85,
+      cavities: [{ centerX: 0.15, width: 3.3, bottomY: 0.18, topY: 2.15 }],
+      wallMat,
+    });
+    kGroup.add(carvedShell);
+  } else {
+    const kBody = new THREE.Mesh(new THREE.BoxGeometry(kW, kH - 0.18, kD), wallMat);
+    kBody.position.y = (kH + 0.18) / 2;
+    kBody.castShadow = true;
+    kBody.receiveShadow = true;
+    kGroup.add(kBody);
+  }
 
   const parapet = new THREE.Mesh(new THREE.BoxGeometry(kW + 0.14, 0.28, kD + 0.14), blueTrimMat);
   parapet.position.y = kH + 0.14;
@@ -878,7 +893,7 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
     pilasterColor: 0x1e3a8a,
     wainscotColor: 0x334155,
     capColor: 0xe2e8f0,
-    frontOpenWidth: 2.0,
+    frontOpenWidth: interiorDiorama ? 3.5 : 2.0,
   });
   kGroup.add(kobanPilasters);
 
@@ -901,16 +916,16 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
     emissiveIntensity: 0.45,
     roughness: 0.5,
   });
-  if (options.interiorDiorama ?? true) {
+  if (interiorDiorama) {
     const diorama = buildInteriorDioramaBox({
-      width: 3.1,
-      height: 1.9,
-      depth: 0.78,
+      width: 3.24,
+      height: 1.94,
+      depth: 1.80,
       theme: 'POLICE_DESK',
       accentColor: 0x1e3a8a,
       woodColor: 0x78350f,
     });
-    diorama.position.set(0.25, 0.14, kD / 2 + 0.01);
+    diorama.position.set(0.15, 0.19, kD / 2 - 0.03);
     kGroup.add(diorama);
   } else {
     const lobbyBack = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9), warmLobbyMat);
@@ -930,7 +945,7 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
       height: kH,
       quoinColor: 0x1e3a8a,
       plinthColor: 0x334155,
-      frontOpenWidth: 2.2,
+      frontOpenWidth: interiorDiorama ? 3.4 : 2.2,
     })
   );
   kGroup.add(buildDentilCornice({ width: kW, depth: kD, y: kH - 0.10, color: 0x1e3a8a }));
@@ -955,18 +970,27 @@ export function buildPoliceBoxMesh(options: PoliceStationOptions = {}): THREE.Gr
     thresholdColor: 0x94a3b8,
     glassMat: clearGlassMat,
     isSliding: true,
+    openBack: interiorDiorama,
   });
   recessedKobanDoor.position.set(-0.5, 0, kD / 2);
   kGroup.add(recessedKobanDoor);
 
-  const winW = 1.2;
-  const winH = 1.1;
-  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.08, winH + 0.08, 0.04), blueTrimMat);
-  winFrame.position.set(1.2, 1.45, kD / 2 + 0.02);
-  const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.02), clearGlassMat);
-  winGlass.userData.skipWindowEnhance = true;
-  winGlass.position.set(1.2, 1.45, kD / 2 + 0.048);
-  kGroup.add(winFrame, winGlass);
+  const kobanWinFrame = buildHollowWindowFrame({
+    width: 1.24,
+    height: 1.14,
+    frameColor: 0x1e3a8a,
+    includeGlass: true,
+  });
+  kobanWinFrame.position.set(1.2, 1.45, kD / 2);
+  kGroup.add(kobanWinFrame);
+
+  if (interiorDiorama) {
+    const winApron = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.72, 0.08), wallMat);
+    winApron.position.set(1.2, 0.52, kD / 2 - 0.03);
+    winApron.castShadow = true;
+    winApron.receiveShadow = true;
+    kGroup.add(winApron);
+  }
 
   for (let i = 0; i < 2; i++) {
     const uWinX = -0.7 + i * 1.5;

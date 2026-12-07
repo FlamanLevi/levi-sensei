@@ -15,6 +15,7 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildMoldedWindowRow,
   buildInteriorDioramaBox,
   buildWroughtIronWallLamp,
@@ -335,11 +336,25 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
   bBase.receiveShadow = true;
   bGroup.add(bBase);
 
-  const bBody = new THREE.Mesh(new THREE.BoxGeometry(bW, bH - 0.18, bD), wallMat);
-  bBody.position.y = (bH + 0.18) / 2;
-  bBody.castShadow = true;
-  bBody.receiveShadow = true;
-  bGroup.add(bBody);
+  const interiorEnabled = options.interiorDiorama ?? true;
+  if (interiorEnabled) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH - 0.18,
+      depth: bD,
+      baseY: 0.18,
+      recessDepth: 1.85,
+      cavities: [{ centerX: -0.05, width: 3.85, bottomY: 0.18, topY: 2.15 }],
+      wallMat,
+    });
+    bGroup.add(carvedShell);
+  } else {
+    const bBody = new THREE.Mesh(new THREE.BoxGeometry(bW, bH - 0.18, bD), wallMat);
+    bBody.position.y = (bH + 0.18) / 2;
+    bBody.castShadow = true;
+    bBody.receiveShadow = true;
+    bGroup.add(bBody);
+  }
 
   const parapet = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.14, 0.32, bD + 0.14), woodTrimMat);
   parapet.position.y = bH + 0.16;
@@ -471,16 +486,16 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
 
   const winW = 2.2;
   const winH = 1.95;
-  if (options.interiorDiorama ?? true) {
+  if (interiorEnabled) {
     const diorama = buildInteriorDioramaBox({
-      width: winW - 0.08,
-      height: winH - 0.06,
-      depth: 0.80,
+      width: 3.80,
+      height: 1.94,
+      depth: 1.80,
       theme: 'FLORIST',
       accentColor: pal.awningPrimaryHex,
       woodColor: pal.woodHex,
     });
-    diorama.position.set(-0.95, 0.18, bD / 2 + 0.04);
+    diorama.position.set(-0.05, 0.19, bD / 2 - 0.03);
     bGroup.add(diorama);
   } else {
     const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.08, 1.82), floralInteriorMat);
@@ -496,6 +511,8 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
     sillColor: 0xe2e8f0,
     accentColor: pal.awningPrimaryHex,
     theme: 'FLOWERS',
+    openBack: interiorEnabled,
+    includeProps: !interiorEnabled,
   });
   flowerBay.position.set(-0.95, winH / 2 + 0.15, bD / 2 + 0.04);
   bGroup.add(flowerBay);
@@ -508,6 +525,7 @@ export function buildFlowerShopMesh(options: FlowerShopOptions = {}): THREE.Grou
     doorColor: pal.woodHex,
     thresholdColor: 0xcbd5e1,
     glassMat: clearGlassMat,
+    openBack: interiorEnabled,
   });
   recessedDoor.position.set(1.25, 0, bD / 2);
   bGroup.add(recessedDoor);

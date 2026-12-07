@@ -12,8 +12,10 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildDentilCornice,
   buildFlutedColumn,
+  buildHollowWindowFrame,
   buildInteriorDioramaBox,
 } from './heroDetailKit';
 
@@ -277,17 +279,49 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   const storeTower = new THREE.Group();
   storeTower.position.set(0, 0.15, buildingZ);
 
-  const baseBand = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.14, 0.32, bD + 0.14), darkMetalMat);
-  baseBand.position.set(0, 0.16, 0);
-  baseBand.receiveShadow = true;
-  storeTower.add(baseBand);
+  if (interiorDiorama) {
+    const wingW = (bW + 0.14) / 2 - 1.8;
+    const leftBase = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.32, bD + 0.14), darkMetalMat);
+    leftBase.position.set(-1.8 - wingW / 2, 0.16, 0);
+    leftBase.receiveShadow = true;
+    const rightBase = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.32, bD + 0.14), darkMetalMat);
+    rightBase.position.set(1.8 + wingW / 2, 0.16, 0);
+    rightBase.receiveShadow = true;
+    const rearDepth = bD + 0.07 - 2.10;
+    const rearCenterBase = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.32, rearDepth), darkMetalMat);
+    rearCenterBase.position.set(0, 0.16, (-bD / 2 - 0.07) + rearDepth / 2);
+    rearCenterBase.receiveShadow = true;
+    storeTower.add(leftBase, rightBase, rearCenterBase);
+  } else {
+    const baseBand = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.14, 0.32, bD + 0.14), darkMetalMat);
+    baseBand.position.set(0, 0.16, 0);
+    baseBand.receiveShadow = true;
+    storeTower.add(baseBand);
+  }
 
-  const bodyGeo = new THREE.BoxGeometry(bW, bH - 0.3, bD);
-  const body = new THREE.Mesh(bodyGeo, wallMat);
-  body.position.set(0, (bH + 0.3) / 2, 0);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  storeTower.add(body);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH - 0.30,
+      depth: bD,
+      baseY: 0.30,
+      recessDepth: 2.10,
+      cavities: [
+        { centerX: -3.9, width: 2.4, bottomY: 0.30, topY: 2.38 },
+        { centerX: 0, width: 3.6, bottomY: 0.30, topY: 2.65 },
+        { centerX: 3.9, width: 2.4, bottomY: 0.30, topY: 2.38 },
+      ],
+      wallMat,
+    });
+    storeTower.add(carvedShell);
+  } else {
+    const bodyGeo = new THREE.BoxGeometry(bW, bH - 0.3, bD);
+    const body = new THREE.Mesh(bodyGeo, wallMat);
+    body.position.set(0, (bH + 0.3) / 2, 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    storeTower.add(body);
+  }
 
   // Horizontal Floor Spandrel Moldings
   [2.85, 5.35, 7.85].forEach((my) => {
@@ -364,39 +398,41 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   [-3.9, 3.9].forEach((wx) => {
     if (interiorDiorama) {
       const vitrineDiorama = buildInteriorDioramaBox({
-        width: 2.3,
-        height: 2.05,
-        depth: 0.72,
+        width: 2.34,
+        height: 2.04,
+        depth: 2.04,
         theme: 'LUXURY_BOUTIQUE',
         accentColor: pal.primaryHex,
       });
-      vitrineDiorama.position.set(wx, 1.2, bD / 2 - 0.36);
+      vitrineDiorama.position.set(wx, 0.31, bD / 2 - 0.03);
       storeTower.add(vitrineDiorama);
+
+      const swHollow = buildHollowWindowFrame({
+        width: 2.48,
+        height: 2.10,
+        frameColor: pal.trimMetalHex,
+        sillColor: 0x334155,
+        transomY: 0.56,
+        includeGlass: true,
+      });
+      swHollow.position.set(wx, 1.34, bD / 2);
+      storeTower.add(swHollow);
     } else {
-      const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.1), warmDisplayMat);
-      backdrop.position.set(wx, 1.25, bD / 2 - 0.18);
+      const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.0), warmDisplayMat);
+      backdrop.position.set(wx, 1.34, bD / 2 + 0.015);
       storeTower.add(backdrop);
+
+      const swHollow = buildHollowWindowFrame({
+        width: 2.48,
+        height: 2.10,
+        frameColor: pal.trimMetalHex,
+        sillColor: 0x334155,
+        transomY: 0.56,
+        includeGlass: true,
+      });
+      swHollow.position.set(wx, 1.34, bD / 2 + 0.01);
+      storeTower.add(swHollow);
     }
-
-    const swGeo = new THREE.BoxGeometry(2.4, 2.2, 0.06);
-    const sw = new THREE.Mesh(swGeo, clearGlassMat);
-    sw.position.set(wx, 1.25, bD / 2 + 0.05);
-    const swFrame = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.35, 0.08), accentGoldMat);
-    swFrame.position.set(wx, 1.25, bD / 2 + 0.02);
-    storeTower.add(swFrame, sw);
-
-    [-0.45, 0.45].forEach((mx, mIdx) => {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.14, 12), accentGoldMat);
-      ped.position.set(wx + mx, 0.22, bD / 2 - 0.06);
-      const mannequin = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.13, 0.16, 1.25, 10),
-        mannequinMats[mIdx % 2]
-      );
-      mannequin.position.set(wx + mx, 0.90, bD / 2 - 0.06);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), balloonWhiteMat);
-      head.position.set(wx + mx, 1.62, bD / 2 - 0.06);
-      storeTower.add(ped, mannequin, head);
-    });
 
     const awning = buildSculptedAwning({
       width: 2.6,
@@ -472,10 +508,37 @@ export function buildDepartmentStoreMesh(options: DepartmentStoreOptions = {}): 
   });
 
   // Grand Clear Glass Entrance + Central Revolving Door Drum with Interior Cross-Vanes
+  if (interiorDiorama) {
+    const lobbyDiorama = buildInteriorDioramaBox({
+      width: 3.52,
+      height: 2.60,
+      depth: 2.04,
+      theme: 'LUXURY_LOBBY',
+      accentColor: pal.primaryHex,
+    });
+    lobbyDiorama.position.set(0, 0.01, bD / 2 - 0.03);
+    storeTower.add(lobbyDiorama);
+
+    const centerFrame = buildHollowWindowFrame({
+      width: 3.64,
+      height: 2.66,
+      frameColor: pal.trimMetalHex,
+      mullionsX: 1,
+      transomY: 0.50,
+      includeGlass: false,
+    });
+    centerFrame.position.set(0, 1.33, bD / 2);
+    storeTower.add(centerFrame);
+  }
+
   const doorGeo = new THREE.BoxGeometry(entranceW - 0.6, 2.6, 0.05);
   const doors = new THREE.Mesh(doorGeo, clearGlassMat);
+  doors.userData.skipWindowEnhance = true;
+  doors.userData.keepTransparentGlass = true;
   doors.position.set(0, 1.3, bD / 2 + 0.04);
   const revolvingDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.35, 16), clearGlassMat);
+  revolvingDrum.userData.skipWindowEnhance = true;
+  revolvingDrum.userData.keepTransparentGlass = true;
   revolvingDrum.position.set(0, 1.2, bD / 2 + 0.35);
   const vane1 = new THREE.Mesh(new THREE.BoxGeometry(1.42, 2.25, 0.04), accentGoldMat);
   vane1.position.set(0, 1.2, bD / 2 + 0.35);

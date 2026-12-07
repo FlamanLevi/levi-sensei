@@ -15,6 +15,7 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildMoldedWindowRow,
   buildInteriorDioramaBox,
   buildWroughtIronWallLamp,
@@ -392,12 +393,26 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   bBase.receiveShadow = true;
   bGroup.add(bBase);
 
-  const bBodyGeo = new THREE.BoxGeometry(bW, bH - 0.18, bD);
-  const bBody = new THREE.Mesh(bBodyGeo, wallMat);
-  bBody.position.y = (bH + 0.18) / 2;
-  bBody.castShadow = true;
-  bBody.receiveShadow = true;
-  bGroup.add(bBody);
+  const interiorEnabled = options.interiorDiorama ?? true;
+  if (interiorEnabled) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH - 0.18,
+      depth: bD,
+      baseY: 0.18,
+      recessDepth: 1.85,
+      cavities: [{ centerX: -0.05, width: 3.9, bottomY: 0.18, topY: 2.15 }],
+      wallMat,
+    });
+    bGroup.add(carvedShell);
+  } else {
+    const bBodyGeo = new THREE.BoxGeometry(bW, bH - 0.18, bD);
+    const bBody = new THREE.Mesh(bBodyGeo, wallMat);
+    bBody.position.y = (bH + 0.18) / 2;
+    bBody.castShadow = true;
+    bBody.receiveShadow = true;
+    bGroup.add(bBody);
+  }
 
   // Sloped Copper-Green Mansard Roof + Cornice Trim + Rooftop Perimeter Railing
   const clearGlassMat = getClearShowcaseGlassMaterial();
@@ -543,16 +558,16 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   const winW = 2.2;
   const winH = 1.78;
   const winCenterY = 0.32 + winH / 2;
-  if (options.interiorDiorama ?? true) {
+  if (interiorEnabled) {
     const diorama = buildInteriorDioramaBox({
-      width: winW - 0.08,
-      height: winH - 0.06,
-      depth: 0.78,
+      width: 3.84,
+      height: 1.94,
+      depth: 1.80,
       theme: 'BOOKSTORE',
       accentColor: pal.awningHex,
       woodColor: pal.woodHex,
     });
-    diorama.position.set(-0.95, 0.35, bD / 2 + 0.04);
+    diorama.position.set(-0.05, 0.19, bD / 2 - 0.03);
     bGroup.add(diorama);
   } else {
     const shelfPlaneGeo = new THREE.PlaneGeometry(2.08, 1.66);
@@ -569,6 +584,8 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
     sillColor: 0xe2e8f0,
     accentColor: pal.awningHex,
     theme: 'BOOKS',
+    openBack: interiorEnabled,
+    includeProps: !interiorEnabled,
   });
   bookBay.position.set(-0.95, winCenterY, bD / 2 + 0.04);
   bGroup.add(bookBay);
@@ -581,6 +598,7 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
     doorColor: pal.woodHex,
     thresholdColor: 0xcbd5e1,
     glassMat: clearGlassMat,
+    openBack: interiorEnabled,
   });
   recessedDoor.position.set(1.25, 0, bD / 2);
   bGroup.add(recessedDoor);

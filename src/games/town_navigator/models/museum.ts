@@ -6,8 +6,10 @@ import {
   buildCornerPilastersAndWainscot,
 } from './heroFacadeKit';
 import {
+  buildCarvedBuildingShell,
   buildDentilCornice,
   buildFlutedColumn,
+  buildHollowWindowFrame,
   buildInteriorDioramaBox,
   buildMoldedWindowRow,
   buildWroughtIronWallLamp,
@@ -174,11 +176,27 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   const bD = 6.6;
   const bH = 6.8;
 
-  const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), stoneMat);
-  bodyMesh.position.y = bH / 2;
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  museumGroup.add(bodyMesh);
+  if (interiorDiorama) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bH,
+      depth: bD,
+      baseY: 0,
+      recessDepth: 2.20,
+      cavities: [
+        { centerX: -3.4, width: 2.0, bottomY: 0.55, topY: 4.15 },
+        { centerX: 3.4, width: 2.0, bottomY: 0.55, topY: 4.15 },
+      ],
+      wallMat: stoneMat,
+    });
+    museumGroup.add(carvedShell);
+  } else {
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), stoneMat);
+    bodyMesh.position.y = bH / 2;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    museumGroup.add(bodyMesh);
+  }
 
   // Classical Entablature Cornice Trim around Roofline + Stone Balustrade
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.3, 0.42, bD + 0.3), darkStoneMat);
@@ -186,14 +204,19 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   museumGroup.add(cornice);
   museumGroup.add(buildDentilCornice({ width: bW + 0.3, depth: bD + 0.3, y: bH, color: 0x475569 }));
   museumGroup.add(buildMoldedWindowRow({
-    xs: [-3.4, -2.0, 2.0, 3.4],
-    y: 5.0,
+    xs: [-3.4, 3.4],
+    y: 5.25,
     z: bD / 2,
     winW: 1.1,
-    winH: 1.5,
+    winH: 1.4,
     frameColor: 0x475569,
     sillColor: 0xcbd5e1,
   }));
+  [-3.4, 3.4].forEach((wx) => {
+    const winPane2F = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.34, 0.04), glassMat);
+    winPane2F.position.set(wx, 5.25, bD / 2 + 0.025);
+    museumGroup.add(winPane2F);
+  });
 
   const roofRail = buildPerimeterRailing(bW - 0.2, bD - 0.2, 0.55, darkStoneMat, 1.6);
   roofRail.position.set(0, bH + 0.42, 0);
@@ -203,6 +226,8 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   const skylightGeo = new THREE.ConeGeometry(2.6 * Math.SQRT1_2, 1.8, 4);
   skylightGeo.rotateY(Math.PI / 4);
   const skylight = new THREE.Mesh(skylightGeo, clearGlassMat);
+  skylight.userData.skipWindowEnhance = true;
+  skylight.userData.keepTransparentGlass = true;
   skylight.position.set(0, bH + 0.42 + 0.9, -0.4);
   museumGroup.add(skylight);
   [
@@ -218,15 +243,19 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
     museumGroup.add(rib);
   });
 
-  // Tall Clear Front Gallery Windows flanking the portico
-  [-3.8, -2.8, 2.8, 3.8].forEach((wx) => {
-    const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.78, 3.6, 0.08), darkStoneMat);
-    winFrame.position.set(wx, 3.2, bD / 2 + 0.02);
-    const winGlass = new THREE.Mesh(new THREE.BoxGeometry(0.68, 3.4, 0.05), clearGlassMat);
-    winGlass.position.set(wx, 3.2, bD / 2 + 0.04);
-    const transom = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.07), darkStoneMat);
-    transom.position.set(wx, 3.9, bD / 2 + 0.04);
-    museumGroup.add(winFrame, winGlass, transom);
+  // Tall Clear Front Gallery Windows flanking the portico (hollow architectural frames)
+  [-3.4, 3.4].forEach((wx) => {
+    const wingFrame = buildHollowWindowFrame({
+      width: 2.06,
+      height: 3.64,
+      frameColor: 0x475569,
+      sillColor: 0xcbd5e1,
+      mullionsX: 1,
+      transomY: 0.72,
+      includeGlass: true,
+    });
+    wingFrame.position.set(wx, 2.35, bD / 2);
+    museumGroup.add(wingFrame);
   });
 
   // Side & Rear Exhibition Hall Windows (for 360° street-corner detail)
@@ -277,7 +306,7 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
     width: bW,
     depth: bD,
     height: bH,
-    wainscotHeight: 0.95,
+    wainscotHeight: interiorDiorama ? 0.46 : 0.95,
     pilasterColor: 0x475569,
     wainscotColor: 0x64748b,
     capColor: 0xe2e8f0,
@@ -312,32 +341,25 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
     }
   });
 
-  // Interior Display Vitrines & Diorama Positioned Directly Behind Clear Gallery Windows (x = ±2.8)
-  const vitrineGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.25 });
-  [-2.8, 2.8].forEach((vx) => {
-    if (interiorDiorama) {
+  // Deep Interior Exhibition Halls Seated Directly Behind Clear Gallery Windows (x = ±3.4)
+  if (interiorDiorama) {
+    [
+      { vx: -3.4, theme: 'MUSEUM_FOSSIL' as const },
+      { vx: 3.4, theme: 'MUSEUM_ART' as const },
+    ].forEach(({ vx, theme }) => {
       const diorama = buildInteriorDioramaBox({
-        width: 1.85,
-        height: 1.9,
-        depth: 0.72,
-        theme: 'MUSEUM_GALLERY',
+        width: 1.94,
+        height: 3.54,
+        depth: 2.14,
+        theme,
         accentColor: 0xfacc15,
       });
-      diorama.position.set(vx, 1.35, bD / 2 - 0.36);
+      diorama.position.set(vx, 0.56, bD / 2 - 0.03);
       museumGroup.add(diorama);
+    });
+  }
 
-      const galleryGlass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.95, 0.04), clearGlassMat);
-      galleryGlass.position.set(vx, 1.35, bD / 2 + 0.02);
-      museumGroup.add(galleryGlass);
-    }
-    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.55, 0.42), darkStoneMat);
-    ped.position.set(vx, 0.775, bD / 2 - 0.28);
-    const artifact = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), vitrineGoldMat);
-    artifact.position.set(vx, 1.85, bD / 2 - 0.28);
-    museumGroup.add(ped, artifact);
-  });
-
-  // Vertical Exhibition Cloth Banners with Brass Hanging Rods
+  // Vertical Exhibition Cloth Banners with Brass Hanging Rods (flanking portico clear of 2.06m windows)
   const bannerTex = createMuseumBannerTexture();
   const leftBannerGeo = new THREE.PlaneGeometry(0.64, 2.2);
   const uvL = leftBannerGeo.attributes.uv;
@@ -351,10 +373,10 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
   }
   const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.55, side: THREE.DoubleSide });
   const bannerL = new THREE.Mesh(leftBannerGeo, bannerMat);
-  bannerL.position.set(-2.35, 3.1, bD / 2 + 0.12);
+  bannerL.position.set(-2.04, 3.1, bD / 2 + 0.12);
   const bannerR = new THREE.Mesh(rightBannerGeo, bannerMat);
-  bannerR.position.set(2.35, 3.1, bD / 2 + 0.12);
-  [-2.35, 2.35].forEach((bx) => {
+  bannerR.position.set(2.04, 3.1, bD / 2 + 0.12);
+  [-2.04, 2.04].forEach((bx) => {
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.78, 8), bronzeMat);
     rod.rotation.z = Math.PI / 2;
     rod.position.set(bx, 4.22, bD / 2 + 0.12);
@@ -388,11 +410,6 @@ export function buildMuseumMesh(options: MuseumOptions = {}): THREE.Group {
     lamp.position.set(lx, 2.45, bD / 2 + 0.02);
     museumGroup.add(lamp);
   });
-
-  // Bronze Museum Double Doors with Handles
-  const doors = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.08), bronzeMat);
-  doors.position.set(0, 1.76, bD / 2 + 0.05);
-  museumGroup.add(doors);
 
   // Broad Entrance Steps (Tightened strictly inside z <= 4.45m)
   for (let s = 0; s < 3; s++) {

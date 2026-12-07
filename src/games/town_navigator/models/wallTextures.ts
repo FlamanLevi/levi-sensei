@@ -1082,11 +1082,12 @@ export function getBoulevardPaverTexture(): THREE.CanvasTexture {
 export function getClearShowcaseGlassMaterial(): THREE.MeshStandardMaterial {
   if (cachedClearShowcaseGlassMat) return cachedClearShowcaseGlassMat;
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xdbeafe,
+    color: 0xe0f2fe,
     transparent: true,
-    opacity: 0.36,
-    roughness: 0.12,
-    metalness: 0.18,
+    opacity: 0.22,
+    roughness: 0.08,
+    metalness: 0.22,
+    depthWrite: false,
   });
   mat.userData.isSharedResource = true;
   mat.userData.batchGlobal = true;
@@ -1721,7 +1722,7 @@ export function enhanceBuildingGroup(
         c.r <= 0.96 &&
         !mat.transparent &&
         mat.metalness < 0.25;
-      if (!mat.map && isFlatGroundSlab && isNeutralLightGray && meshHeight >= 0.04) {
+      if (!mat.map && isFlatGroundSlab && isNeutralLightGray && meshHeight >= 0.04 && !mesh.userData?.noAutoPaver) {
         if (verticalMaterials.has(mat)) {
           let slabMat = clonedPaverMats.get(mat);
           if (!slabMat) {
@@ -1830,7 +1831,7 @@ export function enhanceBuildingGroup(
       }
 
       // 6. Remaining truly transparent shopfront glass merges town-wide where safe
-      if (mat.transparent && !mat.userData?.batchUnique && mat.opacity >= 0.25 && mat.opacity <= 0.88) {
+      if (mat.transparent && !mat.userData?.batchUnique && mat.opacity >= 0.18 && mat.opacity <= 0.88) {
         const hex = c.getHex();
         const isPoolWater = !mat.map && (hex === 0x06b6d4 || hex === 0x0284c7 || hex === 0x0ea5e9);
         if (!isPoolWater) {

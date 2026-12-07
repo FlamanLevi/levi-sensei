@@ -16,6 +16,7 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildMoldedWindowRow,
   buildInteriorDioramaBox,
   buildWroughtIronWallLamp,
@@ -453,16 +454,41 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
   bBase.receiveShadow = true;
   bGroup.add(bBase);
 
-  const bBody = new THREE.Mesh(new THREE.BoxGeometry(bW, bEavesH - 0.18, bD), wallMat);
-  bBody.position.y = (bEavesH + 0.18) / 2;
-  bBody.castShadow = true;
-  bBody.receiveShadow = true;
-  bGroup.add(bBody);
+  const interiorEnabled = options.interiorDiorama ?? true;
+  if (interiorEnabled) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: bW,
+      height: bEavesH - 0.18,
+      depth: bD,
+      baseY: 0.18,
+      recessDepth: 1.85,
+      cavities: [{ centerX: -0.05, width: 3.9, bottomY: 0.18, topY: 2.15 }],
+      wallMat,
+    });
+    bGroup.add(carvedShell);
 
-  // Brick Wainscoting Base Course along front & sides
-  const brickBase = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.04, 0.55, bD + 0.04), brickMat);
-  brickBase.position.y = 0.42;
-  bGroup.add(brickBase);
+    // Brick wainscoting along rear, side walls & under left display window (leaving interior & door unobstructed!)
+    const brickRear = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.04, 0.55, 0.08), brickMat);
+    brickRear.position.set(0, 0.42, -bD / 2);
+    const brickL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, bD + 0.04), brickMat);
+    brickL.position.set(-bW / 2, 0.42, 0);
+    const brickR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, bD + 0.04), brickMat);
+    brickR.position.set(bW / 2, 0.42, 0);
+    const brickFrontApron = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.22, 0.08), brickMat);
+    brickFrontApron.position.set(-1.0, 0.26, bD / 2);
+    bGroup.add(brickRear, brickL, brickR, brickFrontApron);
+  } else {
+    const bBody = new THREE.Mesh(new THREE.BoxGeometry(bW, bEavesH - 0.18, bD), wallMat);
+    bBody.position.y = (bEavesH + 0.18) / 2;
+    bBody.castShadow = true;
+    bBody.receiveShadow = true;
+    bGroup.add(bBody);
+
+    // Brick Wainscoting Base Course along front & sides
+    const brickBase = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.04, 0.55, bD + 0.04), brickMat);
+    brickBase.position.y = 0.42;
+    bGroup.add(brickBase);
+  }
 
   // 360° Side & Rear Framed Bistro Windows
   addWrapAroundWindows({
@@ -624,16 +650,16 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
 
   const winW = 2.0;
   const winH = 1.65;
-  if (options.interiorDiorama ?? true) {
+  if (interiorEnabled) {
     const diorama = buildInteriorDioramaBox({
-      width: winW - 0.08,
-      height: winH - 0.06,
-      depth: 0.80,
+      width: 3.84,
+      height: 1.94,
+      depth: 1.80,
       theme: 'CAFE_BISTRO',
       accentColor: pal.awningPrimaryHex,
       woodColor: pal.trimHex,
     });
-    diorama.position.set(-1.0, 0.38, bD / 2 + 0.04);
+    diorama.position.set(-0.05, 0.19, bD / 2 - 0.03);
     bGroup.add(diorama);
   } else {
     const interiorPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.55), interiorMat);
@@ -649,6 +675,8 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
     sillColor: 0xe2e8f0,
     accentColor: pal.awningPrimaryHex,
     theme: 'FOOD',
+    openBack: interiorEnabled,
+    includeProps: !interiorEnabled,
   });
   foodBay.position.set(-1.0, winH / 2 + 0.35, bD / 2 + 0.04);
   bGroup.add(foodBay);
@@ -661,6 +689,7 @@ export function buildRestaurantMesh(options: RestaurantOptions = {}): THREE.Grou
     doorColor: pal.trimHex,
     thresholdColor: 0xcbd5e1,
     glassMat: clearGlassMat,
+    openBack: interiorEnabled,
   });
   recessedDoor.position.set(1.25, 0, bD / 2);
   bGroup.add(recessedDoor);

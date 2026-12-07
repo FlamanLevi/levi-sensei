@@ -14,7 +14,7 @@ import {
 import {
   buildAshlarQuoinStack,
   buildDentilCornice,
-  buildInteriorDioramaBox,
+  buildHollowWindowFrame,
   buildMoldedWindowRow,
 } from './heroDetailKit';
 
@@ -177,47 +177,142 @@ export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
   const bD = 6.6;
   const bH = 7.6;
 
-  // Rear & Right Wing Solid Structure (Leaving the Left/Center 5.8m × 5.6m Reading Atrium recessed!)
-  const rearCore = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD - 1.4), stoneMat);
-  rearCore.position.set(0, bH / 2, -0.7);
-  rearCore.castShadow = true;
-  rearCore.receiveShadow = true;
+  if (interiorDiorama) {
+    // Rear & Right Wing Solid Structure (Leaving Left/Center 5.8m × 2.2m Reading Atrium deeply recessed!)
+    const rearCore = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD - 2.2), stoneMat);
+    rearCore.position.set(0, bH / 2, -1.1);
+    rearCore.castShadow = true;
+    rearCore.receiveShadow = true;
 
-  const rightFrontWing = new THREE.Mesh(new THREE.BoxGeometry(3.6, bH, 1.4), stoneMat);
-  rightFrontWing.position.set(bW / 2 - 1.8, bH / 2, bD / 2 - 0.7);
-  rightFrontWing.castShadow = true;
+    const rightFrontWing = new THREE.Mesh(new THREE.BoxGeometry(3.6, bH, 2.2), stoneMat);
+    rightFrontWing.position.set(bW / 2 - 1.8, bH / 2, bD / 2 - 1.1);
+    rightFrontWing.castShadow = true;
 
-  const leftFrontPier = new THREE.Mesh(new THREE.BoxGeometry(0.45, bH, 1.4), stoneMat);
-  leftFrontPier.position.set(-bW / 2 + 0.225, bH / 2, bD / 2 - 0.7);
+    const leftFrontPier = new THREE.Mesh(new THREE.BoxGeometry(0.45, bH, 2.2), stoneMat);
+    leftFrontPier.position.set(-bW / 2 + 0.225, bH / 2, bD / 2 - 1.1);
 
-  const upperHeaderWall = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.8, 1.4), stoneMat);
-  upperHeaderWall.position.set(-1.55, bH - 0.9, bD / 2 - 0.7);
-  libGroup.add(rearCore, rightFrontWing, leftFrontPier, upperHeaderWall);
+    const upperHeaderWall = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.8, 2.2), stoneMat);
+    upperHeaderWall.position.set(-1.55, bH - 0.9, bD / 2 - 1.1);
+    libGroup.add(rearCore, rightFrontWing, leftFrontPier, upperHeaderWall);
 
-  // Warm Illuminated Reading Room Backdrop inside the Recessed Atrium
-  const atriumBackWall = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), warmAtriumMat);
-  atriumBackWall.position.set(-1.55, 2.9, bD / 2 - 1.38);
-  const atriumFloor = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.12, 1.35), woodLouverMat);
-  atriumFloor.position.set(-1.55, 0.06, bD / 2 - 0.7);
-  libGroup.add(atriumBackWall, atriumFloor);
+    // Warm Illuminated Reading Room Lining & Hardwood Floor (protected from auto-paver!)
+    const atriumBackWall = new THREE.Mesh(new THREE.PlaneGeometry(5.65, 5.8), warmAtriumMat);
+    atriumBackWall.position.set(-1.55, 2.9, bD / 2 - 2.18);
+    const atriumSideL = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 5.8), warmAtriumMat);
+    atriumSideL.rotation.y = Math.PI / 2;
+    atriumSideL.position.set(-4.42, 2.9, bD / 2 - 1.10);
+    const atriumSideR = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 5.8), warmAtriumMat);
+    atriumSideR.rotation.y = -Math.PI / 2;
+    atriumSideR.position.set(1.28, 2.9, bD / 2 - 1.10);
+    const atriumFloor = new THREE.Mesh(new THREE.BoxGeometry(5.72, 0.12, 2.18), woodLouverMat);
+    atriumFloor.userData.noAutoPaver = true;
+    atriumFloor.position.set(-1.55, 0.06, bD / 2 - 1.10);
+    libGroup.add(atriumBackWall, atriumSideL, atriumSideR, atriumFloor);
 
-  // Interior 3-Tier Oak Bookshelves & Colorful Books + 2F Reading Mezzanine Table
-  const bookColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xec4899];
-  const bookMats = bookColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
-  for (let shelf = 0; shelf < 3; shelf++) {
-    const sy = 1.0 + shelf * 1.65;
-    const sMesh = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.08, 0.42), woodLouverMat);
-    sMesh.position.set(-1.55, sy, bD / 2 - 0.85);
-    libGroup.add(sMesh);
+    // Double-Height Oak Bookshelves & Colorful Books along Deep Rear Wall
+    const bookColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xec4899];
+    const bookMats = bookColors.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
+    const shelfUnitFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 5.2, 0.44), woodLouverMat);
+    shelfUnitFrameL.position.set(-4.12, 2.7, bD / 2 - 1.94);
+    const shelfUnitFrameM = new THREE.Mesh(new THREE.BoxGeometry(0.10, 5.2, 0.44), woodLouverMat);
+    shelfUnitFrameM.position.set(-1.55, 2.7, bD / 2 - 1.94);
+    const shelfUnitFrameR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 5.2, 0.44), woodLouverMat);
+    shelfUnitFrameR.position.set(1.02, 2.7, bD / 2 - 1.94);
+    libGroup.add(shelfUnitFrameL, shelfUnitFrameM, shelfUnitFrameR);
 
-    for (let b = 0; b < 13; b++) {
-      const book = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.42, 0.30),
-        bookMats[(shelf * 5 + b) % bookMats.length]
-      );
-      book.position.set(-3.8 + b * 0.37, sy + 0.25, bD / 2 - 0.85);
-      libGroup.add(book);
+    [0.85, 1.55, 2.25, 3.65, 4.35, 5.05].forEach((sy, shelfIdx) => {
+      const sMesh = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.07, 0.42), woodLouverMat);
+      sMesh.position.set(-1.55, sy, bD / 2 - 1.94);
+      libGroup.add(sMesh);
+
+      for (let b = 0; b < 13; b++) {
+        const book = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.40, 0.30),
+          bookMats[(shelfIdx * 5 + b) % bookMats.length]
+        );
+        book.position.set(-3.85 + b * 0.38, sy + 0.24, bD / 2 - 1.94);
+        libGroup.add(book);
+      }
+    });
+
+    // 2F Mezzanine Balcony Slab (y=2.95, depth=1.25) & Front Balustrade
+    const mezzDeck = new THREE.Mesh(new THREE.BoxGeometry(5.68, 0.14, 1.25), woodLouverMat);
+    mezzDeck.userData.noAutoPaver = true;
+    mezzDeck.position.set(-1.55, 2.95, bD / 2 - 1.55);
+    const mezzRail = new THREE.Mesh(new THREE.BoxGeometry(5.64, 0.06, 0.06), woodLouverMat);
+    mezzRail.position.set(-1.55, 3.66, bD / 2 - 0.94);
+    libGroup.add(mezzDeck, mezzRail);
+    for (let p = 0; p < 8; p++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.68, 0.04), darkMetalMat);
+      post.position.set(-4.15 + p * 0.74, 3.34, bD / 2 - 0.94);
+      libGroup.add(post);
     }
+
+    // Lighting Materials for Banker's Lamps & Warm Ring Chandeliers
+    const lampShadeMat = new THREE.MeshStandardMaterial({
+      color: 0x059669,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 });
+    const ringGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfef08a,
+      emissiveIntensity: 1.25,
+      roughness: 0.2,
+    });
+
+    // Two 1F Study Tables + Chairs + Green Banker's Lamps + Two 2F Study Tables + Warm Ring Chandeliers
+    [-2.85, -0.35].forEach((tx) => {
+      // 1F Table & Chairs
+      const table1F = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.07, 0.78), woodLouverMat);
+      table1F.position.set(tx, 0.74, bD / 2 - 0.92);
+      libGroup.add(table1F);
+      [[-0.62, -0.30], [0.62, -0.30], [-0.62, 0.30], [0.62, 0.30]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.06), darkMetalMat);
+        leg.position.set(tx + lx, 0.36, bD / 2 - 0.92 + lz);
+        libGroup.add(leg);
+      });
+      [-0.45, 0.45].forEach((cx) => {
+        const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.36), woodLouverMat);
+        chairSeat.position.set(tx + cx, 0.44, bD / 2 - 0.48);
+        const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.05), woodLouverMat);
+        chairBack.position.set(tx + cx, 0.65, bD / 2 - 0.32);
+        libGroup.add(chairSeat, chairBack);
+      });
+      const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.22, 8), brassMat);
+      lampStem.position.set(tx, 0.88, bD / 2 - 0.92);
+      const lampShade = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.14), lampShadeMat);
+      lampShade.position.set(tx, 1.00, bD / 2 - 0.92);
+      libGroup.add(lampStem, lampShade);
+
+      // 2F Mezzanine Study Table & Banker's Lamp
+      const table2F = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.06, 0.62), woodLouverMat);
+      table2F.position.set(tx, 3.68, bD / 2 - 1.44);
+      [[-0.54, -0.22], [0.54, -0.22], [-0.54, 0.22], [0.54, 0.22]].forEach(([lx, lz]) => {
+        const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.64, 0.05), darkMetalMat);
+        leg2.position.set(tx + lx, 3.34, bD / 2 - 1.44 + lz);
+        libGroup.add(leg2);
+      });
+      const lamp2F = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.09, 0.12), lampShadeMat);
+      lamp2F.position.set(tx, 3.82, bD / 2 - 1.44);
+      libGroup.add(table2F, lamp2F);
+
+      // Hanging Warm Ring Chandelier
+      const chanRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.56, 6), brassMat);
+      chanRod.position.set(tx, 5.52, bD / 2 - 0.68);
+      const chanRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 6, 16), ringGlowMat);
+      chanRing.rotation.x = Math.PI / 2;
+      chanRing.position.set(tx, 5.24, bD / 2 - 0.68);
+      libGroup.add(chanRod, chanRing);
+    });
+  } else {
+    const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), stoneMat);
+    bodyMesh.position.set(0, bH / 2, 0);
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    libGroup.add(bodyMesh);
   }
 
   // Open Rooftop Safety Railing (solar panels provided by buildPerimeterRailing)
@@ -259,18 +354,26 @@ export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
   // Soaring 2-Story Clear Glass Reading Atrium Curtain Wall + Mullions & Transoms
   const glassAtriumW = 5.6;
   const glassAtriumH = 5.6;
-  const atriumGlass = new THREE.Mesh(new THREE.BoxGeometry(glassAtriumW, glassAtriumH, 0.04), atriumGlassMat);
-  atriumGlass.position.set(-1.55, glassAtriumH / 2 + 0.1, bD / 2 - 0.02);
+  const curtainZ = interiorDiorama ? bD / 2 - 0.02 : bD / 2 + 0.02;
+  const atriumGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(glassAtriumW, glassAtriumH, 0.04),
+    interiorDiorama ? atriumGlassMat : exteriorGlassMat
+  );
+  if (interiorDiorama) {
+    atriumGlass.userData.skipWindowEnhance = true;
+    atriumGlass.userData.keepTransparentGlass = true;
+  }
+  atriumGlass.position.set(-1.55, glassAtriumH / 2 + 0.1, curtainZ);
   libGroup.add(atriumGlass);
 
   for (let m = 0; m <= 4; m++) {
     const mx = -1.55 - glassAtriumW / 2 + m * (glassAtriumW / 4);
     const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, glassAtriumH, 0.10), darkMetalMat);
-    mullion.position.set(mx, glassAtriumH / 2 + 0.1, bD / 2);
+    mullion.position.set(mx, glassAtriumH / 2 + 0.1, curtainZ + 0.02);
     libGroup.add(mullion);
   }
   const transom = new THREE.Mesh(new THREE.BoxGeometry(glassAtriumW, 0.07, 0.10), darkMetalMat);
-  transom.position.set(-1.55, 2.95, bD / 2);
+  transom.position.set(-1.55, 2.95, curtainZ + 0.02);
   libGroup.add(transom);
 
   // Entrance Lobby & Supported Cedar Canopy (Right Wing: X = +2.9m)
@@ -284,18 +387,6 @@ export function buildLibraryMesh(options: LibraryOptions = {}): THREE.Group {
     col.position.set(cx, 1.525, bD / 2 + 1.35);
     libGroup.add(col);
   });
-
-  if (interiorDiorama) {
-    const libDiorama = buildInteriorDioramaBox({
-      width: 5.1,
-      height: 2.75,
-      depth: 0.85,
-      theme: 'LIBRARY_STACKS',
-      accentColor: 0x059669,
-    });
-    libDiorama.position.set(-1.55, 1.45, bD / 2 - 0.48);
-    libGroup.add(libDiorama);
-  }
 
   const libPilasters = buildCornerPilastersAndWainscot({
     width: bW,

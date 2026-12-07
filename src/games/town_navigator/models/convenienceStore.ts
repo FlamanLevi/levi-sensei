@@ -13,6 +13,7 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildInteriorDioramaBox,
 } from './heroDetailKit';
 
@@ -620,12 +621,26 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   sBase.receiveShadow = true;
   storeGroup.add(sBase);
 
-  const sBodyGeo = new THREE.BoxGeometry(sW, sH - 0.18, sD);
-  const sBody = new THREE.Mesh(sBodyGeo, wallMat);
-  sBody.position.y = (sH + 0.18) / 2;
-  sBody.castShadow = true;
-  sBody.receiveShadow = true;
-  storeGroup.add(sBody);
+  const interiorEnabled = options.interiorDiorama ?? true;
+  if (interiorEnabled) {
+    const carvedShell = buildCarvedBuildingShell({
+      width: sW,
+      height: sH - 0.18,
+      depth: sD,
+      baseY: 0.18,
+      recessDepth: 2.10,
+      cavities: [{ centerX: 0, width: 4.60, bottomY: 0.18, topY: 2.52 }],
+      wallMat,
+    });
+    storeGroup.add(carvedShell);
+  } else {
+    const sBodyGeo = new THREE.BoxGeometry(sW, sH - 0.18, sD);
+    const sBody = new THREE.Mesh(sBodyGeo, wallMat);
+    sBody.position.y = (sH + 0.18) / 2;
+    sBody.castShadow = true;
+    sBody.receiveShadow = true;
+    storeGroup.add(sBody);
+  }
 
   const parapetGeo = new THREE.BoxGeometry(sW + 0.16, 0.22, sD + 0.16);
   const parapet = new THREE.Mesh(parapetGeo, darkMetalMat);
@@ -703,16 +718,16 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
     emissiveIntensity: 0.55,
     roughness: 0.5,
   });
-  if (options.interiorDiorama ?? true) {
+  if (interiorEnabled) {
     const diorama = buildInteriorDioramaBox({
-      width: sW - 0.36,
+      width: 4.54,
       height: 2.30,
-      depth: 0.85,
+      depth: 2.04,
       theme: 'KONBINI',
       accentColor: pal.posterA,
       woodColor: 0x334155,
     });
-    diorama.position.set(0, 0.14, sD / 2 + 0.01);
+    diorama.position.set(0, 0.19, sD / 2 - 0.03);
     storeGroup.add(diorama);
   } else {
     const interiorPlaneGeo = new THREE.PlaneGeometry(sW - 0.36, 2.28);
@@ -741,21 +756,23 @@ export function buildConvenienceStoreMesh(options: ConvenienceStoreOptions = {})
   const leftFixedW = paneWidth * 2;
   const leftFixedGlass = new THREE.Mesh(new THREE.BoxGeometry(leftFixedW, frontGlassH, 0.02), clearGlassMat);
   leftFixedGlass.userData.skipWindowEnhance = true;
+  leftFixedGlass.userData.keepTransparentGlass = true;
   leftFixedGlass.position.set(-frontGlassW / 2 + leftFixedW / 2, frontGlassH / 2 + 0.09, sD / 2 + 0.035);
   storeGroup.add(leftFixedGlass);
 
   const rightFixedGlass = new THREE.Mesh(new THREE.BoxGeometry(paneWidth, frontGlassH, 0.02), clearGlassMat);
   rightFixedGlass.userData.skipWindowEnhance = true;
+  rightFixedGlass.userData.keepTransparentGlass = true;
   rightFixedGlass.position.set(frontGlassW / 2 - paneWidth / 2, frontGlassH / 2 + 0.09, sD / 2 + 0.035);
   storeGroup.add(rightFixedGlass);
 
-  // Lower-glass promo posters on left display panes
+  // Low-profile promo decals along bottom sill of left display panes (leaving upper 80% view wide open)
   const posterMatA = new THREE.MeshStandardMaterial({ color: pal.posterA, roughness: 0.45 });
   const posterMatB = new THREE.MeshStandardMaterial({ color: pal.posterB, roughness: 0.45 });
-  const posterA = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.015), posterMatA);
-  posterA.position.set(-frontGlassW / 2 + paneWidth * 0.5, 0.62, sD / 2 + 0.052);
-  const posterB = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.015), posterMatB);
-  posterB.position.set(-frontGlassW / 2 + paneWidth * 1.5, 0.62, sD / 2 + 0.052);
+  const posterA = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.015), posterMatA);
+  posterA.position.set(-frontGlassW / 2 + paneWidth * 0.5, 0.43, sD / 2 + 0.052);
+  const posterB = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.015), posterMatB);
+  posterB.position.set(-frontGlassW / 2 + paneWidth * 1.5, 0.43, sD / 2 + 0.052);
   storeGroup.add(posterA, posterB);
 
   for (let i = 0; i <= numPanes; i++) {

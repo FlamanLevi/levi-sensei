@@ -7,8 +7,10 @@ import {
 } from './heroFacadeKit';
 import {
   buildAshlarQuoinStack,
+  buildCarvedBuildingShell,
   buildDentilCornice,
   buildFlutedColumn,
+  buildHollowWindowFrame,
   buildInteriorDioramaBox,
 } from './heroDetailKit';
 
@@ -393,11 +395,44 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
 
   const concourseGroup = new THREE.Group();
   concourseGroup.position.set(0, 0, concourseCenterZ);
-  const concourseBody = new THREE.Mesh(new THREE.BoxGeometry(bW, concourseH, bD), tileWallMat);
-  concourseBody.position.set(0, concourseH / 2, 0);
-  concourseBody.castShadow = true;
-  concourseBody.receiveShadow = true;
-  concourseGroup.add(concourseBody);
+  if (interiorDiorama) {
+    const concourseShell = buildCarvedBuildingShell({
+      width: bW,
+      height: concourseH,
+      depth: bD,
+      baseY: 0,
+      recessDepth: 1.85,
+      cavities: [{ centerX: 0, width: 6.2, bottomY: 0, topY: 2.65 }],
+      wallMat: tileWallMat,
+    });
+    concourseGroup.add(concourseShell);
+
+    const concourseDiorama = buildInteriorDioramaBox({
+      width: 6.12,
+      height: 2.60,
+      depth: 1.80,
+      theme: 'STATION_HALL',
+      accentColor: pal.lineColorHex,
+    });
+    concourseDiorama.position.set(0, 0.01, bD / 2 - 0.03);
+    concourseGroup.add(concourseDiorama);
+
+    const concourseWinFrame = buildHollowWindowFrame({
+      width: 6.22,
+      height: 2.66,
+      frameColor: 0x1e293b,
+      transomY: 0.92,
+      includeGlass: false,
+    });
+    concourseWinFrame.position.set(0, 1.33, bD / 2);
+    concourseGroup.add(concourseWinFrame);
+  } else {
+    const concourseBody = new THREE.Mesh(new THREE.BoxGeometry(bW, concourseH, bD), tileWallMat);
+    concourseBody.position.set(0, concourseH / 2, 0);
+    concourseBody.castShadow = true;
+    concourseBody.receiveShadow = true;
+    concourseGroup.add(concourseBody);
+  }
 
   addWrapAroundWindows({
     targetGroup: concourseGroup,
@@ -497,21 +532,7 @@ export function buildStationMesh(options: StationOptions = {}): THREE.Group {
   concourseTactile.position.set(0, 0.01, 2.35);
   stationGroup.add(concourseTactile);
 
-  if (interiorDiorama) {
-    const concourseDiorama = buildInteriorDioramaBox({
-      width: 5.2,
-      height: 2.3,
-      depth: 0.75,
-      theme: 'STATION_HALL',
-      accentColor: pal.lineColorHex,
-    });
-    concourseDiorama.position.set(0, 1.15, 1.55);
-    stationGroup.add(concourseDiorama);
-
-    const concourseGlass = new THREE.Mesh(new THREE.BoxGeometry(5.3, 2.35, 0.04), clearGlassMat);
-    concourseGlass.position.set(0, 1.18, 1.92);
-    stationGroup.add(concourseGlass);
-  }
+  // STATION_HALL diorama & hollow framing are seated cleanly inside the carved concourseGroup cavity above.
 
   // Illuminated Ticket Vending Machine Kiosk on Left (x = -4.2)
   const ticketMat = new THREE.MeshStandardMaterial({

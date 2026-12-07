@@ -58,6 +58,7 @@ import type {
   PizzaToppingId,
 } from '@/games/parfait_pizza/orderRules';
 import { createSingleSuzukaKart } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
+import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
 import {
   buildSuzukaLandmarkShowcase,
   SUZUKA_GRANDSTAND_PRESETS,
@@ -1006,61 +1007,7 @@ const CULINARY_ASSETS: CatalogAssetDef[] = [
 // 5. SUZUKA GP & SPORTS
 // =============================================================================
 
-const KART_LIVERIES: Record<
-  string,
-  { label: string; swatch: string; colorHex: number; rimHex: number; suitHex: number; helmetHex: number; visorHex: number; racerNumber: number }
-> = {
-  crimson_87: {
-    label: '#87 Crimson GP',
-    swatch: '#ff2b1e',
-    colorHex: 0xff2b1e,
-    rimHex: 0xffbb44,
-    suitHex: 0xf0f4fa,
-    helmetHex: 0xffffff,
-    visorHex: 0x1e6bff,
-    racerNumber: 87,
-  },
-  sapphire_07: {
-    label: '#07 Sapphire Aero',
-    swatch: '#2563eb',
-    colorHex: 0x2563eb,
-    rimHex: 0xe2e8f0,
-    suitHex: 0x1e293b,
-    helmetHex: 0x38bdf8,
-    visorHex: 0xfacc15,
-    racerNumber: 7,
-  },
-  emerald_12: {
-    label: '#12 British Racing',
-    swatch: '#059669',
-    colorHex: 0x059669,
-    rimHex: 0xfbbf24,
-    suitHex: 0xf8fafc,
-    helmetHex: 0x065f46,
-    visorHex: 0xf97316,
-    racerNumber: 12,
-  },
-  gold_01: {
-    label: '#01 Champion Gold',
-    swatch: '#eab308',
-    colorHex: 0xeab308,
-    rimHex: 0x18181b,
-    suitHex: 0x111827,
-    helmetHex: 0xfde047,
-    visorHex: 0x0f172a,
-    racerNumber: 1,
-  },
-  sakura_24: {
-    label: '#24 Sakura Turbo',
-    swatch: '#ec4899',
-    colorHex: 0xec4899,
-    rimHex: 0xffffff,
-    suitHex: 0xfdf2f8,
-    helmetHex: 0xf9a8d4,
-    visorHex: 0x4f46e5,
-    racerNumber: 24,
-  },
-};
+const KART_THEME_LIST = Object.values(KART_THEMES);
 
 const SUZUKA_LANDMARK_BIOME_VARIANTS: AssetVariantDef[] = [
   { id: 'TEMPERATE', label: 'Suzuka Daylight (Temperate)', swatch: '#10b981' },
@@ -1083,18 +1030,26 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
     nameJa: '鈴鹿GP レーシングカート',
     subtitle: 'Unified 40-grid instanced Formula kart with 3-spoke steering wheel, front wing flaps, wishbones & spinning slicks',
     sourceFile: 'src/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer.ts',
-    variants: Object.entries(KART_LIVERIES).map(([id, v]) => ({ id, label: v.label, swatch: v.swatch })),
+    variants: KART_THEME_LIST.map((theme, idx) => ({
+      id: theme.id,
+      label: `#${String(idx + 1).padStart(2, '0')} ${theme.nameEn} (${theme.nameJa})`,
+      swatch: `#${theme.colorHex.toString(16).padStart(6, '0')}`,
+    })),
     defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.25 },
     mount: (variantId) => {
-      const liv = KART_LIVERIES[variantId] ?? KART_LIVERIES.crimson_87;
+      const idx = Math.max(
+        0,
+        KART_THEME_LIST.findIndex((t) => t.id === (variantId as KartThemeId))
+      );
+      const liv = KART_THEME_LIST[idx] ?? KART_THEMES.RED_COMET;
       const kart = createSingleSuzukaKart({
         colorHex: liv.colorHex,
-        stripeHex: 0xffffff,
+        stripeHex: liv.stripeHex,
         rimHex: liv.rimHex,
         suitHex: liv.suitHex,
         helmetHex: liv.helmetHex,
         visorHex: liv.visorHex,
-        number: liv.racerNumber,
+        number: idx + 1,
         scale: 1.0,
       });
       return {

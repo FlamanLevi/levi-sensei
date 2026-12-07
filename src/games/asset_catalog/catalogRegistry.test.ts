@@ -66,6 +66,7 @@ test('Every category is populated and key flagship assets resolve via findCatalo
   ]) {
     assert.equal(findCatalogAsset(id).id, id, `Expected ${id} in ASSET_CATALOG`);
   }
+  assert.equal(findCatalogAsset('suzuka_kart').variants.length, 15);
   assert.equal(findCatalogAsset('suzuka_grandstand').variants.length, 5);
   assert.equal(findCatalogAsset('suzuka_esl_archway').variants.length, 6);
   assert.ok(

@@ -1035,6 +1035,20 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
       label: `#${String(idx + 1).padStart(2, '0')} ${theme.nameEn} (${theme.nameJa})`,
       swatch: `#${theme.colorHex.toString(16).padStart(6, '0')}`,
     })),
+    actions: [
+      {
+        id: 'plate',
+        labelEn: 'Number Plate',
+        labelJa: 'ゼッケン表示',
+        defaultValue: '6-2',
+        options: [
+          { value: '6-2', labelEn: '6-2 (Two-Tier)', labelJa: '6-2 (2段)' },
+          { value: '6-1', labelEn: '6-1 (Two-Tier)', labelJa: '6-1 (2段)' },
+          { value: '5-4', labelEn: '5-4 (Two-Tier)', labelJa: '5-4 (2段)' },
+          { value: 'NONE', labelEn: 'Seat # Only', labelJa: '番号のみ' },
+        ],
+      },
+    ],
     defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.25 },
     mount: (variantId) => {
       const idx = Math.max(
@@ -1050,12 +1064,18 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
         helmetHex: liv.helmetHex,
         visorHex: liv.visorHex,
         number: idx + 1,
+        classLabel: '6-2',
         scale: 1.0,
       });
       return {
         group: kart.kartRoot,
         update: (dt, elapsed) => {
           kart.updateKartVisuals(dt, { speed: 2.2, elapsedSec: elapsed });
+        },
+        onAction: (actionId, value) => {
+          if (actionId === 'plate') {
+            kart.setClassLabel(value === 'NONE' ? undefined : value);
+          }
         },
         dispose: () => kart.dispose(),
       };

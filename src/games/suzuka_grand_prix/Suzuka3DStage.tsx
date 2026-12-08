@@ -47,6 +47,7 @@ export interface RacerState {
   id: string;
   name: string;
   number: number;
+  classLabel?: string;
   teamId?: string;
   colorHex: number;
   stripeHex?: number;
@@ -853,6 +854,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       return {
         visible: true,
         number: racer.number,
+        classLabel: racer.classLabel,
         colorHex: racer.colorHex,
         stripeHex: racer.stripeHex ?? 0xffffff,
         rimHex: racer.rimHex ?? 0xffbb44,
@@ -898,6 +900,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           kartMap.set(racer.id, inst);
         } else {
           inst.number = racer.number;
+          inst.classLabel = racer.classLabel;
           inst.colorHex = racer.colorHex;
           inst.stripeHex = racer.stripeHex ?? 0xffffff;
           inst.rimHex = racer.rimHex ?? 0xffbb44;

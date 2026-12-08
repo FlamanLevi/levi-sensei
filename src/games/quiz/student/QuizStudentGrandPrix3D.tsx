@@ -437,6 +437,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         id: p.id,
         name: p.nickname,
         number: resolveRacerNumber(isMe ? player : p, idx),
+        classLabel: p.classLabel,
         teamId: p.teamId,
         colorHex,
         stripeHex: theme.stripeHex,

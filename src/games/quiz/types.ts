@@ -211,6 +211,7 @@ export interface QuizPlayer {
   avatar?: string;
   teamId?: TeamId;
   attendanceNumber?: number;
+  classLabel?: string;
   score: number;
   currentStreak: number;
   maxStreak: number;

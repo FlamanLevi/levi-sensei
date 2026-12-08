@@ -32,6 +32,7 @@ const NUMBER_ATLAS_CELL_H = 64;
 export interface InstancedKartFrameState {
   visible: boolean;
   number: number;
+  classLabel?: string;
   colorHex: number;
   stripeHex?: number;
   rimHex: number;
@@ -90,6 +91,103 @@ function safeRoundRect(
 // =========================================================================
 // SHARED MODULE-LEVEL CANVAS TEXTURES (tagged isSharedResource = true)
 // =========================================================================
+const CLASS_BANNER_COLORS = [
+  '#dc2626', // Crimson
+  '#2563eb', // Royal Blue
+  '#059669', // Emerald
+  '#d97706', // Amber
+  '#7c3aed', // Violet
+  '#0891b2', // Cyan
+  '#e11d48', // Rose
+  '#4f46e5', // Indigo
+];
+
+function getClassBannerColor(classLabel: string): string {
+  const m = classLabel.match(/(\d+)\s*[-–]\s*(\d+)/);
+  if (m) {
+    const grade = parseInt(m[1], 10);
+    const cls = parseInt(m[2], 10);
+    const idx = Math.abs((grade - 1) * 4 + (cls - 1)) % CLASS_BANNER_COLORS.length;
+    return CLASS_BANNER_COLORS[idx];
+  }
+  let hash = 0;
+  for (let i = 0; i < classLabel.length; i++) {
+    hash = (hash * 31 + classLabel.charCodeAt(i)) | 0;
+  }
+  return CLASS_BANNER_COLORS[Math.abs(hash) % CLASS_BANNER_COLORS.length];
+}
+
+function drawNumberPlateCell(
+  ctx: CanvasRenderingContext2D,
+  slotIdx: number,
+  racerNumber: number,
+  classLabel?: string
+): void {
+  const col = slotIdx % NUMBER_ATLAS_COLS;
+  const row = Math.floor(slotIdx / NUMBER_ATLAS_COLS);
+  const x0 = col * NUMBER_ATLAS_CELL_W;
+  const y0 = row * NUMBER_ATLAS_CELL_H;
+  const w = NUMBER_ATLAS_CELL_W;
+  const h = NUMBER_ATLAS_CELL_H;
+  const numStr = String(racerNumber);
+  const cleanClass = classLabel?.trim();
+
+  ctx.save();
+  ctx.translate(x0, y0);
+
+  // Clear cell background to border black
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(0, 0, w, h);
+
+  // Gloss white plate base
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  safeRoundRect(ctx, 2, 2, w - 4, h - 4, 7);
+  ctx.fill();
+
+  if (cleanClass) {
+    // Two-tier header banner with class/grade tag (e.g. "6-2")
+    ctx.fillStyle = getClassBannerColor(cleanClass);
+    ctx.fillRect(5, 4, w - 10, 19);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const classFontSize = cleanClass.length <= 4 ? 14 : 11;
+    ctx.font = `900 ${classFontSize}px "Arial Black", "Trebuchet MS", sans-serif`;
+    ctx.fillText(cleanClass, w * 0.5, 14);
+  } else {
+    // Classic F1 red racing header bar
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(6, 5, w - 12, 9);
+  }
+
+  // Crisp black racing border
+  ctx.strokeStyle = '#090d16';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  safeRoundRect(ctx, 3.5, 3.5, w - 7, h - 7, 5);
+  ctx.stroke();
+
+  // Bold racing numeral
+  ctx.fillStyle = '#090d16';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fontSize = cleanClass
+    ? numStr.length <= 1
+      ? 35
+      : numStr.length === 2
+      ? 30
+      : 24
+    : numStr.length === 1
+    ? 42
+    : 36;
+  ctx.font = `900 ${fontSize}px "Impact", "Arial Black", "Trebuchet MS", sans-serif`;
+  ctx.fillText(numStr, w * 0.5, cleanClass ? h * 0.67 : h * 0.59);
+
+  ctx.restore();
+}
+
 let _sharedNumberAtlasTex: THREE.CanvasTexture | null = null;
 function getSharedNumberPlateAtlasTexture(): THREE.CanvasTexture {
   if (_sharedNumberAtlasTex) return _sharedNumberAtlasTex;
@@ -109,43 +207,7 @@ function getSharedNumberPlateAtlasTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, NUMBER_ATLAS_SIZE, NUMBER_ATLAS_SIZE);
 
     for (let idx = 0; idx < NUMBER_ATLAS_COLS * NUMBER_ATLAS_ROWS; idx++) {
-      const col = idx % NUMBER_ATLAS_COLS;
-      const row = Math.floor(idx / NUMBER_ATLAS_COLS);
-      const x0 = col * NUMBER_ATLAS_CELL_W;
-      const y0 = row * NUMBER_ATLAS_CELL_H;
-      const w = NUMBER_ATLAS_CELL_W;
-      const h = NUMBER_ATLAS_CELL_H;
-      const numStr = String(idx + 1);
-
-      ctx.save();
-      ctx.translate(x0, y0);
-
-      // Gloss white plate base
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      safeRoundRect(ctx, 2, 2, w - 4, h - 4, 7);
-      ctx.fill();
-
-      // Top red racing header bar
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(6, 5, w - 12, 9);
-
-      // Crisp black racing border
-      ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      safeRoundRect(ctx, 3.5, 3.5, w - 7, h - 7, 5);
-      ctx.stroke();
-
-      // Bold racing numeral
-      ctx.fillStyle = '#090d16';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const fontSize = numStr.length === 1 ? 42 : 36;
-      ctx.font = `900 ${fontSize}px "Impact", "Arial Black", "Trebuchet MS", sans-serif`;
-      ctx.fillText(numStr, w * 0.5, h * 0.59);
-
-      ctx.restore();
+      drawNumberPlateCell(ctx, idx, idx + 1);
     }
   }
 
@@ -343,11 +405,10 @@ function mergeScaledParts(
   return merged;
 }
 
-function getAtlasRectForNumber(racerNumber: number, outRect: Float32Array, offset: number): void {
-  const safeNum = Number.isFinite(racerNumber) ? Math.round(racerNumber) : 1;
-  const slot = safeNum <= 0 ? 0 : (safeNum - 1) % (NUMBER_ATLAS_COLS * NUMBER_ATLAS_ROWS);
-  const col = slot % NUMBER_ATLAS_COLS;
-  const row = Math.floor(slot / NUMBER_ATLAS_COLS);
+function getAtlasRectForSlot(slot: number, outRect: Float32Array, offset: number): void {
+  const safeSlot = Math.max(0, slot) % (NUMBER_ATLAS_COLS * NUMBER_ATLAS_ROWS);
+  const col = safeSlot % NUMBER_ATLAS_COLS;
+  const row = Math.floor(safeSlot / NUMBER_ATLAS_COLS);
   const pad = 2;
 
   const uOff = (col * NUMBER_ATLAS_CELL_W + pad) / NUMBER_ATLAS_SIZE;
@@ -359,6 +420,12 @@ function getAtlasRectForNumber(racerNumber: number, outRect: Float32Array, offse
   outRect[offset + 1] = vOff;
   outRect[offset + 2] = uScale;
   outRect[offset + 3] = vScale;
+}
+
+function getAtlasRectForNumber(racerNumber: number, outRect: Float32Array, offset: number): void {
+  const safeNum = Number.isFinite(racerNumber) ? Math.round(racerNumber) : 1;
+  const slot = safeNum <= 0 ? 0 : (safeNum - 1) % (NUMBER_ATLAS_COLS * NUMBER_ATLAS_ROWS);
+  getAtlasRectForSlot(slot, outRect, offset);
 }
 
 // =========================================================================
@@ -400,6 +467,7 @@ export class SuzukaInstancedKartLayer {
   private readonly headlightBeamMat: THREE.MeshBasicMaterial;
   private readonly volumetricLightConeMat: THREE.MeshBasicMaterial;
   private readonly contactShadowMat: THREE.MeshBasicMaterial;
+  private readonly numberPlateMat: THREE.MeshStandardMaterial;
 
   // Dirty-tracking caches for static per-slot livery & plate atlas indices
   private readonly lastFairingHex: Int32Array;
@@ -410,6 +478,12 @@ export class SuzukaInstancedKartLayer {
   private readonly lastRimHex: Int32Array;
   private readonly lastLodRimHex: Int32Array;
   private readonly lastPlateNum: Int32Array;
+  private readonly lastPlateKey: string[];
+
+  // Lazy per-layer 5x8 atlas activated only when a kart supplies classLabel (two-tier plate)
+  private dynamicPlateCtx: CanvasRenderingContext2D | null = null;
+  private dynamicPlateTex: THREE.CanvasTexture | null = null;
+  private readonly dynamicPlateSlots = new Map<string, number>();
 
   // Hoisted zero-allocation scratch math objects
   private readonly _unitScale = new THREE.Vector3(1, 1, 1);
@@ -965,6 +1039,7 @@ export class SuzukaInstancedKartLayer {
           #endif`
         );
     };
+    this.numberPlateMat = numberPlateMat;
     this.numberPlateInst = this.makeInstanced(numberPlateGeo, numberPlateMat, capacity, false);
 
     // -----------------------------------------------------------------------
@@ -1292,6 +1367,48 @@ export class SuzukaInstancedKartLayer {
     this.lastRimHex = new Int32Array(capacity).fill(-1);
     this.lastLodRimHex = new Int32Array(capacity).fill(-1);
     this.lastPlateNum = new Int32Array(capacity).fill(-1);
+    this.lastPlateKey = new Array<string>(capacity).fill('');
+  }
+
+  private resolveDynamicPlateSlot(racerNumber: number, classLabel?: string): { slot: number; texUpdated: boolean } {
+    const cleanClass = classLabel?.trim() || '';
+    const key = cleanClass ? `${cleanClass}|${racerNumber}` : `${racerNumber}`;
+    const existing = this.dynamicPlateSlots.get(key);
+    if (existing !== undefined) {
+      return { slot: existing, texUpdated: false };
+    }
+
+    if (!this.dynamicPlateTex && typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = NUMBER_ATLAS_SIZE;
+      canvas.height = NUMBER_ATLAS_SIZE;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(0, 0, NUMBER_ATLAS_SIZE, NUMBER_ATLAS_SIZE);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      this.dynamicPlateCtx = ctx;
+      this.dynamicPlateTex = tex;
+      this.numberPlateMat.map = tex;
+      this.numberPlateMat.needsUpdate = true;
+    }
+
+    const maxSlots = NUMBER_ATLAS_COLS * NUMBER_ATLAS_ROWS;
+    const slot = this.dynamicPlateSlots.size < maxSlots
+      ? this.dynamicPlateSlots.size
+      : Math.abs(racerNumber - 1) % maxSlots;
+    this.dynamicPlateSlots.set(key, slot);
+
+    if (this.dynamicPlateCtx) {
+      drawNumberPlateCell(this.dynamicPlateCtx, slot, racerNumber, cleanClass || undefined);
+    }
+    return { slot, texUpdated: true };
   }
 
   private makeInstanced(
@@ -1377,6 +1494,7 @@ export class SuzukaInstancedKartLayer {
     let rimColorsDirty = false;
     let lodRimColorsDirty = false;
     let platesDirty = false;
+    let plateTexDirty = false;
 
     const stripeColorArr = this.stripeColorAttr.array as Float32Array;
     const visorColorArr = this.visorColorAttr.array as Float32Array;
@@ -1444,8 +1562,20 @@ export class SuzukaInstancedKartLayer {
         this.chromeTrimInst.setMatrixAt(chromeIdx++, this._chassisWorldMat4);
         const pSlot = plateIdx++;
         this.numberPlateInst.setMatrixAt(pSlot, this._chassisWorldMat4);
-        if (this.lastPlateNum[pSlot] !== k.number) {
+        const cleanClass = k.classLabel?.trim() || '';
+        const plateKey = cleanClass ? `${cleanClass}|${k.number}` : `${k.number}`;
+        if (cleanClass || this.dynamicPlateTex) {
+          if (this.lastPlateKey[pSlot] !== plateKey) {
+            this.lastPlateKey[pSlot] = plateKey;
+            this.lastPlateNum[pSlot] = k.number;
+            const res = this.resolveDynamicPlateSlot(k.number, cleanClass || undefined);
+            getAtlasRectForSlot(res.slot, plateRectArr, pSlot * 4);
+            platesDirty = true;
+            if (res.texUpdated) plateTexDirty = true;
+          }
+        } else if (this.lastPlateNum[pSlot] !== k.number) {
           this.lastPlateNum[pSlot] = k.number;
+          this.lastPlateKey[pSlot] = plateKey;
           getAtlasRectForNumber(k.number, plateRectArr, pSlot * 4);
           platesDirty = true;
         }
@@ -1676,6 +1806,9 @@ export class SuzukaInstancedKartLayer {
       if (platesDirty) {
         this.plateRectAttr.needsUpdate = true;
       }
+      if (plateTexDirty && this.dynamicPlateTex) {
+        this.dynamicPlateTex.needsUpdate = true;
+      }
     }
 
     // Soften contact shadow slightly at night so tarmac stays natural under floodlights
@@ -1743,6 +1876,12 @@ export class SuzukaInstancedKartLayer {
     for (let i = 0; i < this._disposables.materials.length; i++) {
       this._disposables.materials[i].dispose();
     }
+    if (this.dynamicPlateTex) {
+      this.dynamicPlateTex.dispose();
+      this.dynamicPlateTex = null;
+      this.dynamicPlateCtx = null;
+    }
+    this.dynamicPlateSlots.clear();
     this.root.clear();
   }
 }
@@ -1755,6 +1894,7 @@ export interface SingleSuzukaKartOptions {
   helmetHex?: number;
   visorHex?: number;
   number?: number;
+  classLabel?: string;
   /** World scale multiplier applied on top of KART_WORLD_SCALE (130). Default 1.0. */
   scale?: number;
 }
@@ -1774,6 +1914,7 @@ export interface SingleSuzukaKartHandle {
       elapsedSec?: number;
     }
   ) => void;
+  setClassLabel: (classLabel?: string) => void;
   dispose: () => void;
 }
 
@@ -1790,6 +1931,7 @@ export function createSingleSuzukaKart(options: SingleSuzukaKartOptions = {}): S
   const state: InstancedKartFrameState = {
     visible: true,
     number: options.number ?? 1,
+    classLabel: options.classLabel,
     colorHex: options.colorHex ?? 0xef4444,
     stripeHex: options.stripeHex ?? 0xffffff,
     rimHex: options.rimHex ?? 0xfbbf24,
@@ -1828,6 +1970,10 @@ export function createSingleSuzukaKart(options: SingleSuzukaKartOptions = {}): S
         params.weatherSprayMode ?? 'NONE',
         1
       );
+    },
+    setClassLabel(classLabel?: string) {
+      state.classLabel = classLabel;
+      layer.syncFrame([state], 0.016, localElapsed, 0, 'NONE', 1);
     },
     dispose() {
       layer.dispose();

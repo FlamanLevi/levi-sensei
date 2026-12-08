@@ -1895,6 +1895,10 @@ export function useQuizRoom(
       if (existingPlayer) {
         const liveExisting = await safeGet<Partial<QuizPlayer>>(`roomPlayers/${code}/${playerId}`).catch(() => null);
         const studentProfile = getSavedStudentProfile();
+        const resolvedClassLabel =
+          studentProfile?.classId && studentProfile.classId !== 'TEST' && studentProfile.classId !== 'GUEST'
+            ? studentProfile.classId
+            : existingPlayer.classLabel;
         const reconnectedPlayer: QuizPlayer = {
           ...existingPlayer,
           ...(liveExisting || {}),
@@ -1903,6 +1907,7 @@ export function useQuizRoom(
           frame: studentProfile?.equipped?.frame || existingPlayer.frame,
           title: studentProfile?.equipped?.title || existingPlayer.title,
           attendanceNumber: attendanceNumber ?? existingPlayer.attendanceNumber,
+          ...(resolvedClassLabel ? { classLabel: resolvedClassLabel } : {}),
           joinedAt: existingPlayer.joinedAt || serverNow,
           kartTheme: studentProfile?.equipped?.kartTheme || existingPlayer.kartTheme || getSavedKartTheme(),
         };
@@ -1961,6 +1966,10 @@ export function useQuizRoom(
 
       const safeNick = Array.from((nickname || '').trim()).slice(0, 10).join('').trim() || (attendanceNumber ? `#${attendanceNumber}` : 'Student');
       const studentProfile = getSavedStudentProfile();
+      const resolvedClassLabel =
+        studentProfile?.classId && studentProfile.classId !== 'TEST' && studentProfile.classId !== 'GUEST'
+          ? studentProfile.classId
+          : undefined;
       const newPlayer: QuizPlayer = {
         id: playerId,
         nickname: safeNick,
@@ -1969,6 +1978,7 @@ export function useQuizRoom(
         title: studentProfile?.equipped?.title,
         teamId: assignedTeam,
         attendanceNumber,
+        ...(resolvedClassLabel ? { classLabel: resolvedClassLabel } : {}),
         score: 0,
         currentStreak: 0,
         maxStreak: 0,

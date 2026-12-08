@@ -1,7 +1,7 @@
 {
-  "version": "64380c0840d3",
-  "coreHash": "fafcd54a46aa",
-  "cluesHash": "96013d530651",
+  "version": "e6384bb7c7ac",
+  "coreHash": "74256eebb31c",
+  "cluesHash": "cef4d38102df",
   "hintsBankHash": "1ad8d7efbbae",
   "packs": {
     "jhs_g1": {
@@ -41,19 +41,19 @@
       ]
     }
   },
-  "wordCount": 1108,
+  "wordCount": 1111,
   "packWordCount": 152,
-  "multiGradeWordCount": 353,
+  "multiGradeWordCount": 356,
   "gradeCounts": {
     "ES_G3": 255,
     "ES_G4": 222,
-    "ES_G5": 413,
-    "ES_G6": 646,
+    "ES_G5": 416,
+    "ES_G6": 649,
     "ES_G1": 63,
     "ES_G2": 68,
     "JHS_G2": 70,
     "JHS_G1": 65,
     "JHS_G3": 70
   },
-  "generatedAt": "2026-11-30T04:02:00.417Z"
+  "generatedAt": "2026-12-08T04:04:31.370Z"
 }

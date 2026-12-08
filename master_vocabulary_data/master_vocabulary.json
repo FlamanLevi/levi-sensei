@@ -2729,7 +2729,7 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_13_bus_stop_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_13_bus_stop_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_bus_stop.webp",
     "hwg_card_text": "cards/text/hwg5_u19_13_bus_stop_text.png",
     "lemma": "bus stop",
     "is_plural": false,
@@ -2760,7 +2760,7 @@
         "unit": "Unit 6 Bonus: Signs Around Town"
       },
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_13_bus_stop_illust.webp",
+        "card_image": "cards/illustration/town_photo_bus_stop.webp",
         "card_full": "cards/full/hwg5_u19_13_bus_stop_full.png",
         "card_text": "cards/text/hwg5_u19_13_bus_stop_text.png",
         "unit": "Unit 19: Town",
@@ -4245,7 +4245,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0056/hwg_word_0056_city_hall_jenny.mp3",
-    "card_image": "cards/full/hwg5_u19_09_city_hall_full.png",
+    "card_image": "cards/illustration/town_photo_city_hall.webp",
     "grades": [
       "ES_G5"
     ],
@@ -4258,14 +4258,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_09_city_hall_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_09_city_hall_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_city_hall.webp",
     "hwg_card_text": "cards/text/hwg5_u19_09_city_hall_text.png",
     "lemma": "city hall",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "cards/full/hwg5_u19_09_city_hall_full.png",
+    "primary_image": "cards/illustration/town_photo_city_hall.webp",
     "primary_audio": "sound_suite/hwg/word_0056/hwg_word_0056_city_hall_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -4281,7 +4281,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_09_city_hall_illust.webp",
+        "card_image": "cards/illustration/town_photo_city_hall.webp",
         "card_full": "cards/full/hwg5_u19_09_city_hall_full.png",
         "card_text": "cards/text/hwg5_u19_09_city_hall_text.png",
         "unit": "Unit 19: Town",
@@ -9466,7 +9466,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0123/hwg_word_0123_garden_jenny.mp3",
-    "card_image": "cards/full/hwg5_u19_23_garden_full.png",
+    "card_image": "cards/illustration/town_photo_garden.webp",
     "grades": [
       "ES_G5"
     ],
@@ -9479,14 +9479,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_23_garden_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_23_garden_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_garden.webp",
     "hwg_card_text": "cards/text/hwg5_u19_23_garden_text.png",
     "lemma": "garden",
     "is_plural": false,
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 2,
-    "primary_image": "cards/full/hwg5_u19_23_garden_full.png",
+    "primary_image": "cards/illustration/town_photo_garden.webp",
     "primary_audio": "sound_suite/hwg/word_0123/hwg_word_0123_garden_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -9502,7 +9502,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_23_garden_illust.webp",
+        "card_image": "cards/illustration/town_photo_garden.webp",
         "card_full": "cards/full/hwg5_u19_23_garden_full.png",
         "card_text": "cards/text/hwg5_u19_23_garden_text.png",
         "unit": "Unit 19: Town",
@@ -13244,7 +13244,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0172/hwg_word_0172_junior_high_school_jenny.mp3",
-    "card_image": "cards/full/hwg6_u09_20_junior_high_school_full.png",
+    "card_image": "cards/illustration/town_photo_junior_high_school.webp",
     "grades": [
       "ES_G6"
     ],
@@ -13257,14 +13257,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg6_u09_20_junior_high_school_full.png",
-    "hwg_card_illust": "cards/illustration/hwg6_u09_20_junior_high_school_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_junior_high_school.webp",
     "hwg_card_text": "cards/text/hwg6_u09_20_junior_high_school_text.png",
     "lemma": "junior high school",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "cards/full/hwg6_u09_20_junior_high_school_full.png",
+    "primary_image": "cards/illustration/town_photo_junior_high_school.webp",
     "primary_audio": "sound_suite/hwg/word_0172/hwg_word_0172_junior_high_school_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -13280,7 +13280,7 @@
     ],
     "media_by_grade": {
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_20_junior_high_school_illust.webp",
+        "card_image": "cards/illustration/town_photo_junior_high_school.webp",
         "card_full": "cards/full/hwg6_u09_20_junior_high_school_full.png",
         "card_text": "cards/text/hwg6_u09_20_junior_high_school_text.png",
         "unit": "Unit 9: Town",
@@ -21753,7 +21753,7 @@
       "school"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_01_school_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_01_school_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_school.webp",
     "hwg_card_text": "cards/text/hwg5_u19_01_school_text.png",
     "lemma": "school",
     "is_plural": false,
@@ -21784,7 +21784,7 @@
         "unit": "Unit 6 Bonus: Signs Around Town"
       },
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_01_school_illust.webp",
+        "card_image": "cards/illustration/town_photo_school.webp",
         "card_full": "cards/full/hwg5_u19_01_school_full.png",
         "card_text": "cards/text/hwg5_u19_01_school_text.png",
         "unit": "Unit 19: Town",
@@ -21792,7 +21792,7 @@
         "sound_file": "dic_4_card_school_2611.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_01_school_illust.webp",
+        "card_image": "cards/illustration/town_photo_school.webp",
         "card_full": "cards/full/hwg6_u09_01_school_full.png",
         "card_text": "cards/text/hwg6_u09_01_school_text.png",
         "unit": "Unit 9: Town",
@@ -24897,7 +24897,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0322/hwg_word_0322_stadium_jenny.mp3",
-    "card_image": "cards/full/hwg5_u19_15_stadium_full.png",
+    "card_image": "cards/illustration/town_photo_stadium.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -24911,14 +24911,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_15_stadium_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_15_stadium_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_stadium.webp",
     "hwg_card_text": "cards/text/hwg5_u19_15_stadium_text.png",
     "lemma": "stadium",
     "is_plural": false,
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "cards/full/hwg5_u19_15_stadium_full.png",
+    "primary_image": "cards/illustration/town_photo_stadium.webp",
     "primary_audio": "sound_suite/hwg/word_0322/hwg_word_0322_stadium_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -24934,7 +24934,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_15_stadium_illust.webp",
+        "card_image": "cards/illustration/town_photo_stadium.webp",
         "card_full": "cards/full/hwg5_u19_15_stadium_full.png",
         "card_text": "cards/text/hwg5_u19_15_stadium_text.png",
         "unit": "Unit 19: Town",
@@ -24942,7 +24942,7 @@
         "sound_file": ""
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_14_stadium_illust.webp",
+        "card_image": "cards/illustration/town_photo_stadium.webp",
         "card_full": "cards/full/hwg6_u09_14_stadium_full.png",
         "card_text": "cards/text/hwg6_u09_14_stadium_text.png",
         "unit": "Unit 9: Town",
@@ -26033,7 +26033,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0336/hwg_word_0336_swimming_pool_jenny.mp3",
-    "card_image": "cards/full/hwg6_u09_22_swimming_pool_full.png",
+    "card_image": "cards/illustration/town_photo_swimming_pool.webp",
     "grades": [
       "ES_G6"
     ],
@@ -26046,14 +26046,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg6_u09_22_swimming_pool_full.png",
-    "hwg_card_illust": "cards/illustration/hwg6_u09_22_swimming_pool_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_swimming_pool.webp",
     "hwg_card_text": "cards/text/hwg6_u09_22_swimming_pool_text.png",
     "lemma": "swimming pool",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "cards/full/hwg6_u09_22_swimming_pool_full.png",
+    "primary_image": "cards/illustration/town_photo_swimming_pool.webp",
     "primary_audio": "sound_suite/hwg/word_0336/hwg_word_0336_swimming_pool_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -26069,7 +26069,7 @@
     ],
     "media_by_grade": {
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_22_swimming_pool_illust.webp",
+        "card_image": "cards/illustration/town_photo_swimming_pool.webp",
         "card_full": "cards/full/hwg6_u09_22_swimming_pool_full.png",
         "card_text": "cards/text/hwg6_u09_22_swimming_pool_text.png",
         "unit": "Unit 9: Town",
@@ -46907,7 +46907,7 @@
       "school"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_16_gym_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_16_gym_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_gym.webp",
     "hwg_card_text": "cards/text/hwg5_u19_16_gym_text.png",
     "lemma": "gym",
     "is_plural": false,
@@ -46938,7 +46938,7 @@
         "unit": "Unit 8: This is my favorite place. (お気に入りの場所をしょうかいしよう)"
       },
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_16_gym_illust.webp",
+        "card_image": "cards/illustration/town_photo_gym.webp",
         "card_full": "cards/full/hwg5_u19_16_gym_full.png",
         "card_text": "cards/text/hwg5_u19_16_gym_text.png",
         "unit": "Unit 19: Town",
@@ -46946,7 +46946,7 @@
         "sound_file": "dic_wb_05schoollife_gym_1252.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_15_gym_illust.webp",
+        "card_image": "cards/illustration/town_photo_gym.webp",
         "card_full": "cards/full/hwg6_u09_15_gym_full.png",
         "card_text": "cards/text/hwg6_u09_15_gym_text.png",
         "unit": "Unit 9: Town",
@@ -47237,7 +47237,7 @@
       "school"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_04_library_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_04_library_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_library.webp",
     "hwg_card_text": "cards/text/hwg5_u19_04_library_text.png",
     "lemma": "library",
     "is_plural": false,
@@ -47268,7 +47268,7 @@
         "unit": "Unit 8: This is my favorite place. (お気に入りの場所をしょうかいしよう)"
       },
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_04_library_illust.webp",
+        "card_image": "cards/illustration/town_photo_library.webp",
         "card_full": "cards/full/hwg5_u19_04_library_full.png",
         "card_text": "cards/text/hwg5_u19_04_library_text.png",
         "unit": "Unit 19: Town",
@@ -47276,7 +47276,7 @@
         "sound_file": "dic_wb_05schoollife_library_1253.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_04_library_illust.webp",
+        "card_image": "cards/illustration/town_photo_library.webp",
         "card_full": "cards/full/hwg6_u09_04_library_full.png",
         "card_text": "cards/text/hwg6_u09_04_library_text.png",
         "unit": "Unit 9: Town",
@@ -49213,7 +49213,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0615/hwg_word_0615_amusement_park_jenny.mp3",
-    "card_image": "dic_6_card_amusementpark_0741_1_c.png",
+    "card_image": "cards/illustration/town_photo_amusement_park.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -49227,14 +49227,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_25_amusement_park_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_25_amusement_park_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_amusement_park.webp",
     "hwg_card_text": "cards/text/hwg5_u19_25_amusement_park_text.png",
     "lemma": "amusement park",
     "is_plural": false,
     "syllable_count": 5,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_6_card_amusementpark_0741_1_c.png",
+    "primary_image": "cards/illustration/town_photo_amusement_park.webp",
     "primary_audio": "sound_suite/hwg/word_0615/hwg_word_0615_amusement_park_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -49250,7 +49250,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_25_amusement_park_illust.webp",
+        "card_image": "cards/illustration/town_photo_amusement_park.webp",
         "card_full": "cards/full/hwg5_u19_25_amusement_park_full.png",
         "card_text": "cards/text/hwg5_u19_25_amusement_park_text.png",
         "unit": "Unit 19: Town",
@@ -49258,7 +49258,7 @@
         "sound_file": "dic_wb_06facility_amusementpark_1288.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_23_amusement_park_illust.webp",
+        "card_image": "cards/illustration/town_photo_amusement_park.webp",
         "card_full": "cards/full/hwg6_u09_23_amusement_park_full.png",
         "card_text": "cards/text/hwg6_u09_23_amusement_park_text.png",
         "unit": "Unit 9: Town",
@@ -49296,7 +49296,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0616/hwg_word_0616_aquarium_jenny.mp3",
-    "card_image": "dic_6_card_aquarium_0742_1_c.png",
+    "card_image": "cards/illustration/town_photo_aquarium.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -49310,14 +49310,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_18_aquarium_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_18_aquarium_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_aquarium.webp",
     "hwg_card_text": "cards/text/hwg5_u19_18_aquarium_text.png",
     "lemma": "aquarium",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_6_card_aquarium_0742_1_c.png",
+    "primary_image": "cards/illustration/town_photo_aquarium.webp",
     "primary_audio": "sound_suite/hwg/word_0616/hwg_word_0616_aquarium_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -49333,7 +49333,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_18_aquarium_illust.webp",
+        "card_image": "cards/illustration/town_photo_aquarium.webp",
         "card_full": "cards/full/hwg5_u19_18_aquarium_full.png",
         "card_text": "cards/text/hwg5_u19_18_aquarium_text.png",
         "unit": "Unit 19: Town",
@@ -49341,7 +49341,7 @@
         "sound_file": "dic_wb_06facility_aquarium_1289.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_17_aquarium_illust.webp",
+        "card_image": "cards/illustration/town_photo_aquarium.webp",
         "card_full": "cards/full/hwg6_u09_17_aquarium_full.png",
         "card_text": "cards/text/hwg6_u09_17_aquarium_text.png",
         "unit": "Unit 9: Town",
@@ -49732,7 +49732,7 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_02_bookstore_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_02_bookstore_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_bookstore.webp",
     "hwg_card_text": "cards/text/hwg5_u19_02_bookstore_text.png",
     "lemma": "bookstore",
     "is_plural": false,
@@ -49755,7 +49755,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_02_bookstore_illust.webp",
+        "card_image": "cards/illustration/town_photo_bookstore.webp",
         "card_full": "cards/full/hwg5_u19_02_bookstore_full.png",
         "card_text": "cards/text/hwg5_u19_02_bookstore_text.png",
         "unit": "Unit 19: Town",
@@ -49763,7 +49763,7 @@
         "sound_file": "dic_wb_06facility_bookstore_1291.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_02_bookstore_illust.webp",
+        "card_image": "cards/illustration/town_photo_bookstore.webp",
         "card_full": "cards/full/hwg6_u09_02_bookstore_full.png",
         "card_text": "cards/text/hwg6_u09_02_bookstore_text.png",
         "unit": "Unit 9: Town",
@@ -49954,7 +49954,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0624/hwg_word_0624_castle_jenny.mp3",
-    "card_image": "dic_wb_06facility_castle_1665_1_c.webp",
+    "card_image": "cards/illustration/town_photo_castle.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -49968,14 +49968,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_22_castle_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_22_castle_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_castle.webp",
     "hwg_card_text": "cards/text/hwg5_u19_22_castle_text.png",
     "lemma": "castle",
     "is_plural": false,
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_06facility_castle_1665_1_c.webp",
+    "primary_image": "cards/illustration/town_photo_castle.webp",
     "primary_audio": "sound_suite/hwg/word_0624/hwg_word_0624_castle_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -49991,7 +49991,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_22_castle_illust.webp",
+        "card_image": "cards/illustration/town_photo_castle.webp",
         "card_full": "cards/full/hwg5_u19_22_castle_full.png",
         "card_text": "cards/text/hwg5_u19_22_castle_text.png",
         "unit": "Unit 19: Town",
@@ -49999,7 +49999,7 @@
         "sound_file": "dic_wb_06facility_castle_1665.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_19_castle_illust.webp",
+        "card_image": "cards/illustration/town_photo_castle.webp",
         "card_full": "cards/full/hwg6_u09_19_castle_full.png",
         "card_text": "cards/text/hwg6_u09_19_castle_text.png",
         "unit": "Unit 9: Town",
@@ -50120,7 +50120,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0626/hwg_word_0626_convenience_store_jenny.mp3",
-    "card_image": "dic_5_card_conveniencestore_0275_1_c.png",
+    "card_image": "cards/illustration/town_photo_convenience_store.webp",
     "grades": [
       "ES_G5"
     ],
@@ -50133,14 +50133,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_24_convenience_store_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_24_convenience_store_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_convenience_store.webp",
     "hwg_card_text": "cards/text/hwg5_u19_24_convenience_store_text.png",
     "lemma": "convenience store",
     "is_plural": false,
     "syllable_count": 5,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_conveniencestore_0275_1_c.png",
+    "primary_image": "cards/illustration/town_photo_convenience_store.webp",
     "primary_audio": "sound_suite/hwg/word_0626/hwg_word_0626_convenience_store_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -50156,7 +50156,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_24_convenience_store_illust.webp",
+        "card_image": "cards/illustration/town_photo_convenience_store.webp",
         "card_full": "cards/full/hwg5_u19_24_convenience_store_full.png",
         "card_text": "cards/text/hwg5_u19_24_convenience_store_text.png",
         "unit": "Unit 19: Town",
@@ -50366,7 +50366,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0629/hwg_word_0629_department_store_jenny.mp3",
-    "card_image": "dic_5_card_departmentstore_0276_1_c.png",
+    "card_image": "cards/illustration/town_photo_department_store.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -50380,14 +50380,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg6_u09_21_department_store_full.png",
-    "hwg_card_illust": "cards/illustration/hwg6_u09_21_department_store_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_department_store.webp",
     "hwg_card_text": "cards/text/hwg6_u09_21_department_store_text.png",
     "lemma": "department store",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_departmentstore_0276_1_c.png",
+    "primary_image": "cards/illustration/town_photo_department_store.webp",
     "primary_audio": "sound_suite/hwg/word_0629/hwg_word_0629_department_store_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -50403,7 +50403,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg6_u09_21_department_store_illust.webp",
+        "card_image": "cards/illustration/town_photo_department_store.webp",
         "card_full": "cards/full/hwg6_u09_21_department_store_full.png",
         "card_text": "cards/text/hwg6_u09_21_department_store_text.png",
         "sound_file": "dic_wb_06facility_departmentstore_1295.mp3",
@@ -50411,7 +50411,7 @@
         "unit": "Unit 19: Town"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_21_department_store_illust.webp",
+        "card_image": "cards/illustration/town_photo_department_store.webp",
         "card_full": "cards/full/hwg6_u09_21_department_store_full.png",
         "card_text": "cards/text/hwg6_u09_21_department_store_text.png",
         "unit": "Unit 9: Town",
@@ -50776,7 +50776,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0634/hwg_word_0634_fire_station_jenny.mp3",
-    "card_image": "dic_5_card_firestation_0277_1_c.png",
+    "card_image": "cards/illustration/town_photo_fire_station.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -50790,14 +50790,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_06_fire_station_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_06_fire_station_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_fire_station.webp",
     "hwg_card_text": "cards/text/hwg5_u19_06_fire_station_text.png",
     "lemma": "fire station",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_firestation_0277_1_c.png",
+    "primary_image": "cards/illustration/town_photo_fire_station.webp",
     "primary_audio": "sound_suite/hwg/word_0634/hwg_word_0634_fire_station_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -50813,7 +50813,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_06_fire_station_illust.webp",
+        "card_image": "cards/illustration/town_photo_fire_station.webp",
         "card_full": "cards/full/hwg5_u19_06_fire_station_full.png",
         "card_text": "cards/text/hwg5_u19_06_fire_station_text.png",
         "unit": "Unit 19: Town",
@@ -50821,7 +50821,7 @@
         "sound_file": "dic_wb_06facility_firestation_1297.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_06_fire_station_illust.webp",
+        "card_image": "cards/illustration/town_photo_fire_station.webp",
         "card_full": "cards/full/hwg6_u09_06_fire_station_full.png",
         "card_text": "cards/text/hwg6_u09_06_fire_station_text.png",
         "unit": "Unit 9: Town",
@@ -51019,7 +51019,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0637/hwg_word_0637_flower_shop_jenny.mp3",
-    "card_image": "dic_wb_06facility_flowershop_1298_1_c.webp",
+    "card_image": "cards/illustration/town_photo_flower_shop.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -51033,14 +51033,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_11_flower_shop_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_11_flower_shop_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_flower_shop.webp",
     "hwg_card_text": "cards/text/hwg5_u19_11_flower_shop_text.png",
     "lemma": "flower shop",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_06facility_flowershop_1298_1_c.webp",
+    "primary_image": "cards/illustration/town_photo_flower_shop.webp",
     "primary_audio": "sound_suite/hwg/word_0637/hwg_word_0637_flower_shop_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -51056,7 +51056,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_11_flower_shop_illust.webp",
+        "card_image": "cards/illustration/town_photo_flower_shop.webp",
         "card_full": "cards/full/hwg5_u19_11_flower_shop_full.png",
         "card_text": "cards/text/hwg5_u19_11_flower_shop_text.png",
         "unit": "Unit 19: Town",
@@ -51064,7 +51064,7 @@
         "sound_file": "dic_wb_06facility_flowershop_1298.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_09_flower_shop_illust.webp",
+        "card_image": "cards/illustration/town_photo_flower_shop.webp",
         "card_full": "cards/full/hwg6_u09_09_flower_shop_full.png",
         "card_text": "cards/text/hwg6_u09_09_flower_shop_text.png",
         "unit": "Unit 9: Town",
@@ -51102,7 +51102,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0638/hwg_word_0638_gas_station_jenny.mp3",
-    "card_image": "dic_5_card_gasstation_0278_1_c.png",
+    "card_image": "cards/illustration/town_photo_gas_station.webp",
     "grades": [
       "ES_G5"
     ],
@@ -51119,7 +51119,7 @@
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_gasstation_0278_1_c.png",
+    "primary_image": "cards/illustration/town_photo_gas_station.webp",
     "primary_audio": "sound_suite/hwg/word_0638/hwg_word_0638_gas_station_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -51135,7 +51135,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "dic_5_card_gasstation_0278_1_c.png",
+        "card_image": "cards/illustration/town_photo_gas_station.webp",
         "sound_file": "dic_wb_06facility_gasstation_1299.mp3",
         "source": "lets_try_dictionary",
         "card_full": "dic_5_card_gasstation_0278_1_ce.png",
@@ -51154,7 +51154,8 @@
     "normalized_english": "gas station",
     "canonical_key": "gas_station",
     "article": "a",
-    "sub_category": "building"
+    "sub_category": "building",
+    "hwg_card_illust": "cards/illustration/town_photo_gas_station.webp"
   },
   {
     "id": "word_0639",
@@ -51252,7 +51253,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0640/hwg_word_0640_hospital_jenny.mp3",
-    "card_image": "dic_5_card_hospital_0279_1_c.png",
+    "card_image": "cards/illustration/town_photo_hospital.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -51266,14 +51267,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_08_hospital_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_08_hospital_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_hospital.webp",
     "hwg_card_text": "cards/text/hwg5_u19_08_hospital_text.png",
     "lemma": "hospital",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_hospital_0279_1_c.png",
+    "primary_image": "cards/illustration/town_photo_hospital.webp",
     "primary_audio": "sound_suite/hwg/word_0640/hwg_word_0640_hospital_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -51289,7 +51290,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_08_hospital_illust.webp",
+        "card_image": "cards/illustration/town_photo_hospital.webp",
         "card_full": "cards/full/hwg5_u19_08_hospital_full.png",
         "card_text": "cards/text/hwg5_u19_08_hospital_text.png",
         "unit": "Unit 19: Town",
@@ -51297,7 +51298,7 @@
         "sound_file": "dic_wb_06facility_hospital_1300.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_05_hospital_illust.webp",
+        "card_image": "cards/illustration/town_photo_hospital.webp",
         "card_full": "cards/full/hwg6_u09_05_hospital_full.png",
         "card_text": "cards/text/hwg6_u09_05_hospital_text.png",
         "unit": "Unit 9: Town",
@@ -51354,7 +51355,7 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_00_house_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_00_house_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_house.webp",
     "hwg_card_text": "cards/text/hwg5_u19_00_house_text.png",
     "lemma": "house",
     "is_plural": false,
@@ -51385,7 +51386,7 @@
         "unit": "Unit 7: This is for you. (カードをおくろう)"
       },
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_00_house_illust.webp",
+        "card_image": "cards/illustration/town_photo_house.webp",
         "card_full": "cards/full/hwg5_u19_00_house_full.png",
         "card_text": "cards/text/hwg5_u19_00_house_text.png",
         "unit": "Unit 19: Town",
@@ -51393,7 +51394,7 @@
         "sound_file": "dic_wb_06facility_house_1301.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_00_house_illust.webp",
+        "card_image": "cards/illustration/town_photo_house.webp",
         "card_full": "cards/full/hwg6_u09_00_house_full.png",
         "card_text": "cards/text/hwg6_u09_00_house_text.png",
         "unit": "Unit 9: Town",
@@ -51584,7 +51585,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0644/hwg_word_0644_museum_jenny.mp3",
-    "card_image": "dic_wb_06facility_museum_1303_1_c.webp",
+    "card_image": "cards/illustration/town_photo_museum.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -51598,14 +51599,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_19_museum_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_19_museum_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_museum.webp",
     "hwg_card_text": "cards/text/hwg5_u19_19_museum_text.png",
     "lemma": "museum",
     "is_plural": false,
     "syllable_count": 2,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_06facility_museum_1303_1_c.webp",
+    "primary_image": "cards/illustration/town_photo_museum.webp",
     "primary_audio": "sound_suite/hwg/word_0644/hwg_word_0644_museum_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -51621,7 +51622,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_19_museum_illust.webp",
+        "card_image": "cards/illustration/town_photo_museum.webp",
         "card_full": "cards/full/hwg5_u19_19_museum_full.png",
         "card_text": "cards/text/hwg5_u19_19_museum_text.png",
         "unit": "Unit 19: Town",
@@ -51629,7 +51630,7 @@
         "sound_file": "dic_wb_06facility_museum_1303.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_18_museum_illust.webp",
+        "card_image": "cards/illustration/town_photo_museum.webp",
         "card_full": "cards/full/hwg6_u09_18_museum_full.png",
         "card_text": "cards/text/hwg6_u09_18_museum_text.png",
         "unit": "Unit 9: Town",
@@ -51669,7 +51670,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0645/hwg_word_0645_park_jenny.mp3",
-    "card_image": "dic_5_card_park_0281_1_c.png",
+    "card_image": "cards/illustration/town_photo_park.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -51683,14 +51684,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_14_park_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_14_park_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_park.webp",
     "hwg_card_text": "cards/text/hwg5_u19_14_park_text.png",
     "lemma": "park",
     "is_plural": false,
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_park_0281_1_c.png",
+    "primary_image": "cards/illustration/town_photo_park.webp",
     "primary_audio": "sound_suite/hwg/word_0645/hwg_word_0645_park_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -51706,7 +51707,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_14_park_illust.webp",
+        "card_image": "cards/illustration/town_photo_park.webp",
         "card_full": "cards/full/hwg5_u19_14_park_full.png",
         "card_text": "cards/text/hwg5_u19_14_park_text.png",
         "unit": "Unit 19: Town",
@@ -51714,7 +51715,7 @@
         "sound_file": "dic_wb_06facility_park_1304.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_13_park_illust.webp",
+        "card_image": "cards/illustration/town_photo_park.webp",
         "card_full": "cards/full/hwg6_u09_13_park_full.png",
         "card_text": "cards/text/hwg6_u09_13_park_text.png",
         "unit": "Unit 9: Town",
@@ -51894,7 +51895,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0648/hwg_word_0648_police_station_jenny.mp3",
-    "card_image": "dic_5_card_policestation_0282_1_c.png",
+    "card_image": "cards/illustration/town_photo_police_station.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -51908,14 +51909,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_07_police_station_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_07_police_station_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_police_station.webp",
     "hwg_card_text": "cards/text/hwg5_u19_07_police_station_text.png",
     "lemma": "police station",
     "is_plural": false,
     "syllable_count": 5,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_policestation_0282_1_c.png",
+    "primary_image": "cards/illustration/town_photo_police_station.webp",
     "primary_audio": "sound_suite/hwg/word_0648/hwg_word_0648_police_station_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -51931,7 +51932,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_07_police_station_illust.webp",
+        "card_image": "cards/illustration/town_photo_police_station.webp",
         "card_full": "cards/full/hwg5_u19_07_police_station_full.png",
         "card_text": "cards/text/hwg5_u19_07_police_station_text.png",
         "unit": "Unit 19: Town",
@@ -51939,7 +51940,7 @@
         "sound_file": "dic_wb_06facility_policestation_1305.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_07_police_station_illust.webp",
+        "card_image": "cards/illustration/town_photo_police_station.webp",
         "card_full": "cards/full/hwg6_u09_07_police_station_full.png",
         "card_text": "cards/text/hwg6_u09_07_police_station_text.png",
         "unit": "Unit 9: Town",
@@ -52065,7 +52066,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0650/hwg_word_0650_post_office_jenny.mp3",
-    "card_image": "dic_5_card_postoffice_0283_1_c.png",
+    "card_image": "cards/illustration/town_photo_post_office.webp",
     "grades": [
       "ES_G5"
     ],
@@ -52078,14 +52079,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_05_post_office_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_05_post_office_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_post_office.webp",
     "hwg_card_text": "cards/text/hwg5_u19_05_post_office_text.png",
     "lemma": "post office",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": true,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_postoffice_0283_1_c.png",
+    "primary_image": "cards/illustration/town_photo_post_office.webp",
     "primary_audio": "sound_suite/hwg/word_0650/hwg_word_0650_post_office_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -52101,7 +52102,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_05_post_office_illust.webp",
+        "card_image": "cards/illustration/town_photo_post_office.webp",
         "card_full": "cards/full/hwg5_u19_05_post_office_full.png",
         "card_text": "cards/text/hwg5_u19_05_post_office_text.png",
         "unit": "Unit 19: Town",
@@ -52215,7 +52216,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0652/hwg_word_0652_restaurant_jenny.mp3",
-    "card_image": "dic_wb_06facility_restaurant_1308_1_c.webp",
+    "card_image": "cards/illustration/town_photo_restaurant.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -52229,14 +52230,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_10_restaurant_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_10_restaurant_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_restaurant.webp",
     "hwg_card_text": "cards/text/hwg5_u19_10_restaurant_text.png",
     "lemma": "restaurant",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_06facility_restaurant_1308_1_c.webp",
+    "primary_image": "cards/illustration/town_photo_restaurant.webp",
     "primary_audio": "sound_suite/hwg/word_0652/hwg_word_0652_restaurant_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -52252,7 +52253,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_10_restaurant_illust.webp",
+        "card_image": "cards/illustration/town_photo_restaurant.webp",
         "card_full": "cards/full/hwg5_u19_10_restaurant_full.png",
         "card_text": "cards/text/hwg5_u19_10_restaurant_text.png",
         "unit": "Unit 19: Town",
@@ -52260,7 +52261,7 @@
         "sound_file": "dic_wb_06facility_restaurant_1308.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_12_restaurant_illust.webp",
+        "card_image": "cards/illustration/town_photo_restaurant.webp",
         "card_full": "cards/full/hwg6_u09_12_restaurant_full.png",
         "card_text": "cards/text/hwg6_u09_12_restaurant_text.png",
         "unit": "Unit 9: Town",
@@ -52300,7 +52301,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0653/hwg_word_0653_shrine_jenny.mp3",
-    "card_image": "dic_6_card_shrine_0840_1_c.png",
+    "card_image": "cards/illustration/town_photo_shrine.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -52314,14 +52315,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_21_shrine_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_21_shrine_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_shrine.webp",
     "hwg_card_text": "cards/text/hwg5_u19_21_shrine_text.png",
     "lemma": "shrine",
     "is_plural": false,
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_6_card_shrine_0840_1_c.png",
+    "primary_image": "cards/illustration/town_photo_shrine.webp",
     "primary_audio": "sound_suite/hwg/word_0653/hwg_word_0653_shrine_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -52337,7 +52338,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_21_shrine_illust.webp",
+        "card_image": "cards/illustration/town_photo_shrine.webp",
         "card_full": "cards/full/hwg5_u19_21_shrine_full.png",
         "card_text": "cards/text/hwg5_u19_21_shrine_text.png",
         "unit": "Unit 19: Town",
@@ -52345,7 +52346,7 @@
         "sound_file": "dic_wb_06facility_shrine_1310.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_10_shrine_illust.webp",
+        "card_image": "cards/illustration/town_photo_shrine.webp",
         "card_full": "cards/full/hwg6_u09_10_shrine_full.png",
         "card_text": "cards/text/hwg6_u09_10_shrine_text.png",
         "unit": "Unit 9: Town",
@@ -52568,7 +52569,7 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_03_station_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_03_station_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_station.webp",
     "hwg_card_text": "cards/text/hwg5_u19_03_station_text.png",
     "lemma": "station",
     "is_plural": false,
@@ -52599,7 +52600,7 @@
         "unit": "Unit 6 Bonus: Signs Around Town"
       },
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_03_station_illust.webp",
+        "card_image": "cards/illustration/town_photo_station.webp",
         "card_full": "cards/full/hwg5_u19_03_station_full.png",
         "card_text": "cards/text/hwg5_u19_03_station_text.png",
         "unit": "Unit 19: Town",
@@ -52607,7 +52608,7 @@
         "sound_file": "dic_wb_06facility_station_1311.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_03_station_illust.webp",
+        "card_image": "cards/illustration/town_photo_station.webp",
         "card_full": "cards/full/hwg6_u09_03_station_full.png",
         "card_text": "cards/text/hwg6_u09_03_station_text.png",
         "unit": "Unit 9: Town",
@@ -52732,7 +52733,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0658/hwg_word_0658_supermarket_jenny.mp3",
-    "card_image": "dic_5_card_supermarket_0286_1_c.png",
+    "card_image": "cards/illustration/town_photo_supermarket.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -52746,14 +52747,14 @@
       "town"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_12_supermarket_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_12_supermarket_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_supermarket.webp",
     "hwg_card_text": "cards/text/hwg5_u19_12_supermarket_text.png",
     "lemma": "supermarket",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_card_supermarket_0286_1_c.png",
+    "primary_image": "cards/illustration/town_photo_supermarket.webp",
     "primary_audio": "sound_suite/hwg/word_0658/hwg_word_0658_supermarket_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -52769,7 +52770,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_12_supermarket_illust.webp",
+        "card_image": "cards/illustration/town_photo_supermarket.webp",
         "card_full": "cards/full/hwg5_u19_12_supermarket_full.png",
         "card_text": "cards/text/hwg5_u19_12_supermarket_text.png",
         "unit": "Unit 19: Town",
@@ -52777,7 +52778,7 @@
         "sound_file": "dic_wb_06facility_supermarket_1313.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_08_supermarket_illust.webp",
+        "card_image": "cards/illustration/town_photo_supermarket.webp",
         "card_full": "cards/full/hwg6_u09_08_supermarket_full.png",
         "card_text": "cards/text/hwg6_u09_08_supermarket_text.png",
         "unit": "Unit 9: Town",
@@ -52975,7 +52976,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0661/hwg_word_0661_temple_jenny.mp3",
-    "card_image": "dic_wb_06facility_temple_1314_1_c.webp",
+    "card_image": "cards/illustration/town_photo_temple.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -52991,14 +52992,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_20_temple_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_20_temple_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_temple.webp",
     "hwg_card_text": "cards/text/hwg5_u19_20_temple_text.png",
     "lemma": "temple",
     "is_plural": false,
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_wb_06facility_temple_1314_1_c.webp",
+    "primary_image": "cards/illustration/town_photo_temple.webp",
     "primary_audio": "sound_suite/hwg/word_0661/hwg_word_0661_temple_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -53014,7 +53015,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_20_temple_illust.webp",
+        "card_image": "cards/illustration/town_photo_temple.webp",
         "card_full": "cards/full/hwg5_u19_20_temple_full.png",
         "card_text": "cards/text/hwg5_u19_20_temple_text.png",
         "unit": "Unit 19: Town",
@@ -53022,7 +53023,7 @@
         "sound_file": "dic_wb_06facility_temple_1314.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_11_temple_illust.webp",
+        "card_image": "cards/illustration/town_photo_temple.webp",
         "card_full": "cards/full/hwg6_u09_11_temple_full.png",
         "card_text": "cards/text/hwg6_u09_11_temple_text.png",
         "unit": "Unit 9: Town",
@@ -53143,7 +53144,7 @@
       }
     ],
     "sound_file": "sound_suite/hwg/word_0663/hwg_word_0663_zoo_jenny.mp3",
-    "card_image": "dic_5_sal_zoo_0052_1_c.png",
+    "card_image": "cards/illustration/town_photo_zoo.webp",
     "grades": [
       "ES_G5",
       "ES_G6"
@@ -53157,14 +53158,14 @@
       "place"
     ],
     "hwg_card_full": "cards/full/hwg5_u19_17_zoo_full.png",
-    "hwg_card_illust": "cards/illustration/hwg5_u19_17_zoo_illust.webp",
+    "hwg_card_illust": "cards/illustration/town_photo_zoo.webp",
     "hwg_card_text": "cards/text/hwg5_u19_17_zoo_text.png",
     "lemma": "zoo",
     "is_plural": false,
     "syllable_count": 1,
     "is_compound": false,
     "difficulty_tier": 3,
-    "primary_image": "dic_5_sal_zoo_0052_1_c.png",
+    "primary_image": "cards/illustration/town_photo_zoo.webp",
     "primary_audio": "sound_suite/hwg/word_0663/hwg_word_0663_zoo_jenny.mp3",
     "three_hints": {
       "category_hint": "It is a building or place in a town!",
@@ -53180,7 +53181,7 @@
     ],
     "media_by_grade": {
       "ES_G5": {
-        "card_image": "cards/illustration/hwg5_u19_17_zoo_illust.webp",
+        "card_image": "cards/illustration/town_photo_zoo.webp",
         "card_full": "cards/full/hwg5_u19_17_zoo_full.png",
         "card_text": "cards/text/hwg5_u19_17_zoo_text.png",
         "unit": "Unit 19: Town",
@@ -53188,7 +53189,7 @@
         "sound_file": "dic_wb_06facility_zoo_1316.mp3"
       },
       "ES_G6": {
-        "card_image": "cards/illustration/hwg6_u09_16_zoo_illust.webp",
+        "card_image": "cards/illustration/town_photo_zoo.webp",
         "card_full": "cards/full/hwg6_u09_16_zoo_full.png",
         "card_text": "cards/text/hwg6_u09_16_zoo_text.png",
         "unit": "Unit 9: Town",
@@ -89826,5 +89827,218 @@
     "first_letter": "H",
     "normalized_english": "have breakfast",
     "canonical_key": "have breakfast"
+  },
+  {
+    "id": "word_1109",
+    "english": "apartment",
+    "disambiguation": "",
+    "display_label": "apartment",
+    "part_of_speech": "noun",
+    "category": "06_facility",
+    "ja_kanji": "アパート",
+    "ja_hiragana": "あぱーと",
+    "en_katakana": "アパートメント",
+    "ruby": [
+      {
+        "base": "アパート",
+        "ruby": ""
+      }
+    ],
+    "sound_file": "",
+    "card_image": "cards/illustration/town_photo_apartment.webp",
+    "grades": [
+      "ES_G5",
+      "ES_G6"
+    ],
+    "themes": [],
+    "target_sentences": [
+      "Q: Where is the apartment? / A: Turn right at the corner."
+    ],
+    "tags": [
+      "place",
+      "town"
+    ],
+    "hwg_card_illust": "cards/illustration/town_photo_apartment.webp",
+    "lemma": "apartment",
+    "is_plural": false,
+    "syllable_count": 3,
+    "is_compound": false,
+    "difficulty_tier": 3,
+    "primary_image": "cards/illustration/town_photo_apartment.webp",
+    "primary_audio": "",
+    "three_hints": {
+      "category_hint": "It is a building or place in a town!",
+      "feature_hint": "Many families live in different rooms inside this building!",
+      "letter_hint": "It starts with 'A'."
+    },
+    "target_dialogues": [
+      {
+        "question": "Where is the apartment?",
+        "answer": "Go straight and turn left.",
+        "context": "Asking and giving directions in town"
+      }
+    ],
+    "media_by_grade": {
+      "ES_G5": {
+        "card_image": "cards/illustration/town_photo_apartment.webp",
+        "unit": "Unit 19: Town",
+        "source": "custom_town_photo",
+        "sound_file": ""
+      },
+      "ES_G6": {
+        "card_image": "cards/illustration/town_photo_apartment.webp",
+        "unit": "Unit 9: Town",
+        "source": "custom_town_photo",
+        "sound_file": ""
+      }
+    },
+    "letter_count": 9,
+    "first_letter": "A",
+    "normalized_english": "apartment",
+    "canonical_key": "apartment",
+    "article": "an",
+    "sub_category": "building"
+  },
+  {
+    "id": "word_1110",
+    "english": "cram school",
+    "disambiguation": "",
+    "display_label": "cram school",
+    "part_of_speech": "noun",
+    "category": "06_facility",
+    "ja_kanji": "学習塾",
+    "ja_hiragana": "がくしゅうじゅく",
+    "en_katakana": "クラムスクール",
+    "ruby": [
+      {
+        "base": "学習塾",
+        "ruby": "がくしゅうじゅく"
+      }
+    ],
+    "sound_file": "",
+    "card_image": "cards/illustration/town_photo_cram_school.webp",
+    "grades": [
+      "ES_G5",
+      "ES_G6"
+    ],
+    "themes": [],
+    "target_sentences": [
+      "Q: Where is the cram school? / A: It is next to the station."
+    ],
+    "tags": [
+      "place",
+      "town"
+    ],
+    "hwg_card_illust": "cards/illustration/town_photo_cram_school.webp",
+    "lemma": "cram school",
+    "is_plural": false,
+    "syllable_count": 3,
+    "is_compound": true,
+    "difficulty_tier": 3,
+    "primary_image": "cards/illustration/town_photo_cram_school.webp",
+    "primary_audio": "",
+    "three_hints": {
+      "category_hint": "It is a building or place in a town!",
+      "feature_hint": "Students go here after school to study for tests!",
+      "letter_hint": "It starts with 'C'."
+    },
+    "target_dialogues": [
+      {
+        "question": "Where is the cram school?",
+        "answer": "It is across from the park.",
+        "context": "Asking and giving directions in town"
+      }
+    ],
+    "media_by_grade": {
+      "ES_G5": {
+        "card_image": "cards/illustration/town_photo_cram_school.webp",
+        "unit": "Unit 19: Town",
+        "source": "custom_town_photo",
+        "sound_file": ""
+      },
+      "ES_G6": {
+        "card_image": "cards/illustration/town_photo_cram_school.webp",
+        "unit": "Unit 9: Town",
+        "source": "custom_town_photo",
+        "sound_file": ""
+      }
+    },
+    "letter_count": 10,
+    "first_letter": "C",
+    "normalized_english": "cram school",
+    "canonical_key": "cram_school",
+    "article": "a",
+    "sub_category": "building"
+  },
+  {
+    "id": "word_1111",
+    "english": "police box",
+    "disambiguation": "",
+    "display_label": "police box",
+    "part_of_speech": "noun",
+    "category": "06_facility",
+    "ja_kanji": "交番",
+    "ja_hiragana": "こうばん",
+    "en_katakana": "ポリスボックス",
+    "ruby": [
+      {
+        "base": "交番",
+        "ruby": "こうばん"
+      }
+    ],
+    "sound_file": "",
+    "card_image": "cards/illustration/town_photo_police_box.webp",
+    "grades": [
+      "ES_G5",
+      "ES_G6"
+    ],
+    "themes": [],
+    "target_sentences": [
+      "Q: Where is the police box? / A: It is in front of the station."
+    ],
+    "tags": [
+      "place",
+      "town"
+    ],
+    "hwg_card_illust": "cards/illustration/town_photo_police_box.webp",
+    "lemma": "police box",
+    "is_plural": false,
+    "syllable_count": 3,
+    "is_compound": true,
+    "difficulty_tier": 3,
+    "primary_image": "cards/illustration/town_photo_police_box.webp",
+    "primary_audio": "",
+    "three_hints": {
+      "category_hint": "It is a building or place in a town!",
+      "feature_hint": "A small neighborhood station where police officers help people!",
+      "letter_hint": "It starts with 'P'."
+    },
+    "target_dialogues": [
+      {
+        "question": "Where is the police box?",
+        "answer": "Go straight for two blocks.",
+        "context": "Asking and giving directions in town"
+      }
+    ],
+    "media_by_grade": {
+      "ES_G5": {
+        "card_image": "cards/illustration/town_photo_police_box.webp",
+        "unit": "Unit 19: Town",
+        "source": "custom_town_photo",
+        "sound_file": ""
+      },
+      "ES_G6": {
+        "card_image": "cards/illustration/town_photo_police_box.webp",
+        "unit": "Unit 9: Town",
+        "source": "custom_town_photo",
+        "sound_file": ""
+      }
+    },
+    "letter_count": 9,
+    "first_letter": "P",
+    "normalized_english": "police box",
+    "canonical_key": "police_box",
+    "article": "a",
+    "sub_category": "building"
   }
 ]

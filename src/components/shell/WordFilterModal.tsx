@@ -27,7 +27,10 @@ import {
   FilterX, 
   BookOpen,
   LayoutGrid,
-  Search
+  Search,
+  Plus,
+  Trash2,
+  Bookmark
 } from 'lucide-react';
 
 import { VOCAB_CATEGORIES, parseUnitTitle as parseUnitChip } from '../../data/vocabMetadata';
@@ -63,11 +66,14 @@ export const WordFilterModal: React.FC = () => {
   
   const { 
     allWords,
+    allCoreWords,
     availableUnits,
     gradeWords,
     cumulativeGradeWords,
     getWordsForUnits,
     setVocabularyScope,
+    browseAllGrades,
+    setBrowseAllGrades,
     rawFilteredWords, 
     filteredWords, 
     excludedWordIds, 
@@ -83,6 +89,18 @@ export const WordFilterModal: React.FC = () => {
     selectColorsOnly,
     selectShapesOnly,
     setWordsExcluded,
+    customDeckIds,
+    customDeckWords,
+    isCustomDeckActive,
+    setIsCustomDeckActive,
+    toggleWordInCustomDeck,
+    addWordsToCustomDeck,
+    clearCustomDeck,
+    isWordInCustomDeck,
+    savedDeckPresets,
+    saveDeckPreset,
+    loadDeckPreset,
+    deleteDeckPreset,
     combineColorShapes,
     setCombineColorShapes,
     colorShapeDeckState,
@@ -94,8 +112,9 @@ export const WordFilterModal: React.FC = () => {
   const { playPop, playWordAudio } = useAudio();
   const { t, language, setLanguage } = useLanguage();
 
-  const [studioMode, setStudioMode] = useState<'UNIT' | 'THEME'>('UNIT');
+  const [studioMode, setStudioMode] = useState<'UNIT' | 'THEME' | 'BASKET'>('UNIT');
   const [cardSearchQuery, setCardSearchQuery] = useState('');
+  const [presetNameInput, setPresetNameInput] = useState('');
   const [isMarbleModalOpen, setIsMarbleModalOpen] = useState(false);
   const [isUnitAimsModalOpen, setIsUnitAimsModalOpen] = useState(false);
 
@@ -103,27 +122,39 @@ export const WordFilterModal: React.FC = () => {
     return activeUnit === 'Unit 6: Alphabet' || activeUnit.startsWith('Unit 6:');
   }, [activeUnit]);
 
-  // Auto-switch to THEME mode only if active grade genuinely has no curriculum units
+  // When opening Studio on a unitless grade (e.g. G1/G2), auto-enable All Grades + Themes so the full library is immediately accessible
+  const prevOpenRef = React.useRef<boolean>(false);
   React.useEffect(() => {
-    if (availableUnits.length === 0 && studioMode === 'UNIT') {
+    const justOpened = isWordFilterModalOpen && !prevOpenRef.current;
+    prevOpenRef.current = isWordFilterModalOpen;
+    if (justOpened && availableUnits.length === 0) {
+      setBrowseAllGrades(true);
+      if (studioMode === 'UNIT') setStudioMode('THEME');
+    }
+  }, [isWordFilterModalOpen, availableUnits.length, setBrowseAllGrades, studioMode]);
+
+  // Auto-switch to THEME mode if active grade has no curriculum units (or while browsing All Grades)
+  React.useEffect(() => {
+    if ((availableUnits.length === 0 || browseAllGrades) && studioMode === 'UNIT') {
       setStudioMode('THEME');
     }
-  }, [availableUnits, studioMode]);
+  }, [availableUnits, browseAllGrades, studioMode]);
 
-  // Filter raw words by search query
+  // Filter words for the active view (Basket vs Unit/Theme) by search query
   const displayedWords = useMemo(() => {
-    if (!cardSearchQuery.trim()) return rawFilteredWords;
+    const source = studioMode === 'BASKET' ? customDeckWords : rawFilteredWords;
+    if (!cardSearchQuery.trim()) return source;
     const q = cardSearchQuery.toLowerCase().trim();
-    return rawFilteredWords.filter(w => 
+    return source.filter(w => 
       w.english.toLowerCase().includes(q) ||
       (w.ja_kanji && w.ja_kanji.includes(q)) ||
       (w.ja_hiragana && w.ja_hiragana.includes(q)) ||
       (w.en_katakana && w.en_katakana.includes(q))
     );
-  }, [rawFilteredWords, cardSearchQuery]);
+  }, [studioMode, customDeckWords, rawFilteredWords, cardSearchQuery]);
 
   // Partition into clean Colors / Shapes / Other sections when viewing a Colors & Shapes deck
-  const isColorShapeStudioView = colorShapeDeckState.canCombineRaw;
+  const isColorShapeStudioView = studioMode !== 'BASKET' && colorShapeDeckState.canCombineRaw;
   const sectionedColorShapeCards = useMemo(() => {
     if (!isColorShapeStudioView) {
       return { colors: [] as VocabularyItem[], shapes: [] as VocabularyItem[], others: [] as VocabularyItem[] };
@@ -161,20 +192,34 @@ export const WordFilterModal: React.FC = () => {
 
   if (!isWordFilterModalOpen) return null;
 
-  const totalCandidates = rawFilteredWords.length;
+  const isBasketModeActive = isCustomDeckActive && customDeckWords.length > 0;
+  const totalCandidates = isBasketModeActive ? customDeckWords.length : rawFilteredWords.length;
   const activeCount = colorShapeDeckState.isCombining
     ? colorShapeDeckState.comboCount
     : filteredWords.length;
 
-  const handleGradeSwitch = (grade: GradeLevel) => {
-    if (grade === activeGrade) return;
+  const handleSelectAllGrades = () => {
     playPop();
-    setActiveGrade(grade);
+    setBrowseAllGrades(true);
     clearSelectedUnits();
     setActiveUnit('ALL');
-    setActiveCategory('ALL');
     setVocabularyScope('CURRENT');
-    setStudioMode('UNIT');
+    if (studioMode === 'UNIT') setStudioMode('THEME');
+  };
+
+  const handleGradeSwitch = (grade: GradeLevel) => {
+    playPop();
+    setBrowseAllGrades(false);
+    if (grade !== activeGrade) {
+      setActiveGrade(grade);
+      clearSelectedUnits();
+      setActiveUnit('ALL');
+      setActiveCategory('ALL');
+      setVocabularyScope('CURRENT');
+    }
+    if (studioMode !== 'BASKET') {
+      setStudioMode('UNIT');
+    }
   };
 
   // Unit checklist handlers
@@ -187,6 +232,7 @@ export const WordFilterModal: React.FC = () => {
 
   const handleToggleUnit = (unit: string) => {
     playPop();
+    setBrowseAllGrades(false);
     setActiveCategory('ALL');
     setVocabularyScope('CURRENT');
 
@@ -223,6 +269,7 @@ export const WordFilterModal: React.FC = () => {
 
   const handleSelectOnlyUnit = (unit: string) => {
     playPop();
+    setBrowseAllGrades(false);
     clearSelectedUnits();
     setActiveUnit(unit);
     setActiveCategory('ALL');
@@ -231,6 +278,7 @@ export const WordFilterModal: React.FC = () => {
 
   const handleSelectAllUnits = () => {
     playPop();
+    setBrowseAllGrades(false);
     clearSelectedUnits();
     setActiveUnit('ALL');
     setActiveCategory('ALL');
@@ -246,7 +294,15 @@ export const WordFilterModal: React.FC = () => {
   };
 
   // Scope summary title
-  const scopeSummary = selectedUnits.length > 1
+  const scopeSummary = isBasketModeActive
+    ? (language === 'ja' ? `マイデッキ (${customDeckWords.length}語)` : `My Custom Deck (${customDeckWords.length} words)`)
+    : browseAllGrades
+    ? activeCategory !== 'ALL'
+      ? (language === 'ja'
+          ? `全学年・${CATEGORIES.find(c => c.key === activeCategory)?.labelJa || activeCategory}`
+          : `All Grades • ${CATEGORIES.find(c => c.key === activeCategory)?.labelEn || activeCategory}`)
+      : (language === 'ja' ? '全学年ライブラリ' : 'All Elementary & JHS Words')
+    : selectedUnits.length > 1
     ? (language === 'ja' ? `${selectedUnits.length}単元バンドル` : `${selectedUnits.length} Units Bundled`)
     : activeUnit !== 'ALL'
     ? activeUnit
@@ -280,13 +336,30 @@ export const WordFilterModal: React.FC = () => {
                   )}
                 </span>
               </h3>
-              <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 shrink-0">
-                {activeGrade}
+              <span className={`text-xs font-black px-2.5 py-0.5 rounded-full shrink-0 ${
+                browseAllGrades
+                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300'
+              }`}>
+                {browseAllGrades ? (language === 'ja' ? '全学年' : 'All Grades') : activeGrade}
               </span>
+              {customDeckIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { playPop(); setStudioMode('BASKET'); }}
+                  className={`text-xs font-black px-2.5 py-0.5 rounded-full shrink-0 cursor-pointer transition-colors ${
+                    isBasketModeActive
+                      ? 'bg-amber-400 text-slate-950 shadow-xs'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  🧺 {customDeckIds.length}
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
               <strong className="text-slate-700 dark:text-slate-300 mr-1.5">{scopeSummary}</strong>
-              • {t('Pick grade & units on the left, then fine-tune individual cards on the right.', '左で学年と単元を選び、右で授業に使う単語カードを調整します。')}
+              • {t('Browse any grade/theme or tap + on cards to build a custom mix deck.', '学年・単元・テーマを選ぶか、カードの＋で自由にマイデッキを作成できます。')}
             </p>
           </div>
 
@@ -333,16 +406,28 @@ export const WordFilterModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Studio Body: Split View (Left: Grade + Units/Themes, Right: Word Cards Deck) */}
+        {/* Studio Body: Split View (Left: Grade + Units/Themes/My Deck, Right: Word Cards Deck) */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-4">
           
           {/* LEFT COLUMN: Grade Bar + Curriculum & Units Checklist */}
           <div className="md:w-72 lg:w-80 xl:w-96 flex flex-col shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 pb-3 md:pb-0 md:pr-4">
             
-            {/* Unified Grade Switcher (ES G1-G6 + JHS G1-G3) */}
-            <div className="grid grid-cols-9 gap-1 mb-2 shrink-0">
+            {/* Unified Grade Switcher (All + ES G1-G6 + JHS G1-G3 in 2 clean rows of 5) */}
+            <div className="grid grid-cols-5 gap-1 mb-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleSelectAllGrades}
+                title={t('Browse all elementary & JHS vocabulary across every grade', '全学年の単語をまとめて検索・選択')}
+                className={`h-7 rounded-lg text-[10px] font-black transition-all cursor-pointer border flex items-center justify-center whitespace-nowrap ${
+                  browseAllGrades
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                    : 'bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                }`}
+              >
+                {language === 'ja' ? '🌐 全学年' : '🌐 All'}
+              </button>
               {STUDIO_GRADES.map(g => {
-                const isCurrent = activeGrade === g.key;
+                const isCurrent = !browseAllGrades && activeGrade === g.key;
                 const isJhs = g.group === 'JHS';
                 return (
                   <button
@@ -366,35 +451,63 @@ export const WordFilterModal: React.FC = () => {
               })}
             </div>
 
-            {/* Mode Switch Tabs: Units vs Themes */}
-            <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 mb-2.5 shrink-0 text-xs font-black">
+            {/* Mode Switch Tabs: Units vs Themes vs My Deck (equal-width 3-col zero-shift) */}
+            <div className="grid grid-cols-3 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 mb-2.5 shrink-0 text-[11px] font-black gap-1">
               <button
                 type="button"
-                onClick={() => { playPop(); setStudioMode('UNIT'); }}
-                className={`h-8 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap px-2 ${
-                  studioMode === 'UNIT'
-                    ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                onClick={() => {
+                  playPop();
+                  if (browseAllGrades) setBrowseAllGrades(false);
+                  setStudioMode('UNIT');
+                }}
+                disabled={availableUnits.length === 0 && !browseAllGrades}
+                className={`h-8 rounded-xl flex items-center justify-center gap-1 transition-all whitespace-nowrap px-1.5 ${
+                  availableUnits.length === 0 && !browseAllGrades
+                    ? 'opacity-40 cursor-not-allowed text-slate-400'
+                    : studioMode === 'UNIT'
+                    ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm cursor-pointer'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer'
                 }`}
               >
-                <BookOpen size={14} className="shrink-0" />
-                <span className="truncate">{language === 'ja' ? <ruby>教科書単元<rt>きょうかしょたんげん</rt></ruby> : 'Textbook Units'}</span>
+                <BookOpen size={13} className="shrink-0" />
+                <span className="truncate">{language === 'ja' ? '単元' : 'Units'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => { playPop(); setStudioMode('THEME'); }}
-                className={`h-8 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap px-2 ${
+                className={`h-8 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap px-1.5 ${
                   studioMode === 'THEME'
                     ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <LayoutGrid size={14} className="shrink-0" />
-                <span className="truncate">{language === 'ja' ? <ruby>テーマ・分野<rt>てーま・ぶんや</rt></ruby> : 'Thematic Topics'}</span>
+                <LayoutGrid size={13} className="shrink-0" />
+                <span className="truncate">{language === 'ja' ? 'テーマ' : 'Themes'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { playPop(); setStudioMode('BASKET'); }}
+                className={`h-8 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap px-1.5 ${
+                  studioMode === 'BASKET'
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : isBasketModeActive
+                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span className="shrink-0">🧺</span>
+                <span className="truncate">{language === 'ja' ? 'デッキ' : 'Deck'}</span>
+                {customDeckIds.length > 0 && (
+                  <span className={`px-1 rounded text-[10px] leading-tight ${
+                    studioMode === 'BASKET' ? 'bg-slate-950/20 text-slate-950' : 'bg-amber-500 text-white'
+                  }`}>
+                    {customDeckIds.length}
+                  </span>
+                )}
               </button>
             </div>
 
-            {/* Scrollable Unit / Theme List */}
+            {/* Scrollable Unit / Theme / Basket List */}
             <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 max-h-48 md:max-h-none">
               {studioMode === 'UNIT' ? (
                 <>
@@ -511,7 +624,7 @@ export const WordFilterModal: React.FC = () => {
                     );
                   })}
                 </>
-              ) : (
+              ) : studioMode === 'THEME' ? (
                 /* Thematic Categories */
                 <>
                   <div
@@ -530,23 +643,27 @@ export const WordFilterModal: React.FC = () => {
                       }`}>
                         {activeCategory === 'ALL' && <Check size={13} />}
                       </div>
-                      <span className="font-black text-xs">
-                        {language === 'ja' ? 'すべての分野・カテゴリー' : 'All Thematic Topics'}
+                      <span className="font-black text-xs truncate">
+                        {browseAllGrades
+                          ? (language === 'ja' ? '全学年の全カテゴリー' : 'All Grades • All Topics')
+                          : (language === 'ja' ? 'すべての分野・カテゴリー' : 'All Thematic Topics')}
                       </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-bold">{gradeWords.length}</span>
+                    <span className="text-[10px] text-slate-400 font-bold shrink-0">
+                      {browseAllGrades ? allCoreWords.length : gradeWords.length}
+                    </span>
                   </div>
 
                   {CATEGORIES.map(cat => {
+                    const sourcePool = browseAllGrades ? allCoreWords : cumulativeGradeWords;
                     const count =
                       cat.key === '09_color_shape'
-                        ? allWords.filter(
+                        ? allCoreWords.filter(
                             w =>
-                              w.tier !== 'expanded' &&
                               w.category === '09_color_shape' &&
                               (isColorVocabWord(w) || isShapeVocabWord(w))
                           ).length + 2
-                        : cumulativeGradeWords.filter(w => w.category === cat.key).length;
+                        : sourcePool.filter(w => w.category === cat.key).length;
                     const isSelected = activeCategory === cat.key;
                     const catLabel = language === 'ja' ? cat.labelJa : cat.labelEn;
 
@@ -573,13 +690,172 @@ export const WordFilterModal: React.FC = () => {
                     );
                   })}
                 </>
+              ) : (
+                /* Persistent Lesson Basket (My Custom Mix Deck) Controls & Presets */
+                <div className="space-y-3">
+                  {/* Active Toggle Card */}
+                  <div className={`p-3 rounded-2xl border-2 transition-all ${
+                    isBasketModeActive
+                      ? 'border-amber-400 bg-amber-50/80 dark:bg-amber-950/40'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50'
+                  }`}>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <span>🧺</span>
+                        <span>{t('Use My Deck', 'マイデッキを使用')}</span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={customDeckWords.length === 0}
+                        onClick={() => {
+                          playPop();
+                          setIsCustomDeckActive(!isCustomDeckActive);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all ${
+                          customDeckWords.length === 0
+                            ? 'opacity-40 cursor-not-allowed bg-slate-200 dark:bg-slate-700 text-slate-500'
+                            : isBasketModeActive
+                            ? 'bg-emerald-600 text-white shadow-xs cursor-pointer'
+                            : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer'
+                        }`}
+                      >
+                        {isBasketModeActive ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400 leading-snug">
+                      {t(
+                        'Pick words from ANY grade, unit, or theme—they stay in your basket across tabs.',
+                        'どの学年・単元・テーマからでも自由に単語を追加できます。タブを切り替えても保持されます。'
+                      )}
+                    </p>
+                    {customDeckWords.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playPop();
+                          clearCustomDeck();
+                        }}
+                        className="mt-2.5 w-full py-1.5 px-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 size={12} />
+                        <span>{t('Clear My Deck', 'マイデッキを空にする')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Save Current Mix as Named Preset */}
+                  <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/60 space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-black text-slate-800 dark:text-slate-200">
+                      <Bookmark size={13} className="text-indigo-500" />
+                      <span>{t('Saved Deck Presets', '保存済みプリセット')}</span>
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!presetNameInput.trim() || customDeckIds.length === 0) return;
+                        playPop();
+                        saveDeckPreset(presetNameInput);
+                        setPresetNameInput('');
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={presetNameInput}
+                        onChange={(e) => setPresetNameInput(e.target.value)}
+                        placeholder={language === 'ja' ? '例: 2年 動物＋食べ物' : 'e.g. G2 Animals + Food'}
+                        maxLength={28}
+                        className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!presetNameInput.trim() || customDeckIds.length === 0}
+                        className="h-8 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-black shrink-0 cursor-pointer"
+                      >
+                        {t('Save', '保存')}
+                      </button>
+                    </form>
+
+                    {savedDeckPresets.length > 0 ? (
+                      <div className="space-y-1.5 pt-1">
+                        {savedDeckPresets.map((preset) => (
+                          <div
+                            key={preset.id}
+                            className="flex items-center justify-between gap-1.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playPop();
+                                loadDeckPreset(preset.id);
+                              }}
+                              className="flex-1 min-w-0 text-left cursor-pointer group"
+                            >
+                              <span className="text-xs font-black text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 block truncate">
+                                {preset.name}
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-400">
+                                {preset.wordIds.length} {language === 'ja' ? '語' : 'words'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playPop();
+                                deleteDeckPreset(preset.id);
+                              }}
+                              title={t('Delete preset', 'プリセットを削除')}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer shrink-0"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[10px] font-medium text-slate-400 leading-snug">
+                        {t(
+                          'Save your favorite cross-grade mixes here to reuse in 2-1, 2-2, 2-3!',
+                          'よく使う組み合わせを保存して、他のクラスでも1タップで呼び出せます！'
+                        )}
+                      </p>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           </div>
 
           {/* RIGHT COLUMN: Live Word Cards Deck */}
           <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-            
+            {/* Active Custom Deck Banner when browsing other tabs */}
+            {isBasketModeActive && studioMode !== 'BASKET' && (
+              <div className="mb-2 px-3 py-1.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/80 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-xs font-black text-amber-900 dark:text-amber-200 truncate">
+                  🧺 {t(
+                    `Using My Deck (${customDeckWords.length} words) — Tap + on any card to add`,
+                    `マイデッキ使用中（${customDeckWords.length}語）— カードの＋で追加できます`
+                  )}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => { playPop(); setStudioMode('BASKET'); }}
+                    className="px-2 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer whitespace-nowrap"
+                  >
+                    {t('View Deck', '確認')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { playPop(); setIsCustomDeckActive(false); }}
+                    className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    {t('Use Unit/Theme', '通常に戻す')}
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Search & Bulk Curation Bar */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mb-3 shrink-0 bg-slate-50 dark:bg-slate-800/70 p-2 rounded-2xl border border-slate-200/70 dark:border-slate-800">
               
@@ -597,6 +873,28 @@ export const WordFilterModal: React.FC = () => {
 
               {/* Quick Preset Buttons */}
               <div className="flex items-center gap-1.5 flex-1 min-w-0 flex-nowrap overflow-x-auto no-scrollbar">
+                {studioMode !== 'BASKET' && displayedWords.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playPop();
+                      const activeVisibleIds = displayedWords
+                        .filter(w => !isWordExcluded(w.id))
+                        .map(w => w.id);
+                      addWordsToCustomDeck(
+                        activeVisibleIds.length > 0 ? activeVisibleIds : displayedWords.map(w => w.id)
+                      );
+                    }}
+                    className="h-8 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-all shadow-xs flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                    title={t('Add all currently visible active cards to My Deck', '表示中のカードをまとめてマイデッキに追加')}
+                  >
+                    <Plus size={14} className="shrink-0" />
+                    <span>{t('Add to Deck', 'デッキに追加')}</span>
+                  </button>
+                )}
+
+                {studioMode !== 'BASKET' && (
+                <>
                 <button
                   type="button"
                   onClick={() => { playPop(); includeAllWords(); }}
@@ -614,6 +912,8 @@ export const WordFilterModal: React.FC = () => {
                   <FilterX size={14} className="text-slate-400 shrink-0" />
                   <span>{t('Clear All', <><ruby>全解除<rt>ぜんかいじょ</rt></ruby></>)}</span>
                 </button>
+                </>
+                )}
 
                 {totalCandidates >= 5 && (
                   <button
@@ -886,14 +1186,32 @@ export const WordFilterModal: React.FC = () => {
                 </div>
               )}
               {displayedWords.length === 0 ? (
-                <div className="py-16 text-center text-slate-400">
+                <div className="py-16 text-center text-slate-400 space-y-2">
                   <p className="text-sm font-bold">
-                    {t('No words match your selection or search.', '選択または検索条件に一致する単語がありません。')}
+                    {studioMode === 'BASKET'
+                      ? t(
+                          'Your custom deck is empty. Browse any Grade, Unit, or Theme and tap + on cards to build a mix!',
+                          'マイデッキはまだ空です。学年・単元・テーマからカードの＋を押して自由に単語を追加しよう！'
+                        )
+                      : t('No words match your selection or search.', '選択または検索条件に一致する単語がありません。')}
                   </p>
+                  {studioMode === 'BASKET' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playPop();
+                        handleSelectAllGrades();
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer shadow-sm"
+                    >
+                      🌐 {t('Browse All Grades & Themes', '全学年・テーマから選ぶ')}
+                    </button>
+                  )}
                 </div>
               ) : (() => {
                 const renderCard = (word: VocabularyItem, compact = false) => {
-                  const excluded = isWordExcluded(word.id);
+                  const inBasket = isWordInCustomDeck(word.id);
+                  const excluded = studioMode === 'BASKET' ? false : isWordExcluded(word.id);
                   const imageSrc = resolveCardImage(word, 'picture_only', activeGrade);
                   const numVal = getNumberValue(word.english);
                   const letterVal =
@@ -919,11 +1237,17 @@ export const WordFilterModal: React.FC = () => {
                       key={word.id}
                       onClick={() => {
                         playPop();
-                        toggleWordExcluded(word.id);
+                        if (studioMode === 'BASKET') {
+                          toggleWordInCustomDeck(word.id);
+                        } else {
+                          toggleWordExcluded(word.id);
+                        }
                       }}
                       className={`group relative p-2 rounded-2xl border-2 transition-all flex flex-col justify-between cursor-pointer select-none ${
                         excluded
                           ? 'opacity-40 border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 grayscale'
+                          : inBasket
+                          ? 'border-amber-400 dark:border-amber-500 bg-amber-50/40 dark:bg-amber-950/20 hover:border-amber-500 shadow-xs'
                           : 'border-blue-200 dark:border-blue-900/60 bg-white dark:bg-slate-800/90 hover:border-blue-400 dark:hover:border-blue-700 shadow-xs'
                       }`}
                     >
@@ -941,14 +1265,45 @@ export const WordFilterModal: React.FC = () => {
                         <Volume2 size={12} />
                       </button>
 
-                      {/* Top-Right Checkbox badge */}
-                      <div className={`absolute top-2 right-2 w-5 h-5 rounded-md flex items-center justify-center transition-all z-10 ${
-                        excluded
-                          ? 'bg-rose-500 text-white'
-                          : 'bg-emerald-500 text-white shadow-xs'
-                      }`}>
-                        {excluded ? <X size={13} /> : <Check size={13} />}
-                      </div>
+                      {/* Top-Right Badge: Remove (in Basket mode) OR Include/Exclude + Basket Add button */}
+                      {studioMode === 'BASKET' ? (
+                        <div
+                          className="absolute top-2 right-2 w-5 h-5 rounded-md bg-rose-500 text-white flex items-center justify-center shadow-xs z-10"
+                          title={t('Remove from My Deck', 'マイデッキから外す')}
+                        >
+                          <X size={13} />
+                        </div>
+                      ) : (
+                        <div className="absolute top-2 right-2 flex items-center gap-1 z-10">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              playPop();
+                              toggleWordInCustomDeck(word.id);
+                            }}
+                            title={
+                              inBasket
+                                ? t('In My Deck (tap to remove)', 'マイデッキに追加済み（タップで解除）')
+                                : t('Add to My Deck', 'マイデッキに追加')
+                            }
+                            className={`w-5 h-5 rounded-md flex items-center justify-center transition-all cursor-pointer shadow-xs ${
+                              inBasket
+                                ? 'bg-amber-400 text-slate-950 ring-1 ring-amber-500'
+                                : 'bg-white/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 hover:bg-amber-400 hover:text-slate-950 hover:border-amber-400'
+                            }`}
+                          >
+                            {inBasket ? <Check size={12} /> : <Plus size={12} />}
+                          </button>
+                          <div className={`w-5 h-5 rounded-md flex items-center justify-center transition-all ${
+                            excluded
+                              ? 'bg-rose-500 text-white'
+                              : 'bg-emerald-500 text-white shadow-xs'
+                          }`}>
+                            {excluded ? <X size={13} /> : <Check size={13} />}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Thumbnail Artwork */}
                       <div className={`w-full ${compact ? 'h-16 sm:h-18' : 'h-20 sm:h-24'} rounded-xl bg-slate-50 dark:bg-slate-900/50 flex items-center justify-center overflow-hidden mb-1.5 p-1 border border-slate-100 dark:border-slate-800`}>
@@ -1136,15 +1491,21 @@ export const WordFilterModal: React.FC = () => {
 
         {/* Footer: Active Status & Close Button */}
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2">
-            <span className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 ${
-              activeCount >= 4
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 ${
+              isBasketModeActive
+                ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
+                : activeCount >= 4
                 ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
                 : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
             }`}>
               <span className="w-2 h-2 rounded-full bg-current animate-pulse" />
               <span>
-                {colorShapeDeckState.isCombining
+                {isBasketModeActive
+                  ? language === 'ja'
+                    ? `🧺 マイデッキ: ${activeCount}語 有効`
+                    : `🧺 My Deck: ${activeCount} Custom Words Active`
+                  : colorShapeDeckState.isCombining
                   ? language === 'ja'
                     ? `${colorShapeDeckState.colorKeys.length}色 × ${colorShapeDeckState.shapeKeys.length}形 = ${colorShapeDeckState.comboCount}通り 有効`
                     : `${colorShapeDeckState.colorKeys.length} Colors × ${colorShapeDeckState.shapeKeys.length} Shapes = ${colorShapeDeckState.comboCount} Combos`
@@ -1154,11 +1515,20 @@ export const WordFilterModal: React.FC = () => {
               </span>
             </span>
 
-            {excludedWordIds.length > 0 && (
+            {isBasketModeActive ? (
+              <button
+                type="button"
+                onClick={() => { playPop(); setIsCustomDeckActive(false); }}
+                className="text-[11px] font-black text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw size={11} />
+                <span>{language === 'ja' ? '単元・テーマに戻す' : 'Use Unit/Theme instead'}</span>
+              </button>
+            ) : excludedWordIds.length > 0 && (
               <button
                 type="button"
                 onClick={() => { playPop(); includeAllWords(); }}
-                className="text-[11px] font-black text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                className="text-[11px] font-black text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw size={11} />
                 <span>{language === 'ja' ? '除外をリセット' : 'Reset exclusions'}</span>
@@ -1173,10 +1543,18 @@ export const WordFilterModal: React.FC = () => {
               setVocabularyScope('CURRENT');
               closeWordFilterModal();
             }}
-            className="px-5 py-2 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-black text-xs transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
+            className={`px-5 py-2 rounded-2xl active:scale-95 text-white font-black text-xs transition-all shadow-md flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              isBasketModeActive
+                ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                : 'bg-blue-600 hover:bg-blue-700'
+            }`}
           >
-            <Sparkles size={14} className="text-amber-300" />
-            <span>{language === 'ja' ? 'このデッキでプレイ' : 'Apply & Play Games'}</span>
+            <Sparkles size={14} className={isBasketModeActive ? 'text-slate-950' : 'text-amber-300'} />
+            <span>
+              {isBasketModeActive
+                ? language === 'ja' ? 'マイデッキでプレイ' : 'Play with My Deck'
+                : language === 'ja' ? 'このデッキでプレイ' : 'Apply & Play Games'}
+            </span>
           </button>
         </div>
       </div>

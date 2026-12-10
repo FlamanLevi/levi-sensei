@@ -197,8 +197,16 @@ export async function loadVocabularyCluesMap(expectedHashOverride?: string | nul
   return cluesFetchPromise;
 }
 
+export interface SavedDeckPreset {
+  id: string;
+  name: string;
+  wordIds: string[];
+  createdAt: number;
+}
+
 export interface VocabularyContextType {
   allWords: VocabularyItem[];
+  allCoreWords: VocabularyItem[];
   filteredWords: VocabularyItem[];
   rawFilteredWords: VocabularyItem[];
   gradeWords: VocabularyItem[];
@@ -206,6 +214,8 @@ export interface VocabularyContextType {
   scopedWords: VocabularyItem[];
   vocabularyScope: VocabularyScope;
   setVocabularyScope: (scope: VocabularyScope) => void;
+  browseAllGrades: boolean;
+  setBrowseAllGrades: (val: boolean) => void;
   getWordsForScope: (scope: VocabularyScope, targetGrade?: GradeLevel) => VocabularyItem[];
   getWordsForUnits: (units: string[], targetGrade?: GradeLevel) => VocabularyItem[];
   searchQuery: string;
@@ -215,7 +225,7 @@ export interface VocabularyContextType {
   isLoading: boolean;
   areCluesLoaded: boolean;
   ensureCluesLoaded: () => Promise<void>;
-  // Word Pool Curation (Lesson Basket)
+  // Word Pool Curation (Subtractive for current Unit/Theme)
   excludedWordIds: string[];
   toggleWordExcluded: (id: string) => void;
   includeAllWords: () => void;
@@ -230,6 +240,20 @@ export interface VocabularyContextType {
   selectColorsOnly: () => void;
   selectShapesOnly: () => void;
   setWordsExcluded: (ids: string[], excluded: boolean) => void;
+  // Persistent Cross-Grade Lesson Basket (Additive Custom Mix Deck)
+  customDeckIds: string[];
+  customDeckWords: VocabularyItem[];
+  isCustomDeckActive: boolean;
+  setIsCustomDeckActive: (active: boolean) => void;
+  toggleWordInCustomDeck: (id: string) => void;
+  addWordsToCustomDeck: (ids: string[]) => void;
+  removeWordsFromCustomDeck: (ids: string[]) => void;
+  clearCustomDeck: () => void;
+  isWordInCustomDeck: (id: string) => boolean;
+  savedDeckPresets: SavedDeckPreset[];
+  saveDeckPreset: (name: string) => void;
+  loadDeckPreset: (presetId: string) => void;
+  deleteDeckPreset: (presetId: string) => void;
   combineColorShapes: boolean;
   setCombineColorShapes: (combine: boolean) => void;
   colorShapeDeckState: ColorShapeDeckState;
@@ -240,18 +264,97 @@ export interface VocabularyContextType {
   closeWordFilterModal: () => void;
 }
 
+const CUSTOM_DECK_PRESETS_KEY = 'levi_sensei_saved_deck_presets_v1';
+
 const VocabularyContext = createContext<VocabularyContextType | null>(null);
 
 export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeGrade, activeCategory, activeUnit, selectedUnits } = useClassroom();
+  const { activeGrade, activeCategory, activeUnit, selectedUnits, activeSchool, activeClassId } = useClassroom();
   const [allWords, setAllWords] = useState<VocabularyItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [areCluesLoaded, setAreCluesLoaded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [vocabularyScope, setVocabularyScope] = useState<VocabularyScope>('CURRENT');
+  const [browseAllGrades, setBrowseAllGrades] = useState<boolean>(false);
   const [excludedWordIds, setExcludedWordIds] = useState<string[]>([]);
   const [isWordFilterModalOpen, setIsWordFilterModalOpen] = useState<boolean>(false);
   const [combineColorShapes, setCombineColorShapes] = useState<boolean>(true);
+
+  const customDeckStorageKey = `levi_sensei_custom_deck_${activeSchool}_${activeClassId}`;
+
+  const [customDeckIds, setCustomDeckIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(customDeckStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.wordIds)) return parsed.wordIds;
+      }
+    } catch {}
+    return [];
+  });
+
+  const [isCustomDeckActive, setIsCustomDeckActive] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(customDeckStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.active === 'boolean' && Array.isArray(parsed?.wordIds) && parsed.wordIds.length > 0) {
+          return parsed.active;
+        }
+      }
+    } catch {}
+    return false;
+  });
+
+  const [savedDeckPresets, setSavedDeckPresets] = useState<SavedDeckPreset[]>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_DECK_PRESETS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  // Load class-scoped custom deck when switching school/class (never resets on grade/unit/category change!)
+  const prevDeckKeyRef = React.useRef<string>(customDeckStorageKey);
+  useEffect(() => {
+    if (prevDeckKeyRef.current === customDeckStorageKey) return;
+    prevDeckKeyRef.current = customDeckStorageKey;
+    try {
+      const raw = localStorage.getItem(customDeckStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const ids = Array.isArray(parsed?.wordIds) ? parsed.wordIds : [];
+        setCustomDeckIds(ids);
+        setIsCustomDeckActive(Boolean(parsed?.active && ids.length > 0));
+      } else {
+        setCustomDeckIds([]);
+        setIsCustomDeckActive(false);
+      }
+    } catch {
+      setCustomDeckIds([]);
+      setIsCustomDeckActive(false);
+    }
+  }, [customDeckStorageKey]);
+
+  // Persist current class's custom deck state
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        customDeckStorageKey,
+        JSON.stringify({ wordIds: customDeckIds, active: isCustomDeckActive && customDeckIds.length > 0 })
+      );
+    } catch {}
+  }, [customDeckStorageKey, customDeckIds, isCustomDeckActive]);
+
+  // Persist named presets globally across classes
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_DECK_PRESETS_KEY, JSON.stringify(savedDeckPresets));
+    } catch {}
+  }, [savedDeckPresets]);
 
   const ensureCluesLoaded = useCallback(async () => {
     const cluesMap = await loadVocabularyCluesMap();
@@ -386,6 +489,10 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, [ensureCluesLoaded]);
 
+  const allCoreWords = useMemo(() => {
+    return allWords.filter(w => w.tier !== 'expanded');
+  }, [allWords]);
+
   // 1. Filter by Active Grade (quarantine tier='expanded' world flags from default grade pools)
   const allGradeWordsIncludingExpanded = useMemo(() => {
     return allWords.filter(w => w.grades && w.grades.includes(activeGrade));
@@ -440,15 +547,16 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // 3. Raw Filtered Words (Grade + Category + Unit + Search before exclusion)
   const rawFilteredWords = useMemo(() => {
-    const isUnitLocked = (selectedUnits && selectedUnits.length > 0) || activeUnit !== 'ALL';
+    const isUnitLocked = !browseAllGrades && ((selectedUnits && selectedUnits.length > 0) || activeUnit !== 'ALL');
     const isCategoryOrSearchActive = activeCategory !== 'ALL' || searchQuery.trim().length > 0;
 
     // If a specific textbook unit is selected, allow expanded words (e.g. "World Flags: Countries of the World")
     // while keeping "All Units" / category / search pools strictly core-curriculum.
+    // When browseAllGrades is ON (Studio "All" pill), draw from the full elementary/JHS core library!
     const basePool = isUnitLocked
       ? allGradeWordsIncludingExpanded
-      : activeCategory === '09_color_shape'
-      ? allWords.filter(w => w.tier !== 'expanded')
+      : browseAllGrades || activeCategory === '09_color_shape'
+      ? allCoreWords
       : isCategoryOrSearchActive
       ? cumulativeGradeWords
       : gradeWords;
@@ -459,11 +567,11 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         return false;
       }
       // Multi-Unit or Single-Unit match (official textbook chapter + additional_units)
-      if (selectedUnits && selectedUnits.length > 0) {
+      if (!browseAllGrades && selectedUnits && selectedUnits.length > 0) {
         const gm = w.media_by_grade && w.media_by_grade[activeGrade];
         const wordUnits = gm ? [gm.unit, ...(gm.additional_units || [])].filter(Boolean) as string[] : [];
         if (!wordUnits.some(u => selectedUnits.includes(u))) return false;
-      } else if (activeUnit !== 'ALL') {
+      } else if (!browseAllGrades && activeUnit !== 'ALL') {
         const gm = w.media_by_grade && w.media_by_grade[activeGrade];
         const wordUnits = gm ? [gm.unit, ...(gm.additional_units || [])].filter(Boolean) as string[] : [];
         if (!wordUnits.includes(activeUnit)) return false;
@@ -507,19 +615,43 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     return matched;
-  }, [allWords, allGradeWordsIncludingExpanded, gradeWords, cumulativeGradeWords, activeCategory, activeUnit, selectedUnits, searchQuery, activeGrade]);
+  }, [allCoreWords, allGradeWordsIncludingExpanded, gradeWords, cumulativeGradeWords, browseAllGrades, activeCategory, activeUnit, selectedUnits, searchQuery, activeGrade]);
 
   // 4. Reset exclusions whenever curriculum unit, grade, category, or selected bundles change
   useEffect(() => {
     setExcludedWordIds([]);
-  }, [activeGrade, activeCategory, activeUnit, selectedUnits]);
+  }, [activeGrade, activeCategory, activeUnit, selectedUnits, browseAllGrades]);
+
+  // Resolve persistent cross-grade Lesson Basket words in pick order
+  const customDeckWords = useMemo(() => {
+    if (customDeckIds.length === 0) return [];
+    const byId = new Map<string, VocabularyItem>();
+    for (const w of allWords) {
+      byId.set(w.id, w);
+    }
+    const resolved: VocabularyItem[] = [];
+    for (const id of customDeckIds) {
+      const found = byId.get(id);
+      if (found) {
+        resolved.push(found);
+      } else if (id === 'bonus_color_gold') {
+        resolved.push(createSyntheticBonusWord('gold', [activeGrade]));
+      } else if (id === 'bonus_shape_oval') {
+        resolved.push(createSyntheticBonusWord('oval', [activeGrade]));
+      }
+    }
+    return resolved;
+  }, [customDeckIds, allWords, activeGrade]);
 
   // 5. Base Active Filtered Words (checked ingredient cards before Color × Shape combination)
   const baseFilteredWords = useMemo(() => {
+    if (isCustomDeckActive && customDeckWords.length > 0) {
+      return customDeckWords;
+    }
     if (excludedWordIds.length === 0) return rawFilteredWords;
     const excludedSet = new Set(excludedWordIds);
     return rawFilteredWords.filter(w => !excludedSet.has(w.id));
-  }, [rawFilteredWords, excludedWordIds]);
+  }, [isCustomDeckActive, customDeckWords, rawFilteredWords, excludedWordIds]);
 
   const rawColorShapeSummary = useMemo(
     () => inspectColorShapeDeck(rawFilteredWords),
@@ -676,6 +808,80 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return excludedWordIds.includes(id);
   }, [excludedWordIds]);
 
+  // Persistent Cross-Grade Lesson Basket Actions
+  const customDeckIdSet = useMemo(() => new Set(customDeckIds), [customDeckIds]);
+
+  const isWordInCustomDeck = useCallback((id: string) => {
+    return customDeckIdSet.has(id);
+  }, [customDeckIdSet]);
+
+  const toggleWordInCustomDeck = useCallback((id: string) => {
+    setCustomDeckIds(prev => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter(x => x !== id) : [...prev, id];
+      if (!exists) {
+        setIsCustomDeckActive(true);
+      } else if (next.length === 0) {
+        setIsCustomDeckActive(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const addWordsToCustomDeck = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setCustomDeckIds(prev => {
+      const seen = new Set(prev);
+      const added: string[] = [];
+      for (const id of ids) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          added.push(id);
+        }
+      }
+      return added.length > 0 ? [...prev, ...added] : prev;
+    });
+    setIsCustomDeckActive(true);
+  }, []);
+
+  const removeWordsFromCustomDeck = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const removeSet = new Set(ids);
+    setCustomDeckIds(prev => {
+      const next = prev.filter(id => !removeSet.has(id));
+      if (next.length === 0) setIsCustomDeckActive(false);
+      return next;
+    });
+  }, []);
+
+  const clearCustomDeck = useCallback(() => {
+    setCustomDeckIds([]);
+    setIsCustomDeckActive(false);
+  }, []);
+
+  const saveDeckPreset = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed || customDeckIds.length === 0) return;
+    const preset: SavedDeckPreset = {
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      wordIds: [...customDeckIds],
+      createdAt: Date.now()
+    };
+    setSavedDeckPresets(prev => [preset, ...prev.filter(p => p.name.toLowerCase() !== trimmed.toLowerCase())]);
+  }, [customDeckIds]);
+
+  const loadDeckPreset = useCallback((presetId: string) => {
+    const found = savedDeckPresets.find(p => p.id === presetId);
+    if (!found || found.wordIds.length === 0) return;
+    setCustomDeckIds([...found.wordIds]);
+    setIsCustomDeckActive(true);
+  }, [savedDeckPresets]);
+
+  const deleteDeckPreset = useCallback((presetId: string) => {
+    setSavedDeckPresets(prev => prev.filter(p => p.id !== presetId));
+  }, []);
+
   const openWordFilterModal = useCallback(() => setIsWordFilterModalOpen(true), []);
   const closeWordFilterModal = useCallback(() => setIsWordFilterModalOpen(false), []);
 
@@ -723,6 +929,7 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   return (
     <VocabularyContext.Provider value={{
       allWords,
+      allCoreWords,
       filteredWords,
       rawFilteredWords,
       gradeWords,
@@ -730,6 +937,8 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       scopedWords,
       vocabularyScope,
       setVocabularyScope,
+      browseAllGrades,
+      setBrowseAllGrades,
       getWordsForScope,
       getWordsForUnits,
       searchQuery,
@@ -753,6 +962,19 @@ export const VocabularyProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       selectTextbookHalf,
       selectColorsOnly,
       selectShapesOnly,
+      customDeckIds,
+      customDeckWords,
+      isCustomDeckActive,
+      setIsCustomDeckActive,
+      toggleWordInCustomDeck,
+      addWordsToCustomDeck,
+      removeWordsFromCustomDeck,
+      clearCustomDeck,
+      isWordInCustomDeck,
+      savedDeckPresets,
+      saveDeckPreset,
+      loadDeckPreset,
+      deleteDeckPreset,
       combineColorShapes,
       setCombineColorShapes,
       colorShapeDeckState,

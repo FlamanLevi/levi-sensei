@@ -3,7 +3,7 @@ import { VocabularyItem, GradeLevel } from '@data/types';
 import { resolveCardImage, shuffleArray } from '@/utils/cardUtils';
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
-import { Printer, X, ExternalLink, ChevronLeft, ChevronRight, Sliders, Check, Sun, Moon } from 'lucide-react';
+import { Printer, X, ExternalLink, ChevronLeft, ChevronRight, Sun, Moon } from 'lucide-react';
 
 interface BingoPrintModalProps {
   words: VocabularyItem[];
@@ -18,7 +18,7 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
   unitName,
   onClose,
 }) => {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const { theme, toggleTheme } = useClassroom();
   const [cardCount, setCardCount] = useState<number>(40);
   const [includeFreeCenter, setIncludeFreeCenter] = useState<boolean>(true);
@@ -64,7 +64,7 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
       const card2 = generatedCards[pageIdx * 2 + 1];
 
       const renderCard = (card: VocabularyItem[] | undefined, cardNum: number) => {
-        if (!card) return '';
+        if (!card) return '<div class="card card-empty" aria-hidden="true"></div>';
         let cellsHTML = '';
 
         for (let gridIdx = 0; gridIdx < 9; gridIdx++) {
@@ -110,8 +110,8 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
         return `
           <div class="card">
             <div class="card-header">
-              <span class="title">★ LEVI-SENSEI ENGLISH BINGO ★ (${unitName || 'Classroom'})</span>
-              <span class="meta">Card #${cardNum} &nbsp;|&nbsp; Name: ____________________</span>
+              <span class="title">★ LEVI-SENSEI ENGLISH BINGO ★</span>
+              <span class="meta">Card #${cardNum} &nbsp;|&nbsp; Name: _______________</span>
             </div>
             <div class="grid">${cellsHTML}</div>
           </div>
@@ -124,12 +124,8 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
       pagesHTML += `
         <div class="page">
           ${card1HTML}
-          <div class="cut-guide">
-            <span>✂️</span>
+          <div class="cut-guide" aria-hidden="true">
             <div class="cut-line"></div>
-            <span>CUT HERE / きりとりせん</span>
-            <div class="cut-line"></div>
-            <span>✂️</span>
           </div>
           ${card2HTML}
         </div>
@@ -140,11 +136,12 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
+  <base href="${window.location.origin}/" />
   <title>Levi-Sensei Bingo Cards (${cardCount} Sheets)</title>
   <style>
     @page {
       size: A4 portrait;
-      margin: 8mm 10mm;
+      margin: 12mm 10mm;
     }
     * {
       box-sizing: border-box;
@@ -160,65 +157,101 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
     }
     .page {
       width: 100%;
-      height: 280mm;
-      max-height: 280mm;
+      height: 268mm;
+      max-height: 268mm;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
       page-break-after: always;
       break-after: page;
+      page-break-inside: avoid;
+      break-inside: avoid;
       overflow: hidden;
-      padding: 2mm 0;
     }
     .page:last-child {
       page-break-after: auto;
       break-after: auto;
     }
+    @media screen {
+      body {
+        background: #e2e8f0;
+        padding: 16px;
+      }
+      .page {
+        width: 210mm;
+        max-width: 100%;
+        height: 297mm;
+        max-height: 297mm;
+        margin: 0 auto 20px;
+        padding: 12mm 10mm;
+        background: #ffffff;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+        border-radius: 4px;
+      }
+      .page:last-child {
+        margin-bottom: 0;
+      }
+    }
     .card {
-      height: 133mm;
-      max-height: 133mm;
-      border: 3.5px solid #000000;
+      flex: 1 1 0;
+      min-height: 0;
+      border: 3px solid #000000;
       border-radius: 12px;
-      padding: 6px 10px;
+      padding: 6px 9px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
       background: #ffffff;
+      overflow: hidden;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .card.card-empty {
+      border-color: transparent;
+      background: transparent;
     }
     .card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
       border-bottom: 2px solid #000000;
       padding-bottom: 4px;
       margin-bottom: 5px;
     }
     .card-header .title {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 900;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .card-header .meta {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(3, 1fr);
-      gap: 6px;
-      flex: 1;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      flex: 1 1 0;
       min-height: 0;
     }
     .cell {
       border: 2px solid #000000;
       border-radius: 8px;
-      background: #fbfbfb;
+      background: #ffffff;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 2px;
+      padding: 3px;
+      min-height: 0;
+      min-width: 0;
       overflow: hidden;
       text-align: center;
     }
@@ -236,42 +269,44 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
       margin-top: 2px;
     }
     .cell .img-wrapper {
-      flex: 1;
+      flex: 1 1 0;
       width: 100%;
       min-height: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
     }
     .cell img {
-      max-height: ${displayMode === 'picture_only' ? '30mm' : '23mm'};
-      max-width: 95%;
+      position: absolute;
+      inset: 2px;
+      width: calc(100% - 4px);
+      height: calc(100% - 4px);
       object-fit: contain;
+      object-position: center;
+      display: block;
     }
     .cell .label {
+      flex-shrink: 0;
       font-size: 11px;
       font-weight: 900;
       color: #000000;
-      line-height: 1.1;
-      margin-top: 1px;
+      line-height: 1.15;
+      margin-top: 2px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 95%;
+      max-width: 96%;
     }
     .cut-guide {
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      font-size: 11px;
-      font-family: monospace;
-      color: #4b5563;
-      margin: 2mm 0;
+      padding: 3.5mm 0;
     }
     .cut-line {
-      flex: 1;
-      border-top: 2px dashed #9ca3af;
+      width: 100%;
+      border-top: 1.5px dashed #6b7280;
     }
   </style>
 </head>
@@ -285,8 +320,12 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
   const handlePrint = () => {
     const html = buildPrintHTML();
 
+    // Remove any leftover hidden print iframe before creating a new one
+    document.querySelectorAll('iframe[data-bingo-print="true"]').forEach((el) => el.remove());
+
     // Create a hidden iframe
     const iframe = document.createElement('iframe');
+    iframe.setAttribute('data-bingo-print', 'true');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
     iframe.style.bottom = '0';
@@ -295,9 +334,10 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
     iframe.style.border = '0';
     document.body.appendChild(iframe);
 
-    const doc = iframe.contentWindow?.document;
-    if (!doc) {
-      document.body.removeChild(iframe);
+    const win = iframe.contentWindow;
+    const doc = win?.document;
+    if (!win || !doc) {
+      iframe.remove();
       return;
     }
 
@@ -305,24 +345,45 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
     doc.write(html);
     doc.close();
 
-    // Wait slightly for images to decode, then print
-    setTimeout(() => {
+    const cleanup = () => {
+      if (document.body.contains(iframe)) {
+        iframe.remove();
+      }
+    };
+
+    const triggerPrint = () => {
       try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
+        win.addEventListener('afterprint', cleanup, { once: true });
+        win.focus();
+        win.print();
       } catch (err) {
         console.error('Print error:', err);
+        cleanup();
       } finally {
-        setTimeout(() => {
-          if (document.body.contains(iframe)) {
-            document.body.removeChild(iframe);
-          }
-        }, 1500);
+        // Fallback cleanup for browsers that do not fire afterprint on iframes
+        setTimeout(cleanup, 60000);
       }
-    }, 400);
+    };
+
+    // Wait for all images in the iframe to load & decode (with a safety timeout)
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    const imagePromises = imgs.map((img) => {
+      const waitLoad = img.complete
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+          });
+      return waitLoad.then(() => (typeof img.decode === 'function' ? img.decode().catch(() => {}) : undefined));
+    });
+
+    const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, 2500));
+    Promise.race([Promise.all(imagePromises), timeoutPromise]).then(() => {
+      requestAnimationFrame(() => triggerPrint());
+    });
   };
 
-  // 2. Open in New Tab (lets teacher inspect all 20 pages or save manually)
+  // 2. Open in New Tab (lets teacher inspect all pages or save manually)
   const handleOpenInNewTab = () => {
     const html = buildPrintHTML();
     const newTab = window.open('', '_blank');
@@ -373,9 +434,9 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
         </div>
 
         {/* Options Toolbar */}
-        <div className="px-6 py-3 bg-slate-100 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-nowrap items-center justify-between gap-3 text-xs overflow-x-auto no-scrollbar shrink-0">
+        <div className="px-4 sm:px-5 py-2.5 bg-slate-100 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-nowrap items-center justify-between gap-2 text-xs overflow-x-auto no-scrollbar shrink-0">
           {/* Card Count */}
-          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
             <span className="font-bold text-slate-600 dark:text-slate-300">{t('Sheets:', '印刷枚数:')}</span>
             <div className="flex bg-white dark:bg-slate-800 rounded-xl p-0.5 border border-slate-300 dark:border-slate-700">
               {[10, 20, 35, 40].map((num) => (
@@ -385,10 +446,10 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                     setCardCount(num);
                     setPreviewPageIdx(0);
                   }}
-                  className={`px-3 py-1 font-black rounded-lg transition whitespace-nowrap cursor-pointer ${
+                  className={`px-2.5 py-1 font-black rounded-lg transition whitespace-nowrap cursor-pointer ${
                     cardCount === num
                       ? 'bg-amber-500 text-slate-950 shadow'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {num}{t(' sheets', '枚')}
@@ -398,7 +459,7 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
           </div>
 
           {/* Mode */}
-          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
             <span className="font-bold text-slate-600 dark:text-slate-300">{t('Mode:', '表示形式:')}</span>
             <div className="flex bg-white dark:bg-slate-800 rounded-xl p-0.5 border border-slate-300 dark:border-slate-700">
               <button
@@ -406,7 +467,7 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                 className={`px-2.5 py-1 font-bold rounded-lg transition whitespace-nowrap cursor-pointer ${
                   displayMode === 'picture_word'
                     ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {t('Picture + English', 'イラスト＋英語')}
@@ -416,31 +477,41 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                 className={`px-2.5 py-1 font-bold rounded-lg transition whitespace-nowrap cursor-pointer ${
                   displayMode === 'picture_only'
                     ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {t('Picture Only (Lower Grades)', 'イラストのみ（低学年向）')}
+                {t('Picture Only', 'イラストのみ')}
               </button>
             </div>
           </div>
 
           {/* Center Free Space */}
-          <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
+          <label className="flex items-center gap-1.5 cursor-pointer font-bold text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
             <input
               type="checkbox"
               checked={includeFreeCenter}
               onChange={(e) => setIncludeFreeCenter(e.target.checked)}
               className="rounded border-slate-300 text-amber-500 focus:ring-amber-400 w-4 h-4"
             />
-            {t('Center FREE Star ⭐', '中央をFREE星にする ⭐')}
+            {t('Center FREE Star ⭐', '中央をFREE星 ⭐')}
           </label>
         </div>
 
         {/* Live Preview Area with Page Paging */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-200 dark:bg-slate-950/60">
-          <div className="mb-3 flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400 font-bold">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-slate-200 dark:bg-slate-950/60">
+          <div className="mb-2.5 flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400 font-bold">
             <div className="flex items-center gap-2 min-w-0 truncate">
-              <span className="truncate">PREVIEW: A4 Page {previewPageIdx + 1} of {totalPages} (Cards #{previewPageIdx * 2 + 1} & #{previewPageIdx * 2 + 2})</span>
+              <span className="truncate">
+                {previewCard2
+                  ? t(
+                      `PREVIEW: A4 Page ${previewPageIdx + 1} of ${totalPages} (Cards #${previewPageIdx * 2 + 1} & #${previewPageIdx * 2 + 2})`,
+                      `プレビュー: A4 ${previewPageIdx + 1}/${totalPages}ページ (カード #${previewPageIdx * 2 + 1}・#${previewPageIdx * 2 + 2})`
+                    )
+                  : t(
+                      `PREVIEW: A4 Page ${previewPageIdx + 1} of ${totalPages} (Card #${previewPageIdx * 2 + 1})`,
+                      `プレビュー: A4 ${previewPageIdx + 1}/${totalPages}ページ (カード #${previewPageIdx * 2 + 1})`
+                    )}
+              </span>
             </div>
             {/* Paging controls */}
             <div className="flex items-center gap-1 bg-white dark:bg-slate-800 rounded-xl p-1 border border-slate-300 dark:border-slate-700 shrink-0 flex-nowrap">
@@ -464,21 +535,21 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
             </div>
           </div>
 
-          {/* Interactive Page Preview (Shows 2 cards side-by-side on landscape with cut line) */}
-          <div className="w-full max-w-4xl mx-auto bg-white text-slate-900 border-4 border-slate-900 rounded-2xl p-4 shadow-2xl grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 md:gap-4 items-stretch">
+          {/* Interactive Page Preview (Shows 2 cards side-by-side on landscape with dashed fold/cut line) */}
+          <div className="w-full max-w-4xl mx-auto bg-white text-slate-900 border-4 border-slate-900 rounded-2xl p-3 sm:p-4 shadow-2xl grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 items-stretch overflow-hidden">
             {/* Card 1 */}
             {previewCard1 && (
-              <div className="border-2 border-slate-800 rounded-xl p-3 bg-white flex flex-col">
-                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-900 pb-1.5 mb-2">
-                  <span className="font-black text-xs tracking-wider truncate">
-                    ★ LEVI-SENSEI BINGO ★ ({unitName || 'Eigo'})
+              <div className="border-2 border-slate-800 rounded-xl p-2.5 bg-white flex flex-col min-w-0 overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-900 pb-1 mb-1.5 shrink-0">
+                  <span className="font-black text-[11px] tracking-wide min-w-0 truncate">
+                    ★ LEVI-SENSEI ENGLISH BINGO ★
                   </span>
-                  <span className="text-[11px] font-bold font-mono shrink-0 whitespace-nowrap">
+                  <span className="text-[10px] font-bold font-mono shrink-0 whitespace-nowrap">
                     #{previewPageIdx * 2 + 1} | Name: ______
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5 aspect-square">
+                <div className="grid grid-cols-3 grid-rows-3 gap-1.5 aspect-[19/13] w-full min-w-0">
                   {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((gridIdx) => {
                     const isCenter = includeFreeCenter && gridIdx === 4;
                     const wordIdx = includeFreeCenter
@@ -490,15 +561,15 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                       return (
                         <div
                           key={gridIdx}
-                          className="border border-slate-900 rounded-lg bg-amber-100 flex flex-col items-center justify-center p-1 text-center font-black"
+                          className="border border-slate-900 rounded-lg bg-amber-100 flex flex-col items-center justify-center p-1 text-center font-black min-h-0 min-w-0 overflow-hidden"
                         >
-                          <span className="text-2xl">⭐</span>
-                          <span className="text-[10px] tracking-wider">FREE</span>
+                          <span className="text-xl leading-none">⭐</span>
+                          <span className="text-[9px] tracking-wider mt-0.5">FREE</span>
                         </div>
                       );
                     }
 
-                    if (!item) return <div key={gridIdx} className="border border-slate-900 rounded-lg" />;
+                    if (!item) return <div key={gridIdx} className="border border-slate-900 rounded-lg min-h-0 min-w-0" />;
 
                     const imgUrl = resolveCardImage(
                       item,
@@ -509,19 +580,19 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                     return (
                       <div
                         key={gridIdx}
-                        className="border border-slate-900 rounded-lg bg-slate-50 flex flex-col items-center justify-center p-1 text-center overflow-hidden"
+                        className="border border-slate-900 rounded-lg bg-white flex flex-col items-center justify-center p-1 text-center min-h-0 min-w-0 overflow-hidden"
                       >
-                        <div className="flex-1 w-full flex items-center justify-center min-h-0">
+                        <div className="relative flex-1 w-full min-h-0 min-w-0 overflow-hidden">
                           {imgUrl && (
                             <img
                               src={imgUrl}
                               alt={item.english}
-                              className="max-h-full max-w-full object-contain"
+                              className="absolute inset-0.5 w-[calc(100%-4px)] h-[calc(100%-4px)] object-contain"
                             />
                           )}
                         </div>
                         {displayMode !== 'picture_only' && (
-                          <span className="text-[10px] font-black text-slate-900 truncate w-full mt-0.5">
+                          <span className="text-[9px] font-black text-slate-900 truncate w-full mt-0.5 shrink-0 leading-tight">
                             {item.english}
                           </span>
                         )}
@@ -532,28 +603,24 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
               </div>
             )}
 
-            {/* Cut line */}
-            <div className="w-full md:w-auto flex md:flex-col items-center justify-center gap-2 text-slate-400 text-[10px] font-mono py-1 md:py-0 md:px-1 shrink-0">
-              <span>✂️</span>
-              <span className="border-t-2 md:border-t-0 md:border-l-2 border-dashed border-slate-300 flex-1 w-full md:w-0 md:h-full"></span>
-              <span className="whitespace-nowrap md:[writing-mode:vertical-rl]">CUT HERE</span>
-              <span className="border-t-2 md:border-t-0 md:border-l-2 border-dashed border-slate-300 flex-1 w-full md:w-0 md:h-full"></span>
-              <span>✂️</span>
+            {/* Dashed fold/cut divider */}
+            <div className="w-full md:w-auto flex md:flex-col items-center justify-center py-1 md:py-0 md:px-0.5 shrink-0" aria-hidden="true">
+              <span className="border-t-2 md:border-t-0 md:border-l-2 border-dashed border-slate-300 w-full md:w-0 md:h-full"></span>
             </div>
 
             {/* Card 2 */}
             {previewCard2 ? (
-              <div className="border-2 border-slate-800 rounded-xl p-3 bg-white flex flex-col">
-                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-900 pb-1.5 mb-2">
-                  <span className="font-black text-xs tracking-wider truncate">
-                    ★ LEVI-SENSEI BINGO ★ ({unitName || 'Eigo'})
+              <div className="border-2 border-slate-800 rounded-xl p-2.5 bg-white flex flex-col min-w-0 overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-900 pb-1 mb-1.5 shrink-0">
+                  <span className="font-black text-[11px] tracking-wide min-w-0 truncate">
+                    ★ LEVI-SENSEI ENGLISH BINGO ★
                   </span>
-                  <span className="text-[11px] font-bold font-mono shrink-0 whitespace-nowrap">
+                  <span className="text-[10px] font-bold font-mono shrink-0 whitespace-nowrap">
                     #{previewPageIdx * 2 + 2} | Name: ______
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5 aspect-square">
+                <div className="grid grid-cols-3 grid-rows-3 gap-1.5 aspect-[19/13] w-full min-w-0">
                   {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((gridIdx) => {
                     const isCenter = includeFreeCenter && gridIdx === 4;
                     const wordIdx = includeFreeCenter
@@ -565,15 +632,15 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                       return (
                         <div
                           key={gridIdx}
-                          className="border border-slate-900 rounded-lg bg-amber-100 flex flex-col items-center justify-center p-1 text-center font-black"
+                          className="border border-slate-900 rounded-lg bg-amber-100 flex flex-col items-center justify-center p-1 text-center font-black min-h-0 min-w-0 overflow-hidden"
                         >
-                          <span className="text-2xl">⭐</span>
-                          <span className="text-[10px] tracking-wider">FREE</span>
+                          <span className="text-xl leading-none">⭐</span>
+                          <span className="text-[9px] tracking-wider mt-0.5">FREE</span>
                         </div>
                       );
                     }
 
-                    if (!item) return <div key={gridIdx} className="border border-slate-900 rounded-lg" />;
+                    if (!item) return <div key={gridIdx} className="border border-slate-900 rounded-lg min-h-0 min-w-0" />;
 
                     const imgUrl = resolveCardImage(
                       item,
@@ -584,19 +651,19 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                     return (
                       <div
                         key={gridIdx}
-                        className="border border-slate-900 rounded-lg bg-slate-50 flex flex-col items-center justify-center p-1 text-center overflow-hidden"
+                        className="border border-slate-900 rounded-lg bg-white flex flex-col items-center justify-center p-1 text-center min-h-0 min-w-0 overflow-hidden"
                       >
-                        <div className="flex-1 w-full flex items-center justify-center min-h-0">
+                        <div className="relative flex-1 w-full min-h-0 min-w-0 overflow-hidden">
                           {imgUrl && (
                             <img
                               src={imgUrl}
                               alt={item.english}
-                              className="max-h-full max-w-full object-contain"
+                              className="absolute inset-0.5 w-[calc(100%-4px)] h-[calc(100%-4px)] object-contain"
                             />
                           )}
                         </div>
                         {displayMode !== 'picture_only' && (
-                          <span className="text-[10px] font-black text-slate-900 truncate w-full mt-0.5">
+                          <span className="text-[9px] font-black text-slate-900 truncate w-full mt-0.5 shrink-0 leading-tight">
                             {item.english}
                           </span>
                         )}
@@ -606,7 +673,7 @@ export const BingoPrintModal: React.FC<BingoPrintModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="border-2 border-dashed border-slate-200 rounded-xl p-3 flex items-center justify-center text-xs font-bold text-slate-400">
+              <div className="border-2 border-dashed border-slate-200 rounded-xl p-3 flex items-center justify-center text-xs font-bold text-slate-400 min-w-0">
                 {t('Blank half-sheet', '余白')}
               </div>
             )}

@@ -455,10 +455,15 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             </div>
 
             <p className="text-[10px] font-bold text-amber-300/90 text-center">
-              {t(
-                '👉 Watch your 3D kart in the center change colors live!',
-                '👉 まんなかの3Dマシンがリアルタイムで色チェンジするよ！'
-              )}
+              {player.teamId && TEAM_PRESETS[player.teamId]
+                ? t(
+                    '🏎️ Team car & suit active — tap to pick your personal Helmet & Visor!',
+                    '🏎️ 車体とスーツはチーム仕様！ヘルメットの色を選ぼう！'
+                  )
+                : t(
+                    '👉 Watch your 3D kart in the center change colors live!',
+                    '👉 まんなかの3Dマシンがリアルタイムで色チェンジするよ！'
+                  )}
             </p>
           </div>
 

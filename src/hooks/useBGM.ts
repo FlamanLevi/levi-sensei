@@ -179,9 +179,9 @@ export const useBGM = (
     });
   }, []);
 
-  // Reset speed-up pitch whenever returning to Lobby
+  // Reset speed-up pitch whenever returning to Lobby or entering Podium
   useEffect(() => {
-    if (role === 'lobby') {
+    if (role === 'lobby' || role === 'podium') {
       setPlaybackRate(1.0);
     }
   }, [role]);

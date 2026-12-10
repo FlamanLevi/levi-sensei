@@ -23,8 +23,12 @@ import {
   STANDARD_LOCKOUT_TIERS_SECONDS,
   ALL_EIGHT_PROMPT_TYPES,
   ACTION_SIX_PROMPT_TYPES,
+  DEFAULT_PROMPT_TYPES,
   isPromptTypeAllowedInGamePlay,
   normalizePromptTypesForGamePlay,
+  resolveEffectiveClassGradeNumber,
+  getGradeScaledGraceDefaults,
+  getGradeScaledScaffoldingDefaults,
   resolveAuthenticSeatNumber,
   formatRaceClockMs,
   formatStudentStandingMetric,
@@ -630,9 +634,46 @@ test('PromptType compatibility automatically strips Kahoot-only varieties outsid
     );
     assert.deepEqual(
       normalizePromptTypesForGamePlay(['SHORT_CLOZE', 'THREE_HINTS'], actionMode),
-      ['JA_MEANING', 'EN_TO_JA', 'IMAGE_ONLY']
+      DEFAULT_PROMPT_TYPES
     );
   }
+});
+
+test('Grade-scaled defaults adapt Podium Grace and Answer Scaffolding for G1-2, G3-4, and G5-6', () => {
+  assert.equal(resolveEffectiveClassGradeNumber('2-2', 'ES_G5'), 2);
+  assert.equal(resolveEffectiveClassGradeNumber('TEST', 'ES_G3'), 3);
+  assert.equal(resolveEffectiveClassGradeNumber('TEST', 'ES_G6'), 6);
+  assert.equal(resolveEffectiveClassGradeNumber('', 'JHS_G1'), 7);
+
+  assert.deepEqual(
+    {
+      grace: getGradeScaledGraceDefaults(2).graceCountdownSeconds,
+      pct: getGradeScaledGraceDefaults(2).graceFinisherThresholdPct,
+      aid: getGradeScaledScaffoldingDefaults(2).englishReadingAid,
+      img: getGradeScaledScaffoldingDefaults(2).choiceImageMode,
+    },
+    { grace: 20, pct: 20, aid: 'WITH_KATAKANA', img: 'AUTO_CLEVER' }
+  );
+
+  assert.deepEqual(
+    {
+      grace: getGradeScaledGraceDefaults(4).graceCountdownSeconds,
+      pct: getGradeScaledGraceDefaults(4).graceFinisherThresholdPct,
+      aid: getGradeScaledScaffoldingDefaults(4).englishReadingAid,
+      img: getGradeScaledScaffoldingDefaults(4).choiceImageMode,
+    },
+    { grace: 15, pct: 30, aid: 'WITH_KATAKANA', img: 'AUTO_CLEVER' }
+  );
+
+  assert.deepEqual(
+    {
+      grace: getGradeScaledGraceDefaults(5).graceCountdownSeconds,
+      pct: getGradeScaledGraceDefaults(5).graceFinisherThresholdPct,
+      aid: getGradeScaledScaffoldingDefaults(5).englishReadingAid,
+      img: getGradeScaledScaffoldingDefaults(5).choiceImageMode,
+    },
+    { grace: 15, pct: 50, aid: 'SPELLING_ONLY', img: 'AUTO_CLEVER' }
+  );
 });
 
 test('SuzukaStudentDeck EN_TO_JA / EN_WORD picture-cheating guard hides prompt hero & choice images', () => {

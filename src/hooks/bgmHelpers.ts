@@ -62,7 +62,11 @@ export const WANGAN_BGM_TRACKS: BGMTrackMeta[] = SOUND_PACKS.wangan.tracks.map((
   mapPackTrackToMeta(t, 'wangan')
 );
 
-export const ALL_BGM_TRACKS: BGMTrackMeta[] = SOUND_PACKS.all_stars.tracks.map((t) =>
+export const ALL_BGM_TRACKS: BGMTrackMeta[] = SOUND_PACKS.full_jukebox.tracks.map((t) =>
+  mapPackTrackToMeta(t)
+);
+
+export const ALL_STARS_BGM_TRACKS: BGMTrackMeta[] = SOUND_PACKS.all_stars.tracks.map((t) =>
   mapPackTrackToMeta(t)
 );
 
@@ -71,9 +75,10 @@ export const ALL_BGM_TRACKS: BGMTrackMeta[] = SOUND_PACKS.all_stars.tracks.map((
  */
 export const BGM_CATEGORIES: Record<string, BGMTrackMeta[]> = {
   random_all: ALL_BGM_TRACKS,
+  full_jukebox: ALL_BGM_TRACKS,
   random_mario: MARIO_BGM_TRACKS,
   random_wangan: WANGAN_BGM_TRACKS,
-  all_stars: ALL_BGM_TRACKS,
+  all_stars: ALL_STARS_BGM_TRACKS,
 };
 
 // Fisher-Yates true random array shuffle
@@ -397,7 +402,7 @@ export function resolveQuizHostBgmPhase(step: string): QuizHostBgmPhase {
     case 'GAME_OVER':
       return {
         role: 'podium',
-        isBgmStep: false,
+        isBgmStep: true,
         fadeInDurationMs: DEFAULT_FADE_IN_DURATION_MS,
         crossfadeDurationMs: 1500,
       };

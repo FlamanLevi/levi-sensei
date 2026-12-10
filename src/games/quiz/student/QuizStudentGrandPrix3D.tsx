@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { QuizQuestion, QuizPlayer, TeamId, SprintSettings, SprintCumulativeStats } from '../types';
+import { QuizQuestion, QuizPlayer, SprintSettings, SprintCumulativeStats } from '../types';
 import { Suzuka3DStage, RacerState, RacerTelemetry, CameraViewMode, LANE_DRIVING, LANE_PASSING } from '@/games/suzuka_grand_prix/Suzuka3DStage';
 import { SuzukaStudentDeck } from '@/games/suzuka_grand_prix/SuzukaStudentDeck';
 import { getSuzukaCornerSpeedLimit, SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
@@ -9,7 +9,7 @@ import {
   RELAXED_GP3D_TELEMETRY_OPTIONS,
   VICTORY_CRUISE_TELEMETRY_OPTIONS,
 } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
-import { getKartTheme, getSavedKartTheme, resolveRacerNumber } from '@/games/suzuka_grand_prix/kartPresets';
+import { getSavedKartTheme, resolveRacerKartLivery, resolveRacerNumber } from '@/games/suzuka_grand_prix/kartPresets';
 import { suzukaAudio } from '@/games/suzuka_grand_prix/services/suzukaAudio';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
@@ -21,18 +21,6 @@ import {
   sanitizeConfiguredLockoutSeconds,
   computeGrandPrixThrottleBoost,
 } from '../core/quizEngine';
-
-const TEAM_HEX_MAP: Record<TeamId, number> = {
-  team_red: 0xef4444,
-  team_white: 0xf8fafc,
-  team_blue: 0x3b82f6,
-  team_green: 0x10b981,
-  team_yellow: 0xfacc15,
-  team_orange: 0xf97316,
-  team_purple: 0x9333ea,
-  team_indigo: 0x6366f1,
-  team_violet: 0x8b5cf6,
-};
 
 interface QuizStudentGrandPrix3DProps {
   player: QuizPlayer;
@@ -419,11 +407,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
       const themeId = isMe
         ? (player.kartTheme || p.kartTheme || getSavedKartTheme())
         : p.kartTheme;
-      const theme = getKartTheme(themeId);
-
-      const colorHex = p.teamId && TEAM_HEX_MAP[p.teamId]
-        ? TEAM_HEX_MAP[p.teamId]
-        : theme.colorHex;
+      const livery = resolveRacerKartLivery(themeId, p.teamId);
 
       const streak = isMe ? localStreak : (p.currentStreak || 0);
       const fallbackSpeed = p.isFinished
@@ -439,12 +423,12 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         number: resolveRacerNumber(isMe ? player : p, idx),
         classLabel: p.classLabel,
         teamId: p.teamId,
-        colorHex,
-        stripeHex: theme.stripeHex,
-        rimHex: theme.rimHex,
-        suitHex: theme.suitHex,
-        helmetHex: theme.helmetHex,
-        visorHex: theme.visorHex,
+        colorHex: livery.colorHex,
+        stripeHex: livery.stripeHex,
+        rimHex: livery.rimHex,
+        suitHex: livery.suitHex,
+        helmetHex: livery.helmetHex,
+        visorHex: livery.visorHex,
         speedKmh: speed,
         targetSpeedKmh: speed,
         streak,

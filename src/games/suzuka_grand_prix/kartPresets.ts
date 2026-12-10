@@ -332,6 +332,115 @@ export function saveSavedKartTheme(themeId: KartThemeId): void {
   } catch {}
 }
 
+export interface TeamKartLivery {
+  colorHex: number;   // Primary chassis & fairing body
+  stripeHex: number;  // High-contrast racing stripes & wing endplates
+  rimHex: number;     // Coordinated wheel rims & hubcaps
+  suitHex: number;    // Matching F1 constructor team jumpsuit
+}
+
+export const TEAM_KART_LIVERIES: Record<string, TeamKartLivery> = {
+  team_red: {
+    colorHex: 0xef4444,
+    stripeHex: 0xffffff,
+    rimHex: 0xfacc15,
+    suitHex: 0xdc2626,
+  },
+  team_white: {
+    colorHex: 0xf8fafc,
+    stripeHex: 0xdc2626,
+    rimHex: 0xdc2626,
+    suitHex: 0xf1f5f9,
+  },
+  team_blue: {
+    colorHex: 0x2563eb,
+    stripeHex: 0xffffff,
+    rimHex: 0x38bdf8,
+    suitHex: 0x1d4ed8,
+  },
+  team_green: {
+    colorHex: 0x10b981,
+    stripeHex: 0xfacc15,
+    rimHex: 0xfacc15,
+    suitHex: 0x059669,
+  },
+  team_yellow: {
+    colorHex: 0xfacc15,
+    stripeHex: 0x18181b,
+    rimHex: 0x18181b,
+    suitHex: 0xeab308,
+  },
+  team_orange: {
+    colorHex: 0xf97316,
+    stripeHex: 0x0f172a,
+    rimHex: 0x38bdf8,
+    suitHex: 0xea580c,
+  },
+  team_purple: {
+    colorHex: 0x9333ea,
+    stripeHex: 0xf8fafc,
+    rimHex: 0xe879f9,
+    suitHex: 0x7e22ce,
+  },
+  team_indigo: {
+    colorHex: 0x4f46e5,
+    stripeHex: 0x38bdf8,
+    rimHex: 0xc7d2fe,
+    suitHex: 0x4338ca,
+  },
+  team_violet: {
+    colorHex: 0x8b5cf6,
+    stripeHex: 0xfde047,
+    rimHex: 0xfde047,
+    suitHex: 0x6d28d9,
+  },
+};
+
+export interface ResolvedKartLivery {
+  colorHex: number;
+  stripeHex: number;
+  rimHex: number;
+  suitHex: number;
+  helmetHex: number;
+  visorHex: number;
+  isTeamLivery: boolean;
+}
+
+/**
+ * Resolves a racer's 3D kart livery:
+ * - Individual mode: uses the student's chosen personal KartThemeConfig.
+ * - Team Battle mode (`teamId` present): applies the F1 Constructor Team Livery
+ *   (team body, high-contrast team stripes, rims, and driver racing suit) while
+ *   preserving the student's personal helmet & visor colors!
+ */
+export function resolveRacerKartLivery(
+  kartThemeId?: string,
+  teamId?: string | null
+): ResolvedKartLivery {
+  const personal = getKartTheme(kartThemeId);
+  const teamLivery = teamId ? TEAM_KART_LIVERIES[teamId] : undefined;
+  if (teamLivery) {
+    return {
+      colorHex: teamLivery.colorHex,
+      stripeHex: teamLivery.stripeHex,
+      rimHex: teamLivery.rimHex,
+      suitHex: teamLivery.suitHex,
+      helmetHex: personal.helmetHex,
+      visorHex: personal.visorHex,
+      isTeamLivery: true,
+    };
+  }
+  return {
+    colorHex: personal.colorHex,
+    stripeHex: personal.stripeHex,
+    rimHex: personal.rimHex,
+    suitHex: personal.suitHex,
+    helmetHex: personal.helmetHex,
+    visorHex: personal.visorHex,
+    isTeamLivery: false,
+  };
+}
+
 /**
  * Resolves the student's authentic attendance number (出席番号) or racing number:
  * 1. Explicit attendanceNumber from student profile / roster (e.g. 14)

@@ -238,7 +238,7 @@ export const AnticipationHostContainer: React.FC<AnticipationHostContainerProps>
       ? 'podium'
       : 'lobby';
   const isAnticipationBgmPlaying =
-    (step === 'LOBBY' || step === 'PLAYING') &&
+    (step === 'LOBBY' || step === 'PLAYING' || step === 'GAME_OVER') &&
     settings.bgm !== 'none' &&
     !isAudioMuted;
   const anticipationBgmSelection =

@@ -15,6 +15,7 @@ import {
 import {
   LOCKOUT_ADAPTIVE_SENTINEL,
   STANDARD_LOCKOUT_TIERS_SECONDS,
+  getGradeScaledGraceDefaults,
   isAdaptiveLockoutSetting,
   sanitizeConfiguredLockoutSeconds,
   formatLockoutDurationNumber,
@@ -22,6 +23,7 @@ import {
 import { SprintModeType } from '../../types';
 
 interface GrandPrixRulesCardProps {
+  effectiveClassGrade?: number;
   sprintMode: SprintModeType;
   onSelectSprintMode: (mode: SprintModeType) => void;
   targetLaps3D: number;
@@ -47,6 +49,7 @@ interface GrandPrixRulesCardProps {
 }
 
 export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
+  effectiveClassGrade = 5,
   sprintMode,
   onSelectSprintMode,
   targetLaps3D,
@@ -73,9 +76,17 @@ export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
   const { t, language } = useLanguage();
   const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(false);
 
+  const gradeGraceRec = getGradeScaledGraceDefaults(effectiveClassGrade);
   const safeWrongLockoutSec = sanitizeConfiguredLockoutSeconds(wrongLockoutSeconds);
   const isAdaptiveLockout = isAdaptiveLockoutSetting(safeWrongLockoutSec);
   const wrongLockoutLabel = formatLockoutDurationNumber(safeWrongLockoutSec);
+
+  const graceSummary =
+    sprintMode === 'LAP_RACE'
+      ? language === 'ja'
+        ? `猶予 ${sprintGraceThresholdPct}%/${sprintGraceSeconds}秒`
+        : `${sprintGraceThresholdPct}%/${sprintGraceSeconds}s Grace`
+      : null;
 
   const penaltySummary =
     wrongSpeedLossRatio === 0
@@ -275,7 +286,7 @@ export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
               {t('Advanced Race Tuning & Weather', '詳細ルール・天候設定')}
             </span>
             <span className="hidden sm:inline-block text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-              • {penaltySummary} • {lockoutSummary} • {todSummary} • {weatherSummary}
+              {graceSummary ? `• ${graceSummary} ` : ''}• {penaltySummary} • {lockoutSummary} • {todSummary} • {weatherSummary}
             </span>
           </div>
           <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1 shrink-0 whitespace-nowrap">
@@ -290,9 +301,17 @@ export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
             {sprintMode === 'LAP_RACE' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[11px] font-black text-slate-600 dark:text-slate-400 block mb-1.5">
-                    {t('Podium Grace Countdown', '上位ゴール後の猶予タイマー')}
-                  </span>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-black text-slate-600 dark:text-slate-400">
+                      {t('Podium Grace Countdown', '上位ゴール後の猶予タイマー')}
+                    </span>
+                    <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded-full">
+                      {t(
+                        `${gradeGraceRec.bandLabelEn}: ${gradeGraceRec.graceCountdownSeconds}s`,
+                        `${gradeGraceRec.bandLabelJa}: ${gradeGraceRec.graceCountdownSeconds}秒`
+                      )}
+                    </span>
+                  </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {[10, 15, 20, 25].map((sec) => (
                       <button
@@ -306,16 +325,26 @@ export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
                         }`}
                       >
                         <Clock size={11} />
-                        <span>{sec}s</span>
+                        <span>
+                          {sec}s{sec === gradeGraceRec.graceCountdownSeconds ? ' ⭐' : ''}
+                        </span>
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[11px] font-black text-slate-600 dark:text-slate-400 block mb-1.5">
-                    {t('Grace Trigger Threshold (% Finished)', '猶予タイマー開始ライン (ゴール割合)')}
-                  </span>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-black text-slate-600 dark:text-slate-400">
+                      {t('Grace Trigger Threshold (% Finished)', '猶予タイマー開始ライン (ゴール割合)')}
+                    </span>
+                    <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded-full">
+                      {t(
+                        `${gradeGraceRec.bandLabelEn}: ${gradeGraceRec.graceFinisherThresholdPct}%`,
+                        `${gradeGraceRec.bandLabelJa}: ${gradeGraceRec.graceFinisherThresholdPct}%`
+                      )}
+                    </span>
+                  </div>
                   <div className="grid grid-cols-5 gap-1.5">
                     {[10, 20, 30, 40, 50].map((pct) => (
                       <button
@@ -328,7 +357,7 @@ export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
                             : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-white/50'
                         }`}
                       >
-                        {pct}%
+                        {pct}%{pct === gradeGraceRec.graceFinisherThresholdPct ? ' ⭐' : ''}
                       </button>
                     ))}
                   </div>

@@ -649,6 +649,8 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
             roomCode={roomCode || 'GP3D'}
             questions={questions}
             players={room?.players || {}}
+            gameMode={room?.mode || settings?.gameMode}
+            activeTeams={room?.activeTeams || settings?.activeTeams}
             raceStartTime={room?.raceStartTime || getServerTime()}
             sprintSettings={room?.sprintSettings || settings?.sprintSettings}
             raceFinishGraceStartTime={room?.raceFinishGraceStartTime}
@@ -872,8 +874,8 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
         />
       )}
 
-      {/* Floating High-Energy BGM Control Pill for Classroom Host (hidden in Lobby, Sprint, 3D Grand Prix, Tug of War, Tamaire & Game Over screens which have integrated or silent audio) */}
-      {hasTrack && step !== 'SETUP' && step !== 'LOBBY' && step !== 'GAME_OVER' && step !== 'SPRINT_RACE' && step !== 'GRAND_PRIX_3D' && step !== 'TUG_OF_WAR' && step !== 'TAMAIRE' && step !== 'VOLLEYBALL' && (
+      {/* Floating High-Energy BGM Control Pill for Classroom Host (hidden in Lobby, Sprint, 3D Grand Prix, Tug of War & Tamaire which render integrated controls) */}
+      {hasTrack && step !== 'SETUP' && step !== 'LOBBY' && step !== 'SPRINT_RACE' && step !== 'GRAND_PRIX_3D' && step !== 'TUG_OF_WAR' && step !== 'TAMAIRE' && step !== 'VOLLEYBALL' && (
         <div className="fixed bottom-4 right-4 z-50 animate-in fade-in slide-in-from-bottom-2 print:hidden">
           <BgmControlPill
             trackTitle={currentTrackTitle}

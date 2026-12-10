@@ -1,8 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { QuizQuestion, QuizPlayer, TeamId, TEAM_PRESETS, PodiumFinisher, SprintSettings } from '../types';
+import { QuizQuestion, QuizPlayer, GameMode, TeamId, TEAM_PRESETS, PodiumFinisher, SprintSettings } from '../types';
 import { Suzuka3DStage, RacerState, RacerTelemetry, CameraViewMode, LANE_DRIVING, LANE_PASSING } from '@/games/suzuka_grand_prix/Suzuka3DStage';
 import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
-import { getKartTheme, KART_THEME_LIST, resolveRacerNumber } from '@/games/suzuka_grand_prix/kartPresets';
+import {
+  KART_THEME_LIST,
+  TEAM_KART_LIVERIES,
+  resolveRacerKartLivery,
+  resolveRacerNumber,
+} from '@/games/suzuka_grand_prix/kartPresets';
 import { getTrackTheme, TIME_OF_DAY_LIST, PRECIPITATION_LIST } from '@/games/suzuka_grand_prix/trackThemes';
 import { suzukaAudio } from '@/games/suzuka_grand_prix/services/suzukaAudio';
 import { soundEffects } from '@/services/soundEffects';
@@ -23,22 +28,12 @@ import {
   X,
 } from 'lucide-react';
 
-const TEAM_HEX_MAP: Record<TeamId, number> = {
-  team_red: 0xef4444,
-  team_white: 0xf8fafc,
-  team_blue: 0x3b82f6,
-  team_green: 0x10b981,
-  team_yellow: 0xfacc15,
-  team_orange: 0xf97316,
-  team_purple: 0x9333ea,
-  team_indigo: 0x6366f1,
-  team_violet: 0x8b5cf6,
-};
-
 interface QuizHostGrandPrix3DProps {
   roomCode: string;
   questions: QuizQuestion[];
   players: Record<string, QuizPlayer>;
+  gameMode?: GameMode;
+  activeTeams?: TeamId[];
   raceStartTime: number;
   sprintSettings?: SprintSettings;
   raceFinishGraceStartTime?: number;
@@ -64,6 +59,8 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
   roomCode,
   questions,
   players,
+  gameMode,
+  activeTeams,
   raceStartTime,
   sprintSettings,
   raceFinishGraceStartTime,
@@ -162,14 +159,16 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
   const isGraceExpired = raceFinishGraceStartTime ? graceElapsedMs >= graceSeconds * 1000 : false;
 
   const playerList = useMemo(() => Object.values(players), [players]);
+  const isTeamBattle = useMemo(
+    () => gameMode === 'TEAM' || playerList.some((p) => Boolean(p.teamId)),
+    [gameMode, playerList]
+  );
 
-  // Convert Eigo Arena players into 3D RacerStates
+  // Convert Eigo Arena players into 3D RacerStates (F1 Constructor Team Livery + Personal Helmet in Team Battle)
   const racers3D: RacerState[] = useMemo(() => {
     return playerList.map((p, idx) => {
-      const customTheme = getKartTheme(p.kartTheme || KART_THEME_LIST[idx % KART_THEME_LIST.length].id);
-      const colorHex = p.teamId && TEAM_HEX_MAP[p.teamId]
-        ? TEAM_HEX_MAP[p.teamId]
-        : customTheme.colorHex;
+      const fallbackThemeId = KART_THEME_LIST[idx % KART_THEME_LIST.length].id;
+      const livery = resolveRacerKartLivery(p.kartTheme || fallbackThemeId, p.teamId);
 
       // Derive speed from live speedKmh if reported, or from currentStreak/correctCount
       const streak = p.currentStreak || 0;
@@ -187,12 +186,12 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         number: racerNum,
         classLabel: p.classLabel,
         teamId: p.teamId,
-        colorHex,
-        stripeHex: customTheme.stripeHex,
-        rimHex: customTheme.rimHex,
-        suitHex: customTheme.suitHex,
-        helmetHex: customTheme.helmetHex,
-        visorHex: customTheme.visorHex,
+        colorHex: livery.colorHex,
+        stripeHex: livery.stripeHex,
+        rimHex: livery.rimHex,
+        suitHex: livery.suitHex,
+        helmetHex: livery.helmetHex,
+        visorHex: livery.visorHex,
         speedKmh,
         targetSpeedKmh: speedKmh,
         streak,
@@ -216,15 +215,13 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         const dist = telem?.distanceMeters ?? p.distanceMeters ?? (p.correctCount || 0) * 95;
         const progress = telem?.progress ?? (dist > 0 ? dist / SUZUKA_CIRCUIT_LENGTH_METERS : 0);
         const speed = Math.round(telem?.speedKmh ?? p.speedKmh ?? 0);
-        const customTheme = getKartTheme(p.kartTheme || KART_THEME_LIST[idx % KART_THEME_LIST.length].id);
-        const colorHex = p.teamId && TEAM_HEX_MAP[p.teamId]
-          ? TEAM_HEX_MAP[p.teamId]
-          : customTheme.colorHex;
+        const fallbackThemeId = KART_THEME_LIST[idx % KART_THEME_LIST.length].id;
+        const livery = resolveRacerKartLivery(p.kartTheme || fallbackThemeId, p.teamId);
 
         return {
           player: p,
           number: resolveRacerNumber(p, idx),
-          colorHex,
+          colorHex: livery.colorHex,
           distanceMeters: dist,
           progress,
           lap: Math.min(targetLaps, Math.max(1, Math.floor(progress) + 1)),
@@ -247,6 +244,79 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         return (b.player.score || 0) - (a.player.score || 0);
       });
   }, [playerList, liveTelemetry, isTimeTrial, targetLaps]);
+
+  // Live Team Standings for Team Battle broadcast HUD
+  const liveTeamStandings = useMemo(() => {
+    if (!isTeamBattle) return [];
+    const teamIdsSet = new Set<TeamId>(activeTeams || []);
+    for (const s of sortedStandings) {
+      if (s.player.teamId && s.player.teamId in TEAM_PRESETS) {
+        teamIdsSet.add(s.player.teamId);
+      }
+    }
+    const teamIds = Array.from(teamIdsSet);
+    if (teamIds.length === 0) return [];
+
+    return teamIds
+      .map((tId) => {
+        const members = sortedStandings.filter((s) => s.player.teamId === tId);
+        const memberCount = members.length;
+        const finishedCount = members.filter(
+          (m) => m.player.isFinished || (!isTimeTrial && m.progress >= targetLaps)
+        ).length;
+        const avgDistanceMeters =
+          memberCount > 0
+            ? members.reduce((acc, m) => acc + m.distanceMeters, 0) / memberCount
+            : 0;
+        const avgRacePct =
+          memberCount > 0
+            ? Math.min(
+                100,
+                Math.max(
+                  0,
+                  Math.round(
+                    (members.reduce(
+                      (acc, m) =>
+                        acc +
+                        (m.player.isFinished
+                          ? 1
+                          : Math.min(1, Math.max(0, m.progress / Math.max(1, targetLaps)))),
+                      0
+                    ) /
+                      memberCount) *
+                      100
+                  )
+                )
+              )
+            : 0;
+        const avgCorrect =
+          memberCount > 0
+            ? Math.round((members.reduce((acc, m) => acc + (m.player.correctCount || 0), 0) / memberCount) * 10) / 10
+            : 0;
+        const avgScore =
+          memberCount > 0
+            ? Math.round(members.reduce((acc, m) => acc + (m.player.score || 0), 0) / memberCount)
+            : 0;
+
+        return {
+          teamId: tId,
+          preset: TEAM_PRESETS[tId],
+          colorHex: TEAM_KART_LIVERIES[tId]?.colorHex ?? 0x64748b,
+          memberCount,
+          finishedCount,
+          avgDistanceMeters,
+          avgRacePct,
+          avgCorrect,
+          avgScore,
+        };
+      })
+      .sort((a, b) => {
+        if (Math.abs(b.avgDistanceMeters - a.avgDistanceMeters) > 1) {
+          return b.avgDistanceMeters - a.avgDistanceMeters;
+        }
+        return b.avgScore - a.avgScore;
+      });
+  }, [isTeamBattle, activeTeams, sortedStandings, isTimeTrial, targetLaps]);
 
   const finishedRacers = useMemo(
     () => sortedStandings.filter((s) => s.player.isFinished || (!isTimeTrial && s.progress >= targetLaps)),
@@ -636,80 +706,167 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
 
         {/* Live Broadcast Leaderboard Ticker (Bottom-Left) */}
         {!isLobby && (
-          <div className="absolute bottom-3 left-3 z-20 w-[340px] bg-slate-950/92 border border-slate-700/90 rounded-2xl p-3 shadow-2xl pointer-events-none">
-            <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-2 text-xs font-black">
-              <span className="text-amber-400 flex items-center gap-1.5">
-                <Trophy size={13} />
-                <span>{t('LIVE STANDINGS', 'リアルタイム順位')}</span>
-              </span>
-              <span className="text-slate-300 text-xs font-mono">{playerList.length} {t('Racers', '台')}</span>
-            </div>
-
-            <div className="space-y-1 max-h-[372px] overflow-hidden">
-              {sortedStandings.slice(0, 10).map((item, rank) => {
-                const racePct = item.player.isFinished
-                  ? 100
-                  : Math.min(100, Math.max(0, Math.floor((item.progress / Math.max(1, targetLaps)) * 100)));
-                const rowStyle =
-                  rank === 0
-                    ? 'bg-amber-500/20 border border-amber-400/80 text-amber-200 font-black'
-                    : rank === 1
-                    ? 'bg-slate-300/20 border border-slate-300/75 text-slate-100 font-black'
-                    : rank === 2
-                    ? 'bg-orange-500/20 border border-amber-600/80 text-orange-200 font-black'
-                    : 'bg-slate-900/75 border border-slate-800/80 text-slate-100';
-                const rankBadgeColor =
-                  rank === 0
-                    ? 'text-amber-300 font-black'
-                    : rank === 1
-                    ? 'text-slate-100 font-black'
-                    : rank === 2
-                    ? 'text-orange-300 font-black'
-                    : 'text-slate-400';
-
-                return (
-                  <div
-                    key={item.player.id}
-                    className={`relative overflow-hidden flex items-center justify-between px-2.5 py-1 rounded-lg text-[13px] font-bold ${rowStyle}`}
-                  >
-                    {!isTimeTrial && racePct > 0 && (
+          <div className="absolute bottom-3 left-3 z-20 w-[356px] flex flex-col gap-2 pointer-events-none">
+            {isTeamBattle && liveTeamStandings.length > 0 && (
+              <div className="bg-slate-950/92 border border-slate-700/90 rounded-2xl p-2.5 shadow-2xl">
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-2 text-[11px] font-black">
+                  <span className="text-cyan-300 flex items-center gap-1.5">
+                    <Users size={13} />
+                    <span>{t('TEAM STANDINGS', 'チーム順位')}</span>
+                  </span>
+                  <span className="text-slate-400 font-mono text-[10px]">
+                    {isTimeTrial ? t('AVG DIST', '平均距離') : t('TEAM AVG', '平均進捗')}
+                  </span>
+                </div>
+                <div
+                  className={`grid gap-1.5 ${
+                    liveTeamStandings.length === 2 || liveTeamStandings.length === 4
+                      ? 'grid-cols-2'
+                      : 'grid-cols-1'
+                  }`}
+                >
+                  {liveTeamStandings.map((team, idx) => {
+                    const hex = `#${team.colorHex.toString(16).padStart(6, '0')}`;
+                    const barWidth = isTimeTrial
+                      ? Math.min(
+                          100,
+                          Math.max(
+                            8,
+                            liveTeamStandings[0]?.avgDistanceMeters > 0
+                              ? Math.round((team.avgDistanceMeters / liveTeamStandings[0].avgDistanceMeters) * 100)
+                              : 0
+                          )
+                        )
+                      : team.avgRacePct;
+                    return (
                       <div
-                        className={`absolute inset-y-0 left-0 pointer-events-none transition-all duration-300 ${
-                          item.player.isFinished ? 'bg-emerald-500/20' : 'bg-cyan-400/12'
+                        key={team.teamId}
+                        className={`relative overflow-hidden rounded-xl px-2.5 py-1.5 border ${
+                          idx === 0
+                            ? 'border-amber-400/80 bg-slate-900/95'
+                            : 'border-slate-700/80 bg-slate-900/80'
                         }`}
-                        style={{ width: `${racePct}%` }}
-                      />
-                    )}
-                    <div className="relative z-10 flex items-center gap-2 truncate min-w-0">
-                      <span className={`font-mono text-[11px] w-6 shrink-0 ${rankBadgeColor}`}>P{rank + 1}</span>
-                      <div
-                        className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/55 shadow-xs"
-                        style={{ backgroundColor: `#${item.colorHex.toString(16).padStart(6, '0')}` }}
-                      />
-                      <span className="truncate">#{item.number} {item.player.nickname}</span>
-                    </div>
-                    <div className="relative z-10 flex items-center gap-2 shrink-0 font-mono text-xs tabular-nums">
-                      {item.player.isFinished ? (
-                        <span className="text-emerald-300 font-black flex items-center gap-0.5">
-                          <CheckCircle2 size={12} />
-                          <span>FIN</span>
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-cyan-300">{item.speedKmh}km/h</span>
-                          <span className="text-slate-200 min-w-[34px] text-right">
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 opacity-25 transition-all duration-300"
+                          style={{ width: `${barWidth}%`, backgroundColor: hex }}
+                        />
+                        <div className="relative z-10 flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/70"
+                              style={{ backgroundColor: hex }}
+                            />
+                            <span className="text-xs leading-none shrink-0">{team.preset.emoji}</span>
+                            <span className="text-xs font-black text-white truncate">
+                              {language === 'ja' ? team.preset.jaName : team.preset.name.replace(/\s*Team$/i, '')}
+                            </span>
+                          </div>
+                          <span className="font-mono text-xs font-black text-amber-300 tabular-nums shrink-0">
                             {isTimeTrial
-                              ? `${item.player.correctCount || 0}Q`
-                              : targetLaps === 1
-                              ? `${racePct}%`
-                              : `L${item.lap}/${targetLaps}·${racePct}%`}
+                              ? `${Math.round(team.avgDistanceMeters)}m`
+                              : `${team.avgRacePct}%`}
                           </span>
-                        </>
+                        </div>
+                        <div className="relative z-10 flex items-center justify-between text-[10px] font-bold text-slate-300 mt-0.5 tabular-nums">
+                          <span>
+                            {idx === 0 ? '👑 #1' : `#${idx + 1}`}
+                          </span>
+                          <span>
+                            {isTimeTrial
+                              ? `${team.avgCorrect}Q · ${team.memberCount}${t('', '人')}`
+                              : `${team.finishedCount}/${team.memberCount} ${t('FIN', 'ゴール')}`}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-slate-950/92 border border-slate-700/90 rounded-2xl p-3 shadow-2xl">
+              <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-2 text-xs font-black">
+                <span className="text-amber-400 flex items-center gap-1.5">
+                  <Trophy size={13} />
+                  <span>{t('LIVE STANDINGS', 'リアルタイム順位')}</span>
+                </span>
+                <span className="text-slate-300 text-xs font-mono">{playerList.length} {t('Racers', '台')}</span>
+              </div>
+
+              <div className="space-y-1 max-h-[372px] overflow-hidden">
+                {sortedStandings.slice(0, isTeamBattle ? 7 : 10).map((item, rank) => {
+                  const racePct = item.player.isFinished
+                    ? 100
+                    : Math.min(100, Math.max(0, Math.floor((item.progress / Math.max(1, targetLaps)) * 100)));
+                  const teamPreset = item.player.teamId ? TEAM_PRESETS[item.player.teamId] : null;
+                  const rowStyle =
+                    rank === 0
+                      ? 'bg-amber-500/20 border border-amber-400/80 text-amber-200 font-black'
+                      : rank === 1
+                      ? 'bg-slate-300/20 border border-slate-300/75 text-slate-100 font-black'
+                      : rank === 2
+                      ? 'bg-orange-500/20 border border-amber-600/80 text-orange-200 font-black'
+                      : 'bg-slate-900/75 border border-slate-800/80 text-slate-100';
+                  const rankBadgeColor =
+                    rank === 0
+                      ? 'text-amber-300 font-black'
+                      : rank === 1
+                      ? 'text-slate-100 font-black'
+                      : rank === 2
+                      ? 'text-orange-300 font-black'
+                      : 'text-slate-400';
+
+                  return (
+                    <div
+                      key={item.player.id}
+                      className={`relative overflow-hidden flex items-center justify-between px-2.5 py-1 rounded-lg text-[13px] font-bold ${rowStyle}`}
+                    >
+                      {!isTimeTrial && racePct > 0 && (
+                        <div
+                          className={`absolute inset-y-0 left-0 pointer-events-none transition-all duration-300 ${
+                            item.player.isFinished ? 'bg-emerald-500/20' : 'bg-cyan-400/12'
+                          }`}
+                          style={{ width: `${racePct}%` }}
+                        />
                       )}
+                      <div className="relative z-10 flex items-center gap-2 truncate min-w-0">
+                        <span className={`font-mono text-[11px] w-6 shrink-0 ${rankBadgeColor}`}>P{rank + 1}</span>
+                        {teamPreset ? (
+                          <span className="text-xs leading-none shrink-0" title={language === 'ja' ? teamPreset.jaName : teamPreset.name}>
+                            {teamPreset.emoji}
+                          </span>
+                        ) : (
+                          <div
+                            className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/55 shadow-xs"
+                            style={{ backgroundColor: `#${item.colorHex.toString(16).padStart(6, '0')}` }}
+                          />
+                        )}
+                        <span className="truncate">#{item.number} {item.player.nickname}</span>
+                      </div>
+                      <div className="relative z-10 flex items-center gap-2 shrink-0 font-mono text-xs tabular-nums">
+                        {item.player.isFinished ? (
+                          <span className="text-emerald-300 font-black flex items-center gap-0.5">
+                            <CheckCircle2 size={12} />
+                            <span>FIN</span>
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-cyan-300">{item.speedKmh}km/h</span>
+                            <span className="text-slate-200 min-w-[34px] text-right">
+                              {isTimeTrial
+                                ? `${item.player.correctCount || 0}Q`
+                                : targetLaps === 1
+                                ? `${racePct}%`
+                                : `L${item.lap}/${targetLaps}·${racePct}%`}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

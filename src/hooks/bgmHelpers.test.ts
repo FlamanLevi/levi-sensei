@@ -33,8 +33,8 @@ function createMemoryStorage(): KeyValueStorageLike {
   };
 }
 
-test('resolveBGMTrack strictly filters by lobby, quiz, and rush roles across packs', () => {
-  const packsWithAllRoles = ['all_stars', 'initial_d', 'persona_5', 'wangan', 'dragon', 'mario', 'random_all', 'random_wangan', 'random_mario'];
+test('resolveBGMTrack strictly filters by lobby, quiz, rush, and podium roles across packs', () => {
+  const packsWithAllRoles = ['all_stars', 'full_jukebox', 'initial_d', 'persona_5', 'wangan', 'dragon', 'mario', 'random_all', 'random_wangan', 'random_mario'];
 
   for (const selection of packsWithAllRoles) {
     const storage = createMemoryStorage();
@@ -50,6 +50,12 @@ test('resolveBGMTrack strictly filters by lobby, quiz, and rush roles across pac
 
     assert.ok(rushTrack, `Expected rush role track for ${selection}`);
     assert.equal(rushTrack.role, 'rush', `Expected rush role for ${selection}, got ${rushTrack.role}`);
+
+    if (selection !== 'mario' && selection !== 'random_mario') {
+      const podiumTrack = resolveBGMTrack(selection, 'podium', storage);
+      assert.ok(podiumTrack, `Expected podium track for ${selection}`);
+      assert.equal(podiumTrack.role, 'podium', `Expected podium role for ${selection}, got ${podiumTrack.role}`);
+    }
   }
 });
 
@@ -80,11 +86,27 @@ test('resolveBGMTrack deals the full lobby shuffle bag without back-to-back dupl
   }
 });
 
-test('ALL_BGM_TRACKS and WANGAN_BGM_TRACKS have zero duplicate IDs and valid pack paths', () => {
+test('ALL_BGM_TRACKS, all_stars, and full_jukebox have zero duplicate IDs and valid pack composition', () => {
   const ids = ALL_BGM_TRACKS.map((t) => t.id);
   const uniqueIds = new Set(ids);
   assert.equal(uniqueIds.size, ids.length, 'ALL_BGM_TRACKS should contain zero duplicate track entries');
-  assert.equal(ids.length, SOUND_PACKS.all_stars.tracks.length);
+  assert.equal(ids.length, SOUND_PACKS.full_jukebox.tracks.length);
+
+  // All-Stars is strictly Mt. Akina Eurobeat (initial_d) + Midnight Expressway (wangan)
+  const expectedAllStarsIds = new Set([
+    ...SOUND_PACKS.initial_d.tracks.map((t) => t.id),
+    ...SOUND_PACKS.wangan.tracks.map((t) => t.id),
+  ]);
+  assert.equal(SOUND_PACKS.all_stars.tracks.length, expectedAllStarsIds.size);
+  for (const track of SOUND_PACKS.all_stars.tracks) {
+    assert.ok(expectedAllStarsIds.has(track.id), `Unexpected track in all_stars: ${track.id}`);
+  }
+
+  // Full Jukebox sits directly above Silent (none) in SOUND_PACK_LIST order
+  const packKeys = Object.keys(SOUND_PACKS);
+  assert.equal(packKeys[0], 'all_stars');
+  assert.equal(packKeys[packKeys.length - 2], 'full_jukebox');
+  assert.equal(packKeys[packKeys.length - 1], 'none');
 
   for (const track of WANGAN_BGM_TRACKS) {
     assert.ok(!track.file.includes('wanganmidnight'), `Stale broken path found: ${track.file}`);
@@ -94,7 +116,8 @@ test('ALL_BGM_TRACKS and WANGAN_BGM_TRACKS have zero duplicate IDs and valid pac
 
 test('all 75 sound pack tracks include EBU R128 lufs and safe clamping headroom at 100% volume', () => {
   const allPackEntries = Object.values(SOUND_PACKS).flatMap((p) => p.tracks);
-  assert.equal(SOUND_PACKS.all_stars.tracks.length, 75);
+  assert.equal(SOUND_PACKS.full_jukebox.tracks.length, 75);
+  assert.equal(SOUND_PACKS.all_stars.tracks.length, 35);
 
   for (const track of allPackEntries) {
     assert.equal(typeof track.lufs, 'number', `Missing lufs on ${track.id}`);
@@ -117,7 +140,9 @@ test('getRoleTrackCount distinguishes single-track pools (mario) from multi-trac
   assert.equal(getRoleTrackCount('mario', 'rush'), 1);
   assert.equal(getRoleTrackCount('mario', 'quiz'), 3);
   assert.equal(getRoleTrackCount('wangan', 'rush'), 5);
-  assert.ok(getRoleTrackCount('all_stars', 'lobby') >= 8);
+  assert.equal(getRoleTrackCount('all_stars', 'lobby'), 4);
+  assert.equal(getRoleTrackCount('all_stars', 'podium'), 4);
+  assert.ok(getRoleTrackCount('full_jukebox', 'lobby') >= 8);
 });
 
 test('peekNextBGMTrack accurately previews cold primed decks and subsequent post-draw tracks', () => {
@@ -152,7 +177,7 @@ test('shouldAutoAdvanceAtTime triggers lead-out crossfade only for multi-track p
   assert.equal(shouldAutoAdvanceAtTime(120, 120, false), true);
 });
 
-test('resolveQuizHostBgmPhase enables gradual lobby fade-in and Lobby -> Race/Quiz crossfades', () => {
+test('resolveQuizHostBgmPhase enables gradual lobby fade-in, Race/Quiz crossfades, and GAME_OVER podium BGM', () => {
   const lobbyPhase = resolveQuizHostBgmPhase('LOBBY');
   assert.equal(lobbyPhase.isBgmStep, true);
   assert.equal(lobbyPhase.role, 'lobby');
@@ -169,7 +194,7 @@ test('resolveQuizHostBgmPhase enables gradual lobby fade-in and Lobby -> Race/Qu
   assert.ok(quizPhase.crossfadeDurationMs >= 1500);
 
   const gameOverPhase = resolveQuizHostBgmPhase('GAME_OVER');
-  assert.equal(gameOverPhase.isBgmStep, false);
+  assert.equal(gameOverPhase.isBgmStep, true);
   assert.equal(gameOverPhase.role, 'podium');
 });
 

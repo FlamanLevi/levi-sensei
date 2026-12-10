@@ -13,8 +13,12 @@ import {
   coercePrecipitationSelectionForCloudCover,
 } from '@/games/suzuka_grand_prix/trackThemes';
 import {
+  DEFAULT_PROMPT_TYPES,
+  getGradeScaledGraceDefaults,
+  getGradeScaledScaffoldingDefaults,
   isPromptTypeAllowedInGamePlay,
   normalizePromptTypesForGamePlay,
+  resolveEffectiveClassGradeNumber,
   sanitizeConfiguredLockoutSeconds,
 } from '../core/quizEngine';
 import {
@@ -99,11 +103,24 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
     }
   }, [activeClassId]);
 
+  const effectiveClassGrade = resolveEffectiveClassGradeNumber(selectedClassId, activeGrade);
+  const gradeGraceDefaults = getGradeScaledGraceDefaults(effectiveClassGrade);
+  const gradeScaffoldingDefaults = getGradeScaledScaffoldingDefaults(effectiveClassGrade);
+
+  const hasManualGraceSecRef = React.useRef<boolean>(
+    initialSettings?.sprintSettings?.graceCountdownSeconds !== undefined
+  );
+  const hasManualGraceThresholdRef = React.useRef<boolean>(
+    initialSettings?.sprintSettings?.graceFinisherThresholdPct !== undefined
+  );
+  const hasManualReadingAidRef = React.useRef<boolean>(
+    initialSettings?.englishReadingAid !== undefined
+  );
+
   const scheduleSuggestion = getSuggestedClassForSchedule(activeSchool);
   const suggestedClass = scheduleSuggestion?.classId || null;
   const isMismatchWithTimetable = Boolean(suggestedClass && suggestedClass !== selectedClassId);
 
-  const gradeDigit = activeGrade.replace('ES_G', '');
   const availableClassesForGrade = (SCHOOL_CONFIGS[activeSchool]?.classes || []).filter((c) =>
     c.startsWith(`${classGradeTab}-`)
   );
@@ -187,7 +204,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
     return 10;
   });
 
-  // 3D Suzuka Grand Prix state
+  // 3D Suzuka Grand Prix state (grade-scaled defaults for grace countdown & trigger threshold)
   const [sprintMode, setSprintMode] = useState<SprintModeType>(
     () => initialSettings?.sprintSettings?.sprintMode || 'LAP_RACE'
   );
@@ -195,10 +212,12 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
     () => initialSettings?.sprintSettings?.timeLimitSeconds ?? 60
   );
   const [sprintGraceSeconds, setSprintGraceSeconds] = useState<number>(
-    () => initialSettings?.sprintSettings?.graceCountdownSeconds ?? 15
+    () => initialSettings?.sprintSettings?.graceCountdownSeconds ?? gradeGraceDefaults.graceCountdownSeconds
   );
   const [sprintGraceThresholdPct, setSprintGraceThresholdPct] = useState<number>(
-    () => initialSettings?.sprintSettings?.graceFinisherThresholdPct ?? 50
+    () =>
+      initialSettings?.sprintSettings?.graceFinisherThresholdPct ??
+      gradeGraceDefaults.graceFinisherThresholdPct
   );
   const [targetLaps3D, setTargetLaps3D] = useState<number>(
     () => initialSettings?.sprintSettings?.targetLaps3D ?? 1
@@ -280,19 +299,34 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
     normalizePromptTypesForGamePlay(
       initialSettings?.promptTypes?.length
         ? initialSettings.promptTypes
-        : ['JA_MEANING', 'EN_TO_JA', 'IMAGE_ONLY'],
+        : DEFAULT_PROMPT_TYPES,
       initialSettings?.gamePlayType || 'GRAND_PRIX_3D'
     )
   );
   const [choiceImageMode, setChoiceImageMode] = useState<ChoiceImageMode>(
-    () => initialSettings?.choiceImageMode || 'AUTO_CLEVER'
+    () => initialSettings?.choiceImageMode || gradeScaffoldingDefaults.choiceImageMode
   );
   const [englishReadingAid, setEnglishReadingAid] = useState<EnglishReadingAid>(
-    () => initialSettings?.englishReadingAid || 'SPELLING_ONLY'
+    () => initialSettings?.englishReadingAid || gradeScaffoldingDefaults.englishReadingAid
   );
   const [recordRoster, setRecordRoster] = useState<boolean>(
     () => initialSettings?.recordRoster ?? true
   );
+
+  // Auto-adapt grace & reading-aid defaults when switching class/grade unless teacher manually overrode them
+  React.useEffect(() => {
+    const nextGrace = getGradeScaledGraceDefaults(effectiveClassGrade);
+    const nextScaffold = getGradeScaledScaffoldingDefaults(effectiveClassGrade);
+    if (!hasManualGraceSecRef.current) {
+      setSprintGraceSeconds(nextGrace.graceCountdownSeconds);
+    }
+    if (!hasManualGraceThresholdRef.current) {
+      setSprintGraceThresholdPct(nextGrace.graceFinisherThresholdPct);
+    }
+    if (!hasManualReadingAidRef.current) {
+      setEnglishReadingAid(nextScaffold.englishReadingAid);
+    }
+  }, [effectiveClassGrade]);
 
   // Visual cheat prevention: match questionGenerator.ts (only JA_MEANING, AUDIO_ONLY, and THREE_HINTS allow choice artwork)
   const isChoiceImageLocked =
@@ -681,14 +715,21 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
 
         {gamePlayType === 'GRAND_PRIX_3D' && (
           <GrandPrixRulesCard
+            effectiveClassGrade={effectiveClassGrade}
             sprintMode={sprintMode}
             onSelectSprintMode={setSprintMode}
             targetLaps3D={targetLaps3D}
             onSelectTargetLaps3D={setTargetLaps3D}
             sprintGraceSeconds={sprintGraceSeconds}
-            onSelectSprintGraceSeconds={setSprintGraceSeconds}
+            onSelectSprintGraceSeconds={(sec) => {
+              hasManualGraceSecRef.current = true;
+              setSprintGraceSeconds(sec);
+            }}
             sprintGraceThresholdPct={sprintGraceThresholdPct}
-            onSelectSprintGraceThresholdPct={setSprintGraceThresholdPct}
+            onSelectSprintGraceThresholdPct={(pct) => {
+              hasManualGraceThresholdRef.current = true;
+              setSprintGraceThresholdPct(pct);
+            }}
             sprintTimeLimitSeconds={sprintTimeLimitSeconds}
             onSelectSprintTimeLimitSeconds={setSprintTimeLimitSeconds}
             wrongSpeedLossRatio={wrongSpeedLossRatio}
@@ -744,6 +785,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
           gamePlayType={gamePlayType}
           subject={subject}
           activeGrade={activeGrade}
+          effectiveClassGrade={effectiveClassGrade}
           wordsInPoolLength={wordsInPool.length}
           ipadDisplayStep={ipadDisplayStep}
           questionCountStep={questionCountStep}
@@ -768,7 +810,10 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
           onSelectChoiceImageMode={setChoiceImageMode}
           isChoiceImageLocked={isChoiceImageLocked}
           englishReadingAid={englishReadingAid}
-          onSelectEnglishReadingAid={setEnglishReadingAid}
+          onSelectEnglishReadingAid={(aid) => {
+            hasManualReadingAidRef.current = true;
+            setEnglishReadingAid(aid);
+          }}
         />
 
         <AwardsAndBgmFooter

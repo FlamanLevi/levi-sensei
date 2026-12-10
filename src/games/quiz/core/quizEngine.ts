@@ -1466,6 +1466,18 @@ export function computeTugOfWarSweepsRemaining(params: {
 
 export const STANDARD_LOCKOUT_TIERS_SECONDS = [0, 1.0, 2.0, 4.0, LOCKOUT_ADAPTIVE_SENTINEL] as const;
 
+export const DEFAULT_PROMPT_TYPES: PromptType[] = [
+  'IMAGE_ONLY',
+  'AUDIO_ONLY',
+];
+
+export const EXPERIMENTAL_PROMPT_TYPES: PromptType[] = [
+  'PHONICS_MASK',
+  'CATEGORY_HUNT',
+  'SHORT_CLOZE',
+  'THREE_HINTS',
+];
+
 export const ACTION_SIX_PROMPT_TYPES: PromptType[] = [
   'JA_MEANING',
   'EN_TO_JA',
@@ -1506,7 +1518,86 @@ export function normalizePromptTypesForGamePlay(
     }
   }
   if (unique.length > 0) return unique;
-  return ['JA_MEANING', 'EN_TO_JA', 'IMAGE_ONLY'];
+  return [...DEFAULT_PROMPT_TYPES];
+}
+
+/**
+ * Resolves the effective numeric grade (1-6 for ES_G1..G6, 7-9 for JHS_G1..G3)
+ * prioritizing the selected classroom ID (e.g. "2-2" -> 2) over the active vocabulary grade.
+ */
+export function resolveEffectiveClassGradeNumber(
+  selectedClassId?: string | null,
+  activeGrade?: string | null
+): number {
+  const classStr = (selectedClassId || '').trim();
+  const classMatch = classStr.match(/^([1-6])-/);
+  if (classMatch?.[1]) {
+    return parseInt(classMatch[1], 10);
+  }
+  const gradeStr = (activeGrade || '').trim().toUpperCase();
+  const esMatch = gradeStr.match(/^ES_G([1-6])$/);
+  if (esMatch?.[1]) {
+    return parseInt(esMatch[1], 10);
+  }
+  const jhsMatch = gradeStr.match(/^JHS_G([1-3])$/);
+  if (jhsMatch?.[1]) {
+    return 6 + parseInt(jhsMatch[1], 10);
+  }
+  return 5;
+}
+
+export interface GradeScaledGraceDefaults {
+  graceCountdownSeconds: number;
+  graceFinisherThresholdPct: number;
+  bandLabelEn: string;
+  bandLabelJa: string;
+}
+
+/**
+ * Scales 3D Grand Prix podium grace timer & finisher trigger threshold by elementary grade
+ * so younger classes (G1-G2) don't stall waiting for 50% to finish a 2.57 km lap while still
+ * giving middle-pack racers a generous final countdown.
+ */
+export function getGradeScaledGraceDefaults(gradeNum: number): GradeScaledGraceDefaults {
+  if (gradeNum <= 2) {
+    return {
+      graceCountdownSeconds: 20,
+      graceFinisherThresholdPct: 20,
+      bandLabelEn: 'G1–2 Rec',
+      bandLabelJa: '低学年推奨',
+    };
+  }
+  if (gradeNum <= 4) {
+    return {
+      graceCountdownSeconds: 15,
+      graceFinisherThresholdPct: 30,
+      bandLabelEn: 'G3–4 Rec',
+      bandLabelJa: '中学年推奨',
+    };
+  }
+  return {
+    graceCountdownSeconds: 15,
+    graceFinisherThresholdPct: 50,
+    bandLabelEn: 'G5–6 Rec',
+    bandLabelJa: '高学年推奨',
+  };
+}
+
+export interface GradeScaledScaffoldingDefaults {
+  choiceImageMode: 'AUTO_CLEVER' | 'TEXT_ONLY';
+  englishReadingAid: EnglishReadingAid;
+}
+
+/**
+ * Scales Answer Styles & Scaffolding defaults for Illustration + Audio prompts:
+ * - G1-G4: With Pictures (audio questions) + ABC + Kana (supports emerging readers on image prompts)
+ * - G5+:   With Pictures (audio questions) + ABC Only (MEXT upper-elementary reading standard)
+ */
+export function getGradeScaledScaffoldingDefaults(gradeNum: number): GradeScaledScaffoldingDefaults {
+  return {
+    choiceImageMode: 'AUTO_CLEVER',
+    englishReadingAid: gradeNum <= 4 ? 'WITH_KATAKANA' : 'SPELLING_ONLY',
+  };
 }
 
 /**

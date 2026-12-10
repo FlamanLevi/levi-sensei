@@ -37,7 +37,7 @@ interface ClassroomContextType {
   activeSchool: SchoolId;
   setActiveSchool: (school: SchoolId) => void;
   activeClassId: string;
-  setActiveClassId: (classId: string) => void;
+  setActiveClassId: (classId: string, options?: { preserveGrade?: boolean }) => void;
   streamMode: StreamMode;
   setStreamMode: (m: StreamMode) => void;
   activeView: ActiveView;
@@ -381,16 +381,20 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   };
 
-  const setActiveClassId = (classId: string) => {
-    // 1. Save currently active deck for the outgoing class
-    try {
-      if (activeClassId) {
-        localStorage.setItem(
-          `levi_sensei_deck_${activeSchool}_${activeClassId}`,
-          JSON.stringify({ activeUnit, selectedUnits, activeCategory })
-        );
-      }
-    } catch {}
+  const setActiveClassId = (classId: string, options?: { preserveGrade?: boolean }) => {
+    const preserveGrade = Boolean(options?.preserveGrade);
+
+    // 1. Save currently active deck for the outgoing class (only when not preserving an explicit cross-grade deck)
+    if (!preserveGrade) {
+      try {
+        if (activeClassId) {
+          localStorage.setItem(
+            `levi_sensei_deck_${activeSchool}_${activeClassId}`,
+            JSON.stringify({ activeUnit, selectedUnits, activeCategory })
+          );
+        }
+      } catch {}
+    }
 
     setActiveClassIdState(classId);
     try {
@@ -399,20 +403,22 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Ignore
     }
 
-    // Auto-sync grade when selecting class (e.g. 2-1 -> Grade 2, 4-2 -> Grade 4)
-    const newGrade = getGradeFromClass(classId);
-    setActiveGrade(newGrade);
+    if (!preserveGrade) {
+      // Auto-sync grade when selecting class (e.g. 2-1 -> Grade 2, 4-2 -> Grade 4)
+      const newGrade = getGradeFromClass(classId);
+      setActiveGrade(newGrade);
 
-    // 2. Restore saved deck for incoming class if present
-    try {
-      const savedDeck = localStorage.getItem(`levi_sensei_deck_${activeSchool}_${classId}`);
-      if (savedDeck) {
-        const parsed = JSON.parse(savedDeck);
-        if (parsed.activeUnit) setActiveUnitState(parsed.activeUnit);
-        if (Array.isArray(parsed.selectedUnits)) setSelectedUnits(parsed.selectedUnits);
-        if (parsed.activeCategory) setActiveCategory(parsed.activeCategory);
-      }
-    } catch {}
+      // 2. Restore saved deck for incoming class if present
+      try {
+        const savedDeck = localStorage.getItem(`levi_sensei_deck_${activeSchool}_${classId}`);
+        if (savedDeck) {
+          const parsed = JSON.parse(savedDeck);
+          if (parsed.activeUnit) setActiveUnitState(parsed.activeUnit);
+          if (Array.isArray(parsed.selectedUnits)) setSelectedUnits(parsed.selectedUnits);
+          if (parsed.activeCategory) setActiveCategory(parsed.activeCategory);
+        }
+      } catch {}
+    }
   };
 
   // Sync theme with document element synchronously without staggered transitions

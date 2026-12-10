@@ -143,9 +143,27 @@ export const SetupRosterCard: React.FC<SetupRosterCardProps> = ({
         </div>
 
         {/* Class Buttons for Active Grade Tab */}
+        {(() => {
+          const needsClassPick =
+            recordRoster &&
+            selectedClassId !== 'TEST' &&
+            !selectedClassId.startsWith(`${classGradeTab}-`);
+          return (
         <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar py-0.5">
-          <span className="text-[11px] font-black text-slate-600 dark:text-slate-400 mr-1 shrink-0 whitespace-nowrap">
-            {language === 'ja' ? (
+          <span
+            className={`text-[11px] font-black mr-1 shrink-0 whitespace-nowrap ${
+              needsClassPick
+                ? 'text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/70 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            {needsClassPick ? (
+              language === 'ja' ? (
+                <>👉 {classGradeTab}年のクラスを選んでね:</>
+              ) : (
+                `👉 Tap a G${classGradeTab} class:`
+              )
+            ) : language === 'ja' ? (
               <>
                 <ruby>{classGradeTab}年<rt>ねん</rt></ruby>クラス<ruby>選択<rt>せんたく</rt></ruby>:
               </>
@@ -199,6 +217,8 @@ export const SetupRosterCard: React.FC<SetupRosterCardProps> = ({
             <span>{t('Test Game (9xxx)', 'お試しテスト (9xxx)')}</span>
           </button>
         </div>
+          );
+        })()}
       </div>
 
       {/* Timetable Mismatch Notice & 1-Tap Fast Switch */}

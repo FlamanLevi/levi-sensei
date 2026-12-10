@@ -602,9 +602,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
             onSelectClass={(cId) => {
               setSelectedClassId(cId);
               setRecordRoster(true);
-              if (cId.startsWith(`${gradeDigit}-`)) {
-                setActiveClassId(cId);
-              }
+              setActiveClassId(cId, { preserveGrade: true });
             }}
             onSelectTestMode={() => {
               setSelectedClassId('TEST');
@@ -626,9 +624,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
               setRecordRoster(true);
               const sugGrade = sug.split('-')[0];
               setClassGradeTab(sugGrade);
-              if (sugGrade === gradeDigit) {
-                setActiveClassId(sug);
-              }
+              setActiveClassId(sug, { preserveGrade: true });
             }}
           />
         )}

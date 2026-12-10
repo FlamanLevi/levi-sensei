@@ -510,9 +510,7 @@ export const AnticipationHostContainer: React.FC<AnticipationHostContainerProps>
                         onClick={() => {
                           setSelectedClassId(cId);
                           setSettings((s) => ({ ...s, recordRoster: true }));
-                          if (cId.startsWith(`${gradeDigit}-`)) {
-                            setActiveClassId(cId);
-                          }
+                          setActiveClassId(cId, { preserveGrade: true });
                         }}
                         className={`h-7 px-2.5 rounded-lg text-xs font-black cursor-pointer ${
                           active

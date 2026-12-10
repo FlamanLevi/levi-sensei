@@ -102,6 +102,18 @@ export const StudentPortal: React.FC = () => {
       return null;
     }
   });
+  const [pinEntrySource, setPinEntrySource] = useState<'MANUAL' | 'AUTO' | 'QR_URL'>(() => {
+    try {
+      const url = new URL(window.location.href);
+      const urlPin =
+        url.searchParams.get('pin') ||
+        url.searchParams.get('room') ||
+        parseSchoolAndClassFromPath(url.pathname).pin;
+      return urlPin ? 'QR_URL' : 'MANUAL';
+    } catch {
+      return 'MANUAL';
+    }
+  });
 
   // Capture compact school/class hints from QR URL (query params OR compact path like /FTK54/5412) before cleanup
   const [urlRoomHint] = useState<{ schoolId?: 'futakotamagawa' | 'toyogaoka'; classId?: string }>(() => {
@@ -482,6 +494,7 @@ export const StudentPortal: React.FC = () => {
     preResolvedRoomMetaRef.current = resolvedMeta;
     setPendingQuizRoomMeta(resolvedMeta);
     setIsCheckingQuizRoomMeta(false);
+    setPinEntrySource('AUTO');
     setActiveQuizPin(detectedRoom.code);
   };
 
@@ -526,6 +539,7 @@ export const StudentPortal: React.FC = () => {
       } catch (err) {
         console.error('Error checking setup room:', err);
       }
+      setPinEntrySource('MANUAL');
       setActiveQuizPin(code);
     }
   };
@@ -538,6 +552,7 @@ export const StudentPortal: React.FC = () => {
       const code = groupPinCode;
       setIsGroupModalOpen(false);
       setGroupPinCode('');
+      setPinEntrySource('MANUAL');
       setActiveQuizPin(code);
     }
   };
@@ -708,6 +723,7 @@ export const StudentPortal: React.FC = () => {
     }
 
     const pinClassMismatch = Boolean(
+      pinEntrySource === 'QR_URL' &&
       isTeacherClassRoom &&
       profile &&
       !profile.isGuest &&
@@ -721,17 +737,32 @@ export const StudentPortal: React.FC = () => {
       return (
         <div className="min-h-[70dvh] w-full flex items-center justify-center p-4">
           <div className="max-w-lg w-full p-6 rounded-3xl bg-white dark:bg-slate-900 border-4 border-amber-400 shadow-2xl text-center space-y-4">
-            <div className="text-4xl">⚠️</div>
+            <div className="text-4xl">🎮</div>
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-              {t('Switch to This Class?', 'クラスを切り替えますか？')}
+              {t('Join Game?', 'このまま参加しますか？')}
             </h2>
             <p className="text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
               {t(
-                `This iPad is currently registered as ${profile.classId} #${profile.attendanceNumber} (${profile.nickname}). This game is for ${pendingQuizRoomMeta.classId}.`,
-                <>このiPadはまえのクラス【{profile.classId} {profile.attendanceNumber}番 {profile.nickname}】のままです。いまのゲームは【{pendingQuizRoomMeta.classId}】です。</>
+                `This iPad is registered as ${profile.classId} #${profile.attendanceNumber} (${profile.nickname}). Room #${activeQuizPin} is set to ${pendingQuizRoomMeta.classId}.`,
+                <>このiPadは【{profile.classId} {profile.attendanceNumber}番 {profile.nickname}】です。ルーム({activeQuizPin})は【{pendingQuizRoomMeta.classId}】になっています。</>
               )}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setBypassPinClassMismatch(true);
+                }}
+                className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-md cursor-pointer flex flex-col items-center justify-center leading-tight"
+              >
+                <span>{t(`Keep ${profile.classId} & Join`, `このまま参加する`)}</span>
+                {language === 'ja' && (
+                  <span className="text-[11px] font-bold text-emerald-100 mt-0.5">
+                    Keep {profile.classId} &amp; Join
+                  </span>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={async () => {
@@ -746,19 +777,14 @@ export const StudentPortal: React.FC = () => {
                   setClassMismatchNotice(null);
                   setProfile(null);
                 }}
-                className="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-md cursor-pointer"
+                className="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-black text-sm cursor-pointer flex flex-col items-center justify-center leading-tight"
               >
-                {t(`Switch to ${pendingQuizRoomMeta.classId}`, `${pendingQuizRoomMeta.classId} のせきをえらぶ`)}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playPop();
-                  setBypassPinClassMismatch(true);
-                }}
-                className="py-3 px-4 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black text-sm cursor-pointer"
-              >
-                {t(`Keep ${profile.classId} & Join`, `このまま参加する`)}
+                <span>{t(`Switch iPad to ${pendingQuizRoomMeta.classId}`, `${pendingQuizRoomMeta.classId} に切替`)}</span>
+                {language === 'ja' && (
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                    Switch iPad to {pendingQuizRoomMeta.classId}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -868,6 +894,17 @@ export const StudentPortal: React.FC = () => {
               <div className="flex items-center gap-2 mt-3 flex-nowrap overflow-x-auto no-scrollbar">
                 <button
                   type="button"
+                  onClick={() => setClassMismatchNotice(null)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Check size={16} />
+                  <span>
+                    {t(`Keep as ${profile.classId}`, `このまま【${profile.classId}】をつづける`)}
+                    {language === 'ja' ? ` (Keep ${profile.classId})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={async () => {
                     playPop();
                     await unlinkStudentDevice();
@@ -878,17 +915,12 @@ export const StudentPortal: React.FC = () => {
                     setClassMismatchNotice(null);
                     setProfile(null);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Check size={16} />
-                  <span>{t(`Yes, switch to ${classMismatchNotice.targetClass}`, `はい、【${classMismatchNotice.targetClass}】の席をえらぶ`)}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setClassMismatchNotice(null)}
-                  className="px-3.5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {t(`Keep as ${profile.classId}`, `このまま【${profile.classId}】をつづける`)}
+                  <span>
+                    {t(`Switch to ${classMismatchNotice.targetClass}`, `【${classMismatchNotice.targetClass}】の席に切替`)}
+                    {language === 'ja' ? ` (Switch to ${classMismatchNotice.targetClass})` : ''}
+                  </span>
                 </button>
               </div>
             </div>

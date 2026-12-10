@@ -175,8 +175,8 @@ export const BingoSettingsModal: React.FC<BingoSettingsModalProps> = ({
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mb-3">
                 {t(
-                  'Generate randomized 3×3 cards (2 per A4 sheet) for the entire 35–40 student roster:',
-                  'クラス35〜40人分のランダムな3×3ビンゴカード（A4に2枚）を一括印刷します：'
+                  'Generate randomized 3×3, 4×4, or 5×5 cards for any exact number of A4 sheets:',
+                  '必要なA4枚数に合わせて3×3・4×4・5×5のランダムなビンゴカードを一括印刷します：'
                 )}
               </p>
               <button
@@ -188,7 +188,7 @@ export const BingoSettingsModal: React.FC<BingoSettingsModalProps> = ({
                 className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-98 text-slate-950 font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Printer size={18} className="shrink-0" />
-                <span>{t('Open Print Layout Tool (35/40 Cards)', 'ビンゴカード印刷ツールを開く')}</span>
+                <span>{t('Open Print Layout Tool', 'ビンゴカード印刷ツールを開く')}</span>
               </button>
             </div>
 

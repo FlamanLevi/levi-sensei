@@ -39,6 +39,7 @@ export interface SuzukaStudentDeckProps {
   scaffoldingLevel?: 'FULL' | 'PHONICS' | 'CHALLENGE';
   onChangeScaffoldingLevel?: (level: 'FULL' | 'PHONICS' | 'CHALLENGE') => void;
   autoSpeak?: boolean;
+  nextQuestionPromptType?: QuizQuestion['promptType'];
   onAnswer: (isCorrect: boolean, optionId: string) => void;
   onExtendPitStop?: (addMs: number) => void;
   disabled?: boolean;
@@ -60,6 +61,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   scaffoldingLevel: propScaffolding,
   onChangeScaffoldingLevel: _onChangeScaffoldingLevel,
   autoSpeak = true,
+  nextQuestionPromptType,
   onAnswer,
   onExtendPitStop,
   disabled = false,
@@ -109,6 +111,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   const readGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overheatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const missReplayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoPlayDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAutoPlayedQuestionKeyRef = useRef<string>('');
 
   useEffect(() => {
@@ -118,6 +121,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
       if (readGuardTimerRef.current) clearTimeout(readGuardTimerRef.current);
       if (overheatTimerRef.current) clearTimeout(overheatTimerRef.current);
       if (missReplayTimerRef.current) clearTimeout(missReplayTimerRef.current);
+      if (autoPlayDelayTimerRef.current) clearTimeout(autoPlayDelayTimerRef.current);
     };
   }, []);
 
@@ -142,6 +146,10 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
     if (missReplayTimerRef.current) {
       clearTimeout(missReplayTimerRef.current);
       missReplayTimerRef.current = null;
+    }
+    if (autoPlayDelayTimerRef.current) {
+      clearTimeout(autoPlayDelayTimerRef.current);
+      autoPlayDelayTimerRef.current = null;
     }
     setFeedback(null);
     setIsAnswering(false);
@@ -179,7 +187,8 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
     }
   }, [questionNumber, question.targetWordId]);
 
-  // 2. Auto-play prompt audio on AUDIO_ONLY questions (waiting until !disabled so Q1 doesn't overlap F1 red lights)
+  // 2. Auto-play prompt audio on AUDIO_ONLY questions (waiting until !disabled so Q1 doesn't overlap F1 red lights,
+  //    and waiting 260ms on Q2+ so the prior correct-answer chime clears cleanly before the voice begins)
   useEffect(() => {
     const questionAudioKey = `${questionNumber}:${question.targetWordId}`;
     if (
@@ -192,7 +201,21 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
       })
     ) {
       lastAutoPlayedQuestionKeyRef.current = questionAudioKey;
-      playWordAudio(question.promptSound, question.targetWordEnglish);
+      const delayMs = questionNumber > 1 ? 260 : 0;
+      if (autoPlayDelayTimerRef.current) {
+        clearTimeout(autoPlayDelayTimerRef.current);
+        autoPlayDelayTimerRef.current = null;
+      }
+      if (delayMs > 0) {
+        autoPlayDelayTimerRef.current = setTimeout(() => {
+          autoPlayDelayTimerRef.current = null;
+          if (activeQuestionKeyRef.current === questionAudioKey && !disabledRef.current) {
+            playWordAudio(question.promptSound, question.targetWordEnglish);
+          }
+        }, delayMs);
+      } else {
+        playWordAudio(question.promptSound, question.targetWordEnglish);
+      }
     }
   }, [disabled, questionNumber, question.targetWordId, question.promptType, question.promptSound, question.targetWordEnglish, playWordAudio, isMuted]);
 
@@ -304,10 +327,18 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
         missReplayTimerRef.current = null;
       }
       soundEffects.playCorrect();
-      suzukaAudio.playBoostSputter();
-      // Speak target English word aloud to reinforce auditory acquisition on non-AUDIO_ONLY questions
-      // (AUDIO_ONLY already plays the word as the prompt; speaking it again on answer collides with the next prompt 340ms later)
-      if (!question.isMath && question.promptType !== 'AUDIO_ONLY' && autoSpeak && !isMuted && question.targetWordEnglish) {
+      suzukaAudio.playBoostSputter(nextQuestionPromptType === 'AUDIO_ONLY' ? 0.4 : 0.85);
+      // Speak target English word aloud to reinforce auditory acquisition on non-AUDIO_ONLY questions,
+      // EXCEPT when the immediately following question is AUDIO_ONLY (otherwise confirmation speech collides
+      // with or gets clipped by the next audio prompt 340ms later).
+      if (
+        !question.isMath &&
+        question.promptType !== 'AUDIO_ONLY' &&
+        nextQuestionPromptType !== 'AUDIO_ONLY' &&
+        autoSpeak &&
+        !isMuted &&
+        question.targetWordEnglish
+      ) {
         speakText(question.targetWordEnglish);
       }
       if (correctTimerRef.current) clearTimeout(correctTimerRef.current);

@@ -31,6 +31,8 @@ class SuzukaAudioService {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
   private isStarted: boolean = false;
+  private audioPromptMode: boolean = false;
+  private isSpeechDucked: boolean = false;
 
   // Master Audio Nodes
   private masterGain: GainNode | null = null;
@@ -65,6 +67,25 @@ class SuzukaAudioService {
     // Lazy initialized on first user interaction to comply with iOS Safari autoplay rules
   }
 
+  private getTargetMasterGain(): number {
+    if (this.isMuted) return 0.0001;
+    if (this.isSpeechDucked) return 0.03;
+    if (this.audioPromptMode) return 0.13;
+    return 0.32;
+  }
+
+  private syncMasterGain(timeConst: number = 0.04): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setTargetAtTime(this.getTargetMasterGain(), now, timeConst);
+    if (this.presencePeakFilter) {
+      // Carve a vocal intelligibility pocket at 1550 Hz when English audio prompts are active
+      const presenceGain = this.audioPromptMode || this.isSpeechDucked ? -2.5 : 1.6;
+      this.presencePeakFilter.gain.setTargetAtTime(presenceGain, now, 0.05);
+    }
+  }
+
   private getAudioContext(): AudioContext | null {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
@@ -80,15 +101,15 @@ class SuzukaAudioService {
 
       // Master output gain
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0.0001 : 0.32, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.getTargetMasterGain(), this.ctx.currentTime);
       this.masterGain.connect(this.ctx.destination);
 
-      // Presence filter: 1550 Hz peaking for crisp mechanical snap
+      // Presence filter: 1550 Hz peaking (cut during audio-prompt races to keep voices clear)
       this.presencePeakFilter = this.ctx.createBiquadFilter();
       this.presencePeakFilter.type = 'peaking';
       this.presencePeakFilter.frequency.value = 1550;
       this.presencePeakFilter.Q.value = 1.0;
-      this.presencePeakFilter.gain.value = 1.6;
+      this.presencePeakFilter.gain.value = this.audioPromptMode ? -2.5 : 1.6;
       this.presencePeakFilter.connect(this.masterGain);
 
       // Engine bus lowpass filter: 6200 Hz open, rolling off gently under high pitch
@@ -207,11 +228,24 @@ class SuzukaAudioService {
 
   public setMuted(muted: boolean): void {
     this.isMuted = muted;
-    if (this.ctx && this.masterGain) {
-      const now = this.ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(muted ? 0.0001 : 0.32, now, 0.04);
-    }
+    this.syncMasterGain(0.04);
+  }
+
+  /**
+   * Lowers engine baseline & carves a vocal EQ pocket during races that include AUDIO_ONLY prompts
+   * so English vocabulary audio is always crystal-clear on iPad speakers.
+   */
+  public setAudioPromptMode(active: boolean): void {
+    this.audioPromptMode = active;
+    this.syncMasterGain(0.08);
+  }
+
+  /**
+   * Ducks kart engine to a subtle whisper while a spoken English prompt plays.
+   */
+  public setSpeechDucking(ducked: boolean): void {
+    this.isSpeechDucked = ducked;
+    this.syncMasterGain(ducked ? 0.025 : 0.16);
   }
 
   public async startEngine(): Promise<void> {

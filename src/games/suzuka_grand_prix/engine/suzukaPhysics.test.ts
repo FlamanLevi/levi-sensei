@@ -333,3 +333,43 @@ test('findBestOvertakeBattleCandidate prioritizes wheel-to-wheel duels regardles
   assert.equal(battle.chaser.id, 'p4');
   assert.ok(Math.abs(wrapTrackDeltaMeters(-2500, 2566.6) - 66.6) < 1e-6);
 });
+
+import {
+  computeSeededGridOrder,
+  computeVisualGridStartOffsetMeters,
+  computeVisualTrackDistanceMeters,
+} from './suzukaPhysics';
+
+test('computeSeededGridOrder randomizes pole position deterministically regardless of join order', () => {
+  const joinOrderA = Array.from({ length: 12 }, (_, i) => ({ id: `student_${i + 1}` }));
+  const joinOrderB = [...joinOrderA].reverse();
+
+  const gridA = computeSeededGridOrder(joinOrderA, 1733800000123);
+  const gridB = computeSeededGridOrder(joinOrderB, 1733800000123);
+  assert.deepEqual(
+    gridA.map((r) => r.id),
+    gridB.map((r) => r.id),
+    'Host TV and student iPads must agree on identical grid regardless of key order'
+  );
+
+  const nextRaceGrid = computeSeededGridOrder(joinOrderA, 1733800099999);
+  assert.notDeepEqual(
+    gridA.map((r) => r.id),
+    nextRaceGrid.map((r) => r.id),
+    'Different raceStartTime seeds should rotate starting grid positions'
+  );
+});
+
+test('visual starting grid stays compact 3-wide and blends smoothly to fair 0m handicap', () => {
+  const poleOffset = computeVisualGridStartOffsetMeters(0);
+  const lastOf35Offset = computeVisualGridStartOffsetMeters(34);
+  assert.equal(poleOffset, -3.0);
+  assert.ok(Math.abs(lastOf35Offset) < 45, `35-kart 3-wide grid should stay compact (<45m), got ${lastOf35Offset}`);
+
+  // At Green Flag (officialDistance = 0), kart sits visually at its grid slot
+  assert.equal(computeVisualTrackDistanceMeters(0, lastOf35Offset), lastOf35Offset);
+  // Halfway through 120m blend, stagger is reduced by 50%
+  assert.equal(computeVisualTrackDistanceMeters(60, -40, 120), 40);
+  // Once past 120m, visual position matches official 0m-fair distance exactly
+  assert.equal(computeVisualTrackDistanceMeters(150, lastOf35Offset, 120), 150);
+});

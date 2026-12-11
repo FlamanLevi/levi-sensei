@@ -218,11 +218,56 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [getAudioCtx]);
 
+  const wordGainNodeRef = useRef<GainNode | null>(null);
+  const wordAudioRoutedRef = useRef<WeakSet<HTMLAudioElement>>(new WeakSet());
+
+  const ensureWordAudioBoostGraph = useCallback(
+    (audio: HTMLAudioElement, soundFile: string) => {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        if (!wordAudioRoutedRef.current.has(audio)) {
+          const source = ctx.createMediaElementSource(audio);
+          const gainNode = ctx.createGain();
+          const compressor = ctx.createDynamicsCompressor();
+          compressor.threshold.setValueAtTime(-6, ctx.currentTime);
+          compressor.knee.setValueAtTime(12, ctx.currentTime);
+          compressor.ratio.setValueAtTime(6, ctx.currentTime);
+          compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+          compressor.release.setValueAtTime(0.12, ctx.currentTime);
+
+          source.connect(gainNode);
+          gainNode.connect(compressor);
+          compressor.connect(ctx.destination);
+
+          wordGainNodeRef.current = gainNode;
+          wordAudioRoutedRef.current.add(audio);
+        }
+        if (wordGainNodeRef.current) {
+          // Azure's en-US-AnaNeural child voice is noticeably quieter than Jenny/Andrew;
+          // boost Ana (+6.6 dB) and standard word MP3s (+3.5 dB) cleanly into the soft limiter.
+          const isAnaVoice = /_ana\.(mp3|wav|m4a|ogg)$/i.test(soundFile.trim());
+          const targetGain = isAnaVoice ? 2.15 : 1.5;
+          wordGainNodeRef.current.gain.setValueAtTime(targetGain, ctx.currentTime);
+        }
+      } catch {
+        // Gracefully fall back to direct HTMLAudioElement playback if Web Audio routing is unsupported
+      }
+    },
+    [getAudioCtx]
+  );
+
   const speakSynthesis = useCallback((text: string) => {
     if (isMutedRef.current) return;
+    // Prevent MP3 + Web Speech overlapping
+    if (wordAudioRef.current) {
+      try {
+        wordAudioRef.current.pause();
+      } catch {}
+    }
     setIsPlayingWord(true);
     speechService.speak(text, {
-      volume: volumeRef.current,
+      volume: 1.0,
       onStart: () => setIsPlayingWord(true),
       onEnd: () => setIsPlayingWord(false)
     });
@@ -234,6 +279,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const playWordAudio = useCallback(async (soundFile?: string, fallbackText?: string): Promise<void> => {
     if (isMutedRef.current) return;
+
+    // Always cancel any in-flight Web Speech utterance so confirmation TTS never collides with MP3 prompts
+    speechService.cancel();
 
     const isAudioFile = soundFile && /\.(mp3|wav|m4a|ogg)$/i.test(soundFile.trim());
 
@@ -254,9 +302,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let audio = wordAudioRef.current;
         if (!audio) {
           audio = new Audio();
+          audio.crossOrigin = 'anonymous';
           wordAudioRef.current = audio;
         }
         audio.pause();
+        audio.crossOrigin = 'anonymous';
+        ensureWordAudioBoostGraph(audio, soundFile);
         audio.src = audioUrl;
         audio.volume = 1.0;
         audio.onended = () => setIsPlayingWord(false);
@@ -281,7 +332,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       setIsPlayingWord(false);
     }
-  }, [speakSynthesis]);
+  }, [speakSynthesis, ensureWordAudioBoostGraph]);
 
   const toggleMute = useCallback(() => {
     setIsMuted(prev => {

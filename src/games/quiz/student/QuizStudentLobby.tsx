@@ -77,16 +77,21 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const { isMuted, setMuted, playWordAudio } = useAudio();
+const LOBBY_VOICE_COOLDOWN_MS = 4000;
+const MAX_LOBBY_VOICE_SAMPLES = 3;
+
   const [audioChecked, setAudioChecked] = useState<boolean>(!!player.audioChecked);
   const [audioCheckStep, setAudioCheckStep] = useState<'IDLE' | 'AWAITING_CONFIRM'>('IDLE');
-  const [audioTestFlash, setAudioTestFlash] = useState<boolean>(false);
+  const [samplePlayCount, setSamplePlayCount] = useState<number>(0);
+  const [isSampleCoolingDown, setIsSampleCoolingDown] = useState<boolean>(false);
   const [pingBannerVisible, setPingBannerVisible] = useState<boolean>(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState<boolean>(false);
   const [isShopOpen, setIsShopOpen] = useState<boolean>(false);
   const [isPassportOpen, setIsPassportOpen] = useState<boolean>(false);
   const [selectedGreeting, setSelectedGreeting] = useState<string | null>(player.greeting || null);
   const [savedProfile, setSavedProfile] = useState<StudentProfile | null>(() => getSavedStudentProfile());
-  const audioTestTimerRef = useRef<number | null>(null);
+  const sampleCooldownTimerRef = useRef<number | null>(null);
+  const lastSampleAtRef = useRef<number>(0);
   const pingBannerTimerRef = useRef<number | null>(null);
   const lastHandledPingRef = useRef<number>(soundPingAt || 0);
 
@@ -99,9 +104,9 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
 
   useEffect(() => {
     return () => {
-      if (audioTestTimerRef.current !== null) {
-        clearTimeout(audioTestTimerRef.current);
-        audioTestTimerRef.current = null;
+      if (sampleCooldownTimerRef.current !== null) {
+        clearTimeout(sampleCooldownTimerRef.current);
+        sampleCooldownTimerRef.current = null;
       }
       if (pingBannerTimerRef.current !== null) {
         clearTimeout(pingBannerTimerRef.current);
@@ -140,11 +145,32 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
     onUpdateKartTheme?.(themeId);
   };
 
-  const playLobbyVoiceSample = () => {
+  const canPlayLobbyVoiceSample =
+    !audioChecked && !isSampleCoolingDown && samplePlayCount < MAX_LOBBY_VOICE_SAMPLES;
+
+  const playLobbyVoiceSample = (fromTeacherPing = false) => {
+    const now = Date.now();
+    if (!fromTeacherPing) {
+      if (audioChecked) return;
+      if (now - lastSampleAtRef.current < LOBBY_VOICE_COOLDOWN_MS) return;
+      if (samplePlayCount >= MAX_LOBBY_VOICE_SAMPLES) return;
+      setSamplePlayCount((c) => c + 1);
+    }
+
+    lastSampleAtRef.current = now;
+    setIsSampleCoolingDown(true);
+    if (sampleCooldownTimerRef.current !== null) {
+      clearTimeout(sampleCooldownTimerRef.current);
+    }
+    sampleCooldownTimerRef.current = window.setTimeout(() => {
+      setIsSampleCoolingDown(false);
+      sampleCooldownTimerRef.current = null;
+    }, LOBBY_VOICE_COOLDOWN_MS);
+
     if (isMuted) {
       setMuted(false);
     }
-    soundEffects.playReveal();
+    soundEffects.playTick();
     playWordAudio(
       undefined,
       isSprint ? "Are you ready? Let's race!" : "Are you ready? Let's go!"
@@ -153,26 +179,15 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
       import('@/games/suzuka_grand_prix/services/suzukaAudio')
         .then((m) => {
           m.suzukaAudio.setMuted(false);
-          m.suzukaAudio.playBoostSputter(0.9);
         })
         .catch(() => {});
     }
   };
 
   const handleTestAudio = () => {
-    playLobbyVoiceSample();
-    if (!audioChecked) {
-      setAudioCheckStep('AWAITING_CONFIRM');
-      return;
-    }
-    setAudioTestFlash(true);
-    if (audioTestTimerRef.current !== null) {
-      clearTimeout(audioTestTimerRef.current);
-    }
-    audioTestTimerRef.current = window.setTimeout(() => {
-      setAudioTestFlash(false);
-      audioTestTimerRef.current = null;
-    }, 1800);
+    if (audioChecked) return;
+    playLobbyVoiceSample(false);
+    setAudioCheckStep('AWAITING_CONFIRM');
   };
 
   const handleConfirmHeard = () => {
@@ -186,6 +201,8 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
   useEffect(() => {
     if (soundPingAt && soundPingAt > lastHandledPingRef.current) {
       lastHandledPingRef.current = soundPingAt;
+      // Teacher explicitly pinged the class: allow 1 fresh replay if still unchecked
+      setSamplePlayCount((c) => Math.min(c, MAX_LOBBY_VOICE_SAMPLES - 1));
       if (!isMuted) {
         soundEffects.playReveal();
         playWordAudio(undefined, 'Hello! Can you hear me?').catch(() => {});
@@ -325,30 +342,32 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
             <span>{t('Passport', <><ruby>実績<rt>じっせき</rt></ruby></>)}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleTestAudio}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black transition-all active:scale-95 border cursor-pointer whitespace-nowrap shrink-0 ${
-              audioChecked
-                ? `bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-600 shadow-xs ${audioTestFlash ? 'ring-2 ring-amber-300 scale-105' : ''}`
-                : hasAudioPrompt
-                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-500 animate-pulse shadow-md'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
-            }`}
-            title={t('Tap to test iPad sound', 'タップして音テスト')}
-          >
-            {audioChecked ? (
-              <>
-                <CheckCircle2 size={13} />
-                <span>{t('OK! ♫', <><ruby>音<rt>おと</rt></ruby>OK!</>)}</span>
-              </>
-            ) : (
-              <>
-                <Volume2 size={13} className={hasAudioPrompt ? 'text-slate-950' : 'text-indigo-500'} />
-                <span>{t('Sound', <><ruby>音<rt>おと</rt></ruby>テスト</>)}</span>
-              </>
-            )}
-          </button>
+          {audioChecked ? (
+            <div
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black bg-emerald-500 text-white border border-emerald-600 shadow-xs whitespace-nowrap shrink-0 select-none"
+              title={t('Sound Checked!', '音テストOK!')}
+            >
+              <CheckCircle2 size={13} />
+              <span>{t('OK! ♫', <><ruby>音<rt>おと</rt></ruby>OK!</>)}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={!canPlayLobbyVoiceSample}
+              onClick={handleTestAudio}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black transition-all border whitespace-nowrap shrink-0 ${
+                !canPlayLobbyVoiceSample
+                  ? 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-500 border-slate-300 dark:border-slate-700'
+                  : hasAudioPrompt
+                  ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-500 animate-pulse shadow-md active:scale-95 cursor-pointer'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-200 active:scale-95 cursor-pointer'
+              }`}
+              title={t('Tap to test iPad sound', 'タップして音テスト')}
+            >
+              <Volume2 size={13} className={hasAudioPrompt && canPlayLobbyVoiceSample ? 'text-slate-950' : 'text-indigo-500'} />
+              <span>{t('Sound', <><ruby>音<rt>おと</rt></ruby>テスト</>)}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -372,14 +391,17 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
               'Teacher Sound Ping! Can you hear it?'
             )}
           </span>
-          <button
-            type="button"
-            onClick={playLobbyVoiceSample}
-            className="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95"
-          >
-            <Volume2 size={12} />
-            <span>{t('Replay', 'もういちど')}</span>
-          </button>
+          {!audioChecked && (
+            <button
+              type="button"
+              disabled={!canPlayLobbyVoiceSample}
+              onClick={() => playLobbyVoiceSample(true)}
+              className="px-2.5 py-1 rounded-xl bg-white/20 hover:bg-white/30 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95"
+            >
+              <Volume2 size={12} />
+              <span>{t('Replay', 'もういちど')}</span>
+            </button>
+          )}
           {!audioChecked && (
             <button
               type="button"
@@ -527,11 +549,18 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={playLobbyVoiceSample}
-                        className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/50 font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                        disabled={!canPlayLobbyVoiceSample}
+                        onClick={() => playLobbyVoiceSample(false)}
+                        className="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 border border-amber-400/50 font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                       >
                         <RotateCcw size={12} />
-                        <span>{t('Replay', 'もういちど')}</span>
+                        <span>
+                          {isSampleCoolingDown
+                            ? t('Wait...', 'まってね')
+                            : samplePlayCount >= MAX_LOBBY_VOICE_SAMPLES
+                            ? t('Done', 'OKをおして')
+                            : t('Replay', 'もういちど')}
+                        </span>
                       </button>
                     </div>
                   </>
@@ -743,11 +772,18 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={playLobbyVoiceSample}
-                    className="px-2.5 py-2 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-amber-300 border border-amber-400 font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                    disabled={!canPlayLobbyVoiceSample}
+                    onClick={() => playLobbyVoiceSample(false)}
+                    className="px-2.5 py-2 rounded-xl bg-white dark:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 dark:text-amber-300 border border-amber-400 font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap"
                   >
                     <RotateCcw size={12} />
-                    <span>{t('Replay', 'もういちど')}</span>
+                    <span>
+                      {isSampleCoolingDown
+                        ? t('Wait...', 'まってね')
+                        : samplePlayCount >= MAX_LOBBY_VOICE_SAMPLES
+                        ? t('Done', 'OKをおして')
+                        : t('Replay', 'もういちど')}
+                    </span>
                   </button>
                 </div>
               )}

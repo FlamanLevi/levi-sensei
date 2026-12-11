@@ -683,3 +683,61 @@ export function findBestOvertakeBattleCandidate<T extends BattleScorerRacer>(
   }
   return best;
 }
+
+// ============================================================================
+// Fair Starting Grid: Seeded Randomization & Zero-Handicap Visual Stagger
+// ============================================================================
+
+/**
+ * Deterministic seeded Fisher-Yates shuffle keyed by `raceStartTime` (after canonical ID sort)
+ * so every race gives a different student Pole Position while the Host TV and all 35 student iPads
+ * agree on the exact same starting grid layout — eliminating join-order bias.
+ */
+export function computeSeededGridOrder<T extends { id: string }>(
+  racers: readonly T[],
+  seed: number
+): T[] {
+  const canonical = [...racers].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (canonical.length <= 1) return canonical;
+
+  // Mulberry32 PRNG seeded cleanly from raceStartTime
+  let state = (Math.floor(Math.abs(seed || 1)) >>> 0) || 0x9e3779b9;
+  const nextRand = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  for (let i = canonical.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [canonical[i], canonical[j]] = [canonical[j], canonical[i]];
+  }
+  return canonical;
+}
+
+/**
+ * Compact 3-wide F1 starting grid visual offset behind the start line (meters).
+ * For 35 racers across 12 rows: spans ~38m visually instead of stretching 146m back.
+ */
+export function computeVisualGridStartOffsetMeters(gridSlot: number): number {
+  const safeSlot = Math.max(0, Math.floor(gridSlot));
+  const row = Math.floor(safeSlot / 3);
+  const col = safeSlot % 3;
+  return -(3.0 + row * 3.4 + col * 0.45);
+}
+
+/**
+ * Blends the visual starting-grid stagger smoothly to 0 over the first `blendMeters` of forward driving
+ * so every racer's official `distanceMeters` starts fairly at 0m at Green Flag (zero slow-joiner handicap!).
+ */
+export function computeVisualTrackDistanceMeters(
+  officialDistanceMeters: number,
+  visualGridOffsetMeters: number,
+  blendMeters: number = 120
+): number {
+  if (visualGridOffsetMeters === 0 || blendMeters <= 0) return officialDistanceMeters;
+  const progress = Math.max(0, Math.min(1, officialDistanceMeters / blendMeters));
+  const remainingRatio = 1 - progress;
+  return officialDistanceMeters + visualGridOffsetMeters * remainingRatio;
+}

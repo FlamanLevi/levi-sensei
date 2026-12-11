@@ -5,6 +5,7 @@ import { SuzukaStudentDeck } from '@/games/suzuka_grand_prix/SuzukaStudentDeck';
 import { getSuzukaCornerSpeedLimit, SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
 import {
   shouldBroadcastTelemetryDelta,
+  computeSeededGridOrder,
   TelemetrySyncSnapshot,
   RELAXED_GP3D_TELEMETRY_OPTIONS,
   VICTORY_CRUISE_TELEMETRY_OPTIONS,
@@ -59,8 +60,24 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
   onLeave,
 }) => {
   const { t, language } = useLanguage();
-  const { playWordAudio, isMuted, setMuted } = useAudio();
+  const { playWordAudio, isMuted, setMuted, isPlayingWord } = useAudio();
   const isAudioRace = hasAudioPrompt ?? questions.some((q) => q.promptType === 'AUDIO_ONLY');
+
+  // Keep kart engine subtle in audio-prompt races and duck instantly whenever a voice prompt plays
+  useEffect(() => {
+    suzukaAudio.setAudioPromptMode(isAudioRace);
+    return () => {
+      suzukaAudio.setAudioPromptMode(false);
+    };
+  }, [isAudioRace]);
+
+  useEffect(() => {
+    suzukaAudio.setSpeechDucking(isPlayingWord);
+    return () => {
+      suzukaAudio.setSpeechDucking(false);
+    };
+  }, [isPlayingWord]);
+
   const isTimeTrial = sprintSettings?.sprintMode === 'TIME_TRIAL';
   const targetLaps = sprintSettings?.targetLaps3D || 1;
   const graceSeconds = sprintSettings?.graceCountdownSeconds || 15;
@@ -401,7 +418,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
       ...allPlayers,
       [player.id]: { ...(allPlayers[player.id] || player), ...player },
     };
-    const list = Object.values(mergedMap);
+    const list = computeSeededGridOrder(Object.values(mergedMap), raceStartTime);
     return list.map((p, idx) => {
       const isMe = p.id === player.id;
       const themeId = isMe
@@ -423,6 +440,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         number: resolveRacerNumber(isMe ? player : p, idx),
         classLabel: p.classLabel,
         teamId: p.teamId,
+        gridSlot: idx,
         colorHex: livery.colorHex,
         stripeHex: livery.stripeHex,
         rimHex: livery.rimHex,
@@ -439,7 +457,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         authoritativeDistanceMeters: isMe ? undefined : p.distanceMeters,
       };
     });
-  }, [allPlayers, player, localStreak, studentSpeed, localIsFinished, studentInPitStop, studentBoosting]);
+  }, [allPlayers, player, raceStartTime, localStreak, studentSpeed, localIsFinished, studentInPitStop, studentBoosting]);
 
   const handleTelemetryUpdate = (telemetry: RacerTelemetry[]) => {
     setLiveTelemetry(telemetry);
@@ -1136,6 +1154,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
                   isPassingLane={isPassingLane}
                   wrongLockoutSeconds={configuredWrongLockoutSeconds}
                   wrongSpeedLossRatio={wrongSpeedLossRatio}
+                  nextQuestionPromptType={questions[(questionIdx + 1) % Math.max(1, questions.length)]?.promptType}
                   onAnswer={handleStudentAnswer}
                   onExtendPitStop={handleExtendPitStop}
                   disabled={!raceActive}

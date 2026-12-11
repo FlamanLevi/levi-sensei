@@ -17,6 +17,8 @@ import {
   computeLateralRepulsionVelocity,
   computeKartVisualSteering,
   findBestOvertakeBattleCandidate,
+  computeVisualGridStartOffsetMeters,
+  computeVisualTrackDistanceMeters,
   SUZUKA_SAFE_LANE_LIMIT_M,
   type LanePlannerRacerSnapshot,
   type LaneDecisionResult,
@@ -49,6 +51,7 @@ export interface RacerState {
   number: number;
   classLabel?: string;
   teamId?: string;
+  gridSlot?: number;
   colorHex: number;
   stripeHex?: number;
   rimHex?: number;
@@ -833,6 +836,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
     interface KartInstance extends InstancedKartFrameState {
       distanceMeters: number;
+      visualGridOffset: number;
       speedKmh: number;
       laneOffset: number;
       targetLane: number;
@@ -849,8 +853,9 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     let lastSyncedRacers: RacerState[] | null = null;
 
     const createKartInstance = (racer: RacerState, index: number): KartInstance => {
-      const gridOffset = -3.5 - index * 4.2;
-      const gridLane = GRID_LANES_3WIDE[index % GRID_LANES_3WIDE.length];
+      const slot = racer.gridSlot ?? index;
+      const visualOffset = computeVisualGridStartOffsetMeters(slot);
+      const gridLane = GRID_LANES_3WIDE[slot % GRID_LANES_3WIDE.length];
       return {
         visible: true,
         number: racer.number,
@@ -875,7 +880,8 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         distanceMeters:
           racer.authoritativeDistanceMeters !== undefined
             ? racer.authoritativeDistanceMeters
-            : gridOffset,
+            : 0,
+        visualGridOffset: visualOffset,
         speedKmh: 0,
         laneOffset: gridLane,
         targetLane: gridLane,
@@ -899,6 +905,8 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           inst = createKartInstance(racer, i);
           kartMap.set(racer.id, inst);
         } else {
+          const slot = racer.gridSlot ?? i;
+          inst.visualGridOffset = computeVisualGridStartOffsetMeters(slot);
           inst.number = racer.number;
           inst.classLabel = racer.classLabel;
           inst.colorHex = racer.colorHex;
@@ -1366,9 +1374,11 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         if (!instance) continue;
 
         if (!isGreenFlag && racer.authoritativeDistanceMeters === undefined) {
-          const gridOffset = -3.5 - racerIdx * 4.2;
-          const gridLane = GRID_LANES_3WIDE[racerIdx % GRID_LANES_3WIDE.length];
-          instance.distanceMeters = gridOffset;
+          const gridSlot = racer.gridSlot ?? racerIdx;
+          const gridOffset = computeVisualGridStartOffsetMeters(gridSlot);
+          const gridLane = GRID_LANES_3WIDE[gridSlot % GRID_LANES_3WIDE.length];
+          instance.visualGridOffset = gridOffset;
+          instance.distanceMeters = 0;
           instance.targetLane = gridLane;
           instance.laneOffset = gridLane;
           instance.speedKmh = 0;
@@ -1379,8 +1389,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           instance.boxedInCapKmh = 999;
         }
 
+        const preVisualDist = computeVisualTrackDistanceMeters(
+          instance.distanceMeters,
+          instance.visualGridOffset
+        );
         const preProgress =
-          (((instance.distanceMeters % totalCircuitLength) + totalCircuitLength) %
+          (((preVisualDist % totalCircuitLength) + totalCircuitLength) %
             totalCircuitLength) /
           totalCircuitLength;
         const cornerLimit = getSuzukaCornerSpeedLimit(preProgress);
@@ -1426,11 +1440,15 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         instance.distanceMeters += effectiveSpeedMs * dt;
         instance.laneLockTimer = Math.max(0, instance.laneLockTimer - dt);
 
+        const visualDist = computeVisualTrackDistanceMeters(
+          instance.distanceMeters,
+          instance.visualGridOffset
+        );
         let snap = _plannerSnapshots[racerIdx];
         if (!snap) {
           snap = {
             id: racer.id,
-            distanceMeters: instance.distanceMeters,
+            distanceMeters: visualDist,
             laneOffset: instance.laneOffset,
             targetLane: instance.targetLane,
             speedKmh: effectiveSpeedMs * 3.6,
@@ -1440,7 +1458,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           _plannerSnapshots[racerIdx] = snap;
         } else {
           snap.id = racer.id;
-          snap.distanceMeters = instance.distanceMeters;
+          snap.distanceMeters = visualDist;
           snap.laneOffset = instance.laneOffset;
           snap.targetLane = instance.targetLane;
           snap.speedKmh = effectiveSpeedMs * 3.6;
@@ -1458,8 +1476,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         if (!instance) continue;
 
         const snap = _plannerSnapshots[racerIdx];
+        const passVisualDist = computeVisualTrackDistanceMeters(
+          instance.distanceMeters,
+          instance.visualGridOffset
+        );
         const normProgress =
-          (((instance.distanceMeters % totalCircuitLength) + totalCircuitLength) %
+          (((passVisualDist % totalCircuitLength) + totalCircuitLength) %
             totalCircuitLength) /
           totalCircuitLength;
         const signedCurvature = getSuzukaSignedCurvature(normProgress);
@@ -1534,8 +1556,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         const instance = kartMap.get(racer.id);
         if (!instance) continue;
 
+        const visualDist = computeVisualTrackDistanceMeters(
+          instance.distanceMeters,
+          instance.visualGridOffset
+        );
         const normalizedProgress =
-          (((instance.distanceMeters % totalCircuitLength) + totalCircuitLength) %
+          (((visualDist % totalCircuitLength) + totalCircuitLength) %
             totalCircuitLength) /
           totalCircuitLength;
         const currentLap = Math.max(1, Math.floor(instance.distanceMeters / totalCircuitLength) + 1);
@@ -1741,8 +1767,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
       if (currentCamMode === 'COCKPIT') {
         if (activeInstance) {
+          const activeVisualDist = computeVisualTrackDistanceMeters(
+            activeInstance.distanceMeters,
+            activeInstance.visualGridOffset
+          );
           const normP =
-            (((activeInstance.distanceMeters % totalCircuitLength) + totalCircuitLength) %
+            (((activeVisualDist % totalCircuitLength) + totalCircuitLength) %
               totalCircuitLength) /
             totalCircuitLength;
           const evalRes = trackWorld.evaluate(normP, activeInstance.laneOffset);
@@ -1788,8 +1818,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         }
       } else if (currentCamMode === 'FIRST_PERSON') {
         if (activeInstance) {
+          const activeVisualDist = computeVisualTrackDistanceMeters(
+            activeInstance.distanceMeters,
+            activeInstance.visualGridOffset
+          );
           const normP =
-            (((activeInstance.distanceMeters % totalCircuitLength) + totalCircuitLength) %
+            (((activeVisualDist % totalCircuitLength) + totalCircuitLength) %
               totalCircuitLength) /
             totalCircuitLength;
           const evalRes = trackWorld.evaluate(normP, activeInstance.laneOffset);
@@ -1830,8 +1864,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         }
       } else if (currentCamMode === 'ORBIT') {
         if (activeInstance) {
+          const activeVisualDist = computeVisualTrackDistanceMeters(
+            activeInstance.distanceMeters,
+            activeInstance.visualGridOffset
+          );
           const normP =
-            (((activeInstance.distanceMeters % totalCircuitLength) + totalCircuitLength) %
+            (((activeVisualDist % totalCircuitLength) + totalCircuitLength) %
               totalCircuitLength) /
             totalCircuitLength;
           const evalRes = trackWorld.evaluate(normP, activeInstance.laneOffset);

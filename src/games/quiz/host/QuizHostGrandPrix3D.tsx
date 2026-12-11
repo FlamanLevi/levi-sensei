@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { QuizQuestion, QuizPlayer, GameMode, TeamId, TEAM_PRESETS, PodiumFinisher, SprintSettings } from '../types';
 import { Suzuka3DStage, RacerState, RacerTelemetry, CameraViewMode, LANE_DRIVING, LANE_PASSING } from '@/games/suzuka_grand_prix/Suzuka3DStage';
 import { SUZUKA_CIRCUIT_LENGTH_METERS } from '@/games/suzuka_grand_prix/engine/Suzuka3DEngine';
+import { computeSeededGridOrder } from '@/games/suzuka_grand_prix/engine/suzukaPhysics';
 import {
   KART_THEME_LIST,
   TEAM_KART_LIVERIES,
@@ -26,6 +27,7 @@ import {
   Sparkles,
   Eye,
   X,
+  Mic,
 } from 'lucide-react';
 
 interface QuizHostGrandPrix3DProps {
@@ -164,9 +166,10 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
     [gameMode, playerList]
   );
 
-  // Convert Eigo Arena players into 3D RacerStates (F1 Constructor Team Livery + Personal Helmet in Team Battle)
+  // Convert Eigo Arena players into 3D RacerStates (seeded fair starting grid + F1 Constructor Team Livery)
   const racers3D: RacerState[] = useMemo(() => {
-    return playerList.map((p, idx) => {
+    const gridOrdered = computeSeededGridOrder(playerList, raceStartTime);
+    return gridOrdered.map((p, idx) => {
       const fallbackThemeId = KART_THEME_LIST[idx % KART_THEME_LIST.length].id;
       const livery = resolveRacerKartLivery(p.kartTheme || fallbackThemeId, p.teamId);
 
@@ -186,6 +189,7 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         number: racerNum,
         classLabel: p.classLabel,
         teamId: p.teamId,
+        gridSlot: idx,
         colorHex: livery.colorHex,
         stripeHex: livery.stripeHex,
         rimHex: livery.rimHex,
@@ -202,7 +206,7 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         authoritativeDistanceMeters: p.distanceMeters,
       };
     });
-  }, [playerList]);
+  }, [playerList, raceStartTime]);
 
   // Leaderboard sorted by 3D telemetry distance + finished status
   const sortedStandings = useMemo(() => {
@@ -322,6 +326,111 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
     () => sortedStandings.filter((s) => s.player.isFinished || (!isTimeTrial && s.progress >= targetLaps)),
     [sortedStandings, isTimeTrial, targetLaps]
   );
+
+  // Live Play-by-Play Announcer Cues for finished students or teacher calling the race at the front monitor
+  const announcerCallouts = useMemo(() => {
+    if (isLobby || sortedStandings.length === 0) return [];
+    const items: Array<{ id: string; badge: string; accent: string; en: string; ja: string }> = [];
+
+    const leader = sortedStandings[0];
+    if (leader) {
+      if (finishedRacers.length > 0 && !isTimeTrial) {
+        const latestGoal = finishedRacers[finishedRacers.length - 1] || leader;
+        items.push({
+          id: 'goal',
+          badge: '🏁 GOAL',
+          accent: 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200',
+          en: `${leader.player.nickname} #1! ${finishedRacers.length}/${playerList.length} crossed GOAL (${latestGoal.player.nickname})`,
+          ja: `${leader.player.nickname} が1位！ ${finishedRacers.length}/${playerList.length}人ゴール！`,
+        });
+      } else if (isTeamBattle && liveTeamStandings.length >= 2) {
+        const topTeam = liveTeamStandings[0];
+        const runnerUp = liveTeamStandings[1];
+        const teamLeadGap = isTimeTrial
+          ? `${Math.max(0, Math.round(topTeam.avgDistanceMeters - runnerUp.avgDistanceMeters))}m`
+          : `${Math.max(0, topTeam.avgRacePct - runnerUp.avgRacePct)}%`;
+        const teamEn = topTeam.preset.name.replace(/\s*Team$/i, '');
+        items.push({
+          id: 'lead-team',
+          badge: '👑 LEAD',
+          accent: 'border-amber-400/70 bg-amber-500/15 text-amber-200',
+          en: `${topTeam.preset.emoji} ${teamEn} leads (+${teamLeadGap}) · P1: ${leader.player.nickname}`,
+          ja: `${topTeam.preset.emoji} ${topTeam.preset.jaName} がトップ（+${teamLeadGap}）· 1位: ${leader.player.nickname}`,
+        });
+      } else {
+        const leaderPct = Math.min(100, Math.max(0, Math.floor((leader.progress / Math.max(1, targetLaps)) * 100)));
+        items.push({
+          id: 'lead',
+          badge: '👑 1ST',
+          accent: 'border-amber-400/70 bg-amber-500/15 text-amber-200',
+          en: isTimeTrial
+            ? `${leader.player.nickname} leads! ${Math.round(leader.distanceMeters)}m (${leader.player.correctCount || 0}Q)`
+            : `${leader.player.nickname} is in 1st! (${leaderPct}% · ${leader.speedKmh} km/h)`,
+          ja: isTimeTrial
+            ? `${leader.player.nickname} がトップ！ ${Math.round(leader.distanceMeters)}m（${leader.player.correctCount || 0}もん）`
+            : `${leader.player.nickname} が1位！（${leaderPct}% · ${leader.speedKmh} km/h）`,
+        });
+      }
+    }
+
+    // Closest active battle (within 120m between adjacent racers who are underway)
+    let bestBattle: { rank: number; ahead: string; behind: string; gapM: number } | null = null;
+    const scanLimit = Math.min(sortedStandings.length - 1, 10);
+    for (let i = 0; i < scanLimit; i++) {
+      const ahead = sortedStandings[i];
+      const behind = sortedStandings[i + 1];
+      if (!ahead || !behind || ahead.player.isFinished || behind.player.isFinished) continue;
+      if (ahead.distanceMeters < 20) continue;
+      const gapM = Math.max(0, Math.round(ahead.distanceMeters - behind.distanceMeters));
+      if (gapM <= 120 && (!bestBattle || gapM < bestBattle.gapM)) {
+        bestBattle = {
+          rank: i + 1,
+          ahead: ahead.player.nickname,
+          behind: behind.player.nickname,
+          gapM,
+        };
+      }
+    }
+    if (bestBattle) {
+      items.push({
+        id: 'battle',
+        badge: `⚔️ P${bestBattle.rank}`,
+        accent: 'border-cyan-400/70 bg-cyan-500/15 text-cyan-200',
+        en: `Close battle! ${bestBattle.behind} is ${bestBattle.gapM}m behind ${bestBattle.ahead}!`,
+        ja: `${bestBattle.rank}位あらそい！ ${bestBattle.behind} が ${bestBattle.ahead} にせまる（あと${bestBattle.gapM}m）`,
+      });
+    }
+
+    // Hot streak (3+ in a row) or fastest active speed
+    const hotRacer = sortedStandings
+      .filter((s) => !s.player.isFinished && (s.player.currentStreak || 0) >= 3)
+      .sort((a, b) => (b.player.currentStreak || 0) - (a.player.currentStreak || 0))[0];
+    if (hotRacer) {
+      const streak = hotRacer.player.currentStreak || 0;
+      items.push({
+        id: 'streak',
+        badge: `🔥 ${streak}x`,
+        accent: 'border-rose-400/70 bg-rose-500/15 text-rose-200',
+        en: `${hotRacer.player.nickname} is on fire! ${streak} in a row!`,
+        ja: `${hotRacer.player.nickname} がアツい！ ${streak}れんぞく正解！`,
+      });
+    } else {
+      const fastest = sortedStandings
+        .filter((s) => !s.player.isFinished && s.speedKmh >= 110)
+        .sort((a, b) => b.speedKmh - a.speedKmh)[0];
+      if (fastest) {
+        items.push({
+          id: 'speed',
+          badge: '⚡ FAST',
+          accent: 'border-violet-400/70 bg-violet-500/15 text-violet-200',
+          en: `${fastest.player.nickname} is flying at ${fastest.speedKmh} km/h!`,
+          ja: `さいそく！ ${fastest.player.nickname}（${fastest.speedKmh} km/h）！`,
+        });
+      }
+    }
+
+    return items.slice(0, 3);
+  }, [isLobby, sortedStandings, finishedRacers, isTimeTrial, playerList.length, isTeamBattle, liveTeamStandings, targetLaps]);
 
   // Trigger grace countdown when configured % of connected racers finish in Lap Race (default 50%)
   const graceThresholdRatio = (sprintSettings?.graceFinisherThresholdPct || 50) / 100;
@@ -866,6 +975,38 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Live Race Announcer Cue Card (Bottom-Right, above Director Badge) */}
+        {!isLobby && raceActive && announcerCallouts.length > 0 && (
+          <div className="absolute bottom-14 right-3 z-20 w-[370px] max-w-[calc(100%-25rem)] pointer-events-none">
+            <div className="bg-slate-950/92 border border-amber-400/50 rounded-2xl p-2.5 shadow-2xl">
+              <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-1.5 text-[11px] font-black">
+                <span className="text-amber-300 flex items-center gap-1.5">
+                  <Mic size={13} className="text-rose-400 shrink-0" />
+                  <span>{t('LIVE ANNOUNCER', '実況メモ · ANNOUNCER')}</span>
+                </span>
+                <span className="text-[10px] font-mono text-rose-300 uppercase tracking-wider">
+                  ON AIR
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {announcerCallouts.map((cue) => (
+                  <div
+                    key={cue.id}
+                    className={`flex items-start gap-2 px-2.5 py-1.5 rounded-xl border text-[13px] leading-snug font-black ${cue.accent}`}
+                  >
+                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-slate-950/75 text-white shrink-0 mt-0.5">
+                      {cue.badge}
+                    </span>
+                    <span className="text-white drop-shadow-xs">
+                      {language === 'ja' ? cue.ja : cue.en}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

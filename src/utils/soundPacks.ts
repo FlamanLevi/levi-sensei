@@ -1380,7 +1380,7 @@ export const SOUND_PACKS: Record<string, SoundPack> = {
     "tracks": [
       {
         "id": "mario_01",
-        "role": "rush",
+        "role": "lobby",
         "title": "Mario Kart 🏁",
         "bpm": 134,
         "duration": "2:30",
@@ -1425,18 +1425,6 @@ export const SOUND_PACKS: Record<string, SoundPack> = {
         "url": "/media/bgm/mario/supermarioworld.mp3",
         "lufs": -9.8,
         "gain": 0.977
-      },
-      {
-        "id": "mario_05",
-        "role": "lobby",
-        "title": "Wario Land 💰",
-        "bpm": 118,
-        "duration": "2:10",
-        "score": 85,
-        "filename": "warioland.mp3",
-        "url": "/media/bgm/mario/warioland.mp3",
-        "lufs": -9,
-        "gain": 0.891
       }
     ]
   },
@@ -1451,7 +1439,7 @@ export const SOUND_PACKS: Record<string, SoundPack> = {
     "bgLight": "bg-fuchsia-50/80 hover:bg-fuchsia-100/80",
     "bgDark": "dark:bg-fuchsia-950/40 dark:hover:bg-fuchsia-900/40",
     "description": "True random shuffle across every track in the entire classroom jukebox",
-    "descriptionJa": "全5パック収録の全75曲から完全ランダム再生",
+    "descriptionJa": "全5パック収録の全74曲から完全ランダム再生",
     "tracks": [
       {
         "id": "initial_d_lobby_01",
@@ -2295,7 +2283,7 @@ export const SOUND_PACKS: Record<string, SoundPack> = {
       },
       {
         "id": "mario_01",
-        "role": "rush",
+        "role": "lobby",
         "title": "Mario Kart 🏁",
         "bpm": 134,
         "duration": "2:30",
@@ -2340,18 +2328,6 @@ export const SOUND_PACKS: Record<string, SoundPack> = {
         "url": "/media/bgm/mario/supermarioworld.mp3",
         "lufs": -9.8,
         "gain": 0.977
-      },
-      {
-        "id": "mario_05",
-        "role": "lobby",
-        "title": "Wario Land 💰",
-        "bpm": 118,
-        "duration": "2:10",
-        "score": 85,
-        "filename": "warioland.mp3",
-        "url": "/media/bgm/mario/warioland.mp3",
-        "lufs": -9,
-        "gain": 0.891
       }
     ]
   },

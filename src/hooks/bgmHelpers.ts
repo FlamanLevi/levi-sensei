@@ -214,13 +214,21 @@ function resolvePoolForSelection(
   selection: string,
   role?: BgmRole | string
 ): { categoryKey: string; pool: BGMTrackMeta[] } | null {
+  const filterByRoleWithFallback = <T extends { role?: BgmRole }>(tracks: T[], targetRole?: BgmRole | string): T[] => {
+    if (!targetRole) return tracks;
+    const exactMatches = tracks.filter((t) => t.role === targetRole);
+    if (exactMatches.length > 0) return exactMatches;
+    // Gameplay phases (rush/boss) fall back to quiz tracks first so the lobby track isn't pulled into active races
+    if (targetRole === 'rush' || targetRole === 'boss') {
+      const quizMatches = tracks.filter((t) => t.role === 'quiz');
+      if (quizMatches.length > 0) return quizMatches;
+    }
+    return tracks;
+  };
+
   const pack = getSoundPack(selection);
   if (pack && pack.id !== 'none' && pack.tracks.length > 0) {
-    let pool = pack.tracks;
-    if (role) {
-      const roleMatches = pack.tracks.filter((t) => t.role === role);
-      if (roleMatches.length > 0) pool = roleMatches;
-    }
+    const pool = filterByRoleWithFallback(pack.tracks, role);
     return {
       categoryKey: `${pack.id}_${role || 'all'}`,
       pool: pool.map((t) => mapPackTrackToMeta(t, pack.id)),
@@ -228,11 +236,7 @@ function resolvePoolForSelection(
   }
 
   if (BGM_CATEGORIES[selection]) {
-    let pool = BGM_CATEGORIES[selection];
-    if (role) {
-      const roleMatches = pool.filter((t) => t.role === role);
-      if (roleMatches.length > 0) pool = roleMatches;
-    }
+    const pool = filterByRoleWithFallback(BGM_CATEGORIES[selection], role);
     return {
       categoryKey: `${selection}_${role || 'all'}`,
       pool,

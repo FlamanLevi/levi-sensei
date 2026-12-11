@@ -49,7 +49,12 @@ test('resolveBGMTrack strictly filters by lobby, quiz, rush, and podium roles ac
     assert.equal(quizTrack.role, 'quiz', `Expected quiz role for ${selection}, got ${quizTrack.role}`);
 
     assert.ok(rushTrack, `Expected rush role track for ${selection}`);
-    assert.equal(rushTrack.role, 'rush', `Expected rush role for ${selection}, got ${rushTrack.role}`);
+    if (selection === 'mario' || selection === 'random_mario') {
+      assert.equal(lobbyTrack.id, 'mario_01', 'Mario Kart should be the Mario Mix lobby track');
+      assert.equal(rushTrack.role, 'quiz', 'Mario Mix rush/race phase should draw from the 3 Mario quiz tracks');
+    } else {
+      assert.equal(rushTrack.role, 'rush', `Expected rush role for ${selection}, got ${rushTrack.role}`);
+    }
 
     if (selection !== 'mario' && selection !== 'random_mario') {
       const podiumTrack = resolveBGMTrack(selection, 'podium', storage);
@@ -66,6 +71,12 @@ test('resolveBGMTrack safely falls back to pack pool when a role has zero dedica
 
   assert.ok(marioPodium, 'Mario pack should fall back instead of returning null for podium');
   assert.ok(marioBoss, 'Mario pack should fall back instead of returning null for boss');
+  assert.equal(marioBoss.role, 'quiz', 'Mario boss fallback should draw from Mario quiz tracks');
+  assert.equal(
+    SOUND_PACKS.mario.tracks.some((t) => t.id === 'mario_05'),
+    false,
+    'Wario Land should be removed from Mario Mix'
+  );
   assert.ok(resolveBGMTrack('none', 'lobby', storage) === null, 'Silent pack must return null');
 });
 
@@ -114,9 +125,9 @@ test('ALL_BGM_TRACKS, all_stars, and full_jukebox have zero duplicate IDs and va
   }
 });
 
-test('all 75 sound pack tracks include EBU R128 lufs and safe clamping headroom at 100% volume', () => {
+test('all 74 sound pack tracks include EBU R128 lufs and safe clamping headroom at 100% volume', () => {
   const allPackEntries = Object.values(SOUND_PACKS).flatMap((p) => p.tracks);
-  assert.equal(SOUND_PACKS.full_jukebox.tracks.length, 75);
+  assert.equal(SOUND_PACKS.full_jukebox.tracks.length, 74);
   assert.equal(SOUND_PACKS.all_stars.tracks.length, 35);
 
   for (const track of allPackEntries) {
@@ -137,7 +148,7 @@ test('all 75 sound pack tracks include EBU R128 lufs and safe clamping headroom 
 test('getRoleTrackCount distinguishes single-track pools (mario) from multi-track pools', () => {
   assert.equal(getRoleTrackCount('none', 'lobby'), 0);
   assert.equal(getRoleTrackCount('mario', 'lobby'), 1);
-  assert.equal(getRoleTrackCount('mario', 'rush'), 1);
+  assert.equal(getRoleTrackCount('mario', 'rush'), 3);
   assert.equal(getRoleTrackCount('mario', 'quiz'), 3);
   assert.equal(getRoleTrackCount('wangan', 'rush'), 5);
   assert.equal(getRoleTrackCount('all_stars', 'lobby'), 4);

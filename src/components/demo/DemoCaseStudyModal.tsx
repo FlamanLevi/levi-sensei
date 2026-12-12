@@ -45,7 +45,10 @@ export const DemoCaseStudyModal: React.FC<DemoCaseStudyModalProps> = ({ isOpen, 
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[90dvh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('Product & Engineering Case Study', 'プロダクト・技術ケーススタディ')}
+        className="w-full sm:max-w-2xl h-[76dvh] sm:h-[580px] max-h-[90dvh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -1087,6 +1087,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
           <button
             type="button"
             onClick={onLeave}
+            aria-label={isJa ? 'でる' : 'Exit Studio'}
             className="h-9 px-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-200 flex items-center gap-1 text-xs font-black"
           >
             <LogOut size={14} />
@@ -1113,6 +1114,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
               <button
                 type="button"
                 onClick={() => setIsRotating((r) => !r)}
+                aria-label={isRotating ? (isJa ? 'かいてんをとめる' : 'Pause rotation') : isJa ? 'かいてんさせる' : 'Spin 3D dish'}
                 className="h-9 px-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black flex items-center gap-1.5 shadow-sm"
               >
                 {isRotating ? <Pause size={14} /> : <Play size={14} />}
@@ -1123,6 +1125,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
               <button
                 type="button"
                 onClick={() => setCameraPreset((p) => (p === 'hero' ? 'top' : 'hero'))}
+                aria-label={cameraPreset === 'top' ? (isJa ? 'よこからみる' : 'Side angle view') : isJa ? 'うえからみる' : 'Top view'}
                 className="h-9 px-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black flex items-center gap-1.5 shadow-sm"
               >
                 <Eye size={14} />

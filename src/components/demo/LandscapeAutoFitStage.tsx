@@ -136,9 +136,9 @@ export const LandscapeAutoFitStage: React.FC<LandscapeAutoFitStageProps> = ({
                 transform: `scale(${scale})`,
                 transformOrigin: 'top left',
               }}
-              className="overflow-y-auto overflow-x-hidden relative"
+              className="autofit-stage-root overflow-y-auto overflow-x-hidden relative bg-slate-950"
             >
-              <div className="w-full min-h-full flex flex-col">
+              <div className="w-full h-full flex flex-col">
                 {children}
               </div>
             </div>

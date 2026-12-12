@@ -177,6 +177,37 @@
   transition: none !important;
 }
 
+/* Containment for CSS-scaled virtual 16:9 classroom stages on mobile phones */
+.autofit-stage-root .h-dvh,
+.autofit-stage-root .h-\[100dvh\],
+.autofit-stage-root .h-screen {
+  height: 100% !important;
+  max-height: 100% !important;
+}
+.autofit-stage-root .min-h-dvh,
+.autofit-stage-root .min-h-\[100dvh\] {
+  min-height: 100% !important;
+}
+.autofit-stage-root .w-screen {
+  width: 100% !important;
+}
+.autofit-stage-root .fixed.inset-0 {
+  position: absolute !important;
+  inset: 0 !important;
+}
+.autofit-stage-root [class*="max-h-[90"],
+.autofit-stage-root [class*="max-h-[92"],
+.autofit-stage-root [class*="max-h-[94"],
+.autofit-stage-root [class*="max-h-[95"],
+.autofit-stage-root [class*="max-h-[96"] {
+  max-height: 92% !important;
+}
+.autofit-stage-root [class*="h-[92dvh]"],
+.autofit-stage-root [class*="h-[95dvh]"],
+.autofit-stage-root [class*="h-[95vh]"] {
+  height: 92% !important;
+}
+
 @layer components {
   /* 3D Toy-Box Push Button Base */
   .btn-toy-base,

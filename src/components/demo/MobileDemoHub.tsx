@@ -29,6 +29,9 @@ const MobileSuzukaDemo = React.lazy(() =>
 const MobileTamaireDemo = React.lazy(() =>
   import('./MobileTamaireDemo').then((m) => ({ default: m.MobileTamaireDemo }))
 );
+const MobileTownNavigatorDemo = React.lazy(() =>
+  import('./MobileTownNavigatorDemo').then((m) => ({ default: m.MobileTownNavigatorDemo }))
+);
 const MobilePixelRevealDemo = React.lazy(() =>
   import('./Mobile2DClassroomDemos').then((m) => ({ default: m.MobilePixelRevealDemo }))
 );
@@ -48,9 +51,6 @@ const ParfaitPizzaStudentContainer = React.lazy(() =>
 );
 const AssetCatalog3D = React.lazy(() =>
   import('@/games/asset_catalog/AssetCatalog3D').then((m) => ({ default: m.AssetCatalog3D }))
-);
-const SoloGetDirections = React.lazy(() =>
-  import('@/games/town_navigator/SoloGetDirections').then((m) => ({ default: m.SoloGetDirections }))
 );
 const TownModelInspector = React.lazy(() =>
   import('@/games/town_navigator/TownModelInspector').then((m) => ({ default: m.TownModelInspector }))
@@ -311,27 +311,42 @@ export const MobileDemoHub: React.FC = () => {
   const [isCaseStudyOpen, setIsCaseStudyOpen] = useState(false);
   const [showAllClassroom, setShowAllClassroom] = useState(false);
 
-  // Keep URL query ?game= synced nicely for back/bookmark convenience
+  // Sync Android hardware back / browser Back button cleanly to return from a demo to /demo hub
   useEffect(() => {
-    try {
-      const url = new URL(window.location.href);
-      if (activeDemo) {
-        url.searchParams.set('game', activeDemo);
-      } else {
-        url.searchParams.delete('game');
+    const onPopState = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const q = params.get('game') as ActiveDemoId | null;
+        setActiveDemo(q || null);
+      } catch {
+        setActiveDemo(null);
       }
-      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
-    } catch {}
-  }, [activeDemo]);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const openDemo = (id: ActiveDemoId) => {
     playPop();
     setActiveDemo(id);
+    try {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set('game', id);
+      else url.searchParams.delete('game');
+      window.history.pushState({ demo: id }, '', url.pathname + (url.search ? url.search : ''));
+    } catch {}
   };
 
   const exitDemo = () => {
     playPop();
     setActiveDemo(null);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('game')) {
+        url.searchParams.delete('game');
+        window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+      }
+    } catch {}
   };
 
   // Render active native mobile demo or landscape auto-fit classroom game
@@ -349,20 +364,11 @@ export const MobileDemoHub: React.FC = () => {
           return (
             <AssetCatalog3D
               onExit={exitDemo}
-              onOpenTownInspector={() => setActiveDemo('town_inspector')}
+              onOpenTownInspector={() => openDemo('town_inspector')}
             />
           );
         case 'town_demo':
-          return (
-            <LandscapeAutoFitStage
-              title={t('3D Town Navigator', '3D タウン道案内')}
-              onExit={exitDemo}
-              virtualWidth={1180}
-              virtualHeight={700}
-            >
-              <SoloGetDirections initialViewMode="3D_ISO" onBackToHub={exitDemo} />
-            </LandscapeAutoFitStage>
-          );
+          return <MobileTownNavigatorDemo onExit={exitDemo} />;
         case 'pixel_demo':
           return <MobilePixelRevealDemo onExit={exitDemo} />;
         case 'missing_demo':
@@ -535,7 +541,7 @@ export const MobileDemoHub: React.FC = () => {
               Levi-Sensei <span className="text-indigo-600 dark:text-indigo-400">Demo</span>
             </h1>
             <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate leading-tight">
-              {t('Mobile Portfolio · Instant Play', 'スマホ即時デモ・設定不要')}
+              {t('Mobile Showcase', 'スマホ即時デモ')}
             </p>
           </div>
         </div>
@@ -599,7 +605,7 @@ export const MobileDemoHub: React.FC = () => {
             </div>
             <div className="rounded-2xl bg-white/8 border border-white/10 p-2 text-center">
               <div className="text-base font-black text-emerald-300 tabular-nums">
-                {allWords.length > 0 ? allWords.length : 857}
+                {(allWords.length > 0 ? allWords.length : 1111).toLocaleString()}
               </div>
               <div className="text-[10px] font-bold text-slate-300">{t('MEXT Cards', '教材カード')}</div>
             </div>

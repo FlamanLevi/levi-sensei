@@ -191,17 +191,32 @@ export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
       <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-3 p-3 max-w-4xl w-full mx-auto overflow-hidden">
         {/* Mystery Card Viewport */}
         <div className="w-full max-w-sm flex-1 md:flex-none md:h-full max-h-[46dvh] md:max-h-[420px] aspect-square bg-white dark:bg-slate-900 rounded-3xl border-4 border-amber-400 shadow-xl relative overflow-hidden flex items-center justify-center p-4">
-          {imgUrl && (
+          {imgUrl && roundSet && (
             <img
+              key={`pr-img-${roundSet.target.id}`}
               src={imgUrl}
               alt="Mystery card"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+                const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                if (fb) fb.style.display = 'flex';
+              }}
               className={`w-full h-full object-contain transition-all duration-500 ${blurClass}`}
             />
           )}
+          {roundSet && (
+            <div
+              key={`pr-fb-${roundSet.target.id}`}
+              style={{ display: imgUrl ? 'none' : 'flex' }}
+              className={`w-full h-full items-center justify-center text-center px-3 text-2xl font-black text-amber-600 dark:text-amber-300 transition-all duration-500 ${blurClass}`}
+            >
+              {roundSet.target.ja_kanji || roundSet.target.ja_hiragana}
+            </div>
+          )}
 
-          {/* 3x3 Tile Peel Overlay */}
+          {/* 3x3 Tile Peel Overlay (zero-gap opaque borders so hidden card never peeks through) */}
           {mode === 'TILES' && !revealed && (
-            <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 gap-1 p-1.5 bg-slate-900/20">
+            <div className="absolute inset-0 grid grid-cols-3 grid-rows-3">
               {Array.from({ length: 9 }, (_, i) => {
                 const isOpen = peeled.includes(i);
                 return (
@@ -213,10 +228,10 @@ export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
                       soundEffects.playCardFlip();
                       setPeeled((p) => [...p, i]);
                     }}
-                    className={`rounded-xl font-black text-lg transition-all duration-300 flex items-center justify-center cursor-pointer ${
+                    className={`font-black text-xl transition-all duration-300 flex items-center justify-center cursor-pointer ${
                       isOpen
                         ? 'opacity-0 pointer-events-none scale-75'
-                        : 'bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md active:scale-90 border border-white/25'
+                        : 'bg-gradient-to-br from-amber-500 to-orange-600 text-white active:scale-95 border border-amber-300/60'
                     }`}
                   >
                     {i + 1}
@@ -235,6 +250,7 @@ export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
               </div>
               <button
                 type="button"
+                aria-label={t('Play pronunciation', '発音をきく')}
                 onClick={() =>
                   playWordAudio(
                     roundSet.target.sound_file || roundSet.target.primary_audio,
@@ -445,11 +461,24 @@ export const MobileWhatsMissingDemo: React.FC<DemoProps> = ({ onExit }) => {
                     <>
                       {url && (
                         <img
+                          key={`wm-img-${card.id}`}
                           src={url}
                           alt={card.english}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                            const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                            if (fb) fb.style.display = 'flex';
+                          }}
                           className="w-full flex-1 min-h-0 object-contain"
                         />
                       )}
+                      <div
+                        key={`wm-fb-${card.id}`}
+                        style={{ display: url ? 'none' : 'flex' }}
+                        className="w-full flex-1 min-h-0 items-center justify-center text-center px-1 text-sm font-black text-teal-700 dark:text-teal-300 leading-tight"
+                      >
+                        {card.ja_kanji || card.ja_hiragana}
+                      </div>
                       {(phase === 'STUDY' || isRevealedMissing) && (
                         <span className="text-xs font-black mt-1 truncate max-w-full text-slate-800 dark:text-white">
                           {card.english}
@@ -692,6 +721,7 @@ export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
 
                   {/* Face Up */}
                   <div
+                    aria-hidden={!isUp}
                     className={`absolute inset-0 backface-hidden rotate-y-180 rounded-2xl border-2 p-2 flex flex-col items-center justify-center overflow-hidden shadow-md ${
                       card.matched
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400'
@@ -699,7 +729,26 @@ export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
                     }`}
                   >
                     {card.kind === 'PIC' && url ? (
-                      <img src={url} alt={card.word.english} className="w-full h-full object-contain" />
+                      <>
+                        <img
+                          key={`cc-img-${card.uid}`}
+                          src={url}
+                          alt={isUp ? card.word.english : ''}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                            const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                            if (fb) fb.style.display = 'flex';
+                          }}
+                          className="w-full h-full object-contain"
+                        />
+                        <div
+                          key={`cc-fb-${card.uid}`}
+                          style={{ display: 'none' }}
+                          className="w-full h-full items-center justify-center text-center px-1 text-xs font-black text-indigo-700 dark:text-indigo-300 leading-tight"
+                        >
+                          {card.word.ja_kanji || card.word.ja_hiragana}
+                        </div>
+                      </>
                     ) : (
                       <div className="text-center px-1">
                         <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-tight break-words">
@@ -737,6 +786,7 @@ export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
 // ============================================================================
 export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit }) => {
   const { t, language } = useLanguage();
+  const { isMuted } = useAudio();
   const [hour, setHour] = useState(7);
   const [minute, setMinute] = useState(30);
   const [period, setPeriod] = useState<'a.m.' | 'p.m.'>('a.m.');
@@ -756,6 +806,7 @@ export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit }) => {
 
   const speakTime = useCallback(
     (h: number, m: number, p: 'a.m.' | 'p.m.') => {
+      if (isMuted) return;
       const mStr = m === 0 ? "o'clock" : m < 10 ? `oh ${m}` : `${m}`;
       const text =
         language === 'ja'
@@ -763,7 +814,7 @@ export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit }) => {
           : `It's ${h} ${mStr} ${p === 'a.m.' ? 'A M' : 'P M'}.`;
       speechService.speak(text, { lang: language === 'ja' ? 'ja-JP' : 'en-US', rate: 0.9 });
     },
-    [language]
+    [language, isMuted]
   );
 
   const startQuiz = () => {
@@ -771,8 +822,10 @@ export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit }) => {
     const mins = [0, 15, 30, 45, 5, 10, 20, 25, 35, 40, 50, 55];
     const m = mins[Math.floor(Math.random() * mins.length)];
     setQuizTarget({ hour: h, minute: m });
-    const mStr = m === 0 ? "o'clock" : m < 10 ? `oh ${m}` : `${m}`;
-    speechService.speak(`Set the clock to ${h} ${mStr}!`, { lang: 'en-US', rate: 0.9 });
+    if (!isMuted) {
+      const mStr = m === 0 ? "o'clock" : m < 10 ? `oh ${m}` : `${m}`;
+      speechService.speak(`Set the clock to ${h} ${mStr}!`, { lang: 'en-US', rate: 0.9 });
+    }
   };
 
   const checkQuiz = () => {

@@ -11,6 +11,7 @@ import {
   Trophy,
   Volume2,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { useVocabulary } from '@/context/VocabularyContext';
 import { useClassroom } from '@/context/ClassroomContext';
@@ -42,12 +43,19 @@ interface QuizQuestion {
   choices: VocabularyItem[];
 }
 
-const BOT_PRESETS: { id: string; name: string; number: number; theme: KartThemeId; baseSpeed: number }[] = [
-  { id: 'bot_1', name: 'Haruto', number: 7, theme: 'CYBER_NEON', baseSpeed: 174 },
-  { id: 'bot_2', name: 'Sakura', number: 12, theme: 'SAKURA_BREEZE', baseSpeed: 168 },
-  { id: 'bot_3', name: 'Kaito', number: 23, theme: 'THUNDER_BEE', baseSpeed: 162 },
-  { id: 'bot_4', name: 'Yui', number: 31, theme: 'FOREST_MACH', baseSpeed: 156 },
-  { id: 'bot_5', name: 'Ren', number: 44, theme: 'MIDNIGHT_PHANTOM', baseSpeed: 150 },
+const BOT_PRESETS: {
+  id: string;
+  name: string;
+  number: number;
+  theme: KartThemeId;
+  cruiseTarget: number;
+  answerIntervalMs: number;
+}[] = [
+  { id: 'bot_1', name: 'Haruto', number: 7, theme: 'CYBER_NEON', cruiseTarget: 152, answerIntervalMs: 2100 },
+  { id: 'bot_2', name: 'Sakura', number: 12, theme: 'SAKURA_BREEZE', cruiseTarget: 142, answerIntervalMs: 2450 },
+  { id: 'bot_3', name: 'Kaito', number: 23, theme: 'THUNDER_BEE', cruiseTarget: 134, answerIntervalMs: 2800 },
+  { id: 'bot_4', name: 'Yui', number: 31, theme: 'FOREST_MACH', cruiseTarget: 124, answerIntervalMs: 3150 },
+  { id: 'bot_5', name: 'Ren', number: 44, theme: 'MIDNIGHT_PHANTOM', cruiseTarget: 114, answerIntervalMs: 3500 },
 ];
 
 const CAMERA_CYCLE: { id: CameraViewMode; labelEn: string; labelJa: string }[] = [
@@ -91,8 +99,8 @@ function buildInitialRacers(): RacerState[] {
     suitHex: playerTheme.suitHex,
     helmetHex: playerTheme.helmetHex,
     visorHex: playerTheme.visorHex,
-    speedKmh: 155,
-    targetSpeedKmh: 165,
+    speedKmh: 0,
+    targetSpeedKmh: 0,
     streak: 0,
     isFinished: false,
     inPitStop: false,
@@ -113,8 +121,8 @@ function buildInitialRacers(): RacerState[] {
       suitHex: preset.suitHex,
       helmetHex: preset.helmetHex,
       visorHex: preset.visorHex,
-      speedKmh: b.baseSpeed - 12,
-      targetSpeedKmh: b.baseSpeed,
+      speedKmh: 0,
+      targetSpeedKmh: 0,
       streak: 0,
       isFinished: false,
       inPitStop: false,
@@ -139,6 +147,7 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
 
   const [racers, setRacers] = useState<RacerState[]>(() => buildInitialRacers());
   const [telemetry, setTelemetry] = useState<RacerTelemetry[]>([]);
+  const [raceStarted, setRaceStarted] = useState(false);
   const [cameraIdx, setCameraIdx] = useState(0);
   const [atmoIdx, setAtmoIdx] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -146,11 +155,19 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
   const [pitLockUntil, setPitLockUntil] = useState<number>(0);
   const [pitSecondsLeft, setPitSecondsLeft] = useState<number>(0);
   const [flashState, setFlashState] = useState<'CORRECT' | 'WRONG' | null>(null);
+  const [boostDeltaBadge, setBoostDeltaBadge] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
   const [raceKey, setRaceKey] = useState(0);
 
-  const boostTimeoutRef = useRef<number | null>(null);
+  // Refs for smooth 10 Hz physics loop without stale closures
+  const playerSpeedRef = useRef<number>(0);
+  const playerBoostUntilRef = useRef<number>(0);
+  const pitLockUntilRef = useRef<number>(0);
+  const botSpeedsRef = useRef<Record<string, number>>({});
+  const botNextPulseRef = useRef<Record<string, number>>({});
+  const botPitUntilRef = useRef<Record<string, number>>({});
   const recentIdsRef = useRef<string[]>([]);
+  const badgeTimerRef = useRef<number | null>(null);
 
   const makeQuestion = useCallback((): QuizQuestion | null => {
     if (pool.length < 4) return null;
@@ -186,31 +203,93 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
     }
   }, [pool, question, makeQuestion]);
 
-  // Bot speed fluctuation + player natural speed decay (pure local simulation)
+  // 10 Hz Local Physics Loop: updates racer.speedKmh (which Suzuka3DStage drives directly!)
+  // - Karts stay stopped on the starting grid (0 km/h) until the user answers their first question.
+  // - Player speed smoothly decays between answers so you MUST keep answering to maintain pace.
+  // - Bots accelerate in realistic answer-pulse bursts and coast between bursts.
   useEffect(() => {
-    if (finished) return;
+    if (!raceStarted || finished) return;
+
+    const nowInit = Date.now();
+    for (const b of BOT_PRESETS) {
+      if (botSpeedsRef.current[b.id] === undefined) botSpeedsRef.current[b.id] = 70;
+      if (botNextPulseRef.current[b.id] === undefined) {
+        botNextPulseRef.current[b.id] = nowInit + 600 + Math.random() * 1400;
+      }
+    }
+
+    let lastTick = performance.now();
     const id = window.setInterval(() => {
-      const now = Date.now();
-      const locked = now < pitLockUntil;
+      const nowPerf = performance.now();
+      const dt = Math.min(0.2, Math.max(0.02, (nowPerf - lastTick) / 1000));
+      lastTick = nowPerf;
+      const nowMs = Date.now();
+
+      const inPit = nowMs < pitLockUntilRef.current;
+      const isBoostingNow = !inPit && nowMs < playerBoostUntilRef.current;
+
+      // Player momentum decay: stops completely if you stop answering!
+      if (inPit) {
+        playerSpeedRef.current = Math.max(0, playerSpeedRef.current - 58 * dt);
+      } else {
+        const decayRate = isBoostingNow
+          ? 2.0 + 0.012 * playerSpeedRef.current
+          : 8.5 + 0.048 * playerSpeedRef.current;
+        playerSpeedRef.current = Math.max(0, playerSpeedRef.current - decayRate * dt);
+      }
+      const nextPlayerSpeed = Math.round(playerSpeedRef.current * 10) / 10;
+
+      // Update bots with realistic burst-and-coast cadence
+      for (const b of BOT_PRESETS) {
+        const botPit = nowMs < (botPitUntilRef.current[b.id] || 0);
+        let spd = botSpeedsRef.current[b.id] ?? 0;
+
+        if (botPit) {
+          spd = Math.max(15, spd - 50 * dt);
+        } else {
+          const botDecay = (5.5 + 0.032 * spd) * dt;
+          spd = Math.max(25, spd - botDecay);
+          if (nowMs >= (botNextPulseRef.current[b.id] || 0)) {
+            botNextPulseRef.current[b.id] =
+              nowMs + b.answerIntervalMs * (0.75 + Math.random() * 0.5);
+            if (Math.random() < 0.12) {
+              // Occasional bot mistake -> short pit stop
+              botPitUntilRef.current[b.id] = nowMs + 2200;
+              spd *= 0.5;
+            } else {
+              spd = Math.min(b.cruiseTarget + 24, spd + 38 + Math.random() * 16);
+            }
+          }
+        }
+        botSpeedsRef.current[b.id] = spd;
+      }
+
       setRacers((prev) =>
         prev.map((r) => {
           if (r.id === 'demo_player') {
-            if (locked) {
-              return { ...r, targetSpeedKmh: 72, inPitStop: true, isBoosting: false };
-            }
-            const decel = r.isBoosting ? r.targetSpeedKmh : Math.max(158, r.targetSpeedKmh - 2.2);
-            return { ...r, targetSpeedKmh: decel, inPitStop: false };
+            return {
+              ...r,
+              speedKmh: nextPlayerSpeed,
+              targetSpeedKmh: nextPlayerSpeed,
+              inPitStop: inPit,
+              isBoosting: isBoostingNow && nextPlayerSpeed >= 95,
+            };
           }
-          const preset = BOT_PRESETS.find((b) => b.id === r.id);
-          const base = preset?.baseSpeed ?? 162;
-          const jitter = (Math.random() - 0.48) * 18;
-          const nextTarget = Math.max(142, Math.min(206, base + jitter));
-          return { ...r, targetSpeedKmh: nextTarget, isBoosting: nextTarget > 192 };
+          const botSpd = Math.round((botSpeedsRef.current[r.id] ?? 0) * 10) / 10;
+          const botPit = nowMs < (botPitUntilRef.current[r.id] || 0);
+          return {
+            ...r,
+            speedKmh: botSpd,
+            targetSpeedKmh: botSpd,
+            inPitStop: botPit,
+            isBoosting: !botPit && botSpd >= 158,
+          };
         })
       );
-    }, 850);
+    }, 100);
+
     return () => window.clearInterval(id);
-  }, [finished, pitLockUntil]);
+  }, [raceStarted, finished]);
 
   // Pit stop lockout countdown ticker
   useEffect(() => {
@@ -228,22 +307,24 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
     return () => window.clearInterval(tick);
   }, [pitLockUntil]);
 
-  // Cleanup boost timeout on unmount
   useEffect(() => {
     return () => {
-      if (boostTimeoutRef.current) window.clearTimeout(boostTimeoutRef.current);
+      if (badgeTimerRef.current) window.clearTimeout(badgeTimerRef.current);
     };
   }, []);
 
-  const handleTelemetry = useCallback((items: RacerTelemetry[]) => {
-    setTelemetry(items);
-    const me = items.find((tItem) => tItem.id === 'demo_player');
-    if (me && me.progress >= 1 && !finished) {
-      setFinished(true);
-      soundEffects.playFanfare();
-      confetti({ particleCount: 70, spread: 70, origin: { y: 0.55 } });
-    }
-  }, [finished]);
+  const handleTelemetry = useCallback(
+    (items: RacerTelemetry[]) => {
+      setTelemetry(items);
+      const me = items.find((tItem) => tItem.id === 'demo_player');
+      if (me && me.progress >= 1 && !finished) {
+        setFinished(true);
+        soundEffects.playFanfare();
+        confetti({ particleCount: 70, spread: 70, origin: { y: 0.55 } });
+      }
+    },
+    [finished]
+  );
 
   const sortedStandings = useMemo(() => {
     return [...telemetry].sort((a, b) => b.distanceMeters - a.distanceMeters);
@@ -254,48 +335,82 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
 
   const handleAnswer = (choice: VocabularyItem) => {
     if (!question || finished) return;
-    if (Date.now() < pitLockUntil) return;
+    if (Date.now() < pitLockUntilRef.current) return;
 
     if (choice.id === question.target.id) {
       soundEffects.playCorrect();
-      playWordAudio(question.target.sound_file || question.target.primary_audio, question.target.english);
+      playWordAudio(
+        question.target.sound_file || question.target.primary_audio,
+        question.target.english
+      );
+
+      if (!raceStarted) {
+        setRaceStarted(true);
+      }
+
       const nextStreak = streak + 1;
       setStreak(nextStreak);
       setCorrectCount((c) => c + 1);
       setFlashState('CORRECT');
 
-      const boostSpeed = Math.min(268, 218 + nextStreak * 8);
+      // Punchy real acceleration: first launch immediately jumps to 110 km/h,
+      // subsequent answers add +42..+60 km/h up to 220 km/h!
+      const prevSpd = playerSpeedRef.current;
+      const boostGain = prevSpd < 45 ? 110 - prevSpd : 42 + Math.min(20, nextStreak * 5);
+      const boostedSpeed = Math.min(220, prevSpd + boostGain);
+      const shownDelta = Math.max(25, Math.round(boostedSpeed - prevSpd));
+      playerSpeedRef.current = boostedSpeed;
+      playerBoostUntilRef.current = Date.now() + 2000;
+
+      setBoostDeltaBadge(shownDelta);
+      if (badgeTimerRef.current) window.clearTimeout(badgeTimerRef.current);
+      badgeTimerRef.current = window.setTimeout(() => setBoostDeltaBadge(null), 1100);
+
+      // Push speedKmh immediately so the kart surges on the very next frame!
       setRacers((prev) =>
         prev.map((r) =>
           r.id === 'demo_player'
-            ? { ...r, targetSpeedKmh: boostSpeed, streak: nextStreak, isBoosting: true, inPitStop: false }
+            ? {
+                ...r,
+                speedKmh: boostedSpeed,
+                targetSpeedKmh: boostedSpeed,
+                streak: nextStreak,
+                isBoosting: true,
+                inPitStop: false,
+              }
             : r
         )
       );
 
-      if (boostTimeoutRef.current) window.clearTimeout(boostTimeoutRef.current);
-      boostTimeoutRef.current = window.setTimeout(() => {
-        setRacers((prev) =>
-          prev.map((r) => (r.id === 'demo_player' ? { ...r, isBoosting: false } : r))
-        );
-      }, 2100);
-
       window.setTimeout(() => {
         setFlashState(null);
         setQuestion(makeQuestion());
-      }, 280);
+      }, 240);
     } else {
       // 2.5s Pit Stop anti-spam lockout (core quiz integrity invariant)
       soundEffects.playIncorrect();
       setStreak(0);
       setFlashState('WRONG');
       const lockUntil = Date.now() + 2500;
+      pitLockUntilRef.current = lockUntil;
       setPitLockUntil(lockUntil);
       setPitSecondsLeft(2.5);
+
+      const penalizedSpeed = Math.round(playerSpeedRef.current * 0.42);
+      playerSpeedRef.current = penalizedSpeed;
+      playerBoostUntilRef.current = 0;
+
       setRacers((prev) =>
         prev.map((r) =>
           r.id === 'demo_player'
-            ? { ...r, targetSpeedKmh: 72, streak: 0, inPitStop: true, isBoosting: false }
+            ? {
+                ...r,
+                speedKmh: penalizedSpeed,
+                targetSpeedKmh: penalizedSpeed,
+                streak: 0,
+                inPitStop: true,
+                isBoosting: false,
+              }
             : r
         )
       );
@@ -305,10 +420,18 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
 
   const handleRestart = () => {
     setFinished(false);
+    setRaceStarted(false);
     setStreak(0);
     setCorrectCount(0);
     setPitLockUntil(0);
+    pitLockUntilRef.current = 0;
     setPitSecondsLeft(0);
+    setBoostDeltaBadge(null);
+    playerSpeedRef.current = 0;
+    playerBoostUntilRef.current = 0;
+    botSpeedsRef.current = {};
+    botNextPulseRef.current = {};
+    botPitUntilRef.current = {};
     setRacers(buildInitialRacers());
     setTelemetry([]);
     setRaceKey((k) => k + 1);
@@ -318,6 +441,9 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
   const activeCamera = CAMERA_CYCLE[cameraIdx];
   const activeAtmo = ATMOSPHERE_CYCLE[atmoIdx];
   const isPitLocked = pitSecondsLeft > 0;
+  const displayedSpeed = raceStarted
+    ? Math.round(playerTelemetry?.speedKmh ?? playerSpeedRef.current)
+    : 0;
 
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-950 text-white flex flex-col overflow-hidden select-none">
@@ -371,11 +497,11 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
             cameraMode={activeCamera.id}
             activeRacerId="demo_player"
             racers={racers}
-            lightsCount={6}
+            lightsCount={raceStarted ? 6 : 5}
             trackTheme={activeAtmo.theme}
             timeOfDay={activeAtmo.time}
             precipitation={activeAtmo.rain}
-            targetLaps={2}
+            targetLaps={1}
             performanceProfile="MOBILE"
             onTelemetryUpdate={handleTelemetry}
             hideSectorBadge
@@ -390,7 +516,7 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
                 <span className="text-slate-400">/6</span>
                 <span className="text-slate-600">|</span>
                 <span className="text-sky-300">
-                  {t('Lap', '周')} {Math.min(2, playerTelemetry?.lap ?? 1)}/2
+                  {Math.min(100, Math.round((playerTelemetry?.progress ?? 0) * 100))}%
                 </span>
               </div>
               {streak >= 2 && (
@@ -401,12 +527,27 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
               )}
             </div>
 
-            <div className="px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur border border-white/15 text-xs font-mono font-black tabular-nums flex items-center gap-1">
-              <Gauge size={13} className="text-emerald-400" />
-              <span>{Math.round(playerTelemetry?.speedKmh ?? 155)}</span>
-              <span className="text-[10px] text-slate-400">km/h</span>
+            <div className="flex items-center gap-1.5">
+              {boostDeltaBadge !== null && (
+                <div className="px-2 py-1 rounded-xl bg-emerald-500 text-slate-950 text-[11px] font-black flex items-center gap-0.5 shadow-lg animate-bounce">
+                  <Zap size={11} />
+                  <span>+{boostDeltaBadge}</span>
+                </div>
+              )}
+              <div className="px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur border border-white/15 text-xs font-mono font-black tabular-nums flex items-center gap-1">
+                <Gauge size={13} className={displayedSpeed >= 140 ? 'text-amber-400' : 'text-emerald-400'} />
+                <span>{displayedSpeed}</span>
+                <span className="text-[10px] text-slate-400">km/h</span>
+              </div>
             </div>
           </div>
+
+          {/* Starting Grid Callout before First Answer */}
+          {!raceStarted && !finished && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 pointer-events-none z-10 px-3.5 py-1.5 rounded-2xl bg-slate-950/85 border border-amber-400/50 backdrop-blur text-xs font-black text-amber-300 whitespace-nowrap shadow-xl animate-pulse">
+              🚦 {t('Answer a card below to launch!', '下の問題に正解してスタート！')}
+            </div>
+          )}
 
           {/* Progress Strip */}
           <div className="absolute bottom-0 inset-x-0 h-1.5 bg-slate-900/80 z-10">
@@ -481,7 +622,9 @@ export const MobileSuzukaDemo: React.FC<MobileSuzukaDemoProps> = ({ onExit }) =>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                      {t('Answer fast to Turbo Boost!', '正解でターボ加速！')}
+                      {raceStarted
+                        ? t('Keep answering to boost!', '連続正解でターボ加速！')
+                        : t('Answer to launch off the grid!', '正解でスタート加速！')}
                     </span>
                     <span className="text-[11px] font-black text-slate-400 tabular-nums">
                       ✓ {correctCount}

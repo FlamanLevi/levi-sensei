@@ -21,6 +21,7 @@ import {
   createAnnouncerEngineState,
   stepAnnouncerEngine,
   buildBroadcastTickerSegments,
+  splitAnnouncerRubyParts,
   AnnouncerFeedItem,
   AnnouncerEngineState,
 } from './grandPrixAnnouncer';
@@ -335,6 +336,8 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
   );
 
   // Event-driven 5-second-locked Broadcast Announcer Feed & Full-Field Scrolling Ticker (seat numbers only)
+  // Defaults to Japanese ('ja') independently of teacher setup UI language so JTE & elementary students can read aloud
+  const [broadcastLang, setBroadcastLang] = useState<'ja' | 'en'>('ja');
   const announcerEngineRef = useRef<AnnouncerEngineState>(createAnnouncerEngineState());
   const [announcerFeed, setAnnouncerFeed] = useState<AnnouncerFeedItem[]>([]);
   const [tickerSegments, setTickerSegments] = useState<string[]>([]);
@@ -409,23 +412,37 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
           isTeamBattle,
           isTimeTrial,
           targetLaps,
-          language,
+          language: broadcastLang,
         })
       );
     }
-  }, [nowTime, isLobby, raceActive, elapsedMs, isTeamBattle, isTimeTrial, targetLaps, playerList.length, language]);
+  }, [nowTime, isLobby, raceActive, elapsedMs, isTeamBattle, isTimeTrial, targetLaps, playerList.length, broadcastLang]);
 
-  // Immediately re-localize bottom ticker when language toggles
+  // Immediately re-localize bottom ticker when broadcast language toggles
   useEffect(() => {
     if (isLobby || !raceActive || latestStandingsRef.current.length === 0) return;
     lastTickerRefreshRef.current = 0;
-  }, [language, isLobby, raceActive]);
+  }, [broadcastLang, isLobby, raceActive]);
 
   const tickerText = useMemo(() => tickerSegments.join('   ◆   '), [tickerSegments]);
   const tickerDurationSec = useMemo(() => {
     const len = Math.max(40, tickerText.length);
     return Math.max(24, Math.min(72, Math.round(len * 0.23)));
   }, [tickerText]);
+
+  const renderBroadcastText = (text: string): React.ReactNode => {
+    if (broadcastLang !== 'ja') return text;
+    return splitAnnouncerRubyParts(text).map((part, idx) =>
+      part.rt ? (
+        <ruby key={idx}>
+          {part.text}
+          <rt>{part.rt}</rt>
+        </ruby>
+      ) : (
+        <React.Fragment key={idx}>{part.text}</React.Fragment>
+      )
+    );
+  };
 
   // Trigger grace countdown when configured % of connected racers finish in Lap Race (default 50%)
   const graceThresholdRatio = (sprintSettings?.graceFinisherThresholdPct || 50) / 100;
@@ -975,24 +992,62 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
           </div>
         )}
 
-        {/* Live Race Announcer Cue Card (Bottom-Right, above Director Badge — 5s locked event feed, seat numbers only) */}
+        {/* Live Race Announcer Cue Card (Bottom-Right, above Director Badge — 5s locked event feed, Japanese default + furigana) */}
         {!isLobby && raceActive && announcerFeed.length > 0 && (
-          <div className="absolute bottom-14 right-3 z-20 w-[370px] max-w-[calc(100%-25rem)] pointer-events-none">
+          <div className="absolute bottom-14 right-3 z-20 w-[376px] max-w-[calc(100%-25rem)] pointer-events-none">
             <div className="bg-slate-950/92 border border-amber-400/50 rounded-2xl p-2.5 shadow-2xl">
-              <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-1.5 text-[11px] font-black">
-                <span className="text-amber-300 flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800 mb-1.5 text-[11px] font-black">
+                <span className="text-amber-300 flex items-center gap-1.5 min-w-0 truncate">
                   <Mic size={13} className="text-rose-400 shrink-0" />
-                  <span>{t('LIVE ANNOUNCER', '実況メモ · ANNOUNCER')}</span>
+                  <span className="truncate">
+                    {broadcastLang === 'ja' ? (
+                      <>
+                        <ruby>実況<rt>じっきょう</rt></ruby>メモ · ANNOUNCER
+                      </>
+                    ) : (
+                      'LIVE ANNOUNCER'
+                    )}
+                  </span>
                 </span>
-                <span className="text-[10px] font-mono text-rose-300 uppercase tracking-wider">
-                  ON AIR
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0 pointer-events-auto">
+                  <div
+                    role="group"
+                    aria-label="Broadcast feed language"
+                    className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700 p-0.5 text-[10px] font-black"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setBroadcastLang('ja')}
+                      className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                        broadcastLang === 'ja'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      日
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBroadcastLang('en')}
+                      className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                        broadcastLang === 'en'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      EN
+                    </button>
+                  </div>
+                  <span className="text-[10px] font-mono text-rose-300 uppercase tracking-wider">
+                    ON AIR
+                  </span>
+                </div>
               </div>
               <div className="space-y-1.5">
                 {announcerFeed.map((cue, idx) => (
                   <div
                     key={cue.key}
-                    className={`flex items-start gap-2 px-2.5 py-1.5 rounded-xl border text-[13px] leading-snug font-black transition-opacity duration-300 ${cue.accent} ${
+                    className={`flex items-start gap-2 px-2.5 py-1.5 rounded-xl border text-[13px] leading-relaxed font-black transition-opacity duration-300 ${cue.accent} ${
                       idx === 0
                         ? 'ring-1 ring-amber-300/60 opacity-100'
                         : idx === 1
@@ -1004,7 +1059,7 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
                       {cue.badge}
                     </span>
                     <span className="text-white drop-shadow-xs">
-                      {language === 'ja' ? cue.ja : cue.en}
+                      {renderBroadcastText(broadcastLang === 'ja' ? cue.ja : cue.en)}
                     </span>
                   </div>
                 ))}
@@ -1014,23 +1069,31 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         )}
       </main>
 
-      {/* Full-Width Bottom Scrolling Broadcast Ticker (Seat Numbers Only — Zero Overlap with 3D Stage & HUD) */}
+      {/* Full-Width Bottom Scrolling Broadcast Ticker (Seat Numbers Only — Japanese Default + Furigana, Zero Overlap) */}
       {!isLobby && raceActive && tickerText && (
         <div
           aria-label="Live race broadcast ticker"
-          className="h-8 shrink-0 w-full bg-slate-950 border-t border-slate-800/90 flex items-center overflow-hidden z-30 select-none"
+          className="h-9 shrink-0 w-full bg-slate-950 border-t border-slate-800/90 flex items-center overflow-hidden z-30 select-none"
         >
           <div className="h-full px-3 bg-rose-600 text-white text-[11px] font-black tracking-wider uppercase flex items-center gap-1.5 shrink-0 shadow-md z-10">
             <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-            <span>{t('RACE FEED', 'レース速報')}</span>
+            <span>
+              {broadcastLang === 'ja' ? (
+                <>
+                  レース<ruby>速報<rt>そくほう</rt></ruby>
+                </>
+              ) : (
+                'RACE FEED'
+              )}
+            </span>
           </div>
           <div className="flex-1 overflow-hidden relative h-full flex items-center">
             <div
               className="gp3d-ticker-track items-center text-xs font-black text-slate-100 tracking-wide whitespace-nowrap"
               style={{ ['--gp3d-ticker-duration' as string]: `${tickerDurationSec}s` }}
             >
-              <span className="px-6">{tickerText}</span>
-              <span className="px-6" aria-hidden="true">{tickerText}</span>
+              <span className="px-6">{renderBroadcastText(tickerText)}</span>
+              <span className="px-6" aria-hidden="true">{renderBroadcastText(tickerText)}</span>
             </div>
           </div>
         </div>

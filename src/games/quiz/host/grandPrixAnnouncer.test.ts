@@ -224,3 +224,14 @@ test('buildBroadcastTickerSegments includes full field with seat numbers only', 
   assert.ok(joinedJa.includes('1位 5番 (75%)'));
   assert.ok(joinedJa.includes('2位 14番 (60%)'));
 });
+
+test('splitAnnouncerRubyParts annotates classroom broadcast kanji with elementary furigana', async () => {
+  const { splitAnnouncerRubyParts } = await import('./grandPrixAnnouncer');
+  const parts = splitAnnouncerRubyParts('トップ交代！ 12番 が絶好調！ 5れんぞく正解！');
+  const rubyMap = new Map(parts.filter((p) => p.rt).map((p) => [p.text, p.rt]));
+  assert.equal(rubyMap.get('交代'), 'こうたい');
+  assert.equal(rubyMap.get('番'), 'ばん');
+  assert.equal(rubyMap.get('絶好調'), 'ぜっこうちょう');
+  assert.equal(rubyMap.get('正解'), 'せいかい');
+  assert.equal(parts.map((p) => p.text).join(''), 'トップ交代！ 12番 が絶好調！ 5れんぞく正解！');
+});

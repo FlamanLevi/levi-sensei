@@ -464,3 +464,45 @@ export function buildBroadcastTickerSegments(params: {
 
   return segments;
 }
+
+export interface RubyTextPart {
+  text: string;
+  rt?: string;
+}
+
+const ANNOUNCER_RUBY_ENTRIES: Array<[string, string]> = [
+  ['絶好調', 'ぜっこうちょう'],
+  ['走行中', 'そうこうちゅう'],
+  ['実況', 'じっきょう'],
+  ['速報', 'そくほう'],
+  ['交代', 'こうたい'],
+  ['首位', 'しゅい'],
+  ['正解', 'せいかい'],
+  ['連続', 'れんぞく'],
+  ['最速', 'さいそく'],
+  ['合計', 'ごうけい'],
+  ['抜', 'ぬ'],
+  ['問', 'もん'],
+  ['位', 'い'],
+  ['番', 'ばん'],
+  ['人', 'にん'],
+];
+
+const ANNOUNCER_RUBY_REGEX = new RegExp(
+  `(${ANNOUNCER_RUBY_ENTRIES.map(([kanji]) => kanji).join('|')})`,
+  'g'
+);
+const ANNOUNCER_RUBY_LOOKUP = new Map<string, string>(ANNOUNCER_RUBY_ENTRIES);
+
+/**
+ * Splits a Japanese broadcast callout/ticker string into plain and `<ruby>`-annotated runs
+ * so elementary students (G1–G6) and JTEs can read every callout effortlessly.
+ */
+export function splitAnnouncerRubyParts(text: string): RubyTextPart[] {
+  if (!text) return [];
+  const rawParts = text.split(ANNOUNCER_RUBY_REGEX).filter(Boolean);
+  return rawParts.map((part) => {
+    const rt = ANNOUNCER_RUBY_LOOKUP.get(part);
+    return rt ? { text: part, rt } : { text: part };
+  });
+}

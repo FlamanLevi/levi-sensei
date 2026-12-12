@@ -158,6 +158,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
   const [selectedCategory, setSelectedCategory] = useState<AssetCategoryId | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [lighting, setLighting] = useState<StudioLighting>('STUDIO');
+  const [mobilePane, setMobilePane] = useState<'MODELS' | 'INSPECTOR' | 'NONE'>('MODELS');
   const [autoRotate, setAutoRotate] = useState<boolean>(false);
   const [showGrid, setShowGrid] = useState<boolean>(true);
   const [showAxes, setShowAxes] = useState<boolean>(false);
@@ -764,10 +765,10 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         </div>
       </header>
 
-      {/* Main 3-Pane Landscape Studio Workspace */}
+      {/* Main 3-Pane Landscape Studio Workspace (Mobile-priority 3D + Tabbed Drawer on <md) */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
         {/* LEFT SIDEBAR: Search, Categories & Asset List */}
-        <aside className="w-full md:w-68 lg:w-72 shrink-0 max-h-[28dvh] md:max-h-none border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col min-h-0">
+        <aside className={`order-3 md:order-1 w-full md:w-68 lg:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 ${mobilePane === 'MODELS' ? 'flex' : 'hidden md:flex'}`}>
           {/* Search Input */}
           <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
             <div className="relative">
@@ -867,7 +868,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         </aside>
 
         {/* CENTER 3D VIEWPORT */}
-        <main className="flex-1 min-w-0 min-h-0 relative bg-slate-900">
+        <main className="order-1 md:order-2 flex-1 min-w-0 min-h-[44dvh] md:min-h-0 relative bg-slate-900">
           <div ref={mountRef} className="w-full h-full" />
 
           {/* Top-Left Live WebGL Telemetry HUD */}
@@ -907,7 +908,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
           </div>
 
           {/* Bottom-Center Quick Camera Presets Bar */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-slate-950/80 text-white backdrop-blur border border-white/10 shadow-lg">
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-slate-950/80 text-white backdrop-blur border border-white/10 shadow-lg max-w-[94%]">
             <Camera size={13} className="text-sky-400 mx-1 hidden sm:block" />
             {(
               [
@@ -921,7 +922,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
               <button
                 key={preset}
                 onClick={() => frameCamera(preset, activeAsset)}
-                className="px-2 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 active:scale-95 transition-all cursor-pointer"
+                className="px-2 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
               >
                 {label}
               </button>
@@ -929,8 +930,45 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
           </div>
         </main>
 
+        {/* MOBILE-ONLY TAB BAR (<md) */}
+        <div className="order-2 md:hidden grid grid-cols-3 gap-1 p-1.5 bg-slate-100 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobilePane('MODELS')}
+            className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              mobilePane === 'MODELS'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            📦 {t(`Models (${filteredAssets.length})`, `モデル (${filteredAssets.length})`)}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane('INSPECTOR')}
+            className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              mobilePane === 'INSPECTOR'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            🎛️ {t('Controls', '調整')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane(mobilePane === 'NONE' ? 'MODELS' : 'NONE')}
+            className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              mobilePane === 'NONE'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            ✨ {t('Full 3D', '全画面3D')}
+          </button>
+        </div>
+
         {/* RIGHT INSPECTOR PANEL: Variants, Interactive States, Lighting & Debug */}
-        <aside className="w-full md:w-64 lg:w-72 shrink-0 max-h-[30dvh] md:max-h-none border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col min-h-0 overflow-y-auto p-3 space-y-4">
+        <aside className={`order-3 md:order-3 w-full md:w-64 lg:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 overflow-y-auto p-3 space-y-4 ${mobilePane === 'INSPECTOR' ? 'flex' : 'hidden md:flex'}`}>
           {/* Asset Metadata */}
           <div className="space-y-1">
             <div className="flex items-start justify-between gap-2">

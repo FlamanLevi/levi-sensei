@@ -135,6 +135,9 @@ const JankenWorksheetStudio = React.lazy(() =>
 const ProfileStudioHost = React.lazy(() =>
   import('./games/profile_studio/ProfileStudioHost').then((m) => ({ default: m.ProfileStudioHost }))
 );
+const MobileDemoHub = React.lazy(() =>
+  import('./components/demo/MobileDemoHub').then((m) => ({ default: m.MobileDemoHub }))
+);
 
 export const App: React.FC = () => {
   const qrGuideStep = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('qrGuideStep') : null;
@@ -142,6 +145,34 @@ export const App: React.FC = () => {
     return (
       <Suspense fallback={null}>
         <QRGuideStepPreview step={parseInt(qrGuideStep, 10)} />
+      </Suspense>
+    );
+  }
+
+  const isMobileDemoRoute = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const p = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      return (
+        p === '/demo' ||
+        p.startsWith('/demo/') ||
+        p === '/showcase' ||
+        p.startsWith('/showcase/') ||
+        p === '/mobile' ||
+        p.startsWith('/mobile/') ||
+        params.get('demo') === '1' ||
+        params.get('mode') === 'demo'
+      );
+    } catch {
+      return false;
+    }
+  })();
+
+  if (isMobileDemoRoute) {
+    return (
+      <Suspense fallback={null}>
+        <MobileDemoHub />
       </Suspense>
     );
   }

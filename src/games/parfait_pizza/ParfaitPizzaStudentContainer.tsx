@@ -1015,9 +1015,9 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
     <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-[#E8E2D8] dark:bg-slate-950 flex flex-col select-none">
       {/* Compact Zero-Shift Header */}
       <header className="h-14 px-3 sm:px-4 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="text-xl shrink-0">🍨🍕🍔</span>
-          <span className="font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <span className="text-base sm:text-xl shrink-0">🍨🍕🍔</span>
+          <span className={`font-black text-xs sm:text-base text-slate-900 dark:text-white truncate ${stageMode === 'customize' ? 'hidden sm:inline' : ''}`}>
             {isJa ? (
               <>
                 3Dパフェ・ピザ＆バーガー<ruby>工房<rt>こうぼう</rt></ruby>
@@ -1035,39 +1035,39 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
 
         {/* Dish Switcher (only when teacher allows Both/All and not finalized) */}
         {dishAllowMode === 'both' && stageMode === 'customize' && (
-          <div className="flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 sm:p-1 shrink-0">
             <button
               type="button"
               onClick={() => handleSelectDish('parfait')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+              className={`px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all whitespace-nowrap ${
                 dish === 'parfait'
                   ? 'bg-rose-600 text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              🍨 {isJa ? 'パフェ' : 'Parfait'}
+              🍨 <span className="hidden xs:inline">{isJa ? 'パフェ' : 'Parfait'}</span>
             </button>
             <button
               type="button"
               onClick={() => handleSelectDish('pizza')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+              className={`px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all whitespace-nowrap ${
                 dish === 'pizza'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              🍕 {isJa ? 'ピザ' : 'Pizza'}
+              🍕 <span className="hidden xs:inline">{isJa ? 'ピザ' : 'Pizza'}</span>
             </button>
             <button
               type="button"
               onClick={() => handleSelectDish('burger')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+              className={`px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-black transition-all whitespace-nowrap ${
                 dish === 'burger'
                   ? 'bg-red-600 text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              🍔 {isJa ? 'バーガー' : 'Burger'}
+              🍔 <span className="hidden xs:inline">{isJa ? 'バーガー' : 'Burger'}</span>
             </button>
           </div>
         )}

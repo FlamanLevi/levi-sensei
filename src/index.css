@@ -165,6 +165,21 @@
   animation: cardShake 0.45s ease-in-out;
 }
 
+@keyframes gp3dTickerScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.gp3d-ticker-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: gp3dTickerScroll var(--gp3d-ticker-duration, 38s) linear infinite;
+}
+
 /* Theme Switching Instant Synchronization */
 .no-theme-transition,
 .no-theme-transition *,

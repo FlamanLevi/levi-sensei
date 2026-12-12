@@ -18,6 +18,13 @@ import { detectClassroomGpuProfile } from '@/utils/classroom3d';
 import { BgmControlPill } from '@/components/common';
 import { computeGrandPrix3DBgmRate } from '@/hooks/useBGM';
 import {
+  createAnnouncerEngineState,
+  stepAnnouncerEngine,
+  buildBroadcastTickerSegments,
+  AnnouncerFeedItem,
+  AnnouncerEngineState,
+} from './grandPrixAnnouncer';
+import {
   Flag,
   Clock,
   Users,
@@ -327,110 +334,98 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
     [sortedStandings, isTimeTrial, targetLaps]
   );
 
-  // Live Play-by-Play Announcer Cues for finished students or teacher calling the race at the front monitor
-  const announcerCallouts = useMemo(() => {
-    if (isLobby || sortedStandings.length === 0) return [];
-    const items: Array<{ id: string; badge: string; accent: string; en: string; ja: string }> = [];
+  // Event-driven 5-second-locked Broadcast Announcer Feed & Full-Field Scrolling Ticker (seat numbers only)
+  const announcerEngineRef = useRef<AnnouncerEngineState>(createAnnouncerEngineState());
+  const [announcerFeed, setAnnouncerFeed] = useState<AnnouncerFeedItem[]>([]);
+  const [tickerSegments, setTickerSegments] = useState<string[]>([]);
+  const lastTickerRefreshRef = useRef<number>(0);
 
-    const leader = sortedStandings[0];
-    if (leader) {
-      if (finishedRacers.length > 0 && !isTimeTrial) {
-        const latestGoal = finishedRacers[finishedRacers.length - 1] || leader;
-        items.push({
-          id: 'goal',
-          badge: '🏁 GOAL',
-          accent: 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200',
-          en: `${leader.player.nickname} #1! ${finishedRacers.length}/${playerList.length} crossed GOAL (${latestGoal.player.nickname})`,
-          ja: `${leader.player.nickname} が1位！ ${finishedRacers.length}/${playerList.length}人ゴール！`,
-        });
-      } else if (isTeamBattle && liveTeamStandings.length >= 2) {
-        const topTeam = liveTeamStandings[0];
-        const runnerUp = liveTeamStandings[1];
-        const teamLeadGap = isTimeTrial
-          ? `${Math.max(0, Math.round(topTeam.avgDistanceMeters - runnerUp.avgDistanceMeters))}m`
-          : `${Math.max(0, topTeam.avgRacePct - runnerUp.avgRacePct)}%`;
-        const teamEn = topTeam.preset.name.replace(/\s*Team$/i, '');
-        items.push({
-          id: 'lead-team',
-          badge: '👑 LEAD',
-          accent: 'border-amber-400/70 bg-amber-500/15 text-amber-200',
-          en: `${topTeam.preset.emoji} ${teamEn} leads (+${teamLeadGap}) · P1: ${leader.player.nickname}`,
-          ja: `${topTeam.preset.emoji} ${topTeam.preset.jaName} がトップ（+${teamLeadGap}）· 1位: ${leader.player.nickname}`,
-        });
-      } else {
-        const leaderPct = Math.min(100, Math.max(0, Math.floor((leader.progress / Math.max(1, targetLaps)) * 100)));
-        items.push({
-          id: 'lead',
-          badge: '👑 1ST',
-          accent: 'border-amber-400/70 bg-amber-500/15 text-amber-200',
-          en: isTimeTrial
-            ? `${leader.player.nickname} leads! ${Math.round(leader.distanceMeters)}m (${leader.player.correctCount || 0}Q)`
-            : `${leader.player.nickname} is in 1st! (${leaderPct}% · ${leader.speedKmh} km/h)`,
-          ja: isTimeTrial
-            ? `${leader.player.nickname} がトップ！ ${Math.round(leader.distanceMeters)}m（${leader.player.correctCount || 0}もん）`
-            : `${leader.player.nickname} が1位！（${leaderPct}% · ${leader.speedKmh} km/h）`,
-        });
-      }
+  // Reset announcer state cleanly whenever a new race starts or returns to lobby
+  useEffect(() => {
+    announcerEngineRef.current = createAnnouncerEngineState();
+    setAnnouncerFeed([]);
+    setTickerSegments([]);
+    lastTickerRefreshRef.current = 0;
+  }, [raceStartTime, isLobby]);
+
+  // Step the event-driven announcer on the host's calm 2 Hz race clock (only triggers React render when 5s hold expires or GOAL interrupts)
+  const latestStandingsRef = useRef(sortedStandings);
+  const latestTeamStandingsRef = useRef(liveTeamStandings);
+  latestStandingsRef.current = sortedStandings;
+  latestTeamStandingsRef.current = liveTeamStandings;
+
+  useEffect(() => {
+    if (isLobby || !raceActive) return;
+    const currentStandings = latestStandingsRef.current;
+    if (currentStandings.length === 0) return;
+
+    const mappedStandings = currentStandings.map((s) => ({
+      id: s.player.id,
+      number: s.number,
+      attendanceNumber: s.player.attendanceNumber,
+      distanceMeters: s.distanceMeters,
+      progress: s.progress,
+      speedKmh: s.speedKmh,
+      streak: s.player.currentStreak || 0,
+      isFinished: Boolean(s.player.isFinished || (!isTimeTrial && s.progress >= targetLaps)),
+      correctCount: s.player.correctCount || 0,
+      totalAnswered: s.player.totalAnswered || 0,
+      teamId: s.player.teamId,
+    }));
+
+    const mappedTeams = latestTeamStandingsRef.current.map((tm) => ({
+      teamId: tm.teamId,
+      emoji: tm.preset.emoji,
+      enName: tm.preset.name.replace(/\s*Team$/i, ''),
+      jaName: tm.preset.jaName,
+      avgDistanceMeters: tm.avgDistanceMeters,
+      avgRacePct: tm.avgRacePct,
+      finishedCount: tm.finishedCount,
+      memberCount: tm.memberCount,
+    }));
+
+    const result = stepAnnouncerEngine(announcerEngineRef.current, {
+      nowMs: nowTime,
+      raceElapsedMs: elapsedMs,
+      standings: mappedStandings,
+      teamStandings: mappedTeams,
+      isTeamBattle,
+      isTimeTrial,
+      targetLaps,
+      totalRacers: playerList.length,
+    });
+
+    if (result.changed) {
+      setAnnouncerFeed([...result.feed]);
     }
 
-    // Closest active battle (within 120m between adjacent racers who are underway)
-    let bestBattle: { rank: number; ahead: string; behind: string; gapM: number } | null = null;
-    const scanLimit = Math.min(sortedStandings.length - 1, 10);
-    for (let i = 0; i < scanLimit; i++) {
-      const ahead = sortedStandings[i];
-      const behind = sortedStandings[i + 1];
-      if (!ahead || !behind || ahead.player.isFinished || behind.player.isFinished) continue;
-      if (ahead.distanceMeters < 20) continue;
-      const gapM = Math.max(0, Math.round(ahead.distanceMeters - behind.distanceMeters));
-      if (gapM <= 120 && (!bestBattle || gapM < bestBattle.gapM)) {
-        bestBattle = {
-          rank: i + 1,
-          ahead: ahead.player.nickname,
-          behind: behind.player.nickname,
-          gapM,
-        };
-      }
+    // Refresh bottom broadcast ticker text calmly every 6s without resetting CSS marquee scroll position
+    if (lastTickerRefreshRef.current === 0 || nowTime - lastTickerRefreshRef.current >= 6000) {
+      lastTickerRefreshRef.current = nowTime;
+      setTickerSegments(
+        buildBroadcastTickerSegments({
+          standings: mappedStandings,
+          teamStandings: mappedTeams,
+          isTeamBattle,
+          isTimeTrial,
+          targetLaps,
+          language,
+        })
+      );
     }
-    if (bestBattle) {
-      items.push({
-        id: 'battle',
-        badge: `⚔️ P${bestBattle.rank}`,
-        accent: 'border-cyan-400/70 bg-cyan-500/15 text-cyan-200',
-        en: `Close battle! ${bestBattle.behind} is ${bestBattle.gapM}m behind ${bestBattle.ahead}!`,
-        ja: `${bestBattle.rank}位あらそい！ ${bestBattle.behind} が ${bestBattle.ahead} にせまる（あと${bestBattle.gapM}m）`,
-      });
-    }
+  }, [nowTime, isLobby, raceActive, elapsedMs, isTeamBattle, isTimeTrial, targetLaps, playerList.length, language]);
 
-    // Hot streak (3+ in a row) or fastest active speed
-    const hotRacer = sortedStandings
-      .filter((s) => !s.player.isFinished && (s.player.currentStreak || 0) >= 3)
-      .sort((a, b) => (b.player.currentStreak || 0) - (a.player.currentStreak || 0))[0];
-    if (hotRacer) {
-      const streak = hotRacer.player.currentStreak || 0;
-      items.push({
-        id: 'streak',
-        badge: `🔥 ${streak}x`,
-        accent: 'border-rose-400/70 bg-rose-500/15 text-rose-200',
-        en: `${hotRacer.player.nickname} is on fire! ${streak} in a row!`,
-        ja: `${hotRacer.player.nickname} がアツい！ ${streak}れんぞく正解！`,
-      });
-    } else {
-      const fastest = sortedStandings
-        .filter((s) => !s.player.isFinished && s.speedKmh >= 110)
-        .sort((a, b) => b.speedKmh - a.speedKmh)[0];
-      if (fastest) {
-        items.push({
-          id: 'speed',
-          badge: '⚡ FAST',
-          accent: 'border-violet-400/70 bg-violet-500/15 text-violet-200',
-          en: `${fastest.player.nickname} is flying at ${fastest.speedKmh} km/h!`,
-          ja: `さいそく！ ${fastest.player.nickname}（${fastest.speedKmh} km/h）！`,
-        });
-      }
-    }
+  // Immediately re-localize bottom ticker when language toggles
+  useEffect(() => {
+    if (isLobby || !raceActive || latestStandingsRef.current.length === 0) return;
+    lastTickerRefreshRef.current = 0;
+  }, [language, isLobby, raceActive]);
 
-    return items.slice(0, 3);
-  }, [isLobby, sortedStandings, finishedRacers, isTimeTrial, playerList.length, isTeamBattle, liveTeamStandings, targetLaps]);
+  const tickerText = useMemo(() => tickerSegments.join('   ◆   '), [tickerSegments]);
+  const tickerDurationSec = useMemo(() => {
+    const len = Math.max(40, tickerText.length);
+    return Math.max(24, Math.min(72, Math.round(len * 0.23)));
+  }, [tickerText]);
 
   // Trigger grace countdown when configured % of connected racers finish in Lap Race (default 50%)
   const graceThresholdRatio = (sprintSettings?.graceFinisherThresholdPct || 50) / 100;
@@ -980,8 +975,8 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
           </div>
         )}
 
-        {/* Live Race Announcer Cue Card (Bottom-Right, above Director Badge) */}
-        {!isLobby && raceActive && announcerCallouts.length > 0 && (
+        {/* Live Race Announcer Cue Card (Bottom-Right, above Director Badge — 5s locked event feed, seat numbers only) */}
+        {!isLobby && raceActive && announcerFeed.length > 0 && (
           <div className="absolute bottom-14 right-3 z-20 w-[370px] max-w-[calc(100%-25rem)] pointer-events-none">
             <div className="bg-slate-950/92 border border-amber-400/50 rounded-2xl p-2.5 shadow-2xl">
               <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 mb-1.5 text-[11px] font-black">
@@ -994,10 +989,16 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
                 </span>
               </div>
               <div className="space-y-1.5">
-                {announcerCallouts.map((cue) => (
+                {announcerFeed.map((cue, idx) => (
                   <div
-                    key={cue.id}
-                    className={`flex items-start gap-2 px-2.5 py-1.5 rounded-xl border text-[13px] leading-snug font-black ${cue.accent}`}
+                    key={cue.key}
+                    className={`flex items-start gap-2 px-2.5 py-1.5 rounded-xl border text-[13px] leading-snug font-black transition-opacity duration-300 ${cue.accent} ${
+                      idx === 0
+                        ? 'ring-1 ring-amber-300/60 opacity-100'
+                        : idx === 1
+                        ? 'opacity-85'
+                        : 'opacity-70'
+                    }`}
                   >
                     <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-slate-950/75 text-white shrink-0 mt-0.5">
                       {cue.badge}
@@ -1012,6 +1013,28 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
           </div>
         )}
       </main>
+
+      {/* Full-Width Bottom Scrolling Broadcast Ticker (Seat Numbers Only — Zero Overlap with 3D Stage & HUD) */}
+      {!isLobby && raceActive && tickerText && (
+        <div
+          aria-label="Live race broadcast ticker"
+          className="h-8 shrink-0 w-full bg-slate-950 border-t border-slate-800/90 flex items-center overflow-hidden z-30 select-none"
+        >
+          <div className="h-full px-3 bg-rose-600 text-white text-[11px] font-black tracking-wider uppercase flex items-center gap-1.5 shrink-0 shadow-md z-10">
+            <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+            <span>{t('RACE FEED', 'レース速報')}</span>
+          </div>
+          <div className="flex-1 overflow-hidden relative h-full flex items-center">
+            <div
+              className="gp3d-ticker-track items-center text-xs font-black text-slate-100 tracking-wide whitespace-nowrap"
+              style={{ ['--gp3d-ticker-duration' as string]: `${tickerDurationSec}s` }}
+            >
+              <span className="px-6">{tickerText}</span>
+              <span className="px-6" aria-hidden="true">{tickerText}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

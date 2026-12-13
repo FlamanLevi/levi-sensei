@@ -14,6 +14,7 @@ export type CardTextPosition = 'top' | 'bottom';
 export interface PictureDictionaryDisplaySettings {
   cardLayoutStyle: CardLayoutStyle;
   cardTextPosition: CardTextPosition;
+  autoHideWordOnFlip: boolean;
   englishStyle: EnglishTextStyle;
   handwritingMode: 'solid' | 'trace';
   showKatakana: boolean;
@@ -23,6 +24,7 @@ export interface PictureDictionaryDisplaySettings {
 export const DEFAULT_DICTIONARY_SETTINGS: PictureDictionaryDisplaySettings = {
   cardLayoutStyle: 'strip',
   cardTextPosition: 'bottom',
+  autoHideWordOnFlip: false,
   englishStyle: 'plain',
   handwritingMode: 'solid',
   showKatakana: false,
@@ -126,13 +128,13 @@ export const PictureDictionarySettingsModal: React.FC<PictureDictionarySettingsM
           : 'bg-white dark:bg-slate-900 px-3 py-2 border-slate-200 dark:border-slate-700'
       }`}
     >
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 flex flex-col items-center text-center">
         {settings.englishStyle === 'fourLine' ? (
           <FourLineNotebookGuide
             word={sampleEnglish}
             mode={settings.handwritingMode}
             wide
-            className="w-full h-auto max-h-[38px]"
+            className="w-full h-[36px]"
           />
         ) : (
           <AutoFitVocabText
@@ -140,11 +142,11 @@ export const PictureDictionarySettingsModal: React.FC<PictureDictionarySettingsM
             maxPx={22}
             minPx={14}
             maxLines={1}
-            className="font-black text-slate-900 dark:text-white tracking-tight"
+            className="font-black text-slate-900 dark:text-white tracking-tight text-center"
           />
         )}
         {settings.showKatakana && sampleKatakana && (
-          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-400 font-mono truncate">
+          <div className="text-[10px] font-bold text-slate-400 dark:text-slate-400 font-mono truncate mt-0.5 text-center w-full">
             [{sampleKatakana}]
           </div>
         )}
@@ -268,6 +270,43 @@ export const PictureDictionarySettingsModal: React.FC<PictureDictionarySettingsM
                   );
                 })}
               </div>
+
+              {/* Floating-mode sub-setting: Review Drill Auto-Hide on Next Card */}
+              {settings.cardLayoutStyle === 'floating' && (
+                <div className="mt-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-black text-slate-700 dark:text-slate-200 leading-tight">
+                      {t(
+                        'Auto-Hide Word on Next Card (Review Mode)',
+                        <><ruby>次<rt>つぎ</rt></ruby>のカードで<ruby>文字<rt>もじ</rt></ruby>を<ruby>自動非表示<rt>じどうひひょうじ</rt></ruby>（<ruby>復習<rt>ふくしゅう</rt></ruby>用）</>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-snug mt-0.5">
+                      {t(
+                        'Starts each card in Picture Only mode; reveal after students answer, then auto-hides again on the next card.',
+                        <>各カードをイラストのみで<ruby>開始<rt>かいし</rt></ruby>し、<ruby>答<rt>こた</rt></ruby>え<ruby>合<rt>あ</rt></ruby>わせ<ruby>後<rt>ご</rt></ruby>に<ruby>次<rt>つぎ</rt></ruby>へ<ruby>進<rt>すす</rt></ruby>むと<ruby>再<rt>ふたた</rt></ruby>び<ruby>隠<rt>かく</rt></ruby>れます。</>
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.autoHideWordOnFlip}
+                    onClick={() => update({ autoHideWordOnFlip: !settings.autoHideWordOnFlip })}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      settings.autoHideWordOnFlip
+                        ? 'bg-blue-600 dark:bg-blue-500'
+                        : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                        settings.autoHideWordOnFlip ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* 2. English Text Style */}

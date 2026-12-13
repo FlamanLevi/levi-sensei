@@ -44,10 +44,10 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
   const fontSize = Math.max(22, Math.round(baseSize * scale));
 
   return (
-    <div className={`relative w-full flex items-center justify-center select-none ${className}`}>
+    <div className={`relative w-full flex items-center justify-center select-none overflow-hidden ${className}`}>
       <svg
         viewBox={`0 0 ${vbWidth} 80`}
-        className="w-full h-full overflow-visible"
+        className="block w-full h-full max-h-full"
         preserveAspectRatio="xMidYMid meet"
       >
         {/* Line 1: Top Ascender Line */}

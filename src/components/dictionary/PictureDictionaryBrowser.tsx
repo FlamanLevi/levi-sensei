@@ -139,6 +139,7 @@ function loadSavedDisplaySettings(): PictureDictionaryDisplaySettings {
     return {
       cardLayoutStyle: parsed.cardLayoutStyle === 'floating' ? 'floating' : 'strip',
       cardTextPosition: parsed.cardTextPosition === 'top' ? 'top' : 'bottom',
+      autoHideWordOnFlip: Boolean(parsed.autoHideWordOnFlip),
       englishStyle: parsed.englishStyle === 'fourLine' ? 'fourLine' : 'plain',
       handwritingMode: parsed.handwritingMode === 'trace' ? 'trace' : 'solid',
       showKatakana: Boolean(parsed.showKatakana),
@@ -190,6 +191,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
     setDisplaySettings(next);
     if (next.cardLayoutStyle !== 'floating') {
       setHideFloatingText(false);
+    } else if (
+      next.autoHideWordOnFlip !== displaySettings.autoHideWordOnFlip ||
+      displaySettings.cardLayoutStyle !== 'floating'
+    ) {
+      setHideFloatingText(next.autoHideWordOnFlip);
     }
     try {
       localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(next));
@@ -216,10 +222,14 @@ export const PictureDictionaryBrowser: React.FC = () => {
   const hasCustomSettings =
     displaySettings.cardLayoutStyle !== DEFAULT_DICTIONARY_SETTINGS.cardLayoutStyle ||
     displaySettings.cardTextPosition !== DEFAULT_DICTIONARY_SETTINGS.cardTextPosition ||
+    displaySettings.autoHideWordOnFlip !== DEFAULT_DICTIONARY_SETTINGS.autoHideWordOnFlip ||
     displaySettings.englishStyle !== DEFAULT_DICTIONARY_SETTINGS.englishStyle ||
     displaySettings.handwritingMode !== DEFAULT_DICTIONARY_SETTINGS.handwritingMode ||
     displaySettings.showKatakana !== DEFAULT_DICTIONARY_SETTINGS.showKatakana ||
     displaySettings.japaneseMode !== DEFAULT_DICTIONARY_SETTINGS.japaneseMode;
+
+  const shouldAutoHideFloating =
+    displaySettings.cardLayoutStyle === 'floating' && displaySettings.autoHideWordOnFlip;
 
   // Discover available first letters in filteredWords
   const availableLetters = useMemo(() => {
@@ -250,6 +260,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
     playPop();
     setSelectedWord(word);
     setActiveTab('card');
+    if (shouldAutoHideFloating) setHideFloatingText(true);
     if (quizMode) setRevealedHints(1);
     if (autoPlayAudio) {
       setTimeout(() => {
@@ -265,6 +276,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
       playPop();
       const nextWord = filteredWords[currentIndex - 1];
       setSelectedWord(nextWord);
+      if (shouldAutoHideFloating) setHideFloatingText(true);
       if (quizMode) setRevealedHints(1);
       if (autoPlayAudio) {
         setTimeout(() => {
@@ -279,6 +291,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
       playPop();
       const nextWord = filteredWords[currentIndex + 1];
       setSelectedWord(nextWord);
+      if (shouldAutoHideFloating) setHideFloatingText(true);
       if (quizMode) setRevealedHints(1);
       if (autoPlayAudio) {
         setTimeout(() => {
@@ -295,6 +308,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
     const word = filteredWords[randomIndex];
     setSelectedWord(word);
     setActiveTab('card');
+    if (shouldAutoHideFloating) setHideFloatingText(true);
     if (quizMode) setRevealedHints(1);
     if (autoPlayAudio) {
       setTimeout(() => {
@@ -312,6 +326,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
     }
     const nextWord = filteredWords[randomIndex];
     setSelectedWord(nextWord);
+    if (shouldAutoHideFloating) setHideFloatingText(true);
     if (quizMode) setRevealedHints(1);
     if (autoPlayAudio) {
       setTimeout(() => {
@@ -447,7 +462,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWord, isSettingsOpen, currentIndex, filteredWords, autoPlayAudio, quizMode, revealedHints, displaySettings.cardLayoutStyle]);
+  }, [selectedWord, isSettingsOpen, currentIndex, filteredWords, autoPlayAudio, quizMode, revealedHints, displaySettings.cardLayoutStyle, displaySettings.autoHideWordOnFlip]);
 
   // Build dynamic voice entries for the Audio Dictionary tab
   const audioVoiceEntries = useMemo(() => {
@@ -872,15 +887,15 @@ export const PictureDictionaryBrowser: React.FC = () => {
                         }`
                   }`}
                 >
-                  {/* English Word (Plain Auto-Fit OR Wide 4-Line Notebook Guide) + Optional Katakana */}
-                  <div className="flex-1 min-w-0">
+                  {/* English Word (Plain Auto-Fit OR Wide 4-Line Notebook Guide) + Optional Katakana — always centered */}
+                  <div className="flex-1 min-w-0 flex flex-col items-center text-center">
                     {displaySettings.englishStyle === 'fourLine' ? (
-                      <div className="w-full py-0.5">
+                      <div className="w-full">
                         <FourLineNotebookGuide
                           word={selectedWord.english}
                           mode={displaySettings.handwritingMode}
                           wide
-                          className="w-full h-auto max-h-[76px] sm:max-h-[88px]"
+                          className="w-full h-[68px] sm:h-[78px]"
                         />
                       </div>
                     ) : (
@@ -889,12 +904,12 @@ export const PictureDictionaryBrowser: React.FC = () => {
                         maxPx={62}
                         minPx={26}
                         maxLines={1}
-                        className="font-black text-slate-900 dark:text-white tracking-tight group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors"
+                        className="font-black text-slate-900 dark:text-white tracking-tight text-center group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors"
                       />
                     )}
 
                     {displaySettings.showKatakana && selectedWord.en_katakana && (
-                      <div className="text-sm sm:text-base font-bold text-slate-400 dark:text-slate-400 mt-1 font-mono truncate">
+                      <div className="text-sm sm:text-base font-bold text-slate-400 dark:text-slate-400 mt-1.5 font-mono truncate text-center w-full">
                         [{selectedWord.en_katakana}]
                       </div>
                     )}

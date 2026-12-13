@@ -3,6 +3,8 @@ import React from 'react';
 export interface FourLineNotebookGuideProps {
   word: string;
   mode?: 'solid' | 'trace' | 'blank';
+  /** Expands viewBox horizontally for full-width flashcard banners */
+  wide?: boolean;
   className?: string;
 }
 
@@ -10,7 +12,7 @@ export interface FourLineNotebookGuideProps {
  * FourLineNotebookGuide
  * Authentic Japanese Elementary MEXT 4-Line English Notebook Guide
  *
- * Mathematical Coordinates (viewBox 0 0 320 80):
+ * Mathematical Coordinates (viewBox 0 0 320 80, or 0 0 560 80 when wide):
  * - Line 1 (y = 14): Top Ascender Line (cap line)
  * - Line 2 (y = 33): Midline (Dashed x-height waistline)
  * - Line 3 (y = 52): Red Baseline (Classic MEXT notebook red line, stroke y=51..53)
@@ -26,14 +28,16 @@ export interface FourLineNotebookGuideProps {
 export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
   word,
   mode = 'solid',
+  wide = false,
   className = 'w-full h-auto'
 }) => {
   // Clean word for display (replace underscores with spaces)
   const displayWord = (word || '').replace(/_/g, ' ').trim();
 
-  // Dynamic font sizing to ensure long words/phrases fit neatly within the 320px width
-  const baseSize = 40;
-  const maxAvailableWidth = 290;
+  // Dynamic font sizing to ensure long words/phrases fit neatly within the SVG width
+  const vbWidth = wide ? 560 : 320;
+  const baseSize = wide ? 44 : 40;
+  const maxAvailableWidth = vbWidth - 30;
   const estimatedCharWidth = baseSize * 0.54;
   const totalEstimatedWidth = displayWord.length * estimatedCharWidth;
   const scale = totalEstimatedWidth > maxAvailableWidth ? maxAvailableWidth / totalEstimatedWidth : 1;
@@ -42,7 +46,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
   return (
     <div className={`relative w-full flex items-center justify-center select-none ${className}`}>
       <svg
-        viewBox="0 0 320 80"
+        viewBox={`0 0 ${vbWidth} 80`}
         className="w-full h-full overflow-visible"
         preserveAspectRatio="xMidYMid meet"
       >
@@ -50,7 +54,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
         <line
           x1="8"
           y1="14"
-          x2="312"
+          x2={vbWidth - 8}
           y2="14"
           className="stroke-slate-300 dark:stroke-slate-600"
           strokeWidth="1.2"
@@ -61,7 +65,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
         <line
           x1="8"
           y1="33"
-          x2="312"
+          x2={vbWidth - 8}
           y2="33"
           className="stroke-slate-300 dark:stroke-slate-600"
           strokeWidth="1"
@@ -73,7 +77,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
         <line
           x1="8"
           y1="52"
-          x2="312"
+          x2={vbWidth - 8}
           y2="52"
           className="stroke-rose-500 dark:stroke-rose-400"
           strokeWidth="2"
@@ -84,7 +88,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
         <line
           x1="8"
           y1="71"
-          x2="312"
+          x2={vbWidth - 8}
           y2="71"
           className="stroke-slate-300 dark:stroke-slate-600"
           strokeWidth="1.2"
@@ -94,7 +98,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
         {/* Handwriting Typography (Letters rest on Red Baseline; only descenders cross below) */}
         {mode !== 'blank' && (
           <text
-            x="160"
+            x={vbWidth / 2}
             y="50"
             textAnchor="middle"
             dominantBaseline="alphabetic"

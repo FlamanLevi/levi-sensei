@@ -29,7 +29,9 @@ import {
   Settings,
   Headphones,
   Play,
-  Clock
+  Clock,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { VocabularyItem } from '@data/types';
 import { speechService } from '../../services/speechService';
@@ -135,6 +137,8 @@ function loadSavedDisplaySettings(): PictureDictionaryDisplaySettings {
     if (!raw) return DEFAULT_DICTIONARY_SETTINGS;
     const parsed = JSON.parse(raw);
     return {
+      cardLayoutStyle: parsed.cardLayoutStyle === 'floating' ? 'floating' : 'strip',
+      cardTextPosition: parsed.cardTextPosition === 'top' ? 'top' : 'bottom',
       englishStyle: parsed.englishStyle === 'fourLine' ? 'fourLine' : 'plain',
       handwritingMode: parsed.handwritingMode === 'trace' ? 'trace' : 'solid',
       showKatakana: Boolean(parsed.showKatakana),
@@ -164,13 +168,14 @@ function renderHintText(text: string): React.ReactNode {
 export const PictureDictionaryBrowser: React.FC = () => {
   const { filteredWords, searchQuery, setSearchQuery, ensureCluesLoaded, areCluesLoaded } = useVocabulary();
   const { activeGrade, exitToHub } = useClassroom();
-  const { playPop, playWordAudio } = useAudio();
+  const { playPop, playWordAudio, isPlayingWord } = useAudio();
   const { t } = useLanguage();
 
   const [selectedWord, setSelectedWord] = useState<VocabularyItem | null>(null);
   const [activeTab, setActiveTab] = useState<ModalTab>('card');
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [displaySettings, setDisplaySettings] = useState<PictureDictionaryDisplaySettings>(loadSavedDisplaySettings);
+  const [hideFloatingText, setHideFloatingText] = useState<boolean>(false);
   const [selectedLetter, setSelectedLetter] = useState<string>('ALL');
   const [autoPlayAudio, setAutoPlayAudio] = useState<boolean>(false);
   const [quizMode, setQuizMode] = useState<boolean>(false);
@@ -183,6 +188,9 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
   const handleUpdateDisplaySettings = (next: PictureDictionaryDisplaySettings) => {
     setDisplaySettings(next);
+    if (next.cardLayoutStyle !== 'floating') {
+      setHideFloatingText(false);
+    }
     try {
       localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(next));
     } catch {
@@ -206,6 +214,8 @@ export const PictureDictionaryBrowser: React.FC = () => {
   const isUpperGrade = activeGrade === 'ES_G5' || activeGrade === 'ES_G6';
 
   const hasCustomSettings =
+    displaySettings.cardLayoutStyle !== DEFAULT_DICTIONARY_SETTINGS.cardLayoutStyle ||
+    displaySettings.cardTextPosition !== DEFAULT_DICTIONARY_SETTINGS.cardTextPosition ||
     displaySettings.englishStyle !== DEFAULT_DICTIONARY_SETTINGS.englishStyle ||
     displaySettings.handwritingMode !== DEFAULT_DICTIONARY_SETTINGS.handwritingMode ||
     displaySettings.showKatakana !== DEFAULT_DICTIONARY_SETTINGS.showKatakana ||
@@ -402,6 +412,10 @@ export const PictureDictionaryBrowser: React.FC = () => {
           e.preventDefault();
           playPop();
           setIsSettingsOpen(true);
+        } else if ((e.key === 'h' || e.key === 'H') && displaySettings.cardLayoutStyle === 'floating') {
+          e.preventDefault();
+          playPop();
+          setHideFloatingText(prev => !prev);
         } else if (e.key === '1') {
           e.preventDefault();
           playPop();
@@ -433,7 +447,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWord, isSettingsOpen, currentIndex, filteredWords, autoPlayAudio, quizMode, revealedHints]);
+  }, [selectedWord, isSettingsOpen, currentIndex, filteredWords, autoPlayAudio, quizMode, revealedHints, displaySettings.cardLayoutStyle]);
 
   // Build dynamic voice entries for the Audio Dictionary tab
   const audioVoiceEntries = useMemo(() => {
@@ -766,6 +780,19 @@ export const PictureDictionaryBrowser: React.FC = () => {
                   Boolean(getLetterValue(selectedWord.english)) && <LetterGuideModeToggle compact />}
                 {Boolean(getNumberValue(selectedWord.english)) && <NumberColorModeToggle compact />}
 
+                {/* Quick Pronounce Button (replaces bulky inline circle on Card tab) */}
+                <button
+                  onClick={() => playWordAudio(selectedWord.primary_audio, selectedWord.english)}
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all border shadow-xs cursor-pointer active:scale-95 ${
+                    isPlayingWord
+                      ? 'bg-sky-500 text-white border-sky-600 ring-2 ring-sky-300/70 animate-pulse'
+                      : 'bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/70 text-sky-600 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                  }`}
+                  title={t('Listen to pronunciation (Space)', '発音を聴く (Space)')}
+                >
+                  <Volume2 size={17} />
+                </button>
+
                 {/* Auto-Play Toggle (Choral Drill Mode) */}
                 <button
                   onClick={() => { playPop(); setAutoPlayAudio(!autoPlayAudio); }}
@@ -776,8 +803,8 @@ export const PictureDictionaryBrowser: React.FC = () => {
                   }`}
                   title={t('Toggle auto-pronounce on card flip (A)', 'カード切替時に自動で発音 (A)')}
                 >
-                  <Volume2 size={14} className={autoPlayAudio ? 'animate-pulse' : ''} />
                   <span className="hidden lg:inline">{t('Auto-Play', '自動再生')}</span>
+                  <span className="lg:hidden">{t('Auto', '自動')}</span>
                   <span className="text-[10px] font-mono px-1 rounded bg-black/10 dark:bg-white/10">
                     {autoPlayAudio ? 'ON' : 'OFF'}
                   </span>
@@ -816,111 +843,182 @@ export const PictureDictionaryBrowser: React.FC = () => {
             </div>
 
             {/* ============================================================= */}
-            {/* TAB 1: CLEAN FLASHCARD VIEW (Picture + English + Japanese)     */}
+            {/* TAB 1: CLEAN FLASHCARD VIEW (Strip/Floating x Top/Bottom)      */}
             {/* ============================================================= */}
-            {activeTab === 'card' && (
-              <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-                {/* Left Column: Clean English + Japanese Typography Card */}
-                <div className="w-full lg:w-[400px] xl:w-[460px] shrink-0 flex flex-col justify-between p-5 sm:p-6 lg:p-8 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/70 gap-4">
-                  <div className="flex-1 flex flex-col justify-center">
-                    <div className="bg-white dark:bg-slate-800/90 rounded-3xl p-5 sm:p-6 lg:p-7 border border-slate-200/80 dark:border-slate-700 shadow-sm">
-                      {/* English Word + Audio Button */}
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          {displaySettings.englishStyle === 'fourLine' ? (
-                            <div className="w-full py-1">
-                              <FourLineNotebookGuide
-                                word={selectedWord.english}
-                                mode={displaySettings.handwritingMode}
-                                className="w-full h-auto"
-                              />
-                            </div>
-                          ) : (
-                            <AutoFitVocabText
-                              text={selectedWord.english}
-                              maxPx={54}
-                              minPx={24}
-                              maxLines={2}
-                              className="font-black text-slate-900 dark:text-white tracking-tight"
-                            />
-                          )}
+            {activeTab === 'card' && (() => {
+              const isFloating = displaySettings.cardLayoutStyle === 'floating';
+              const isTop = displaySettings.cardTextPosition === 'top';
+              const pronounceCurrent = () => playWordAudio(selectedWord.primary_audio, selectedWord.english);
 
-                          {/* Optional Katakana Pronunciation Guide (OFF by default for phonics) */}
-                          {displaySettings.showKatakana && selectedWord.en_katakana && (
-                            <div className="text-sm sm:text-base font-bold text-slate-400 dark:text-slate-400 mt-1.5 font-mono">
-                              [{selectedWord.en_katakana}]
-                            </div>
-                          )}
-                        </div>
-
-                        <AudioButton
-                          soundFile={selectedWord.primary_audio}
-                          fallbackText={selectedWord.english}
-                          size="lg"
-                          className="shrink-0"
+              const wordBannerContent = (
+                <div
+                  onClick={pronounceCurrent}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      pronounceCurrent();
+                    }
+                  }}
+                  title={t('Click to hear pronunciation (Space)', 'クリックして発音を聴く (Space)')}
+                  className={`w-full flex items-center justify-between gap-4 sm:gap-6 lg:gap-8 cursor-pointer group transition-colors ${
+                    isFloating
+                      ? 'bg-white/90 dark:bg-slate-900/88 backdrop-blur-md rounded-2xl sm:rounded-3xl px-5 sm:px-8 py-3.5 sm:py-4.5 border border-slate-200/95 dark:border-slate-700/90 shadow-2xl hover:bg-white dark:hover:bg-slate-900'
+                      : `bg-white dark:bg-slate-900 px-5 sm:px-8 lg:px-10 py-3.5 sm:py-4.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 ${
+                          isTop
+                            ? 'border-b border-slate-200 dark:border-slate-800'
+                            : 'border-t border-slate-200 dark:border-slate-800'
+                        }`
+                  }`}
+                >
+                  {/* English Word (Plain Auto-Fit OR Wide 4-Line Notebook Guide) + Optional Katakana */}
+                  <div className="flex-1 min-w-0">
+                    {displaySettings.englishStyle === 'fourLine' ? (
+                      <div className="w-full py-0.5">
+                        <FourLineNotebookGuide
+                          word={selectedWord.english}
+                          mode={displaySettings.handwritingMode}
+                          wide
+                          className="w-full h-auto max-h-[76px] sm:max-h-[88px]"
                         />
                       </div>
+                    ) : (
+                      <AutoFitVocabText
+                        text={selectedWord.english}
+                        maxPx={62}
+                        minPx={26}
+                        maxLines={1}
+                        className="font-black text-slate-900 dark:text-white tracking-tight group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors"
+                      />
+                    )}
 
-                      {/* Japanese Meaning */}
-                      <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-700/80">
-                        <RubyText
-                          ruby={selectedWord.ruby}
-                          kanji={selectedWord.ja_kanji}
-                          hiragana={selectedWord.ja_hiragana}
-                          mode={displaySettings.japaneseMode}
-                          className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100"
-                          rtClassName="font-bold text-sky-600 dark:text-sky-400"
-                        />
+                    {displaySettings.showKatakana && selectedWord.en_katakana && (
+                      <div className="text-sm sm:text-base font-bold text-slate-400 dark:text-slate-400 mt-1 font-mono truncate">
+                        [{selectedWord.en_katakana}]
                       </div>
-                    </div>
+                    )}
                   </div>
 
-                  {/* Subtle Desktop Keyboard Shortcuts Footer */}
-                  <div className="hidden lg:grid grid-cols-3 gap-x-2 gap-y-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-200/60 dark:border-slate-800">
-                    <span>← / → : {t('Next/Prev', '切替')}</span>
-                    <span>Space : {t('Audio', '音声')}</span>
-                    <span>1 / 2 / 3 : {t('Tabs', 'タブ')}</span>
-                    <span>A : {t('Auto-Play', '自動再生')}</span>
-                    <span>R : {t('Random', 'ランダム')}</span>
-                    <span>S : {t('Settings', '設定')}</span>
+                  {/* Vertical Divider */}
+                  <div className="w-px self-stretch bg-slate-200 dark:bg-slate-700/80 shrink-0" />
+
+                  {/* Japanese Meaning */}
+                  <div className="shrink-0 max-w-[38%] text-right">
+                    <RubyText
+                      ruby={selectedWord.ruby}
+                      kanji={selectedWord.ja_kanji}
+                      hiragana={selectedWord.ja_hiragana}
+                      mode={displaySettings.japaneseMode}
+                      className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-800 dark:text-slate-100 leading-tight justify-end"
+                      rtClassName="font-bold text-sky-600 dark:text-sky-400"
+                    />
                   </div>
                 </div>
+              );
 
-                {/* Right Column: Main Cinema Stage */}
-                <div className="flex-1 min-w-0 h-full flex items-center justify-center p-3 sm:p-5 lg:p-8 bg-slate-100/60 dark:bg-slate-950/80 overflow-hidden relative">
-                  {/* Stage Floating Left Chevron Button */}
+              const navChevrons = (
+                <>
                   <button
                     onClick={handlePrevCard}
                     disabled={currentIndex <= 0}
-                    className="hidden md:flex absolute left-3 lg:left-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-10 hover:scale-105 active:scale-95"
+                    className="hidden md:flex absolute left-3 lg:left-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-20 hover:scale-105 active:scale-95"
                     title="Previous Card (← Arrow)"
                   >
                     <ChevronLeft size={28} />
                   </button>
-
-                  {/* Stage Floating Right Chevron Button */}
                   <button
                     onClick={handleNextCard}
                     disabled={currentIndex >= filteredWords.length - 1}
-                    className="hidden md:flex absolute right-3 lg:right-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-10 hover:scale-105 active:scale-95"
+                    className="hidden md:flex absolute right-3 lg:right-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-20 hover:scale-105 active:scale-95"
                     title="Next Card (→ Arrow)"
                   >
                     <ChevronRight size={28} />
                   </button>
+                </>
+              );
 
-                  {/* Giant Mounted Physical Flashcard Canvas */}
-                  <div className="w-full h-full max-w-4xl max-h-[82dvh] rounded-3xl bg-white dark:bg-slate-900 border-2 sm:border-4 border-slate-200 dark:border-slate-700/80 shadow-2xl p-2 sm:p-4 lg:p-5 flex items-center justify-center overflow-hidden transition-all">
-                    <CardDisplay
-                      word={selectedWord}
-                      grade={activeGrade}
-                      variant="illust"
-                      adaptiveDark
-                      className="max-w-full max-h-full object-contain rounded-2xl"
-                    />
+              if (isFloating) {
+                return (
+                  <div className="flex-1 min-h-0 relative bg-white dark:bg-slate-950 overflow-hidden flex items-center justify-center p-4 sm:p-6 lg:p-8">
+                    {navChevrons}
+
+                    {/* 1-Tap Picture Only / Reveal Word Drill Toggle (avoids floating bar & bottom-right textbook badge) */}
+                    <button
+                      onClick={() => { playPop(); setHideFloatingText(prev => !prev); }}
+                      className={`absolute z-20 px-3 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95 ${
+                        isTop ? 'left-4 sm:left-6 bottom-4 sm:bottom-5' : 'right-4 sm:right-6 top-4 sm:top-5'
+                      } ${
+                        hideFloatingText
+                          ? 'bg-blue-600 text-white border-blue-700 hover:bg-blue-700'
+                          : 'bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-700'
+                      }`}
+                      title={t('Toggle word visibility for flashcard drills (H)', '文字の表示/非表示を切替 (H)')}
+                    >
+                      {hideFloatingText ? <Eye size={14} /> : <EyeOff size={14} />}
+                      <span>
+                        {hideFloatingText
+                          ? t('Reveal Word', <><ruby>文字<rt>もじ</rt></ruby>を<ruby>見<rt>み</rt></ruby>せる</>)
+                          : t('Picture Only', <>イラストのみ</>)}
+                      </span>
+                    </button>
+
+                    {/* Full-Bleed Artwork Canvas (tap artwork to pronounce) */}
+                    <div
+                      onClick={pronounceCurrent}
+                      className="w-full h-full flex items-center justify-center cursor-pointer"
+                      title={t('Click to hear pronunciation (Space)', 'クリックして発音を聴く (Space)')}
+                    >
+                      <CardDisplay
+                        word={selectedWord}
+                        grade={activeGrade}
+                        variant="illust"
+                        adaptiveDark
+                        className="max-w-full max-h-full object-contain rounded-2xl"
+                      />
+                    </div>
+
+                    {/* Floating Frosted Word Pill (Top or Bottom) */}
+                    {!hideFloatingText && (
+                      <div
+                        className={`absolute left-4 right-4 sm:left-8 sm:right-8 max-w-5xl mx-auto z-20 animate-in fade-in duration-150 ${
+                          isTop ? 'top-4 sm:top-5' : 'bottom-4 sm:bottom-5'
+                        }`}
+                      >
+                        {wordBannerContent}
+                      </div>
+                    )}
                   </div>
+                );
+              }
+
+              // Typography Strip Layout (Top Bar or Bottom Bar)
+              return (
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                  {isTop && <div className="shrink-0">{wordBannerContent}</div>}
+
+                  {/* Full-Width Artwork Stage */}
+                  <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 lg:p-6 bg-slate-100/70 dark:bg-slate-950/80 overflow-hidden relative">
+                    {navChevrons}
+                    <div
+                      onClick={pronounceCurrent}
+                      title={t('Click to hear pronunciation (Space)', 'クリックして発音を聴く (Space)')}
+                      className="w-full h-full max-w-5xl rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700/80 shadow-xl p-2 sm:p-4 lg:p-5 flex items-center justify-center overflow-hidden transition-all cursor-pointer"
+                    >
+                      <CardDisplay
+                        word={selectedWord}
+                        grade={activeGrade}
+                        variant="illust"
+                        adaptiveDark
+                        className="max-w-full max-h-full object-contain rounded-2xl"
+                      />
+                    </div>
+                  </div>
+
+                  {!isTop && <div className="shrink-0">{wordBannerContent}</div>}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* ============================================================= */}
             {/* TAB 2: PRACTICE (Target Dialogue & 3-Hint Clues Preview)      */}

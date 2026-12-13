@@ -7,24 +7,159 @@ import { CardDisplay } from '../common/CardDisplay';
 import { FourLineNotebookGuide } from '../common/FourLineNotebookGuide';
 import { AudioButton } from '../common/AudioButton';
 import { RubyText } from '../common/RubyText';
+import { AutoFitVocabText } from '../common/AutoFitVocabText';
 import { LetterGuideModeToggle, NumberColorModeToggle } from '../common/GlyphStyleControls';
 import { getLetterValue, getNumberValue } from '../../utils/cardUtils';
+import {
+  PictureDictionarySettingsModal,
+  PictureDictionaryDisplaySettings,
+  DEFAULT_DICTIONARY_SETTINGS
+} from './PictureDictionarySettingsModal';
 import {
   Search,
   X,
   ArrowLeft,
   Sparkles,
-  PenTool,
   Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
   Volume2,
   Shuffle,
-  HelpCircle
+  HelpCircle,
+  Settings,
+  Headphones,
+  Play,
+  Clock
 } from 'lucide-react';
 import { VocabularyItem } from '@data/types';
 import { speechService } from '../../services/speechService';
 import { loadThreeHintsBank, getCluePoolsForWord } from '../../games/three_hints/utils';
+
+type ModalTab = 'card' | 'practice' | 'audio';
+
+const LS_SETTINGS_KEY = 'levi_pic_dict_display_settings_v1';
+
+interface VoiceMeta {
+  label: string;
+  region: string;
+  badge: string;
+  roleEn: string;
+  roleJa: string;
+  fallbackLang: 'en' | 'ja';
+}
+
+const KNOWN_VOICE_META: Record<string, VoiceMeta> = {
+  jenny: {
+    label: 'Jenny',
+    region: 'US',
+    badge: 'en-US-JennyNeural',
+    roleEn: 'US English · Female',
+    roleJa: 'アメリカ英語・女性',
+    fallbackLang: 'en'
+  },
+  andrew: {
+    label: 'Andrew',
+    region: 'US',
+    badge: 'en-US-AndrewNeural',
+    roleEn: 'US English · Male',
+    roleJa: 'アメリカ英語・男性',
+    fallbackLang: 'en'
+  },
+  ana: {
+    label: 'Ana',
+    region: 'US',
+    badge: 'en-US-AnaNeural',
+    roleEn: 'US English · Child',
+    roleJa: 'アメリカ英語・子ども',
+    fallbackLang: 'en'
+  },
+  ja: {
+    label: 'Nanami',
+    region: 'JP',
+    badge: 'ja-JP-NanamiNeural',
+    roleEn: 'Japanese · Reference',
+    roleJa: '日本語・参考音声',
+    fallbackLang: 'ja'
+  },
+  sonia: {
+    label: 'Sonia',
+    region: 'UK',
+    badge: 'en-GB-SoniaNeural',
+    roleEn: 'British English · Female',
+    roleJa: 'イギリス英語・女性',
+    fallbackLang: 'en'
+  },
+  ryan: {
+    label: 'Ryan',
+    region: 'UK',
+    badge: 'en-GB-RyanNeural',
+    roleEn: 'British English · Male',
+    roleJa: 'イギリス英語・男性',
+    fallbackLang: 'en'
+  },
+  natasha: {
+    label: 'Natasha',
+    region: 'AU',
+    badge: 'en-AU-NatashaNeural',
+    roleEn: 'Australian English · Female',
+    roleJa: 'オーストラリア英語・女性',
+    fallbackLang: 'en'
+  },
+  clara: {
+    label: 'Clara',
+    region: 'CA',
+    badge: 'en-CA-ClaraNeural',
+    roleEn: 'Canadian English · Female',
+    roleJa: 'カナダ英語・女性',
+    fallbackLang: 'en'
+  },
+  liam: {
+    label: 'Liam',
+    region: 'CA',
+    badge: 'en-CA-LiamNeural',
+    roleEn: 'Canadian English · Male',
+    roleJa: 'カナダ英語・男性',
+    fallbackLang: 'en'
+  }
+};
+
+const UPCOMING_VOICE_SLOTS = [
+  { key: 'clara', label: 'Clara', region: 'CA', badge: 'en-CA-ClaraNeural', descEn: 'Canadian English', descJa: 'カナダ英語' },
+  { key: 'sonia', label: 'Sonia', region: 'UK', badge: 'en-GB-SoniaNeural', descEn: 'British English', descJa: 'イギリス英語' },
+  { key: 'natasha', label: 'Natasha', region: 'AU', badge: 'en-AU-NatashaNeural', descEn: 'Australian English', descJa: 'オーストラリア英語' }
+];
+
+function loadSavedDisplaySettings(): PictureDictionaryDisplaySettings {
+  try {
+    const raw = localStorage.getItem(LS_SETTINGS_KEY);
+    if (!raw) return DEFAULT_DICTIONARY_SETTINGS;
+    const parsed = JSON.parse(raw);
+    return {
+      englishStyle: parsed.englishStyle === 'fourLine' ? 'fourLine' : 'plain',
+      handwritingMode: parsed.handwritingMode === 'trace' ? 'trace' : 'solid',
+      showKatakana: Boolean(parsed.showKatakana),
+      japaneseMode:
+        parsed.japaneseMode === 'kanji' || parsed.japaneseMode === 'hiragana'
+          ? parsed.japaneseMode
+          : 'furigana'
+    };
+  } catch {
+    return DEFAULT_DICTIONARY_SETTINGS;
+  }
+}
+
+/** Keeps parenthesized letter masks like "(G _ _ _)" together so ")" never orphans onto a new line */
+function renderHintText(text: string): React.ReactNode {
+  const match = text.match(/^(.*?)(\([^)]+\))(.*)$/);
+  if (!match) return text;
+  return (
+    <>
+      {match[1]}
+      <span className="whitespace-nowrap font-mono font-bold">{match[2]}</span>
+      {match[3]}
+    </>
+  );
+}
 
 export const PictureDictionaryBrowser: React.FC = () => {
   const { filteredWords, searchQuery, setSearchQuery, ensureCluesLoaded, areCluesLoaded } = useVocabulary();
@@ -33,17 +168,27 @@ export const PictureDictionaryBrowser: React.FC = () => {
   const { t } = useLanguage();
 
   const [selectedWord, setSelectedWord] = useState<VocabularyItem | null>(null);
-  const [cardVariant, setCardVariant] = useState<'illust' | 'full'>('illust');
-  const [modalVariant, setModalVariant] = useState<'illust' | 'full'>('illust');
-  const [handwritingMode, setHandwritingMode] = useState<'solid' | 'trace'>('solid');
+  const [activeTab, setActiveTab] = useState<ModalTab>('card');
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [displaySettings, setDisplaySettings] = useState<PictureDictionaryDisplaySettings>(loadSavedDisplaySettings);
   const [selectedLetter, setSelectedLetter] = useState<string>('ALL');
   const [autoPlayAudio, setAutoPlayAudio] = useState<boolean>(false);
   const [quizMode, setQuizMode] = useState<boolean>(false);
   const [revealedHints, setRevealedHints] = useState<number>(3);
   const [speakingText, setSpeakingText] = useState<string | null>(null);
+  const [playingVoiceKey, setPlayingVoiceKey] = useState<string | null>(null);
   const [isHintsBankLoaded, setIsHintsBankLoaded] = useState<boolean>(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUpdateDisplaySettings = (next: PictureDictionaryDisplaySettings) => {
+    setDisplaySettings(next);
+    try {
+      localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota / private browsing errors
+    }
+  };
 
   useEffect(() => {
     ensureCluesLoaded();
@@ -57,8 +202,14 @@ export const PictureDictionaryBrowser: React.FC = () => {
     }
   }, [areCluesLoaded, filteredWords, selectedWord]);
 
-  // Upper elementary (G5 & G6 Here We Go) learns 4-line notebook handwriting
+  // Upper elementary (G5 & G6 Here We Go) supports 4-line notebook grid thumbnails
   const isUpperGrade = activeGrade === 'ES_G5' || activeGrade === 'ES_G6';
+
+  const hasCustomSettings =
+    displaySettings.englishStyle !== DEFAULT_DICTIONARY_SETTINGS.englishStyle ||
+    displaySettings.handwritingMode !== DEFAULT_DICTIONARY_SETTINGS.handwritingMode ||
+    displaySettings.showKatakana !== DEFAULT_DICTIONARY_SETTINGS.showKatakana ||
+    displaySettings.japaneseMode !== DEFAULT_DICTIONARY_SETTINGS.japaneseMode;
 
   // Discover available first letters in filteredWords
   const availableLetters = useMemo(() => {
@@ -88,7 +239,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
   const handleOpenModal = (word: VocabularyItem) => {
     playPop();
     setSelectedWord(word);
-    setModalVariant(cardVariant);
+    setActiveTab('card');
     if (quizMode) setRevealedHints(1);
     if (autoPlayAudio) {
       setTimeout(() => {
@@ -133,7 +284,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
     const randomIndex = Math.floor(Math.random() * filteredWords.length);
     const word = filteredWords[randomIndex];
     setSelectedWord(word);
-    setModalVariant(cardVariant);
+    setActiveTab('card');
     if (quizMode) setRevealedHints(1);
     if (autoPlayAudio) {
       setTimeout(() => {
@@ -176,6 +327,17 @@ export const PictureDictionaryBrowser: React.FC = () => {
     handleSpeakSentence(fullText);
   };
 
+  const handlePlayVoiceTrack = async (voiceKey: string, soundPath: string, fallbackText: string) => {
+    setPlayingVoiceKey(voiceKey);
+    try {
+      await playWordAudio(soundPath, fallbackText);
+    } finally {
+      setTimeout(() => {
+        setPlayingVoiceKey(curr => (curr === voiceKey ? null : curr));
+      }, 900);
+    }
+  };
+
   // Audio Preloading for Next and Previous Card to ensure zero-latency playback
   useEffect(() => {
     if (!selectedWord) return;
@@ -186,7 +348,9 @@ export const PictureDictionaryBrowser: React.FC = () => {
       if (w && w.primary_audio) {
         const audioUrl = w.primary_audio.startsWith('http') || w.primary_audio.startsWith('/')
           ? w.primary_audio
-          : `/media/sound_suite/${w.primary_audio}`;
+          : w.primary_audio.startsWith('media/')
+          ? `/${w.primary_audio}`
+          : `/media/sound/${w.primary_audio}`;
         const audio = new Audio();
         audio.preload = 'auto';
         audio.src = audioUrl;
@@ -200,15 +364,21 @@ export const PictureDictionaryBrowser: React.FC = () => {
       const target = e.target as HTMLElement;
       const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA';
 
+      if (e.key === 'Escape' && isSettingsOpen) {
+        e.preventDefault();
+        setIsSettingsOpen(false);
+        return;
+      }
+
       // Global search shortcut '/'
-      if (e.key === '/' && !selectedWord && !isInput) {
+      if (e.key === '/' && !selectedWord && !isSettingsOpen && !isInput) {
         e.preventDefault();
         searchInputRef.current?.focus();
         return;
       }
 
       // Modal Shortcuts
-      if (selectedWord && !isInput) {
+      if (selectedWord && !isSettingsOpen && !isInput) {
         if (e.key === 'Escape') {
           setSelectedWord(null);
         } else if (e.key === 'ArrowLeft') {
@@ -228,23 +398,26 @@ export const PictureDictionaryBrowser: React.FC = () => {
         } else if (e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           handleNextRandomCard();
-        } else if (e.key === '1' && isUpperGrade) {
+        } else if (e.key === 's' || e.key === 'S') {
           e.preventDefault();
           playPop();
-          setModalVariant('illust');
-        } else if (e.key === '2' && isUpperGrade) {
+          setIsSettingsOpen(true);
+        } else if (e.key === '1') {
           e.preventDefault();
           playPop();
-          setModalVariant('full');
-          setHandwritingMode('solid');
-        } else if ((e.key === '3' || e.key === 't' || e.key === 'T') && isUpperGrade) {
+          setActiveTab('card');
+        } else if (e.key === '2') {
           e.preventDefault();
           playPop();
-          setModalVariant('full');
-          setHandwritingMode('trace');
+          setActiveTab('practice');
+        } else if (e.key === '3') {
+          e.preventDefault();
+          playPop();
+          setActiveTab('audio');
         } else if (e.key === 'q' || e.key === 'Q') {
           e.preventDefault();
           playPop();
+          setActiveTab('practice');
           if (!quizMode) {
             setQuizMode(true);
             setRevealedHints(1);
@@ -260,7 +433,70 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWord, currentIndex, filteredWords, autoPlayAudio, isUpperGrade, quizMode, revealedHints]);
+  }, [selectedWord, isSettingsOpen, currentIndex, filteredWords, autoPlayAudio, quizMode, revealedHints]);
+
+  // Build dynamic voice entries for the Audio Dictionary tab
+  const audioVoiceEntries = useMemo(() => {
+    if (!selectedWord) return [];
+    const suite = selectedWord.audio_suite || {};
+    const entries: Array<{
+      key: string;
+      path: string;
+      meta: VoiceMeta;
+      fallbackText: string;
+    }> = [];
+
+    const orderedKeys = [
+      ...Object.keys(KNOWN_VOICE_META).filter(k => Boolean(suite[k])),
+      ...Object.keys(suite).filter(k => k !== 'janakute' && !KNOWN_VOICE_META[k] && Boolean(suite[k]))
+    ];
+
+    orderedKeys.forEach(key => {
+      const path = suite[key];
+      if (!path) return;
+      const meta = KNOWN_VOICE_META[key] || {
+        label: key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' '),
+        region: 'EN',
+        badge: `edge-tts · ${key}`,
+        roleEn: 'Recorded Voice',
+        roleJa: '録音音声',
+        fallbackLang: 'en' as const
+      };
+      entries.push({
+        key,
+        path,
+        meta,
+        fallbackText:
+          meta.fallbackLang === 'ja'
+            ? selectedWord.ja_hiragana || selectedWord.ja_kanji || selectedWord.english
+            : selectedWord.english
+      });
+    });
+
+    // If audio_suite wasn't populated but primary_audio exists, expose it cleanly
+    if (entries.length === 0 && selectedWord.primary_audio) {
+      entries.push({
+        key: 'primary',
+        path: selectedWord.primary_audio,
+        meta: {
+          label: 'Primary Voice',
+          region: 'EN',
+          badge: 'Primary Audio',
+          roleEn: 'English Pronunciation',
+          roleJa: '英語発音',
+          fallbackLang: 'en'
+        },
+        fallbackText: selectedWord.english
+      });
+    }
+
+    return entries;
+  }, [selectedWord]);
+
+  const upcomingSlotsForWord = useMemo(() => {
+    const existingKeys = new Set(audioVoiceEntries.map(v => v.key));
+    return UPCOMING_VOICE_SLOTS.filter(slot => !existingKeys.has(slot.key));
+  }, [audioVoiceEntries]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -269,65 +505,51 @@ export const PictureDictionaryBrowser: React.FC = () => {
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={() => { playPop(); exitToHub(); }}
-            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors border border-slate-200/50 dark:border-slate-700 shrink-0"
-            title={t("Return to Hub", "ホームに戻る")}
+            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors border border-slate-200/50 dark:border-slate-700 shrink-0 cursor-pointer"
+            title={t('Return to Hub', 'ホームに戻る')}
           >
             <ArrowLeft size={20} />
           </button>
           <div className="min-w-0 flex-1">
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 min-w-0">
-              <span className="truncate">{t("Interactive Picture Dictionary", "ピクチャーディクショナリー")}</span>
+              <span className="truncate">{t('Interactive Picture Dictionary', 'ピクチャーディクショナリー')}</span>
               <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 shrink-0 whitespace-nowrap">
                 {activeGrade}
               </span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">
-              {t("Tap any flashcard to enlarge, hear native pronunciation, and practice target sentences.", "カードをタップして拡大、ネイティブ音声と目標対話を練習しよう！")}
+              {t(
+                'Tap any flashcard to enlarge, hear pronunciation, and open dialogue or audio tools.',
+                <>カードをタップして<ruby>拡大<rt>かくだい</rt></ruby>、<ruby>発音<rt>はつおん</rt></ruby>や<ruby>対話<rt>たいわ</rt></ruby><ruby>練習<rt>れんしゅう</rt></ruby>をしよう！</>
+              )}
             </p>
           </div>
         </div>
 
-        {/* Search Input, Random Button, & Conditional 4-Line Handwriting Toggle */}
+        {/* Right Controls: Display Settings, Random Button, Search */}
         <div className="flex items-center gap-2 w-full md:w-auto shrink-0 flex-nowrap">
-          {/* Upper Grade ONLY (G5 & G6): 4-Line Handwriting Guide Toggle */}
-          {isUpperGrade && (
-            <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-black shrink-0 flex-nowrap">
-              <button
-                onClick={() => { playPop(); setCardVariant('illust'); }}
-                className={`px-2.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  cardVariant === 'illust'
-                    ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title={t("Display standard illustration artwork", "イラスト表示")}
-              >
-                <ImageIcon size={13} className="shrink-0" />
-                <span>{t("Illustration", "イラスト")}</span>
-              </button>
-              <button
-                onClick={() => { playPop(); setCardVariant('full'); }}
-                className={`px-2.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  cardVariant === 'full'
-                    ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title={t("Display 4-line handwriting notebook guide", "4線ノート学習用表示")}
-              >
-                <PenTool size={13} className="shrink-0" />
-                <span>{t("✍️ 4-Line Guide", "✍️ 4線ガイド")}</span>
-              </button>
-            </div>
-          )}
+          {/* Display Settings Button */}
+          <button
+            onClick={() => { playPop(); setIsSettingsOpen(true); }}
+            className="relative px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
+            title={t('Display Settings (4-Line, Katakana, Furigana)', '表示設定（4線・カタカナ・ふりがな）')}
+          >
+            <Settings size={14} className="shrink-0" />
+            <span className="hidden sm:inline">{t('Display', <><ruby>表示設定<rt>ひょうじせってい</rt></ruby></>)}</span>
+            {hasCustomSettings && (
+              <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+            )}
+          </button>
 
           {/* Random Word Pick Button */}
           <button
             onClick={handlePickRandomWord}
             disabled={filteredWords.length === 0}
             className="px-3 py-2 rounded-xl bg-purple-100 dark:bg-purple-950/70 hover:bg-purple-200 dark:hover:bg-purple-900/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
-            title={t("Pick a random word from this unit (R)", "ランダムに単語を選ぶ (R)")}
+            title={t('Pick a random word from this unit (R)', 'ランダムに単語を選ぶ (R)')}
           >
             <Shuffle size={14} className="shrink-0" />
-            <span className="hidden sm:inline">{t("Random", "ランダム")}</span>
+            <span className="hidden sm:inline">{t('Random', 'ランダム')}</span>
           </button>
 
           {/* Search box with '/' shortcut indicator */}
@@ -338,7 +560,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder={t("Search words... [/]", "単語を検索... [/]")}
+              placeholder={t('Search words... [/]', '単語を検索... [/]')}
               className="w-full pl-9 pr-8 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs transition-colors"
             />
             {searchQuery && (
@@ -364,7 +586,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
             }`}
           >
-            {t("ALL", "すべて")} ({filteredWords.length})
+            {t('ALL', 'すべて')} ({filteredWords.length})
           </button>
           {availableLetters.map(letter => {
             const count = filteredWords.filter(w => (w.english || '').toUpperCase().startsWith(letter)).length;
@@ -396,7 +618,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
         {/* Counter Badge */}
         <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 whitespace-nowrap">
-          {displayedWords.length} / {filteredWords.length} {t("words", "語")}
+          {displayedWords.length} / {filteredWords.length} {t('words', '語')}
         </span>
       </div>
 
@@ -405,10 +627,10 @@ export const PictureDictionaryBrowser: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800 shadow-xs">
           <span className="text-5xl mb-3 inline-block">🔍</span>
           <h3 className="text-lg font-black text-slate-800 dark:text-slate-200 mb-1">
-            {t("No matching words found", "一致する単語が見つかりません")}
+            {t('No matching words found', '一致する単語が見つかりません')}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t("Try changing your search query or switching units above.", "検索キーワードを変更するか、上の単元を切り替えてみてください。")}
+            {t('Try changing your search query or switching units above.', '検索キーワードを変更するか、上の単元を切り替えてみてください。')}
           </p>
         </div>
       ) : (
@@ -425,8 +647,8 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 <CardDisplay
                   word={word}
                   grade={activeGrade}
-                  variant={isUpperGrade ? cardVariant : 'illust'}
-                  handwritingMode={handwritingMode}
+                  variant={isUpperGrade && displaySettings.englishStyle === 'fourLine' ? 'full' : 'illust'}
+                  handwritingMode={displaySettings.handwritingMode}
                   className="max-w-full max-h-full object-contain transition-transform duration-200 group-hover:scale-105"
                 />
               </div>
@@ -439,12 +661,13 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 <AudioButton soundFile={word.primary_audio} fallbackText={word.english} size="sm" />
               </div>
 
-              {/* Japanese Translation & Furigana */}
+              {/* Japanese Translation */}
               <div className="text-xs w-full text-left px-1">
                 <RubyText
                   ruby={word.ruby}
                   kanji={word.ja_kanji}
                   hiragana={word.ja_hiragana}
+                  mode={displaySettings.japaneseMode}
                   className="text-xs font-bold text-slate-600 dark:text-slate-300"
                   rtClassName="font-bold text-sky-600 dark:text-sky-400 select-none"
                 />
@@ -454,7 +677,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Classroom Choral Flashcard Drill (Projector / iPad Full-Screen Cinema View) */}
+      {/* Modal: Classroom Choral Flashcard Drill (3-Tab Projector / iPad Cinema View) */}
       {selectedWord && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 lg:p-6 animate-in fade-in duration-150 select-none"
@@ -464,10 +687,10 @@ export const PictureDictionaryBrowser: React.FC = () => {
             className="bg-white dark:bg-slate-900 rounded-3xl w-[98vw] max-w-[1600px] h-[94dvh] max-h-[960px] shadow-2xl border-2 sm:border-4 border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden text-slate-900 dark:text-slate-100 relative animate-in zoom-in-95 duration-150"
             onClick={e => e.stopPropagation()}
           >
-            {/* Modal Top Bar */}
-            <div className="w-full h-14 px-4 sm:px-6 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/80 dark:bg-slate-900/90 gap-3">
+            {/* Modal Top Bar (Zero-Shift Bilingual Header) */}
+            <div className="w-full h-14 px-3 sm:px-5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/80 dark:bg-slate-900/90 gap-2 sm:gap-3">
               {/* Left: Previous / Next Card Navigation & Category */}
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   onClick={handlePrevCard}
                   disabled={currentIndex <= 0}
@@ -476,7 +699,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 >
                   <ChevronLeft size={20} />
                 </button>
-                <span className="text-xs font-black text-slate-500 dark:text-slate-400 min-w-[64px] text-center font-mono">
+                <span className="text-xs font-black text-slate-500 dark:text-slate-400 min-w-[54px] text-center font-mono">
                   {currentIndex >= 0 ? `${currentIndex + 1} / ${filteredWords.length}` : ''}
                 </span>
                 <button
@@ -489,14 +712,56 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 </button>
 
                 {selectedWord.category && (
-                  <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 ml-2 capitalize truncate max-w-[140px]">
+                  <span className="hidden xl:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 ml-1 capitalize truncate max-w-[130px]">
                     {selectedWord.category.replace(/_/g, ' ')}
                   </span>
                 )}
               </div>
 
-              {/* Right: Quick Tools (Glyph Controls, Auto-Play, Random, 4-Line Toggle, Close) */}
-              <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 flex-nowrap">
+              {/* Center: Equal-Width 3-Tab Switcher (Card / Practice / Audio) */}
+              <div className="grid grid-cols-3 bg-slate-200/75 dark:bg-slate-800 p-1 rounded-xl border border-slate-300/60 dark:border-slate-700 shrink-0 w-[240px] sm:w-[340px]">
+                <button
+                  onClick={() => { playPop(); setActiveTab('card'); }}
+                  className={`px-2 sm:px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    activeTab === 'card'
+                      ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title={t('Flashcard View (1)', 'カード表示 (1)')}
+                >
+                  <ImageIcon size={14} className="shrink-0" />
+                  <span className="truncate">{t('Card', 'カード')}</span>
+                </button>
+
+                <button
+                  onClick={() => { playPop(); setActiveTab('practice'); }}
+                  className={`px-2 sm:px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    activeTab === 'practice'
+                      ? 'bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-300 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title={t('Target Dialogue & 3-Hint Clues (2)', '対話と3ヒント (2)')}
+                >
+                  <Sparkles size={14} className="shrink-0" />
+                  <span className="truncate">{t('Practice', 'れんしゅう')}</span>
+                </button>
+
+                <button
+                  onClick={() => { playPop(); setActiveTab('audio'); }}
+                  className={`px-2 sm:px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    activeTab === 'audio'
+                      ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title={t('Audio Dictionary & Voices (3)', '音声ディクショナリー (3)')}
+                >
+                  <Headphones size={14} className="shrink-0" />
+                  <span className="truncate">{t('Audio', 'おんせい')}</span>
+                </button>
+              </div>
+
+              {/* Right: Quick Tools (Glyph Controls, Auto-Play, Random, Settings, Close) */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap">
                 {(selectedWord.category === '16_alphabet' || selectedWord.part_of_speech === 'alphabet') &&
                   Boolean(getLetterValue(selectedWord.english)) && <LetterGuideModeToggle compact />}
                 {Boolean(getNumberValue(selectedWord.english)) && <NumberColorModeToggle compact />}
@@ -504,15 +769,15 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 {/* Auto-Play Toggle (Choral Drill Mode) */}
                 <button
                   onClick={() => { playPop(); setAutoPlayAudio(!autoPlayAudio); }}
-                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     autoPlayAudio
                       ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs'
                       : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
-                  title={t("Toggle auto-pronounce on card flip (A)", "カード切替時に自動で発音 (A)")}
+                  title={t('Toggle auto-pronounce on card flip (A)', 'カード切替時に自動で発音 (A)')}
                 >
                   <Volume2 size={14} className={autoPlayAudio ? 'animate-pulse' : ''} />
-                  <span className="hidden md:inline">{t("Auto-Play", "自動再生")}</span>
+                  <span className="hidden lg:inline">{t('Auto-Play', '自動再生')}</span>
                   <span className="text-[10px] font-mono px-1 rounded bg-black/10 dark:bg-white/10">
                     {autoPlayAudio ? 'ON' : 'OFF'}
                   </span>
@@ -522,72 +787,27 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 <button
                   onClick={handleNextRandomCard}
                   className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all border border-slate-200 dark:border-slate-700 shadow-xs cursor-pointer active:scale-95"
-                  title={t("Jump to random card (R)", "ランダムなカードに飛ぶ (R)")}
+                  title={t('Jump to random card (R)', 'ランダムなカードに飛ぶ (R)')}
                 >
                   <Shuffle size={16} />
                 </button>
 
-                {/* 4-Line Handwriting Toggle (Grade 5 & 6 only) */}
-                {isUpperGrade && (
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-300/60 dark:border-slate-700 text-xs font-black">
-                      <button
-                        onClick={() => { playPop(); setModalVariant('illust'); }}
-                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                          modalVariant === 'illust'
-                            ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <ImageIcon size={14} />
-                        <span className="hidden sm:inline">{t("Illust", "イラスト")}</span>
-                      </button>
-                      <button
-                        onClick={() => { playPop(); setModalVariant('full'); }}
-                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                          modalVariant === 'full'
-                            ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-xs'
-                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        <PenTool size={14} />
-                        <span>{t("✍️ 4-Line", "✍️ 4線")}</span>
-                      </button>
-                    </div>
-
-                    {modalVariant === 'full' && (
-                      <div className="flex bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-300/60 dark:border-slate-700 text-xs font-black">
-                        <button
-                          onClick={() => { playPop(); setHandwritingMode('solid'); }}
-                          className={`px-2 sm:px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                            handwritingMode === 'solid'
-                              ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-xs'
-                              : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                          title="Solid reading text"
-                        >
-                          Solid
-                        </button>
-                        <button
-                          onClick={() => { playPop(); setHandwritingMode('trace'); }}
-                          className={`px-2 sm:px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                            handwritingMode === 'trace'
-                              ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-xs'
-                              : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                          title="Dotted tracing line"
-                        >
-                          Trace
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                {/* Display Settings Gear Button */}
+                <button
+                  onClick={() => { playPop(); setIsSettingsOpen(true); }}
+                  className="relative w-9 h-9 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all border border-slate-200 dark:border-slate-700 shadow-xs cursor-pointer active:scale-95"
+                  title={t('Display Settings (S)', '表示設定 (S)')}
+                >
+                  <Settings size={17} />
+                  {hasCustomSettings && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500" />
+                  )}
+                </button>
 
                 {/* Close Button */}
                 <button
                   onClick={() => { playPop(); setSelectedWord(null); }}
-                  className="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-1"
+                  className="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-0.5"
                   title="Close (Esc)"
                 >
                   <X size={20} />
@@ -595,213 +815,500 @@ export const PictureDictionaryBrowser: React.FC = () => {
               </div>
             </div>
 
-            {/* Modal Body: Two-Column Cinema Stage (Left 1/3 Text & Stand, Right 2/3 Main Stage) */}
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-              {/* Left Column: Teacher Stand & Learning Content (~35% width on desktop) */}
-              <div className="w-full lg:w-[380px] xl:w-[440px] shrink-0 flex flex-col justify-between overflow-y-auto p-5 sm:p-6 lg:p-7 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/70 gap-4">
-                <div className="flex flex-col gap-4">
-                  {/* Word Header Block */}
-                  <div className="bg-white dark:bg-slate-800/90 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-700 shadow-xs">
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div className="min-w-0 flex-1">
-                        {isUpperGrade && modalVariant === 'full' ? (
-                          <div className="w-full pb-1">
-                            <FourLineNotebookGuide
-                              word={selectedWord.english}
-                              mode={handwritingMode}
-                              className="w-full h-auto"
+            {/* ============================================================= */}
+            {/* TAB 1: CLEAN FLASHCARD VIEW (Picture + English + Japanese)     */}
+            {/* ============================================================= */}
+            {activeTab === 'card' && (
+              <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+                {/* Left Column: Clean English + Japanese Typography Card */}
+                <div className="w-full lg:w-[400px] xl:w-[460px] shrink-0 flex flex-col justify-between p-5 sm:p-6 lg:p-8 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/70 gap-4">
+                  <div className="flex-1 flex flex-col justify-center">
+                    <div className="bg-white dark:bg-slate-800/90 rounded-3xl p-5 sm:p-6 lg:p-7 border border-slate-200/80 dark:border-slate-700 shadow-sm">
+                      {/* English Word + Audio Button */}
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          {displaySettings.englishStyle === 'fourLine' ? (
+                            <div className="w-full py-1">
+                              <FourLineNotebookGuide
+                                word={selectedWord.english}
+                                mode={displaySettings.handwritingMode}
+                                className="w-full h-auto"
+                              />
+                            </div>
+                          ) : (
+                            <AutoFitVocabText
+                              text={selectedWord.english}
+                              maxPx={54}
+                              minPx={24}
+                              maxLines={2}
+                              className="font-black text-slate-900 dark:text-white tracking-tight"
                             />
-                          </div>
-                        ) : (
-                          <h3 className="text-3xl sm:text-4xl xl:text-5xl font-black text-slate-900 dark:text-white tracking-tight break-words leading-tight">
-                            {selectedWord.english}
-                          </h3>
-                        )}
-                        <div className="text-sm sm:text-base font-bold text-slate-400 dark:text-slate-400 mt-1 font-mono">
-                          [{selectedWord.en_katakana}]
-                        </div>
-                      </div>
-                      <AudioButton soundFile={selectedWord.primary_audio} fallbackText={selectedWord.english} size="lg" className="shrink-0" />
-                    </div>
+                          )}
 
-                    {/* Japanese Ruby Translation */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80">
-                      <RubyText
-                        ruby={selectedWord.ruby}
-                        kanji={selectedWord.ja_kanji}
-                        hiragana={selectedWord.ja_hiragana}
-                        className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100"
-                        rtClassName="font-bold text-sky-600 dark:text-sky-400"
-                      />
+                          {/* Optional Katakana Pronunciation Guide (OFF by default for phonics) */}
+                          {displaySettings.showKatakana && selectedWord.en_katakana && (
+                            <div className="text-sm sm:text-base font-bold text-slate-400 dark:text-slate-400 mt-1.5 font-mono">
+                              [{selectedWord.en_katakana}]
+                            </div>
+                          )}
+                        </div>
+
+                        <AudioButton
+                          soundFile={selectedWord.primary_audio}
+                          fallbackText={selectedWord.english}
+                          size="lg"
+                          className="shrink-0"
+                        />
+                      </div>
+
+                      {/* Japanese Meaning */}
+                      <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-700/80">
+                        <RubyText
+                          ruby={selectedWord.ruby}
+                          kanji={selectedWord.ja_kanji}
+                          hiragana={selectedWord.ja_hiragana}
+                          mode={displaySettings.japaneseMode}
+                          className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100"
+                          rtClassName="font-bold text-sky-600 dark:text-sky-400"
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  {/* Target Dialogue Box with Speech Audio Playback */}
-                  {selectedWord.target_dialogues && selectedWord.target_dialogues.length > 0 && (
-                    <div className="bg-blue-50/90 dark:bg-blue-950/40 rounded-2xl p-4 border border-blue-200 dark:border-blue-900/60 shadow-xs">
-                      <div className="flex items-center justify-between gap-1.5 text-blue-800 dark:text-blue-300 text-xs font-black uppercase tracking-wider mb-2">
-                        <div className="flex items-center gap-1.5">
-                          <Sparkles size={14} />
-                          <span>{t("Target Dialogue (Class Practice)", "クラス目標対話")}</span>
+                  {/* Subtle Desktop Keyboard Shortcuts Footer */}
+                  <div className="hidden lg:grid grid-cols-3 gap-x-2 gap-y-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                    <span>← / → : {t('Next/Prev', '切替')}</span>
+                    <span>Space : {t('Audio', '音声')}</span>
+                    <span>1 / 2 / 3 : {t('Tabs', 'タブ')}</span>
+                    <span>A : {t('Auto-Play', '自動再生')}</span>
+                    <span>R : {t('Random', 'ランダム')}</span>
+                    <span>S : {t('Settings', '設定')}</span>
+                  </div>
+                </div>
+
+                {/* Right Column: Main Cinema Stage */}
+                <div className="flex-1 min-w-0 h-full flex items-center justify-center p-3 sm:p-5 lg:p-8 bg-slate-100/60 dark:bg-slate-950/80 overflow-hidden relative">
+                  {/* Stage Floating Left Chevron Button */}
+                  <button
+                    onClick={handlePrevCard}
+                    disabled={currentIndex <= 0}
+                    className="hidden md:flex absolute left-3 lg:left-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-10 hover:scale-105 active:scale-95"
+                    title="Previous Card (← Arrow)"
+                  >
+                    <ChevronLeft size={28} />
+                  </button>
+
+                  {/* Stage Floating Right Chevron Button */}
+                  <button
+                    onClick={handleNextCard}
+                    disabled={currentIndex >= filteredWords.length - 1}
+                    className="hidden md:flex absolute right-3 lg:right-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-10 hover:scale-105 active:scale-95"
+                    title="Next Card (→ Arrow)"
+                  >
+                    <ChevronRight size={28} />
+                  </button>
+
+                  {/* Giant Mounted Physical Flashcard Canvas */}
+                  <div className="w-full h-full max-w-4xl max-h-[82dvh] rounded-3xl bg-white dark:bg-slate-900 border-2 sm:border-4 border-slate-200 dark:border-slate-700/80 shadow-2xl p-2 sm:p-4 lg:p-5 flex items-center justify-center overflow-hidden transition-all">
+                    <CardDisplay
+                      word={selectedWord}
+                      grade={activeGrade}
+                      variant="illust"
+                      adaptiveDark
+                      className="max-w-full max-h-full object-contain rounded-2xl"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================= */}
+            {/* TAB 2: PRACTICE (Target Dialogue & 3-Hint Clues Preview)      */}
+            {/* ============================================================= */}
+            {activeTab === 'practice' && (
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50/70 dark:bg-slate-950/60">
+                <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 h-full items-start">
+                  {/* Left Column: Word Context + Target Dialogue */}
+                  <div className="flex flex-col gap-4">
+                    {/* Compact Word Header */}
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-4">
+                      <div className="w-20 h-16 rounded-xl bg-white border border-slate-200 dark:border-slate-700 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                        <CardDisplay
+                          word={selectedWord}
+                          grade={activeGrade}
+                          variant="illust"
+                          className="max-w-full max-h-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <AutoFitVocabText
+                          text={selectedWord.english}
+                          maxPx={30}
+                          minPx={18}
+                          maxLines={1}
+                          className="font-black text-slate-900 dark:text-white tracking-tight"
+                        />
+                        <div className="mt-1">
+                          <RubyText
+                            ruby={selectedWord.ruby}
+                            kanji={selectedWord.ja_kanji}
+                            hiragana={selectedWord.ja_hiragana}
+                            mode={displaySettings.japaneseMode}
+                            className="text-base font-bold text-slate-600 dark:text-slate-300"
+                            rtClassName="font-bold text-sky-600 dark:text-sky-400"
+                          />
                         </div>
-                        <button
-                          onClick={() => handleSpeakDialogue()}
-                          className="px-2 py-0.5 rounded-lg bg-blue-200/80 hover:bg-blue-300 dark:bg-blue-900/80 dark:hover:bg-blue-800 text-blue-900 dark:text-blue-100 flex items-center gap-1 text-[11px] font-bold cursor-pointer transition-all active:scale-95"
-                          title={t("Listen to full dialogue (D)", "対話全体を聴く (D)")}
-                        >
-                          <Volume2 size={12} className={speakingText ? 'animate-pulse text-amber-500' : ''} />
-                          <span>{t("Play Both", "対話再生")}</span>
-                        </button>
+                      </div>
+                      <AudioButton
+                        soundFile={selectedWord.primary_audio}
+                        fallbackText={selectedWord.english}
+                        size="md"
+                        className="shrink-0"
+                      />
+                    </div>
+
+                    {/* Target Dialogue Box */}
+                    {selectedWord.target_dialogues && selectedWord.target_dialogues.length > 0 ? (
+                      <div className="bg-blue-50/90 dark:bg-blue-950/40 rounded-3xl p-5 sm:p-6 border border-blue-200 dark:border-blue-900/60 shadow-xs">
+                        <div className="flex items-center justify-between gap-2 text-blue-800 dark:text-blue-300 text-xs sm:text-sm font-black uppercase tracking-wider mb-4">
+                          <div className="flex items-center gap-2">
+                            <Sparkles size={16} />
+                            <span>
+                              {t(
+                                'Target Dialogue (Class Practice)',
+                                <>クラス<ruby>目標対話<rt>もくひょうたいわ</rt></ruby></>
+                              )}
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => handleSpeakDialogue()}
+                            className="px-3 py-1.5 rounded-xl bg-blue-200/80 hover:bg-blue-300 dark:bg-blue-900/80 dark:hover:bg-blue-800 text-blue-900 dark:text-blue-100 flex items-center gap-1.5 text-xs font-black cursor-pointer transition-all active:scale-95 shrink-0"
+                            title={t('Listen to full dialogue (D)', '対話全体を聴く (D)')}
+                          >
+                            <Volume2 size={14} className={speakingText ? 'animate-pulse text-amber-500' : ''} />
+                            <span>{t('Play Both', <><ruby>対話再生<rt>たいわさいせい</rt></ruby></>)}</span>
+                          </button>
+                        </div>
+
+                        <div className="space-y-3">
+                          {selectedWord.target_dialogues.map((dialogue, idx) => (
+                            <div key={idx} className="space-y-2.5">
+                              {/* Question Row */}
+                              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/85 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/40">
+                                <p className="text-base sm:text-lg lg:text-xl font-bold text-blue-950 dark:text-blue-100 leading-snug flex-1">
+                                  {dialogue.question}
+                                </p>
+                                <button
+                                  onClick={() => handleSpeakSentence(dialogue.question)}
+                                  className="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-800/80 hover:bg-blue-200 dark:hover:bg-blue-700 text-blue-700 dark:text-blue-200 flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95"
+                                  title="Listen to question"
+                                >
+                                  <Volume2 size={16} className={speakingText === dialogue.question ? 'animate-pulse text-amber-500' : ''} />
+                                </button>
+                              </div>
+
+                              {/* Answer Row */}
+                              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/85 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/40">
+                                <p className="text-base sm:text-lg lg:text-xl font-black text-blue-700 dark:text-blue-300 leading-snug flex-1">
+                                  {dialogue.answer}
+                                </p>
+                                <button
+                                  onClick={() => handleSpeakSentence(dialogue.answer)}
+                                  className="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-800/80 hover:bg-blue-200 dark:hover:bg-blue-700 text-blue-700 dark:text-blue-200 flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95"
+                                  title="Listen to answer"
+                                >
+                                  <Volume2 size={16} className={speakingText === dialogue.answer ? 'animate-pulse text-amber-500' : ''} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500 dark:text-slate-400">
+                        {t(
+                          'No target dialogue is attached to this word yet.',
+                          <>この<ruby>単語<rt>たんご</rt></ruby>の<ruby>目標対話<rt>もくひょうたいわ</rt></ruby>はまだありません。</>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right Column: 3-Hint Clues Preview & Quiz Mode */}
+                  <div>
+                    {(() => {
+                      void isHintsBankLoaded;
+                      const pools = getCluePoolsForWord(selectedWord);
+                      const h1 = pools.pool1[0]?.en || selectedWord.three_hints?.category_hint || '';
+                      const h2 = pools.pool2[0]?.en || selectedWord.three_hints?.feature_hint || '';
+                      const h3 = pools.pool3[0]?.en || selectedWord.three_hints?.letter_hint || '';
+
+                      if (!h1 && !h2 && !h3) {
+                        return (
+                          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500 dark:text-slate-400">
+                            {t(
+                              'No 3-hint clues are available for this word yet.',
+                              <>この<ruby>単語<rt>たんご</rt></ruby>の3ヒントはまだありません。</>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="bg-amber-50/90 dark:bg-amber-950/30 rounded-3xl p-5 sm:p-6 border border-amber-200 dark:border-amber-900/60 shadow-xs space-y-3.5">
+                          <div className="flex items-center justify-between gap-2 text-amber-900 dark:text-amber-300 text-xs sm:text-sm font-black uppercase tracking-wider">
+                            <div className="flex items-center gap-2">
+                              <span>
+                                💡 {t('3-Hint Clues Preview', <>3ヒント<ruby>手<rt>て</rt></ruby>がかりプレビュー</>)}
+                              </span>
+                            </div>
+                            <button
+                              onClick={() => {
+                                playPop();
+                                setQuizMode(!quizMode);
+                                setRevealedHints(1);
+                              }}
+                              className={`px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer transition-all flex items-center gap-1.5 shrink-0 ${
+                                quizMode
+                                  ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-xs'
+                                  : 'bg-amber-100/80 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-200'
+                              }`}
+                              title={t('Toggle 1-by-1 quiz reveal mode (Q)', '1つずつめくるクイズモード (Q)')}
+                            >
+                              <span>{quizMode ? t('🎯 Quiz ON', '🎯 クイズ中') : t('Quiz Mode', 'クイズモード')}</span>
+                            </button>
+                          </div>
+
+                          {/* Hint 1 */}
+                          <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
+                            <p className="text-sm sm:text-base lg:text-lg text-slate-800 dark:text-amber-100 font-semibold leading-snug">
+                              <strong className="text-amber-700 dark:text-amber-300 mr-2">1.</strong>
+                              {renderHintText(h1)}
+                            </p>
+                          </div>
+
+                          {/* Hint 2 */}
+                          {quizMode && revealedHints < 2 ? (
+                            <button
+                              onClick={() => { playPop(); setRevealedHints(2); }}
+                              className="w-full py-3.5 px-4 rounded-2xl bg-amber-200/60 hover:bg-amber-200 dark:bg-amber-900/50 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer border-2 border-dashed border-amber-300 dark:border-amber-700"
+                            >
+                              <HelpCircle size={16} />
+                              <span>{t('Tap to reveal Hint 2...', 'タップしてヒント2を見る...')}</span>
+                            </button>
+                          ) : (
+                            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
+                              <p className="text-sm sm:text-base lg:text-lg text-slate-800 dark:text-amber-100 font-semibold leading-snug">
+                                <strong className="text-amber-700 dark:text-amber-300 mr-2">2.</strong>
+                                {renderHintText(h2)}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Hint 3 */}
+                          {quizMode && revealedHints < 3 ? (
+                            <button
+                              onClick={() => { playPop(); setRevealedHints(3); }}
+                              className="w-full py-3.5 px-4 rounded-2xl bg-amber-200/60 hover:bg-amber-200 dark:bg-amber-900/50 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer border-2 border-dashed border-amber-300 dark:border-amber-700"
+                            >
+                              <HelpCircle size={16} />
+                              <span>
+                                {t(
+                                  'Tap to reveal Hint 3 (First Letter)...',
+                                  <>タップしてヒント3（<ruby>頭文字<rt>かしらもじ</rt></ruby>）を<ruby>見<rt>み</rt></ruby>る...</>
+                                )}
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
+                              <p className="text-sm sm:text-base lg:text-lg text-slate-800 dark:text-amber-100 font-semibold leading-snug">
+                                <strong className="text-amber-700 dark:text-amber-300 mr-2">3.</strong>
+                                {renderHintText(h3)}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================= */}
+            {/* TAB 3: AUDIO DICTIONARY (Multi-Voice edge-tts Showcase)       */}
+            {/* ============================================================= */}
+            {activeTab === 'audio' && (
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50/70 dark:bg-slate-950/60">
+                <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+                  {/* Left Column: Current Word Summary */}
+                  <div className="lg:col-span-4 flex flex-col gap-4">
+                    <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col items-center text-center gap-3">
+                      <div className="w-full aspect-[4/3] max-h-[190px] rounded-2xl bg-white border border-slate-200 dark:border-slate-700 p-2 flex items-center justify-center overflow-hidden">
+                        <CardDisplay
+                          word={selectedWord}
+                          grade={activeGrade}
+                          variant="illust"
+                          className="max-w-full max-h-full object-contain"
+                        />
                       </div>
 
-                      {/* Question Row */}
-                      <div className="flex items-start justify-between gap-2 p-2 rounded-xl bg-white/70 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/40 mb-1.5">
-                        <p className="text-sm sm:text-base font-bold text-blue-950 dark:text-blue-100 leading-snug flex-1">
-                          {selectedWord.target_dialogues[0].question}
-                        </p>
-                        <button
-                          onClick={() => handleSpeakSentence(selectedWord.target_dialogues![0].question)}
-                          className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-800/80 hover:bg-blue-200 dark:hover:bg-blue-700 text-blue-700 dark:text-blue-200 flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95"
-                          title="Listen to question"
-                        >
-                          <Volume2 size={13} className={speakingText === selectedWord.target_dialogues[0].question ? 'animate-pulse text-amber-500' : ''} />
-                        </button>
-                      </div>
-
-                      {/* Answer Row */}
-                      <div className="flex items-start justify-between gap-2 p-2 rounded-xl bg-white/70 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/40">
-                        <p className="text-sm sm:text-base font-black text-blue-700 dark:text-blue-300 leading-snug flex-1">
-                          {selectedWord.target_dialogues[0].answer}
-                        </p>
-                        <button
-                          onClick={() => handleSpeakSentence(selectedWord.target_dialogues![0].answer)}
-                          className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-800/80 hover:bg-blue-200 dark:hover:bg-blue-700 text-blue-700 dark:text-blue-200 flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95"
-                          title="Listen to answer"
-                        >
-                          <Volume2 size={13} className={speakingText === selectedWord.target_dialogues[0].answer ? 'animate-pulse text-amber-500' : ''} />
-                        </button>
+                      <div className="w-full">
+                        <AutoFitVocabText
+                          text={selectedWord.english}
+                          maxPx={34}
+                          minPx={20}
+                          maxLines={2}
+                          className="font-black text-slate-900 dark:text-white tracking-tight text-center"
+                        />
+                        {displaySettings.showKatakana && selectedWord.en_katakana && (
+                          <div className="text-xs font-bold text-slate-400 dark:text-slate-400 mt-1 font-mono">
+                            [{selectedWord.en_katakana}]
+                          </div>
+                        )}
+                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <RubyText
+                            ruby={selectedWord.ruby}
+                            kanji={selectedWord.ja_kanji}
+                            hiragana={selectedWord.ja_hiragana}
+                            mode={displaySettings.japaneseMode}
+                            className="text-lg font-black text-slate-700 dark:text-slate-200"
+                            rtClassName="font-bold text-sky-600 dark:text-sky-400"
+                          />
+                        </div>
                       </div>
                     </div>
-                  )}
 
-                  {/* 3-Hint Clues Preview & Quiz Mode */}
-                  {(() => {
-                    void isHintsBankLoaded;
-                    const pools = getCluePoolsForWord(selectedWord);
-                    const h1 = pools.pool1[0]?.en || selectedWord.three_hints?.category_hint || '';
-                    const h2 = pools.pool2[0]?.en || selectedWord.three_hints?.feature_hint || '';
-                    const h3 = pools.pool3[0]?.en || selectedWord.three_hints?.letter_hint || '';
-                    if (!h1 && !h2 && !h3) return null;
-                    return (
-                    <div className="bg-amber-50/90 dark:bg-amber-950/30 rounded-2xl p-4 border border-amber-200 dark:border-amber-900/60 shadow-xs text-xs sm:text-sm space-y-2">
-                      <div className="flex items-center justify-between gap-1.5 text-amber-900 dark:text-amber-300 text-xs font-black uppercase tracking-wider mb-1">
-                        <div className="flex items-center gap-1.5">
-                          <span>💡 {t("3-Hint Clues Preview", "3ヒント手がかりプレビュー")}</span>
-                        </div>
-                        <button
-                          onClick={() => {
-                            playPop();
-                            setQuizMode(!quizMode);
-                            setRevealedHints(1);
-                          }}
-                          className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-all flex items-center gap-1 ${
-                            quizMode
-                              ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-xs'
-                              : 'bg-amber-100/80 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-200'
-                          }`}
-                          title={t("Toggle 1-by-1 quiz reveal mode (Q)", "1つずつめくるクイズモード (Q)")}
-                        >
-                          <span>{quizMode ? t("🎯 Quiz ON", "🎯 クイズ中") : t("Quiz Mode", "クイズモード")}</span>
-                        </button>
+                    <div className="bg-sky-50/90 dark:bg-sky-950/30 rounded-2xl p-4 border border-sky-200/80 dark:border-sky-900/60 text-xs text-sky-900 dark:text-sky-200 leading-relaxed">
+                      <div className="font-black uppercase tracking-wider flex items-center gap-1.5 mb-1">
+                        <Headphones size={14} />
+                        <span>{t('Audio Dictionary (edge-tts)', <>おんせいディクショナリー</>)}</span>
                       </div>
-
-                      {/* Hint 1 */}
-                      <p className="text-slate-700 dark:text-amber-100/90 font-medium">
-                        <strong className="text-amber-800 dark:text-amber-300 mr-1">1.</strong> {h1}
+                      <p className="font-medium opacity-90">
+                        {t(
+                          'Compare different speakers and accents for the same word. New edge-tts MP3 voices added to audio_suite will appear here automatically.',
+                          <>いろいろな<ruby>話者<rt>わしゃ</rt></ruby>やアクセントの<ruby>発音<rt>はつおん</rt></ruby>を<ruby>聴<rt>き</rt></ruby>き<ruby>比<rt>くら</rt></ruby>べできます。<ruby>新<rt>あたら</rt></ruby>しい<ruby>音声<rt>おんせい</rt></ruby>ファイルが<ruby>追加<rt>ついか</rt></ruby>されると<ruby>自動<rt>じどう</rt></ruby>でここに<ruby>表示<rt>ひょうじ</rt></ruby>されます。</>
+                        )}
                       </p>
+                    </div>
+                  </div>
 
-                      {/* Hint 2 */}
-                      {quizMode && revealedHints < 2 ? (
-                        <button
-                          onClick={() => { playPop(); setRevealedHints(2); }}
-                          className="w-full py-1.5 px-3 rounded-xl bg-amber-200/60 hover:bg-amber-200 dark:bg-amber-900/50 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-dashed border-amber-300 dark:border-amber-700"
-                        >
-                          <HelpCircle size={13} />
-                          <span>{t("Tap to reveal Hint 2...", "タップしてヒント2を見る...")}</span>
-                        </button>
-                      ) : (
-                        <p className="text-slate-700 dark:text-amber-100/90 font-medium">
-                          <strong className="text-amber-800 dark:text-amber-300 mr-1">2.</strong> {h2}
-                        </p>
-                      )}
+                  {/* Right Column: Recorded Voices & Upcoming edge-tts Slots */}
+                  <div className="lg:col-span-8 flex flex-col gap-5">
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                          <Volume2 size={15} className="text-sky-500" />
+                          <span>
+                            {t('Available Voices', <><ruby>再生<rt>さいせい</rt></ruby>できる<ruby>音声<rt>おんせい</rt></ruby></>)} ({audioVoiceEntries.length})
+                          </span>
+                        </h4>
+                      </div>
 
-                      {/* Hint 3 */}
-                      {quizMode && revealedHints < 3 ? (
-                        <button
-                          onClick={() => { playPop(); setRevealedHints(3); }}
-                          className="w-full py-1.5 px-3 rounded-xl bg-amber-200/60 hover:bg-amber-200 dark:bg-amber-900/50 dark:hover:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-dashed border-amber-300 dark:border-amber-700"
-                        >
-                          <HelpCircle size={13} />
-                          <span>{t("Tap to reveal Hint 3 (First Letter)...", "タップしてヒント3（頭文字）を見る...")}</span>
-                        </button>
+                      {audioVoiceEntries.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {audioVoiceEntries.map(entry => {
+                            const isPlaying = playingVoiceKey === entry.key;
+                            return (
+                              <button
+                                key={entry.key}
+                                onClick={() => handlePlayVoiceTrack(entry.key, entry.path, entry.fallbackText)}
+                                className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 active:scale-[0.99] ${
+                                  isPlaying
+                                    ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-500 shadow-md'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 shadow-xs'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shrink-0">
+                                      {entry.meta.region}
+                                    </span>
+                                    <span className="text-base font-black text-slate-900 dark:text-white truncate">
+                                      {entry.meta.label}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+                                    {t(entry.meta.roleEn, entry.meta.roleJa)}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-slate-400 dark:text-slate-500 mt-1 truncate">
+                                    {entry.meta.badge}
+                                  </div>
+                                </div>
+
+                                <div
+                                  className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                                    isPlaying
+                                      ? 'bg-sky-500 text-white ring-4 ring-sky-300/60 animate-pulse'
+                                      : 'bg-sky-100 dark:bg-sky-900/60 text-sky-600 dark:text-sky-300'
+                                  }`}
+                                >
+                                  <Play size={18} className="ml-0.5" />
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
                       ) : (
-                        <p className="text-slate-700 dark:text-amber-100/90 font-medium">
-                          <strong className="text-amber-800 dark:text-amber-300 mr-1">3.</strong> {h3}
-                        </p>
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500 dark:text-slate-400">
+                          {t(
+                            'No MP3 recordings are linked for this word yet — tap the speaker button on the Card tab for browser speech synthesis.',
+                            <>この<ruby>単語<rt>たんご</rt></ruby>のMP3<ruby>音声<rt>おんせい</rt></ruby>はまだありません。</>
+                          )}
+                        </div>
                       )}
                     </div>
-                    );
-                  })()}
-                </div>
 
-                {/* Keyboard Shortcut Hints Footer */}
-                <div className="hidden lg:grid grid-cols-3 gap-x-2 gap-y-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-200/60 dark:border-slate-800">
-                  <span>← / → : {t("Next/Prev", "切替")}</span>
-                  <span>Space : {t("Word Audio", "単語音声")}</span>
-                  <span>D : {t("Dialogue", "対話")}</span>
-                  <span>A : {t("Auto-Play", "自動再生")}</span>
-                  <span>R : {t("Random", "ランダム")}</span>
-                  <span>1 / 2 : {t("Mode", "モード")}</span>
-                </div>
-              </div>
-
-              {/* Right Column: Main Cinema Stage (~65% width on desktop) */}
-              <div className="flex-1 min-w-0 h-full flex items-center justify-center p-3 sm:p-5 lg:p-8 bg-slate-100/60 dark:bg-slate-950/80 overflow-hidden relative">
-                {/* Stage Floating Left Chevron Button */}
-                <button
-                  onClick={handlePrevCard}
-                  disabled={currentIndex <= 0}
-                  className="hidden md:flex absolute left-3 lg:left-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-10 hover:scale-105 active:scale-95"
-                  title="Previous Card (← Arrow)"
-                >
-                  <ChevronLeft size={28} />
-                </button>
-
-                {/* Stage Floating Right Chevron Button */}
-                <button
-                  onClick={handleNextCard}
-                  disabled={currentIndex >= filteredWords.length - 1}
-                  className="hidden md:flex absolute right-3 lg:right-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-10 hover:scale-105 active:scale-95"
-                  title="Next Card (→ Arrow)"
-                >
-                  <ChevronRight size={28} />
-                </button>
-
-                {/* Giant Mounted Physical Flashcard Canvas */}
-                <div className="w-full h-full max-w-4xl max-h-[82dvh] rounded-3xl bg-white dark:bg-slate-900 border-2 sm:border-4 border-slate-200 dark:border-slate-700/80 shadow-2xl p-2 sm:p-4 lg:p-5 flex items-center justify-center overflow-hidden transition-all">
-                  <CardDisplay
-                    word={selectedWord}
-                    grade={activeGrade}
-                    variant="illust"
-                    adaptiveDark
-                    className="max-w-full max-h-full object-contain rounded-2xl"
-                  />
+                    {/* Planned Additional edge-tts Accent Slots */}
+                    {upcomingSlotsForWord.length > 0 && (
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5 mb-2.5">
+                          <Clock size={13} />
+                          <span>
+                            {t('Ready for Future edge-tts Voices', <><ruby>今後追加予定<rt>こんごついかよてい</rt></ruby>の<ruby>音声<rt>おんせい</rt></ruby>スロット</>)}
+                          </span>
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          {upcomingSlotsForWord.map(slot => (
+                            <div
+                              key={slot.key}
+                              className="p-3 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/50 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 flex flex-col gap-1"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-black text-slate-500 dark:text-slate-400">
+                                  {slot.label}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-slate-100 dark:bg-slate-800">
+                                  {slot.region}
+                                </span>
+                              </div>
+                              <span className="text-[11px] font-medium">
+                                {t(slot.descEn, slot.descJa)}
+                              </span>
+                              <span className="text-[10px] font-mono opacity-75 truncate">
+                                {slot.badge}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}
+
+      {/* Display Settings Modal (English Plain/4-Line, Katakana Phonics Toggle, Japanese Furigana Modes) */}
+      <PictureDictionarySettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        settings={displaySettings}
+        onChange={handleUpdateDisplaySettings}
+        previewWord={selectedWord || displayedWords[0] || null}
+      />
     </div>
   );
 };

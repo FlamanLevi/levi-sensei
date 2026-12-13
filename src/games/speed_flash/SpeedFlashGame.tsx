@@ -10,6 +10,8 @@ import { prepareCardQueue, resolveCardImage } from './utils';
 import { FlashcardStage } from './FlashcardStage';
 import { SpeedFlashSettingsModal } from './SpeedFlashSettingsModal';
 import { RubyText } from '@/components/common/RubyText';
+import { AutoFitVocabText } from '@/components/common/AutoFitVocabText';
+import { getJapaneseVocabSizeClass, getKatakanaVocabSizeClass } from '@/utils/vocabTypography';
 import {
   Zap,
   Volume2,
@@ -353,63 +355,6 @@ export const SpeedFlashGame: React.FC<SpeedFlashGameProps> = ({ onExit }) => {
   const isRevealed = lightningState === 'REVEALED';
   const isWordConcealed = mode === 'LIGHTNING' && !isRevealed;
 
-  // Dynamic font sizing for English word in vocabulary tower
-  const getEnglishSizeClass = (text: string) => {
-    const clean = text.trim();
-    const len = clean.length;
-    const tokens = clean.split(/\s+/);
-    const maxTokenLen = Math.max(...tokens.map(t => t.length));
-
-    // Long phrases or words with unbroken 12+ char tokens (e.g. "school principal's office", "take out the garbage", "weightlifting")
-    if (maxTokenLen >= 12 || len >= 21) {
-      return 'text-2xl sm:text-3xl lg:text-4xl leading-tight';
-    }
-    // Medium-long phrases (e.g. "leave my house", "fireworks festival")
-    if (maxTokenLen >= 9 || len >= 15) {
-      return 'text-3xl sm:text-4xl lg:text-5xl leading-tight';
-    }
-    // Medium phrases / compound words (e.g. "walk the dog", "basketball")
-    if (maxTokenLen >= 7 || len >= 9) {
-      return 'text-4xl sm:text-5xl lg:text-6xl leading-tight';
-    }
-    // Short words (6–8 chars: "banana", "summer", "orange")
-    if (len >= 6) {
-      return 'text-5xl sm:text-6xl lg:text-7xl leading-none';
-    }
-    // Ultra-short words (1–5 chars: "have", "dog", "sheep", "apple", "red") - Maximum TV visibility!
-    return 'text-6xl sm:text-7xl lg:text-8xl leading-none';
-  };
-
-  // Dynamic font sizing for Katakana pronunciation badge
-  const getKatakanaSizeClass = (kanaText: string) => {
-    const len = kanaText.length;
-    if (len >= 14) return 'text-[11px] sm:text-xs font-black tracking-tighter';
-    if (len >= 10) return 'text-xs sm:text-sm font-black tracking-tight';
-    if (len >= 6) return 'text-sm sm:text-base font-black';
-    return 'text-base sm:text-lg font-black';
-  };
-
-  // Dynamic font sizing for Japanese translation (inherits proportional 0.58em global <rt> furigana)
-  const getJapaneseClass = (card: VocabularyItem) => {
-    const text = (card.ja_kanji || card.ja_hiragana || '').trim();
-    const len = text.length;
-
-    // 10+ chars (e.g. "テレビゲームをすること", "ランドセルを確かめる")
-    if (len >= 10) {
-      return 'text-xl sm:text-2xl md:text-3xl font-black text-slate-800 dark:text-slate-100';
-    }
-    // 7–9 chars (e.g. "犬の散歩をする", "スーパーマーケット")
-    if (len >= 7) {
-      return 'text-2xl sm:text-3xl md:text-4xl font-black text-slate-800 dark:text-slate-100';
-    }
-    // 4–6 chars (e.g. "持っている", "ごみを出す", "家を出る")
-    if (len >= 4) {
-      return 'text-3xl sm:text-4xl md:text-5xl font-black text-slate-800 dark:text-slate-100';
-    }
-    // 1–3 chars (e.g. "犬", "本", "赤", "車", "走る") - Ultra prominent
-    return 'text-4xl sm:text-5xl md:text-6xl font-black text-slate-800 dark:text-slate-100';
-  };
-
   return (
     <div className="w-full h-full flex-1 min-h-0 flex flex-col md:flex-row items-stretch justify-between gap-3 p-1 sm:p-2 select-none relative overflow-hidden">
       {/* =========================================================================
@@ -501,12 +446,17 @@ export const SpeedFlashGame: React.FC<SpeedFlashGameProps> = ({ onExit }) => {
               </div>
             ) : (
               <>
-                <h2 className={`${getEnglishSizeClass(currentCard.english)} font-black text-slate-900 dark:text-white tracking-tight break-words max-w-full drop-shadow-xs`}>
-                  {currentCard.english}
-                </h2>
+                <AutoFitVocabText
+                  as="h2"
+                  text={currentCard.english}
+                  maxPx={76}
+                  minPx={24}
+                  maxLines="auto"
+                  className="font-black text-slate-900 dark:text-white tracking-tight text-center drop-shadow-xs"
+                />
 
                 {currentCard.en_katakana && (
-                  <span className={`${getKatakanaSizeClass(currentCard.en_katakana)} px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-300 shadow-xs`}>
+                  <span className={`${getKatakanaVocabSizeClass(currentCard.en_katakana, 'card')} px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-300 shadow-xs`}>
                     【{currentCard.en_katakana}】
                   </span>
                 )}
@@ -525,7 +475,7 @@ export const SpeedFlashGame: React.FC<SpeedFlashGameProps> = ({ onExit }) => {
                 ruby={currentCard.ruby}
                 kanji={currentCard.ja_kanji}
                 hiragana={currentCard.ja_hiragana}
-                className={getJapaneseClass(currentCard)}
+                className={`${getJapaneseVocabSizeClass(currentCard.ja_kanji, currentCard.ja_hiragana, 'card')} font-black text-slate-800 dark:text-slate-100`}
               />
             )}
           </div>

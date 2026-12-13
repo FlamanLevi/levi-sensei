@@ -1,34 +1,52 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { formatVocabDisplayText, measureFitFontSizePx } from '@/utils/vocabTypography';
 
 interface AutoFitVocabTextProps {
+  /** Vocabulary text to measure and render (used for zero-reflow Canvas sizing) */
   text: string;
+  /** Optional custom JSX content (e.g., underlined phonics chunks) sized using `text` metrics */
+  children?: React.ReactNode;
   /** Maximum back-row-legible font size in px */
   maxPx?: number;
   /** Minimum readable floor in px */
   minPx?: number;
-  /** Maximum wrapped lines allowed (multi-word phrases wrap cleanly on spaces) */
-  maxLines?: number;
+  /**
+   * Maximum wrapped lines allowed:
+   * - 'auto' (default): 1 line for single words; wraps multi-word phrases to 2 balanced lines
+   *   when single-line fitting would shrink below `singleLineRatio * maxPx`.
+   * - number: strict line cap (single words still stay on 1 line to prevent mid-word splits).
+   */
+  maxLines?: number | 'auto';
+  /** Optional vertical height budget in px (useful inside fixed-height buttons/tiles) */
+  maxHeightPx?: number;
+  /** Prefer 1 line in 'auto' mode if single-line fit >= singleLineRatio * maxPx */
+  singleLineRatio?: number;
   className?: string;
   as?: 'h1' | 'h2' | 'h3' | 'div' | 'span';
 }
 
 /**
  * AutoFitVocabText
- * Renders vocabulary words at the largest readable size that fits their container
- * without mid-word breaks (e.g., "mushroo / m", "strawberr / y") or "..." truncation.
- * Multi-word phrases ("green pepper") still wrap cleanly at word boundaries.
+ * Zero-reflow Canvas-backed vocabulary text fitter for classroom TVs and landscape iPads.
+ * Guarantees no mid-word splits ("mushroo / m", "strawberr / y") and no "..." truncation,
+ * while keeping short words back-row huge and wrapping multi-word phrases cleanly on spaces.
  */
 export const AutoFitVocabText: React.FC<AutoFitVocabTextProps> = ({
   text,
+  children,
   maxPx = 56,
-  minPx = 20,
-  maxLines = 2,
+  minPx = 16,
+  maxLines = 'auto',
+  maxHeightPx,
+  singleLineRatio = 0.68,
   className = '',
   as: Tag = 'h3'
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLElement>(null);
   const [fontSize, setFontSize] = useState<number>(maxPx);
+
+  const formattedText = formatVocabDisplayText(text);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -39,56 +57,52 @@ export const AutoFitVocabText: React.FC<AutoFitVocabTextProps> = ({
       const availW = container.clientWidth;
       if (availW <= 0) return;
 
-      // Binary search between minPx and maxPx so every unbroken word fits within availW
-      // and wrapped line count stays <= maxLines without breaking inside a word.
-      let lo = minPx;
-      let hi = maxPx;
-      let best = minPx;
+      const computed = window.getComputedStyle(el);
+      const fontWeight = computed.fontWeight || '900';
+      const fontFamily = computed.fontFamily || 'sans-serif';
+      const rawSpacing = parseFloat(computed.letterSpacing);
+      const letterSpacingPx = Number.isFinite(rawSpacing) ? rawSpacing : 0;
 
-      const prevFontSize = el.style.fontSize;
+      const nextPx = measureFitFontSizePx({
+        text: formattedText,
+        containerWidthPx: availW,
+        maxPx,
+        minPx,
+        maxLines,
+        maxHeightPx,
+        singleLineRatio,
+        fontWeight,
+        fontFamily,
+        letterSpacingPx
+      });
 
-      while (lo <= hi) {
-        const mid = Math.floor((lo + hi) / 2);
-        el.style.fontSize = `${mid}px`;
-
-        const computed = window.getComputedStyle(el);
-        const lineHeight = parseFloat(computed.lineHeight) || mid * 1.15;
-        const maxAllowedHeight = lineHeight * maxLines + 4;
-
-        const fitsWidth = el.scrollWidth <= availW + 1;
-        const fitsHeight = el.scrollHeight <= maxAllowedHeight;
-
-        if (fitsWidth && fitsHeight) {
-          best = mid;
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
-
-      el.style.fontSize = prevFontSize;
-      setFontSize(best);
+      setFontSize(prev => (prev === nextPx ? prev : nextPx));
     };
 
     fit();
 
     let cancelled = false;
     if (typeof document !== 'undefined' && 'fonts' in document) {
-      document.fonts.ready.then(() => {
-        if (!cancelled) fit();
-      }).catch(() => {});
+      document.fonts.ready
+        .then(() => {
+          if (!cancelled) fit();
+        })
+        .catch(() => {});
     }
 
     if (typeof ResizeObserver === 'undefined') {
-      return () => { cancelled = true; };
+      return () => {
+        cancelled = true;
+      };
     }
+
     const ro = new ResizeObserver(fit);
     ro.observe(container);
     return () => {
       cancelled = true;
       ro.disconnect();
     };
-  }, [text, maxPx, minPx, maxLines]);
+  }, [formattedText, maxPx, minPx, maxLines, maxHeightPx, singleLineRatio]);
 
   return (
     <div ref={containerRef} className="w-full min-w-0">
@@ -100,9 +114,9 @@ export const AutoFitVocabText: React.FC<AutoFitVocabTextProps> = ({
           wordBreak: 'normal',
           textWrap: 'balance'
         }}
-        className={`leading-[1.12] whitespace-normal ${className}`}
+        className={`leading-[1.12] whitespace-normal block ${className}`}
       >
-        {text}
+        {children ?? formattedText}
       </Tag>
     </div>
   );

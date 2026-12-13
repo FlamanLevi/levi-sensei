@@ -7,6 +7,9 @@ import { useLanguage } from '@/context/LanguageContext';
 import { soundEffects } from '@/services/soundEffects';
 import { VocabularyItem } from '@data/types';
 import { resolveCardImage, shuffleArray } from '@/utils/cardUtils';
+import { AutoFitVocabText } from '@/components/common/AutoFitVocabText';
+import { RubyText } from '@/components/common/RubyText';
+import { getJapaneseVocabSizeClass } from '@/utils/vocabTypography';
 import {
   Play,
   RotateCcw,
@@ -163,22 +166,6 @@ export const KeywordGame: React.FC<KeywordGameProps> = ({ onExit }) => {
   const autopilotTimerRef = useRef<NodeJS.Timeout | null>(null);
   const cardSequenceRef = useRef<VocabularyItem[]>([]);
   const sequenceIndexRef = useRef<number>(0);
-
-  // Dynamic Adaptive Typography Engine
-  const getAdaptiveEnglishClass = (text: string) => {
-    const len = text.trim().length;
-    if (len >= 22) return 'text-2xl sm:text-4xl md:text-5xl lg:text-6xl leading-tight font-black';
-    if (len >= 16) return 'text-3xl sm:text-5xl md:text-6xl lg:text-7xl leading-tight font-black';
-    if (len >= 10) return 'text-4xl sm:text-6xl md:text-7xl lg:text-8xl leading-snug font-black';
-    return 'text-5xl sm:text-7xl md:text-8xl lg:text-9xl leading-none font-black';
-  };
-
-  const getAdaptiveJapaneseClass = (text: string) => {
-    const len = text.trim().length;
-    if (len >= 12) return 'text-base sm:text-lg md:text-xl font-bold';
-    if (len >= 8) return 'text-lg sm:text-2xl md:text-3xl font-bold';
-    return 'text-xl sm:text-3xl md:text-4xl font-bold';
-  };
 
   // Initialize room on mount
   useEffect(() => {
@@ -978,22 +965,22 @@ export const KeywordGame: React.FC<KeywordGameProps> = ({ onExit }) => {
               {keywordItem && (
                 <div className="flex-1 w-full flex items-center justify-center p-2 sm:p-4 min-h-0 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border-2 border-amber-200 dark:border-slate-700/60 shadow-inner mb-2 overflow-hidden">
                   {displayTier === 'WORD_ONLY' ? (
-                    <div className="flex flex-col items-center justify-center p-4">
-                      <span
-                        className={`${getAdaptiveEnglishClass(
-                          keywordItem.english
-                        )} text-slate-900 dark:text-white drop-shadow-md text-center break-words max-w-3xl`}
-                      >
-                        {keywordItem.english}
-                      </span>
+                    <div className="w-full max-w-4xl flex flex-col items-center justify-center p-4">
+                      <AutoFitVocabText
+                        as="span"
+                        text={keywordItem.english}
+                        maxPx={120}
+                        minPx={32}
+                        maxLines="auto"
+                        className="font-black text-slate-900 dark:text-white drop-shadow-md text-center"
+                      />
                       {(keywordItem.ja_kanji || keywordItem.ja_hiragana) && (
-                        <span
-                          className={`${getAdaptiveJapaneseClass(
-                            keywordItem.ja_kanji || keywordItem.ja_hiragana
-                          )} text-amber-600 dark:text-amber-400 mt-3 drop-shadow-sm`}
-                        >
-                          {keywordItem.ja_kanji || keywordItem.ja_hiragana}
-                        </span>
+                        <RubyText
+                          ruby={keywordItem.ruby}
+                          kanji={keywordItem.ja_kanji}
+                          hiragana={keywordItem.ja_hiragana}
+                          className={`${getJapaneseVocabSizeClass(keywordItem.ja_kanji, keywordItem.ja_hiragana, 'stage')} font-bold text-amber-600 dark:text-amber-400 mt-3 drop-shadow-sm justify-center`}
+                        />
                       )}
                     </div>
                   ) : displayTier === 'PICTURE_WORD' ? (
@@ -1005,18 +992,24 @@ export const KeywordGame: React.FC<KeywordGameProps> = ({ onExit }) => {
                           className="max-h-full max-w-full object-contain filter drop-shadow-xl transition-all"
                         />
                       </div>
-                      <div className="w-full text-center shrink-0 pt-2 border-t border-amber-200 dark:border-slate-700/60 mt-1">
-                        <span
-                          className={`${getAdaptiveEnglishClass(
-                            keywordItem.english
-                          )} text-slate-900 dark:text-white drop-shadow-md text-center block`}
-                        >
-                          {keywordItem.english}
-                        </span>
+                      <div className="w-full text-center shrink-0 pt-2 border-t border-amber-200 dark:border-slate-700/60 mt-1 px-2">
+                        <AutoFitVocabText
+                          as="span"
+                          text={keywordItem.english}
+                          maxPx={64}
+                          minPx={24}
+                          maxLines="auto"
+                          className="font-black text-slate-900 dark:text-white drop-shadow-md text-center"
+                        />
                         {(keywordItem.ja_kanji || keywordItem.ja_hiragana) && (
-                          <span className="text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400 block mt-0.5">
-                            {keywordItem.ja_kanji || keywordItem.ja_hiragana}
-                          </span>
+                          <div className="mt-1 flex justify-center">
+                            <RubyText
+                              ruby={keywordItem.ruby}
+                              kanji={keywordItem.ja_kanji}
+                              hiragana={keywordItem.ja_hiragana}
+                              className={`${getJapaneseVocabSizeClass(keywordItem.ja_kanji, keywordItem.ja_hiragana, 'card')} font-bold text-amber-600 dark:text-amber-400`}
+                            />
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1155,22 +1148,22 @@ export const KeywordGame: React.FC<KeywordGameProps> = ({ onExit }) => {
             <div className="flex flex-col items-center justify-between text-center w-full h-full animate-fade-in py-1">
               <div className="flex-1 w-full flex items-center justify-center p-2 sm:p-4 min-h-0 bg-slate-50 dark:bg-slate-900/80 rounded-2xl border-2 border-slate-200 dark:border-slate-700/60 shadow-inner mb-2 overflow-hidden">
                 {displayTier === 'WORD_ONLY' ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-4">
-                    <span
-                      className={`${getAdaptiveEnglishClass(
-                        currentDisplayItem.english
-                      )} text-slate-900 dark:text-white drop-shadow-md text-center break-words max-w-4xl`}
-                    >
-                      {currentDisplayItem.english}
-                    </span>
+                  <div className="w-full h-full max-w-4xl flex flex-col items-center justify-center p-4">
+                    <AutoFitVocabText
+                      as="span"
+                      text={currentDisplayItem.english}
+                      maxPx={120}
+                      minPx={32}
+                      maxLines="auto"
+                      className="font-black text-slate-900 dark:text-white drop-shadow-md text-center"
+                    />
                     {(currentDisplayItem.ja_kanji || currentDisplayItem.ja_hiragana) && (
-                      <span
-                        className={`${getAdaptiveJapaneseClass(
-                          currentDisplayItem.ja_kanji || currentDisplayItem.ja_hiragana
-                        )} text-amber-500 dark:text-amber-400 mt-3 drop-shadow-sm`}
-                      >
-                        {currentDisplayItem.ja_kanji || currentDisplayItem.ja_hiragana}
-                      </span>
+                      <RubyText
+                        ruby={currentDisplayItem.ruby}
+                        kanji={currentDisplayItem.ja_kanji}
+                        hiragana={currentDisplayItem.ja_hiragana}
+                        className={`${getJapaneseVocabSizeClass(currentDisplayItem.ja_kanji, currentDisplayItem.ja_hiragana, 'stage')} font-bold text-amber-500 dark:text-amber-400 mt-3 drop-shadow-sm justify-center`}
+                      />
                     )}
                   </div>
                 ) : displayTier === 'PICTURE_WORD' ? (
@@ -1184,18 +1177,24 @@ export const KeywordGame: React.FC<KeywordGameProps> = ({ onExit }) => {
                         className="max-h-full max-w-full object-contain filter drop-shadow-2xl transition-all"
                       />
                     </div>
-                    <div className="w-full text-center shrink-0 pt-2 border-t border-slate-200 dark:border-slate-700/60 mt-1">
-                      <span
-                        className={`${getAdaptiveEnglishClass(
-                          currentDisplayItem.english
-                        )} text-slate-900 dark:text-white drop-shadow-sm leading-tight block truncate`}
-                      >
-                        {currentDisplayItem.english}
-                      </span>
+                    <div className="w-full text-center shrink-0 pt-2 border-t border-slate-200 dark:border-slate-700/60 mt-1 px-2">
+                      <AutoFitVocabText
+                        as="span"
+                        text={currentDisplayItem.english}
+                        maxPx={64}
+                        minPx={24}
+                        maxLines="auto"
+                        className="font-black text-slate-900 dark:text-white drop-shadow-sm text-center"
+                      />
                       {(currentDisplayItem.ja_kanji || currentDisplayItem.ja_hiragana) && (
-                        <span className="text-xl sm:text-2xl font-bold text-amber-500 block truncate mt-0.5">
-                          {currentDisplayItem.ja_kanji || currentDisplayItem.ja_hiragana}
-                        </span>
+                        <div className="mt-1 flex justify-center">
+                          <RubyText
+                            ruby={currentDisplayItem.ruby}
+                            kanji={currentDisplayItem.ja_kanji}
+                            hiragana={currentDisplayItem.ja_hiragana}
+                            className={`${getJapaneseVocabSizeClass(currentDisplayItem.ja_kanji, currentDisplayItem.ja_hiragana, 'card')} font-bold text-amber-500`}
+                          />
+                        </div>
                       )}
                     </div>
                   </div>

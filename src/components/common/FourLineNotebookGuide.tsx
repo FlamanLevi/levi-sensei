@@ -41,7 +41,7 @@ export const FourLineNotebookGuide: React.FC<FourLineNotebookGuideProps> = ({
   const estimatedCharWidth = baseSize * 0.54;
   const totalEstimatedWidth = displayWord.length * estimatedCharWidth;
   const scale = totalEstimatedWidth > maxAvailableWidth ? maxAvailableWidth / totalEstimatedWidth : 1;
-  const fontSize = Math.max(22, Math.round(baseSize * scale));
+  const fontSize = Math.max(16, Math.round(baseSize * scale));
 
   return (
     <div className={`relative w-full flex items-center justify-center select-none overflow-hidden ${className}`}>

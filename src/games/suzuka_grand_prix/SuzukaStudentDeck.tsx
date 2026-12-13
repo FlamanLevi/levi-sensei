@@ -15,6 +15,8 @@ import { suzukaAudio } from './services/suzukaAudio';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAudio } from '@/context/AudioContext';
 import { RubyText } from '@/components/common/RubyText';
+import { AutoFitVocabText } from '@/components/common/AutoFitVocabText';
+import { getJapaneseVocabSizeClass, getKatakanaVocabSizeClass } from '@/utils/vocabTypography';
 import {
   Flame,
   Flag,
@@ -745,13 +747,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                   const mainText = parenMatch ? parenMatch[1] : text;
                   const subReading = parenMatch ? parenMatch[2] : null;
 
-                  const textLen = mainText.length;
-                  const fontSizeClass =
-                    textLen > 12
-                      ? 'text-xs sm:text-sm md:text-base font-bold'
-                      : textLen > 6
-                      ? 'text-sm sm:text-base md:text-lg font-black'
-                      : 'text-base sm:text-lg md:text-xl font-black';
+                  const jaSizeClass = getJapaneseVocabSizeClass(option.ja_kanji, option.ja_hiragana, 'compact');
 
                   const showPhonicsChunks =
                     !isEnToJa &&
@@ -781,14 +777,19 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                           : 'hover:brightness-105'
                       }`}
                     >
-                      <div className="w-full h-full flex items-center justify-center px-2 sm:px-4 text-center pointer-events-none z-10">
-                        <div className="flex-1 min-w-0 flex flex-col items-center text-center justify-center">
+                      <div className="w-full h-full flex items-center justify-center px-2 sm:px-3 text-center pointer-events-none z-10">
+                        <div className="flex-1 min-w-0 flex flex-col items-center text-center justify-center w-full">
                           {subReading ? (
                             <div className="flex flex-col items-center text-center w-full">
-                              <span className={`w-full ${textColor} leading-tight ${fontSizeClass} truncate`}>
-                                {mainText}
-                              </span>
-                              <span className={`text-[11px] sm:text-xs md:text-sm font-semibold ${subTextColor} mt-0.5 leading-none truncate`}>
+                              <AutoFitVocabText
+                                as="span"
+                                text={mainText}
+                                maxPx={20}
+                                minPx={12}
+                                maxLines="auto"
+                                className={`font-black text-center ${textColor}`}
+                              />
+                              <span className={`text-[11px] sm:text-xs font-semibold ${subTextColor} mt-0.5 leading-none truncate max-w-full`}>
                                 {subReading}
                               </span>
                             </div>
@@ -797,10 +798,17 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                               ruby={option.ruby}
                               kanji={option.ja_kanji}
                               hiragana={option.ja_hiragana}
-                              className={`${fontSizeClass} font-black ${textColor} text-center leading-tight`}
+                              className={`${jaSizeClass} font-black ${textColor} text-center justify-center`}
                             />
                           ) : showPhonicsChunks ? (
-                            <span className={`w-full ${textColor} leading-tight ${fontSizeClass} truncate`}>
+                            <AutoFitVocabText
+                              as="span"
+                              text={option.phonicsChunks!.join('·')}
+                              maxPx={21}
+                              minPx={12}
+                              maxLines="auto"
+                              className={`font-black text-center ${textColor}`}
+                            >
                               {option.phonicsChunks!.map((chunk, cIdx) => (
                                 <React.Fragment key={cIdx}>
                                   <span
@@ -819,15 +827,20 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                                   )}
                                 </React.Fragment>
                               ))}
-                            </span>
+                            </AutoFitVocabText>
                           ) : (
-                            <span className={`w-full ${textColor} leading-tight break-words ${fontSizeClass} truncate`}>
-                              {text}
-                            </span>
+                            <AutoFitVocabText
+                              as="span"
+                              text={text}
+                              maxPx={21}
+                              minPx={12}
+                              maxLines="auto"
+                              className={`font-black text-center ${textColor}`}
+                            />
                           )}
 
                           {showKatakana && (
-                            <span className={`text-[10px] sm:text-xs ${subTextColor} font-bold mt-0.5 leading-none truncate`}>
+                            <span className={`${getKatakanaVocabSizeClass(option.en_katakana, 'compact')} ${subTextColor} mt-0.5 leading-none truncate max-w-full`}>
                               [{option.en_katakana}]
                             </span>
                           )}
@@ -970,13 +983,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                 const m = raw.match(/^(.*?)\s*[(（](.*?)[)）]$/);
                 const mainText = m ? m[1] : raw;
                 const subReading = m ? m[2] : null;
-                const textLen = mainText.length;
-                const fontSizeClass =
-                  textLen > 14
-                    ? 'text-xs sm:text-sm font-bold'
-                    : textLen > 8
-                    ? 'text-sm sm:text-base font-black'
-                    : 'text-base sm:text-lg md:text-xl font-black';
+                const jaSizeClass = getJapaneseVocabSizeClass(opt.ja_kanji, opt.ja_hiragana, 'compact');
                 const showPhonicsChunks =
                   !isEnToJa &&
                   scaffoldingLevel !== 'CHALLENGE' &&
@@ -987,7 +994,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                   !question.isMath &&
                   scaffoldingLevel === 'FULL' &&
                   opt.en_katakana;
-                return { raw, mainText, subReading, fontSizeClass, showPhonicsChunks, showKatakana, isEnToJa };
+                return { raw, mainText, subReading, jaSizeClass, showPhonicsChunks, showKatakana, isEnToJa };
               };
 
               const renderTextContent = (opt: any, isDarkText: boolean) => {
@@ -998,10 +1005,15 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                 if (info.subReading) {
                   return (
                     <div className="flex flex-col items-center text-center justify-center min-w-0 w-full px-2">
-                      <span className={`w-full leading-tight ${info.fontSizeClass} truncate text-center ${textColor}`}>
-                        {info.mainText}
-                      </span>
-                      <span className={`text-[10px] sm:text-xs font-semibold leading-none mt-0.5 truncate text-center ${subColor}`}>
+                      <AutoFitVocabText
+                        as="span"
+                        text={info.mainText}
+                        maxPx={20}
+                        minPx={12}
+                        maxLines="auto"
+                        className={`font-black text-center ${textColor}`}
+                      />
+                      <span className={`text-[10px] sm:text-xs font-semibold leading-none mt-0.5 truncate max-w-full text-center ${subColor}`}>
                         {info.subReading}
                       </span>
                     </div>
@@ -1014,7 +1026,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                         ruby={opt.ruby}
                         kanji={opt.ja_kanji}
                         hiragana={opt.ja_hiragana}
-                        className={`${info.fontSizeClass} font-black ${textColor} leading-tight truncate text-center`}
+                        className={`${info.jaSizeClass} font-black ${textColor} text-center justify-center`}
                       />
                     </div>
                   );
@@ -1022,7 +1034,14 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                 if (info.showPhonicsChunks) {
                   return (
                     <div className="flex flex-col items-center text-center justify-center min-w-0 w-full px-2">
-                      <span className={`w-full leading-tight ${info.fontSizeClass} truncate text-center ${textColor}`}>
+                      <AutoFitVocabText
+                        as="span"
+                        text={opt.phonicsChunks!.join('·')}
+                        maxPx={20}
+                        minPx={12}
+                        maxLines="auto"
+                        className={`font-black text-center ${textColor}`}
+                      >
                         {opt.phonicsChunks!.map((chunk: string, cIdx: number) => (
                           <React.Fragment key={cIdx}>
                             <span
@@ -1041,9 +1060,9 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                             )}
                           </React.Fragment>
                         ))}
-                      </span>
+                      </AutoFitVocabText>
                       {info.showKatakana && (
-                        <span className={`text-[10px] sm:text-xs font-bold mt-0.5 leading-none truncate text-center ${subColor}`}>
+                        <span className={`${getKatakanaVocabSizeClass(opt.en_katakana, 'compact')} mt-0.5 leading-none truncate max-w-full text-center ${subColor}`}>
                           [{opt.en_katakana}]
                         </span>
                       )}
@@ -1052,11 +1071,16 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                 }
                 return (
                   <div className="flex flex-col items-center text-center justify-center min-w-0 w-full px-2">
-                    <span className={`w-full leading-tight ${info.fontSizeClass} truncate text-center ${textColor}`}>
-                      {info.raw}
-                    </span>
+                    <AutoFitVocabText
+                      as="span"
+                      text={info.raw}
+                      maxPx={20}
+                      minPx={12}
+                      maxLines="auto"
+                      className={`font-black text-center ${textColor}`}
+                    />
                     {info.showKatakana && (
-                      <span className={`text-[10px] sm:text-xs font-bold mt-0.5 leading-none truncate text-center ${subColor}`}>
+                      <span className={`${getKatakanaVocabSizeClass(opt.en_katakana, 'compact')} mt-0.5 leading-none truncate max-w-full text-center ${subColor}`}>
                         [{opt.en_katakana}]
                       </span>
                     )}
@@ -1247,13 +1271,7 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
               const mainText = parenMatch ? parenMatch[1] : text;
               const subReading = parenMatch ? parenMatch[2] : null;
 
-              const textLen = mainText.length;
-              const fontSizeClass =
-                textLen > 12
-                  ? 'text-xs sm:text-sm md:text-base font-bold'
-                  : textLen > 6
-                  ? 'text-sm sm:text-base md:text-lg font-black'
-                  : 'text-base sm:text-lg md:text-xl font-black';
+              const jaSizeClass = getJapaneseVocabSizeClass(option.ja_kanji, option.ja_hiragana, 'compact');
 
               const showPhonicsChunks =
                 !isEnToJa &&
@@ -1297,14 +1315,19 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                   </div>
 
                   {/* Choice Card Content */}
-                  <div className="w-full h-full flex items-center justify-center px-2 sm:px-4 text-center pointer-events-none z-10">
-                    <div className="flex-1 min-w-0 flex flex-col items-center text-center justify-center">
+                  <div className="w-full h-full flex items-center justify-center px-2 sm:px-3 text-center pointer-events-none z-10">
+                    <div className="flex-1 min-w-0 flex flex-col items-center text-center justify-center w-full">
                       {subReading ? (
                         <div className="flex flex-col items-center text-center w-full">
-                          <span className={`w-full ${textColor} leading-tight ${fontSizeClass} truncate`}>
-                            {mainText}
-                          </span>
-                          <span className={`text-[11px] sm:text-xs md:text-sm font-semibold ${subTextColor} mt-0.5 leading-none truncate`}>
+                          <AutoFitVocabText
+                            as="span"
+                            text={mainText}
+                            maxPx={21}
+                            minPx={12}
+                            maxLines="auto"
+                            className={`font-black text-center ${textColor}`}
+                          />
+                          <span className={`text-[11px] sm:text-xs font-semibold ${subTextColor} mt-0.5 leading-none truncate max-w-full`}>
                             {subReading}
                           </span>
                         </div>
@@ -1313,10 +1336,17 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                           ruby={option.ruby}
                           kanji={option.ja_kanji}
                           hiragana={option.ja_hiragana}
-                          className={`${fontSizeClass} font-black ${textColor} text-center leading-tight`}
+                          className={`${jaSizeClass} font-black ${textColor} text-center justify-center`}
                         />
                       ) : showPhonicsChunks ? (
-                        <span className={`w-full ${textColor} leading-tight ${fontSizeClass} truncate`}>
+                        <AutoFitVocabText
+                          as="span"
+                          text={option.phonicsChunks!.join('·')}
+                          maxPx={21}
+                          minPx={12}
+                          maxLines="auto"
+                          className={`font-black text-center ${textColor}`}
+                        >
                           {option.phonicsChunks!.map((chunk, cIdx) => (
                             <React.Fragment key={cIdx}>
                               <span
@@ -1335,15 +1365,20 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                               )}
                             </React.Fragment>
                           ))}
-                        </span>
+                        </AutoFitVocabText>
                       ) : (
-                        <span className={`w-full ${textColor} leading-tight break-words ${fontSizeClass} truncate`}>
-                          {text}
-                        </span>
+                        <AutoFitVocabText
+                          as="span"
+                          text={text}
+                          maxPx={21}
+                          minPx={12}
+                          maxLines="auto"
+                          className={`font-black text-center ${textColor}`}
+                        />
                       )}
 
                       {showKatakana && (
-                        <span className={`text-[10px] sm:text-xs ${subTextColor} font-bold mt-0.5 leading-none truncate`}>
+                        <span className={`${getKatakanaVocabSizeClass(option.en_katakana, 'compact')} ${subTextColor} mt-0.5 leading-none truncate max-w-full`}>
                           [{option.en_katakana}]
                         </span>
                       )}

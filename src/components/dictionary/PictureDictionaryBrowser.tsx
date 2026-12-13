@@ -902,8 +902,8 @@ export const PictureDictionaryBrowser: React.FC = () => {
                       <AutoFitVocabText
                         text={selectedWord.english}
                         maxPx={62}
-                        minPx={26}
-                        maxLines={1}
+                        minPx={24}
+                        maxLines="auto"
                         className="font-black text-slate-900 dark:text-white tracking-tight text-center group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors"
                       />
                     )}

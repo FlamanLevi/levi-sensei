@@ -4,6 +4,7 @@ import { DisplayTier, FlashMode } from './types';
 import { resolveCardImage } from './utils';
 import { Zap } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
+import { AutoFitVocabText } from '@/components/common/AutoFitVocabText';
 
 interface FlashcardStageProps {
   card: VocabularyItem;
@@ -35,27 +36,6 @@ export const FlashcardStage: React.FC<FlashcardStageProps> = ({
     setImgError(false);
   }, [card.id, tier]);
 
-  const getSightWordSizeClass = (text: string) => {
-    const clean = text.trim();
-    const len = clean.length;
-    const tokens = clean.split(/\s+/);
-    const maxTokenLen = Math.max(...tokens.map(t => t.length));
-
-    if (maxTokenLen >= 12 || len >= 21) {
-      return 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-tight';
-    }
-    if (maxTokenLen >= 9 || len >= 15) {
-      return 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl leading-tight';
-    }
-    if (maxTokenLen >= 7 || len >= 10) {
-      return 'text-6xl sm:text-7xl md:text-8xl lg:text-9xl leading-tight';
-    }
-    if (len >= 6) {
-      return 'text-7xl sm:text-8xl md:text-9xl lg:text-[10rem] leading-none';
-    }
-    return 'text-8xl sm:text-9xl md:text-[10rem] lg:text-[12rem] leading-none';
-  };
-
   // In LIGHTNING mode, the shutter cover is closed UNLESS flashing or permanently revealed.
   // In all other modes (ACCELERATING, RHYTHMIC, MANUAL), the cover is never active.
   const isCoverActive = mode === 'LIGHTNING' && !isFlashing && !isRevealed;
@@ -74,11 +54,16 @@ export const FlashcardStage: React.FC<FlashcardStageProps> = ({
          ==================================================================== */}
       <div className="absolute inset-0 z-0 flex items-center justify-center p-2 sm:p-4 md:p-6">
         {tier === 'word_only' ? (
-          // SIGHT WORD READING DRILL (Dynamic Large Typography based on string length)
+          // SIGHT WORD READING DRILL (Zero-Reflow Auto-Fit Large Typography)
           <div className="w-full h-full flex flex-col items-center justify-center text-center p-4">
-            <span className={`${getSightWordSizeClass(card.english)} font-black text-slate-900 dark:text-white tracking-wider break-words max-w-full drop-shadow-md`}>
-              {card.english}
-            </span>
+            <AutoFitVocabText
+              as="span"
+              text={card.english}
+              maxPx={148}
+              minPx={36}
+              maxLines="auto"
+              className="font-black text-slate-900 dark:text-white tracking-wider text-center drop-shadow-md"
+            />
           </div>
         ) : tier === 'picture_word' ? (
           // PICTURE + WORD DISPLAY: Full image with textbook English word cleanly badged beneath
@@ -99,10 +84,15 @@ export const FlashcardStage: React.FC<FlashcardStageProps> = ({
                 </div>
               )}
             </div>
-            <div className="mt-2 sm:mt-3 shrink-0 px-6 sm:px-10 py-2 sm:py-3 rounded-2xl bg-slate-900/90 dark:bg-slate-800/95 border-2 border-rose-400/50 text-white shadow-2xl max-w-full text-center">
-              <span className="text-2xl sm:text-4xl md:text-5xl font-black tracking-wide drop-shadow-md">
-                {card.english}
-              </span>
+            <div className="mt-2 sm:mt-3 shrink-0 px-6 sm:px-10 py-2 sm:py-3 rounded-2xl bg-slate-900/90 dark:bg-slate-800/95 border-2 border-rose-400/50 text-white shadow-2xl w-full max-w-3xl text-center">
+              <AutoFitVocabText
+                as="span"
+                text={card.english}
+                maxPx={52}
+                minPx={22}
+                maxLines="auto"
+                className="font-black tracking-wide text-center drop-shadow-md"
+              />
             </div>
           </div>
         ) : (

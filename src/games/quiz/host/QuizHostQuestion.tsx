@@ -12,6 +12,8 @@ import { Volume2, Clock, Users, Pause } from 'lucide-react';
 import { useClassroomClicker } from '@/hooks/useClassroomClicker';
 import { ClassroomBlackoutShutter } from '@/components/common/ClassroomBlackoutShutter';
 import { RubyText } from '@/components/common/RubyText';
+import { AutoFitVocabText } from '@/components/common/AutoFitVocabText';
+import { getJapaneseVocabSizeClass, getKatakanaVocabSizeClass } from '@/utils/vocabTypography';
 
 interface QuizHostQuestionProps {
   roomCode: string;
@@ -302,36 +304,7 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
     }
   }, [allAnswered]);
 
-  const getFontSizeClass = (text: string) => {
-    const len = text.trim().length;
-    if (len >= 21) return 'text-xl sm:text-2xl md:text-3xl lg:text-4xl leading-tight';
-    if (len >= 15) return 'text-2xl sm:text-3xl md:text-4xl lg:text-5xl leading-tight';
-    if (len >= 9) return 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl leading-tight';
-    return 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl leading-none';
-  };
-
-  const getKatakanaSizeClass = (kanaText: string, hasThumbnail: boolean) => {
-    const len = kanaText.length;
-    if (hasThumbnail) {
-      if (len >= 14) return 'text-[10px] sm:text-xs font-black tracking-tighter';
-      if (len >= 10) return 'text-xs sm:text-sm font-black tracking-tight';
-      return 'text-xs sm:text-base font-black';
-    }
-    if (len >= 14) return 'text-xs sm:text-sm md:text-base font-black tracking-tight';
-    return 'text-sm sm:text-base md:text-xl font-black';
-  };
-
-  const getHeroPromptSizeClass = (text: string, hasImg: boolean) => {
-    const len = text.trim().length;
-    if (hasImg) {
-      if (len > 28) return 'text-xl sm:text-2xl md:text-3xl lg:text-4xl';
-      if (len > 14) return 'text-2xl sm:text-3xl md:text-4xl lg:text-5xl';
-      return 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl';
-    }
-    if (len > 28) return 'text-2xl sm:text-3xl md:text-4xl lg:text-5xl';
-    if (len > 14) return 'text-3xl sm:text-5xl md:text-6xl';
-    return 'text-5xl sm:text-7xl md:text-8xl';
-  };
+  const isJapanesePrompt = !question.isMath && question.promptType === 'JA_MEANING';
 
   const elapsedRatio = question.timeLimitMs > 0 ? elapsedMs / question.timeLimitMs : 1;
   const unlockedHintStage = elapsedRatio >= 0.60 ? 3 : elapsedRatio >= 0.30 ? 2 : 1;
@@ -561,11 +534,24 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                   )
                 )}
 
-                <h2 className={`${getHeroPromptSizeClass(question.promptText, true)} font-black tracking-tight leading-tight break-words ${
-                  isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
-                }`}>
-                  {renderJapanesePrompt()}
-                </h2>
+                {isJapanesePrompt ? (
+                  <h2 className={`${getJapaneseVocabSizeClass(question.targetWordJa, question.targetWordHiragana, 'hero')} font-black tracking-tight ${
+                    isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
+                  }`}>
+                    {renderJapanesePrompt()}
+                  </h2>
+                ) : (
+                  <AutoFitVocabText
+                    as="h2"
+                    text={question.promptText}
+                    maxPx={68}
+                    minPx={24}
+                    maxLines="auto"
+                    className={`font-black tracking-tight ${
+                      isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
+                    }`}
+                  />
+                )}
 
                 {question.promptSubtext && (question.isMath || question.promptType !== 'JA_MEANING') && (
                   <p className={`text-sm sm:text-lg md:text-xl font-bold mt-2 sm:mt-3 leading-snug ${
@@ -603,11 +589,24 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                 </button>
               )}
 
-              <h2 className={`${getHeroPromptSizeClass(question.promptText, false)} font-black tracking-tight leading-snug ${
-                isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
-              }`}>
-                {renderJapanesePrompt()}
-              </h2>
+              {isJapanesePrompt ? (
+                <h2 className={`${getJapaneseVocabSizeClass(question.targetWordJa, question.targetWordHiragana, 'hero')} font-black tracking-tight text-center ${
+                  isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
+                }`}>
+                  {renderJapanesePrompt()}
+                </h2>
+              ) : (
+                <AutoFitVocabText
+                  as="h2"
+                  text={question.promptText}
+                  maxPx={88}
+                  minPx={26}
+                  maxLines="auto"
+                  className={`font-black tracking-tight text-center ${
+                    isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
+                  }`}
+                />
+              )}
 
               {question.promptSubtext && (question.isMath || question.promptType !== 'JA_MEANING') && (
                 <p className={`text-base sm:text-xl md:text-2xl font-bold mt-1 sm:mt-2 ${
@@ -698,19 +697,20 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
 
                       {/* Right 60%: Large Centered Typography & Dynamic Katakana */}
                       <div className="flex-1 min-w-0 flex flex-col justify-center items-center text-center px-1">
-                        <span className={`${getFontSizeClass(displayText)} font-black tracking-wide block break-words whitespace-normal ${colorOverride ? '' : 'drop-shadow-md'}`}>
-                          {hasOptionRuby ? (
-                            <RubyText ruby={opt.ruby} kanji={opt.ja_kanji} hiragana={opt.ja_hiragana} className="font-black text-inherit" />
-                          ) : (
-                            displayText
-                          )}
-                        </span>
+                        <AutoFitVocabText
+                          as="span"
+                          text={displayText}
+                          maxPx={54}
+                          minPx={20}
+                          maxLines="auto"
+                          className={`font-black tracking-wide text-center ${colorOverride ? '' : 'drop-shadow-md'}`}
+                        />
                         {subText && (
-                          <span className={`${getKatakanaSizeClass(subText, true)} ${
+                          <span className={`${getKatakanaVocabSizeClass(subText, 'choiceThumb')} ${
                             colorOverride
                               ? `${colorOverride.subTextClass} font-bold`
                               : isYellow ? 'text-amber-950 font-black drop-shadow-sm' : 'text-amber-200 drop-shadow-sm'
-                          } mt-1 block break-words`}>
+                          } mt-1 block`}>
                             {subText}
                           </span>
                         )}
@@ -718,20 +718,31 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                     </div>
                   ) : (
                     /* Centered Layout when No Thumbnail: Full-Width Typography */
-                    <div className="w-full text-center px-4 sm:px-8 z-10">
-                      <span className={`${getFontSizeClass(displayText)} font-black tracking-wide block break-words whitespace-normal ${colorOverride ? '' : 'drop-shadow-md'}`}>
-                        {hasOptionRuby ? (
-                          <RubyText ruby={opt.ruby} kanji={opt.ja_kanji} hiragana={opt.ja_hiragana} className="font-black text-inherit" />
-                        ) : (
-                          displayText
-                        )}
-                      </span>
+                    <div className="w-full text-center px-4 sm:px-8 z-10 flex flex-col items-center justify-center">
+                      {isEnPrompt ? (
+                        <span className={`${getJapaneseVocabSizeClass(opt.ja_kanji, opt.ja_hiragana, 'choice')} font-black tracking-wide block ${colorOverride ? '' : 'drop-shadow-md'}`}>
+                          {hasOptionRuby ? (
+                            <RubyText ruby={opt.ruby} kanji={opt.ja_kanji} hiragana={opt.ja_hiragana} className="font-black text-inherit justify-center" />
+                          ) : (
+                            displayText
+                          )}
+                        </span>
+                      ) : (
+                        <AutoFitVocabText
+                          as="span"
+                          text={displayText}
+                          maxPx={68}
+                          minPx={22}
+                          maxLines="auto"
+                          className={`font-black tracking-wide text-center ${colorOverride ? '' : 'drop-shadow-md'}`}
+                        />
+                      )}
                       {subText && (
-                        <span className={`${getKatakanaSizeClass(subText, false)} ${
+                        <span className={`${getKatakanaVocabSizeClass(subText, 'choice')} ${
                           colorOverride
                             ? `${colorOverride.subTextClass} font-bold`
                             : isYellow ? 'text-amber-950 font-black drop-shadow-sm' : 'text-amber-200 drop-shadow-sm'
-                        } mt-1.5 block break-words`}>
+                        } mt-1.5 block`}>
                           {subText}
                         </span>
                       )}

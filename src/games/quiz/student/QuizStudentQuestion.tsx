@@ -6,6 +6,8 @@ import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
 import { useLanguage } from '@/context/LanguageContext';
 import { RubyText } from '@/components/common/RubyText';
+import { AutoFitVocabText } from '@/components/common/AutoFitVocabText';
+import { getJapaneseVocabSizeClass } from '@/utils/vocabTypography';
 import { CheckCircle2, Clock, Eye } from 'lucide-react';
 import { PandaMascot } from '@/components/mascot/PandaMascot';
 
@@ -430,21 +432,26 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
                           </div>
                         )}
 
-                        <div className={`flex flex-col min-w-0 ${!isEnPrompt && option.image ? 'items-center sm:items-start text-center sm:text-left' : 'items-center text-center'}`}>
+                        <div className={`flex flex-col flex-1 min-w-0 w-full ${!isEnPrompt && option.image ? 'items-center sm:items-start text-center sm:text-left' : 'items-center text-center'}`}>
                           {isEnPrompt && (option.ruby?.length || option.ja_kanji || option.ja_hiragana) ? (
                             <RubyText
                               ruby={option.ruby}
                               kanji={option.ja_kanji}
                               hiragana={option.ja_hiragana}
-                              className={`text-sm sm:text-lg md:text-xl font-black leading-tight text-center ${primaryInk}`}
+                              className={`${getJapaneseVocabSizeClass(option.ja_kanji, option.ja_hiragana, 'compact')} font-black text-center ${primaryInk}`}
                             />
                           ) : (
                             <>
-                              <span className={`text-sm sm:text-lg md:text-xl font-black leading-tight break-words ${primaryInk}`}>
-                                {displayText}
-                              </span>
+                              <AutoFitVocabText
+                                as="span"
+                                text={displayText}
+                                maxPx={24}
+                                minPx={13}
+                                maxLines="auto"
+                                className={`font-black ${!isEnPrompt && option.image ? 'text-center sm:text-left' : 'text-center'} ${primaryInk}`}
+                              />
                               {subText && (
-                                <span className={`text-xs sm:text-sm font-bold mt-0.5 break-words ${secondaryInk}`}>
+                                <span className={`text-xs sm:text-sm font-bold mt-0.5 leading-tight ${secondaryInk}`}>
                                   {subText}
                                 </span>
                               )}

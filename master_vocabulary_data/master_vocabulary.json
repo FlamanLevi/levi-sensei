@@ -616,7 +616,7 @@
     "category": "05_schoollife",
     "ja_kanji": "美術部",
     "ja_hiragana": "びじゅつぶ",
-    "en_katakana": "アートクラブ",
+    "en_katakana": "アート・クラブ",
     "ruby": [
       {
         "base": "美術部",
@@ -690,7 +690,7 @@
     "category": "05_schoollife",
     "ja_kanji": "展覧会",
     "ja_hiragana": "てんらんかい",
-    "en_katakana": "アートフェスティバル",
+    "en_katakana": "アート・フェスティヴァル",
     "ruby": [
       {
         "base": "展覧会",
@@ -764,7 +764,7 @@
     "category": "05_schoollife",
     "ja_kanji": "図工室",
     "ja_hiragana": "ずこうしつ",
-    "en_katakana": "アーツアンドクラフツルーム",
+    "en_katakana": "アーツ・アンド・クラフツ・ルーム",
     "ruby": [
       {
         "base": "図工室",
@@ -1073,7 +1073,7 @@
     "category": "12_nature",
     "ja_kanji": "紅葉",
     "ja_hiragana": "こうよう",
-    "en_katakana": "オータムリーブズ",
+    "en_katakana": "オータム・リーヴズ",
     "ruby": [
       {
         "base": "紅葉",
@@ -1549,7 +1549,7 @@
     "category": "05_schoollife",
     "ja_kanji": "野球部",
     "ja_hiragana": "やきゅうぶ",
-    "en_katakana": "ベースボールチーム",
+    "en_katakana": "ベイスボール・チーム",
     "ruby": [
       {
         "base": "野球部",
@@ -1623,7 +1623,7 @@
     "category": "05_schoollife",
     "ja_kanji": "バスケットボール部",
     "ja_hiragana": "ばすけっとぼーるぶ",
-    "en_katakana": "バスケットボールチーム",
+    "en_katakana": "バスケットボール・チーム",
     "ruby": [
       {
         "base": "バスケットボール",
@@ -1701,7 +1701,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "お風呂の時間",
     "ja_hiragana": "おふろのじかん",
-    "en_katakana": "バスタイム",
+    "en_katakana": "バス・タイム",
     "ruby": [
       {
         "base": "お",
@@ -1784,7 +1784,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "寝る時間",
     "ja_hiragana": "ねるじかん",
-    "en_katakana": "ベッドタイム",
+    "en_katakana": "ベッド・タイム",
     "ruby": [
       {
         "base": "寝",
@@ -2013,7 +2013,7 @@
     "category": "11_animals",
     "ja_kanji": "黒猫",
     "ja_hiragana": "くろねこ",
-    "en_katakana": "ブラックキャット",
+    "en_katakana": "ブラック・キャット",
     "ruby": [
       {
         "base": "黒猫",
@@ -2306,7 +2306,7 @@
     "category": "05_schoollife",
     "ja_kanji": "吹奏楽部",
     "ja_hiragana": "すいそうがくぶ",
-    "en_katakana": "ブラスバンド",
+    "en_katakana": "ブラス・バンド",
     "ruby": [
       {
         "base": "吹奏楽部",
@@ -2460,7 +2460,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "朝ご飯の時間",
     "ja_hiragana": "あさごはんのじかん",
-    "en_katakana": "ブレックファストタイム",
+    "en_katakana": "ブレックファスト・タイム",
     "ruby": [
       {
         "base": "朝",
@@ -2547,7 +2547,7 @@
     "category": "01_action",
     "ja_kanji": "歯を磨く",
     "ja_hiragana": "はをみがく",
-    "en_katakana": "ブラッシュマイティース",
+    "en_katakana": "ブラッシュ・マイ・ティース",
     "ruby": [
       {
         "base": "歯",
@@ -2715,7 +2715,7 @@
     "category": "06_facility",
     "ja_kanji": "バス停",
     "ja_hiragana": "ばすてい",
-    "en_katakana": "バスストップ",
+    "en_katakana": "バス・ストップ",
     "ruby": [
       {
         "base": "バス",
@@ -2958,7 +2958,7 @@
     "category": "05_schoollife",
     "ja_kanji": "移動教室",
     "ja_hiragana": "いどうきょうしつ",
-    "en_katakana": "キャンピングトリップ",
+    "en_katakana": "キャンピング・トリップ",
     "ruby": [
       {
         "base": "移動教室",
@@ -3182,7 +3182,7 @@
     "category": "15_festalday",
     "ja_kanji": "キャンディケイン",
     "ja_hiragana": "きゃんでぃけいん",
-    "en_katakana": "キャンディケイン",
+    "en_katakana": "キャンディ・ケイン",
     "ruby": [
       {
         "base": "キャンディケイン",
@@ -3552,7 +3552,7 @@
     "category": "01_action",
     "ja_kanji": "ランドセルの中を確かめる",
     "ja_hiragana": "らんどせるのなかをたしかめる",
-    "en_katakana": "チェックマイスクールバッグ",
+    "en_katakana": "チェック・マイ・スクール・バッグ",
     "ruby": [
       {
         "base": "ランドセルの",
@@ -3873,7 +3873,7 @@
     "category": "12_nature",
     "ja_kanji": "桜",
     "ja_hiragana": "さくら",
-    "en_katakana": "チェリーブロッサムズ",
+    "en_katakana": "チェリー・ブロッサムズ",
     "ruby": [
       {
         "base": "桜",
@@ -4257,7 +4257,7 @@
     "category": "06_facility",
     "ja_kanji": "市役所",
     "ja_hiragana": "しやくしょ",
-    "en_katakana": "シティホール",
+    "en_katakana": "シティ・ホール",
     "ruby": [
       {
         "base": "市役所",
@@ -4409,7 +4409,7 @@
     "category": "05_schoollife",
     "ja_kanji": "コンピューター部",
     "ja_hiragana": "こんぴゅーたーぶ",
-    "en_katakana": "コンピュータークラブ",
+    "en_katakana": "コンピューター・クラブ",
     "ruby": [
       {
         "base": "コンピューター",
@@ -5188,7 +5188,7 @@
     "category": "05_schoollife",
     "ja_kanji": "ダンス部",
     "ja_hiragana": "だんすぶ",
-    "en_katakana": "ダンスクラブ",
+    "en_katakana": "ダンス・クラブ",
     "ruby": [
       {
         "base": "ダンス",
@@ -5654,7 +5654,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "晩ご飯の時間",
     "ja_hiragana": "ばんごはんのじかん",
-    "en_katakana": "ディナータイム",
+    "en_katakana": "ディナー・タイム",
     "ruby": [
       {
         "base": "晩",
@@ -5899,7 +5899,7 @@
     "category": "01_action",
     "ja_kanji": "けん玉をする",
     "ja_hiragana": "けんだまをする",
-    "en_katakana": "ドゥーケンダマ",
+    "en_katakana": "ドゥー・ケンダマ",
     "ruby": [
       {
         "base": "けん",
@@ -5981,7 +5981,7 @@
     "category": "01_action",
     "ja_kanji": "宿題をする",
     "ja_hiragana": "しゅくだいをする",
-    "en_katakana": "ドゥマイホームワーク",
+    "en_katakana": "ドゥー・マイ・ホームワーク",
     "ruby": [
       {
         "base": "宿題",
@@ -6291,7 +6291,7 @@
     "category": "05_schoollife",
     "ja_kanji": "演劇部",
     "ja_hiragana": "えんげきぶ",
-    "en_katakana": "ドラマクラブ",
+    "en_katakana": "ドラマ・クラブ",
     "ruby": [
       {
         "base": "演劇部",
@@ -6530,7 +6530,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "夢を見る時間",
     "ja_hiragana": "ゆめをみるじかん",
-    "en_katakana": "ドリームタイム",
+    "en_katakana": "ドリーム・タイム",
     "ruby": [
       {
         "base": "夢",
@@ -7558,7 +7558,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "夕方",
     "ja_hiragana": "ゆうがた",
-    "en_katakana": "イブニング",
+    "en_katakana": "イーヴニング",
     "ruby": [
       {
         "base": "夕方",
@@ -8329,7 +8329,7 @@
     "category": "01_action",
     "ja_kanji": "晩ご飯を食べ終える",
     "ja_hiragana": "ばんごはんをたべおえる",
-    "en_katakana": "フィニッシュマイディナー",
+    "en_katakana": "フィニッシュ・マイ・ディナー",
     "ruby": [
       {
         "base": "晩",
@@ -8508,7 +8508,7 @@
     "category": "15_festalday",
     "ja_kanji": "花火大会",
     "ja_hiragana": "はなびたいかい",
-    "en_katakana": "ファイヤーワークスフェスティバル",
+    "en_katakana": "ア・ファイヤーワークス・フェスティヴァル",
     "ruby": [
       {
         "base": "花火大会",
@@ -8977,7 +8977,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "チャーハン",
     "ja_hiragana": "ちゃーはん",
-    "en_katakana": "フライドライス",
+    "en_katakana": "フライド・ライス",
     "ruby": [
       {
         "base": "チャーハン",
@@ -9652,7 +9652,7 @@
     "category": "01_action",
     "ja_kanji": "起きる",
     "ja_hiragana": "おきる",
-    "en_katakana": "ゲットアップ",
+    "en_katakana": "ゲット・アップ",
     "ruby": [
       {
         "base": "起",
@@ -10161,7 +10161,7 @@
     "category": "01_action",
     "ja_kanji": "家に帰る",
     "ja_hiragana": "いえにかえる",
-    "en_katakana": "ゴーホーム",
+    "en_katakana": "ゴー・ホーム",
     "ruby": [
       {
         "base": "家",
@@ -10255,7 +10255,7 @@
     "category": "01_action",
     "ja_kanji": "まっすぐ行く",
     "ja_hiragana": "まっすぐいく",
-    "en_katakana": "ゴーストレート",
+    "en_katakana": "ゴー・ストレイト",
     "ruby": [
       {
         "base": "まっすぐ",
@@ -10336,7 +10336,7 @@
     "category": "01_action",
     "ja_kanji": "寝る",
     "ja_hiragana": "ねる",
-    "en_katakana": "ゴートゥベッド",
+    "en_katakana": "ゴー・トゥ・ベッド",
     "ruby": [
       {
         "base": "寝",
@@ -10413,7 +10413,7 @@
     "category": "01_action",
     "ja_kanji": "学校に行く",
     "ja_hiragana": "がっこうにいく",
-    "en_katakana": "ゴートゥスクール",
+    "en_katakana": "ゴー・トゥ・スクール",
     "ruby": [
       {
         "base": "学校",
@@ -11192,7 +11192,7 @@
     "category": "01_action",
     "ja_kanji": "持っている",
     "ja_hiragana": "もっている",
-    "en_katakana": "ハブ",
+    "en_katakana": "ハヴ",
     "ruby": [
       {
         "base": "持",
@@ -11643,7 +11643,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "宿題の時間",
     "ja_hiragana": "しゅくだいのじかん",
-    "en_katakana": "ホームワークタイム",
+    "en_katakana": "ホームワーク・タイム",
     "ruby": [
       {
         "base": "宿題",
@@ -11870,7 +11870,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "鍋",
     "ja_hiragana": "なべ",
-    "en_katakana": "ホットポット",
+    "en_katakana": "ホット・ポット",
     "ruby": [
       {
         "base": "鍋",
@@ -12424,7 +12424,7 @@
     "category": "06_facility",
     "ja_kanji": "発明家",
     "ja_hiragana": "はつめいか",
-    "en_katakana": "インベンター",
+    "en_katakana": "インヴェンター",
     "ruby": [
       {
         "base": "発明家",
@@ -12962,7 +12962,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "梨",
     "ja_hiragana": "なし",
-    "en_katakana": "ジャパニーズペア",
+    "en_katakana": "ジャパニーズ・ペア",
     "ruby": [
       {
         "base": "梨",
@@ -14126,7 +14126,7 @@
     "category": "01_action",
     "ja_kanji": "家を出る",
     "ja_hiragana": "いえをでる",
-    "en_katakana": "リーブマイハウス",
+    "en_katakana": "リーヴ・マイ・ハウス",
     "ruby": [
       {
         "base": "家",
@@ -14220,7 +14220,7 @@
     "category": "12_nature",
     "ja_kanji": "葉",
     "ja_hiragana": "は",
-    "en_katakana": "リーブズ",
+    "en_katakana": "リーヴズ",
     "ruby": [
       {
         "base": "葉",
@@ -14527,7 +14527,7 @@
     "category": "05_schoollife",
     "ja_kanji": "ランチルーム",
     "ja_hiragana": "らんちるーむ",
-    "en_katakana": "ランチルーム",
+    "en_katakana": "ランチ・ルーム",
     "ruby": [
       {
         "base": "ランチルーム",
@@ -14601,7 +14601,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "昼ご飯の時間",
     "ja_hiragana": "ひるごはんのじかん",
-    "en_katakana": "ランチタイム",
+    "en_katakana": "ランチ・タイム",
     "ruby": [
       {
         "base": "昼",
@@ -14933,7 +14933,7 @@
     "category": "01_action",
     "ja_kanji": "雪だるまを作る",
     "ja_hiragana": "ゆきだるまをつくる",
-    "en_katakana": "メイクアスノーマン",
+    "en_katakana": "メイク・ア・スノーマン",
     "ruby": [
       {
         "base": "雪",
@@ -15255,7 +15255,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "みそ汁",
     "ja_hiragana": "みそしる",
-    "en_katakana": "ミソスープ",
+    "en_katakana": "ミソ・スープ",
     "ruby": [
       {
         "base": "みそ",
@@ -15704,7 +15704,7 @@
     "category": "05_schoollife",
     "ja_kanji": "音楽室",
     "ja_hiragana": "おんがくしつ",
-    "en_katakana": "ミュージックルーム",
+    "en_katakana": "ミュージック・ルーム",
     "ruby": [
       {
         "base": "音楽室",
@@ -16170,7 +16170,7 @@
     "category": "02_state",
     "ja_kanji": "緊張している",
     "ja_hiragana": "きんちょうしている",
-    "en_katakana": "ナーバス",
+    "en_katakana": "ナーヴァス",
     "ruby": [
       {
         "base": "緊張",
@@ -16247,7 +16247,7 @@
     "category": "13_position",
     "ja_kanji": "決して〜ない",
     "ja_hiragana": "けっして〜ない",
-    "en_katakana": "ネバー",
+    "en_katakana": "ネヴァー",
     "ruby": [
       {
         "base": "決",
@@ -16324,7 +16324,7 @@
     "category": "06_facility",
     "ja_kanji": "ニュージーランド",
     "ja_hiragana": "にゅーじーらんど",
-    "en_katakana": "ニュージーランド",
+    "en_katakana": "ニュー・ジーランド",
     "ruby": [
       {
         "base": "ニュージーランド",
@@ -17247,7 +17247,7 @@
     "category": "04_number",
     "ja_kanji": "百",
     "ja_hiragana": "ひゃく",
-    "en_katakana": "ワンハンドレッド",
+    "en_katakana": "ワン・ハンドレッド",
     "ruby": [
       {
         "base": "百",
@@ -17407,7 +17407,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "オレンジジュース",
     "ja_hiragana": "おれんじじゅーす",
-    "en_katakana": "オレンジジュース",
+    "en_katakana": "オレンジ・ジュース",
     "ruby": [
       {
         "base": "オレンジジュース",
@@ -17958,7 +17958,7 @@
     "category": "05_schoollife",
     "ja_kanji": "鉛筆削り",
     "ja_hiragana": "えんぴつけずり",
-    "en_katakana": "ペンシルシャープナーズ",
+    "en_katakana": "ペンシル・シャープナーズ",
     "ruby": [
       {
         "base": "鉛筆削",
@@ -18505,7 +18505,7 @@
     "category": "01_action",
     "ja_kanji": "トランプをする",
     "ja_hiragana": "とらんぷをする",
-    "en_katakana": "プレイカーズ",
+    "en_katakana": "プレイ・カードズ",
     "ruby": [
       {
         "base": "トランプをする",
@@ -18576,7 +18576,7 @@
     "category": "01_action",
     "ja_kanji": "ドッジボールをする",
     "ja_hiragana": "どっじぼーるをする",
-    "en_katakana": "プレイドッジボール",
+    "en_katakana": "プレイ・ドッジボール",
     "ruby": [
       {
         "base": "ドッジボールをする",
@@ -18659,7 +18659,7 @@
     "category": "01_action",
     "ja_kanji": "おにごっこをする",
     "ja_hiragana": "おにごっこをする",
-    "en_katakana": "プレイタグ",
+    "en_katakana": "プレイ・タグ",
     "ruby": [
       {
         "base": "おにごっこをする",
@@ -19132,7 +19132,7 @@
     "category": "11_animals",
     "ja_kanji": "ホッキョクグマ",
     "ja_hiragana": "ほっきょくぐま",
-    "en_katakana": "ポーラーベア",
+    "en_katakana": "ポーラー・ベア",
     "ruby": [
       {
         "base": "ホッキョクグマ",
@@ -19748,7 +19748,7 @@
     "category": "01_action",
     "ja_kanji": "布団を片付ける",
     "ja_hiragana": "ふとんをかたづける",
-    "en_katakana": "プットアウェイマイフトン",
+    "en_katakana": "プット・アウェイ・マイ・フトン",
     "ruby": [
       {
         "base": "布団",
@@ -20149,7 +20149,7 @@
     "category": "12_nature",
     "ja_kanji": "熱帯雨林",
     "ja_hiragana": "ねったいうりん",
-    "en_katakana": "レインフォレスト",
+    "en_katakana": "レイン・フォレスト",
     "ruby": [
       {
         "base": "熱帯雨林",
@@ -20295,7 +20295,7 @@
     "category": "11_animals",
     "ja_kanji": "レッサーパンダ",
     "ja_hiragana": "れっさーぱんだ",
-    "en_katakana": "レッドパンダ",
+    "en_katakana": "レッド・パンダ",
     "ruby": [
       {
         "base": "レッサーパンダ",
@@ -20450,7 +20450,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "餅",
     "ja_hiragana": "もち",
-    "en_katakana": "ライスケーク",
+    "en_katakana": "ライス・ケイク",
     "ruby": [
       {
         "base": "餅",
@@ -20856,7 +20856,7 @@
     "category": "01_action",
     "ja_kanji": "速く走る",
     "ja_hiragana": "はやくはしる",
-    "en_katakana": "ランファスト",
+    "en_katakana": "ラン・ファスト",
     "ruby": [
       {
         "base": "速",
@@ -21411,7 +21411,7 @@
     "category": "15_festalday",
     "ja_kanji": "サンタクロース",
     "ja_hiragana": "さんたくろーす",
-    "en_katakana": "サンタクロース",
+    "en_katakana": "サンタ・クローズ",
     "ruby": [
       {
         "base": "サンタクロース",
@@ -21486,7 +21486,7 @@
     "category": "06_facility",
     "ja_kanji": "サウジアラビア",
     "ja_hiragana": "さうじあらびあ",
-    "en_katakana": "サウジアラビア",
+    "en_katakana": "サウディ・アレイビア",
     "ruby": [
       {
         "base": "サウジアラビア",
@@ -21566,7 +21566,7 @@
     "category": "12_nature",
     "ja_kanji": "サバンナ",
     "ja_hiragana": "さばんな",
-    "en_katakana": "サバンナ",
+    "en_katakana": "サヴァンナ",
     "ruby": [
       {
         "base": "サバンナ",
@@ -21882,7 +21882,7 @@
     "category": "05_schoollife",
     "ja_kanji": "事務室",
     "ja_hiragana": "じむしつ",
-    "en_katakana": "スクールオフィス",
+    "en_katakana": "スクール・オフィス",
     "ruby": [
       {
         "base": "事務室",
@@ -22029,7 +22029,7 @@
     "category": "05_schoollife",
     "ja_kanji": "理科室",
     "ja_hiragana": "りかしつ",
-    "en_katakana": "サイエンスルーム",
+    "en_katakana": "サイエンス・ルーム",
     "ruby": [
       {
         "base": "理科室",
@@ -22103,7 +22103,7 @@
     "category": "11_animals",
     "ja_kanji": "ウミガメ",
     "ja_hiragana": "うみがめ",
-    "en_katakana": "シータートル",
+    "en_katakana": "シー・タートル",
     "ruby": [
       {
         "base": "ウミガメ",
@@ -22333,7 +22333,7 @@
     "category": "01_action",
     "ja_kanji": "動物を見る",
     "ja_hiragana": "どうぶつをみる",
-    "en_katakana": "シーアニマルズ",
+    "en_katakana": "シー・アニマルズ",
     "ruby": [
       {
         "base": "動物",
@@ -22418,7 +22418,7 @@
     "category": "01_action",
     "ja_kanji": "きれいな花を見る",
     "ja_hiragana": "きれいなはなをみる",
-    "en_katakana": "シービューティフルフラワーズ",
+    "en_katakana": "シー・ビューティフル・フラワーズ",
     "ruby": [
       {
         "base": "きれいな",
@@ -22507,7 +22507,7 @@
     "category": "01_action",
     "ja_kanji": "食卓の準備をする",
     "ja_hiragana": "しょくたくのじゅんびをする",
-    "en_katakana": "セットザテーブル",
+    "en_katakana": "セット・ザ・テイブル",
     "ruby": [
       {
         "base": "食卓",
@@ -23493,7 +23493,7 @@
     "category": "01_action",
     "ja_kanji": "上手に歌う",
     "ja_hiragana": "じょうずにうたう",
-    "en_katakana": "シングウェル",
+    "en_katakana": "シング・ウェル",
     "ruby": [
       {
         "base": "上手",
@@ -24123,7 +24123,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "おやつの時間",
     "ja_hiragana": "おやつのじかん",
-    "en_katakana": "スナックタイム",
+    "en_katakana": "スナック・タイム",
     "ruby": [
       {
         "base": "おやつの",
@@ -24495,7 +24495,7 @@
     "category": "06_facility",
     "ja_kanji": "南アフリカ",
     "ja_hiragana": "みなみあふりか",
-    "en_katakana": "サウスアフリカ",
+    "en_katakana": "サウス・アフリカ",
     "ruby": [
       {
         "base": "南",
@@ -24953,7 +24953,7 @@
     "category": "06_facility",
     "ja_kanji": "スタジアム",
     "ja_hiragana": "すたじあむ",
-    "en_katakana": "スタジアム",
+    "en_katakana": "ステイディアム",
     "ruby": [
       {
         "base": "スタジアム",
@@ -25442,7 +25442,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "勉強の時間",
     "ja_hiragana": "べんきょうのじかん",
-    "en_katakana": "スタディタイム",
+    "en_katakana": "スタディ・タイム",
     "ruby": [
       {
         "base": "勉強",
@@ -25521,7 +25521,7 @@
     "category": "15_festalday",
     "ja_kanji": "夏祭り",
     "ja_hiragana": "なつまつり",
-    "en_katakana": "サマーフェスティバル",
+    "en_katakana": "ア・サマー・フェスティヴァル",
     "ruby": [
       {
         "base": "夏祭",
@@ -26469,7 +26469,7 @@
     "category": "01_action",
     "ja_kanji": "お風呂に入る",
     "ja_hiragana": "おふろにはいる",
-    "en_katakana": "テイクアバス",
+    "en_katakana": "テイク・ア・バス",
     "ruby": [
       {
         "base": "お",
@@ -26558,7 +26558,7 @@
     "category": "01_action",
     "ja_kanji": "ゴミを出す",
     "ja_hiragana": "ごみをだす",
-    "en_katakana": "テイクアウトザガーベッジ",
+    "en_katakana": "テイク・アウト・ザ・ガーベッジ",
     "ruby": [
       {
         "base": "ゴミを",
@@ -26895,7 +26895,7 @@
     "category": "05_schoollife",
     "ja_kanji": "職員室",
     "ja_hiragana": "しょくいんしつ",
-    "en_katakana": "ティーチャーズオフィス",
+    "en_katakana": "ティーチャーズ・オフィス",
     "ruby": [
       {
         "base": "職員室",
@@ -26969,7 +26969,7 @@
     "category": "06_facility",
     "ja_kanji": "テニス選手",
     "ja_hiragana": "てにすせんしゅ",
-    "en_katakana": "テニスプレイヤー",
+    "en_katakana": "テニス・プレイヤー",
     "ruby": [
       {
         "base": "テニス",
@@ -27274,7 +27274,7 @@
     "category": "06_facility",
     "ja_kanji": "モルディブ",
     "ja_hiragana": "もるでぃぶ",
-    "en_katakana": "ザ・モルディブ",
+    "en_katakana": "ザ・モルディヴズ",
     "ruby": [
       {
         "base": "モルディブ",
@@ -27434,7 +27434,7 @@
     "category": "06_facility",
     "ja_kanji": "イギリス",
     "ja_hiragana": "いぎりす",
-    "en_katakana": "ザ・ユーケー",
+    "en_katakana": "ザ・ユー・ケイ",
     "ruby": [
       {
         "base": "イギリス",
@@ -27514,7 +27514,7 @@
     "category": "06_facility",
     "ja_kanji": "アメリカ",
     "ja_hiragana": "あめりか",
-    "en_katakana": "ザ・ユーエスエー",
+    "en_katakana": "ザ・ユー・エス",
     "ruby": [
       {
         "base": "アメリカ",
@@ -28113,7 +28113,7 @@
     "category": "01_action",
     "ja_kanji": "左に曲がる",
     "ja_hiragana": "ひだりにまがる",
-    "en_katakana": "ターンレフト",
+    "en_katakana": "ターン・レフト",
     "ruby": [
       {
         "base": "左",
@@ -28198,7 +28198,7 @@
     "category": "01_action",
     "ja_kanji": "右に曲がる",
     "ja_hiragana": "みぎにまがる",
-    "en_katakana": "ターンライト",
+    "en_katakana": "ターン・ライト",
     "ruby": [
       {
         "base": "右",
@@ -28283,7 +28283,7 @@
     "category": "04_number",
     "ja_kanji": "二十八",
     "ja_hiragana": "にじゅうはち",
-    "en_katakana": "トゥエンティエイト",
+    "en_katakana": "トゥエンティ・エイト",
     "ruby": [
       {
         "base": "二十八",
@@ -28371,7 +28371,7 @@
     "category": "04_number",
     "ja_kanji": "二十五",
     "ja_hiragana": "にじゅうご",
-    "en_katakana": "トゥエンティファイブ",
+    "en_katakana": "トゥエンティ・ファイヴ",
     "ruby": [
       {
         "base": "二十五",
@@ -28459,7 +28459,7 @@
     "category": "04_number",
     "ja_kanji": "二十四",
     "ja_hiragana": "にじゅうよん",
-    "en_katakana": "トゥエンティフォー",
+    "en_katakana": "トゥエンティ・フォー",
     "ruby": [
       {
         "base": "二十四",
@@ -28547,7 +28547,7 @@
     "category": "04_number",
     "ja_kanji": "二十九",
     "ja_hiragana": "にじゅうきゅう",
-    "en_katakana": "トゥエンティナイン",
+    "en_katakana": "トゥエンティ・ナイン",
     "ruby": [
       {
         "base": "二十九",
@@ -28635,7 +28635,7 @@
     "category": "04_number",
     "ja_kanji": "二十一",
     "ja_hiragana": "にじゅういち",
-    "en_katakana": "トゥエンティワン",
+    "en_katakana": "トゥエンティ・ワン",
     "ruby": [
       {
         "base": "二十一",
@@ -28723,7 +28723,7 @@
     "category": "04_number",
     "ja_kanji": "二十七",
     "ja_hiragana": "にじゅうなな",
-    "en_katakana": "トゥエンティセブン",
+    "en_katakana": "トゥエンティ・セヴン",
     "ruby": [
       {
         "base": "二十七",
@@ -28811,7 +28811,7 @@
     "category": "04_number",
     "ja_kanji": "二十六",
     "ja_hiragana": "にじゅうろく",
-    "en_katakana": "トゥエンティシックス",
+    "en_katakana": "トゥエンティ・シックス",
     "ruby": [
       {
         "base": "二十六",
@@ -28899,7 +28899,7 @@
     "category": "04_number",
     "ja_kanji": "二十三",
     "ja_hiragana": "にじゅうさん",
-    "en_katakana": "トゥエンティスリー",
+    "en_katakana": "トゥエンティ・スリー",
     "ruby": [
       {
         "base": "二十三",
@@ -28987,7 +28987,7 @@
     "category": "04_number",
     "ja_kanji": "二十二",
     "ja_hiragana": "にじゅうに",
-    "en_katakana": "トゥエンティツー",
+    "en_katakana": "トゥエンティ・トゥー",
     "ruby": [
       {
         "base": "二十二",
@@ -29075,7 +29075,7 @@
     "category": "04_number",
     "ja_kanji": "二百",
     "ja_hiragana": "にひゃく",
-    "en_katakana": "ツーハンドレッド",
+    "en_katakana": "トゥー・ハンドレッド",
     "ruby": [
       {
         "base": "二百",
@@ -29556,7 +29556,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "野菜",
     "ja_hiragana": "やさい",
-    "en_katakana": "ベジタブルズ",
+    "en_katakana": "ヴェジタブルズ",
     "ruby": [
       {
         "base": "野菜",
@@ -29708,7 +29708,7 @@
     "category": "01_action",
     "ja_kanji": "訪れた",
     "ja_hiragana": "おとずれた",
-    "en_katakana": "ビジティッド",
+    "en_katakana": "ヴィジティッド",
     "ruby": [
       {
         "base": "訪",
@@ -30104,7 +30104,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "起きる時間",
     "ja_hiragana": "おきるじかん",
-    "en_katakana": "ウェイクアップタイム",
+    "en_katakana": "ウェイク・アップ・タイム",
     "ruby": [
       {
         "base": "起",
@@ -30183,7 +30183,7 @@
     "category": "01_action",
     "ja_kanji": "犬の散歩をする",
     "ja_hiragana": "いぬのさんぽをする",
-    "en_katakana": "ウォークザドッグ",
+    "en_katakana": "ウォーク・ザ・ドッグ",
     "ruby": [
       {
         "base": "犬",
@@ -30345,7 +30345,7 @@
     "category": "01_action",
     "ja_kanji": "顔を洗う",
     "ja_hiragana": "かおをあらう",
-    "en_katakana": "ウォッシュマイフェイス",
+    "en_katakana": "ウォッシュ・マイ・フェイス",
     "ruby": [
       {
         "base": "顔",
@@ -30427,7 +30427,7 @@
     "category": "01_action",
     "ja_kanji": "皿を洗う",
     "ja_hiragana": "さらをあらう",
-    "en_katakana": "ウォッシュザディッシーズ",
+    "en_katakana": "ウォッシュ・ザ・ディッシーズ",
     "ruby": [
       {
         "base": "皿",
@@ -30916,7 +30916,7 @@
     "category": "11_animals",
     "ja_kanji": "いのしし",
     "ja_hiragana": "いのしし",
-    "en_katakana": "ワイルドボア",
+    "en_katakana": "ワイルド・ボア",
     "ruby": [
       {
         "base": "いのしし",
@@ -31590,7 +31590,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "ヨーグルト",
     "ja_hiragana": "よーぐると",
-    "en_katakana": "ヨーグルト",
+    "en_katakana": "ヨーガート",
     "ruby": [
       {
         "base": "ヨーグルト",
@@ -31666,7 +31666,7 @@
     "category": "13_position",
     "ja_kanji": "どういたしまして",
     "ja_hiragana": "どういたしまして",
-    "en_katakana": "ユアウェルカム",
+    "en_katakana": "ユア・ウェルカム",
     "ruby": [
       {
         "base": "どういたしまして",
@@ -32873,7 +32873,7 @@
     "category": "01_action",
     "ja_kanji": "出発する",
     "ja_hiragana": "しゅっぱつする",
-    "en_katakana": "リーブ",
+    "en_katakana": "リーヴ",
     "ruby": [
       {
         "base": "出発",
@@ -34874,7 +34874,7 @@
     "category": "02_state",
     "ja_kanji": "活発な",
     "ja_hiragana": "かっぱつな",
-    "en_katakana": "アクティブ",
+    "en_katakana": "アクティヴ",
     "ruby": [
       {
         "base": "活発",
@@ -35228,7 +35228,7 @@
     "category": "02_state",
     "ja_kanji": "勇敢な",
     "ja_hiragana": "ゆうかんな",
-    "en_katakana": "ブレイブ",
+    "en_katakana": "ブレイヴ",
     "ruby": [
       {
         "base": "勇敢",
@@ -38473,7 +38473,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "キャベツ",
     "ja_hiragana": "きゃべつ",
-    "en_katakana": "キャベツ",
+    "en_katakana": "キャベッジ",
     "ruby": [
       {
         "base": "キャベツ",
@@ -38558,7 +38558,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "ケーキ",
     "ja_hiragana": "けーき",
-    "en_katakana": "ケーキ",
+    "en_katakana": "ケイク",
     "ruby": [
       {
         "base": "ケーキ",
@@ -38813,7 +38813,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "チョコレート",
     "ja_hiragana": "ちょこれーと",
-    "en_katakana": "チョコレート",
+    "en_katakana": "チョコレット",
     "ruby": [
       {
         "base": "チョコレート",
@@ -38886,7 +38886,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "コーヒー",
     "ja_hiragana": "こーひー",
-    "en_katakana": "コーヒー",
+    "en_katakana": "コフィー",
     "ruby": [
       {
         "base": "コーヒー",
@@ -39143,7 +39143,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "カレーライス",
     "ja_hiragana": "かれーらいす",
-    "en_katakana": "カレーライス",
+    "en_katakana": "カリー・アンド・ライス",
     "ruby": [
       {
         "base": "カレーライス",
@@ -39464,7 +39464,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "フライドポテト",
     "ja_hiragana": "ふらいどぽてと",
-    "en_katakana": "フレンチフライズ",
+    "en_katakana": "フレンチ・フライズ",
     "ruby": [
       {
         "base": "フライドポテト",
@@ -39539,7 +39539,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "フライドチキン",
     "ja_hiragana": "ふらいどちきん",
-    "en_katakana": "フライドチキン",
+    "en_katakana": "フライド・チキン",
     "ruby": [
       {
         "base": "フライドチキン",
@@ -39695,7 +39695,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "ピーマン",
     "ja_hiragana": "ぴーまん",
-    "en_katakana": "グリーンペッパー",
+    "en_katakana": "グリーン・ペッパー",
     "ruby": [
       {
         "base": "ピーマン",
@@ -39792,7 +39792,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "緑茶",
     "ja_hiragana": "りょくちゃ",
-    "en_katakana": "グリーンティー",
+    "en_katakana": "グリーン・ティー",
     "ruby": [
       {
         "base": "緑茶",
@@ -40031,7 +40031,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "アイスクリーム",
     "ja_hiragana": "あいすくりーむ",
-    "en_katakana": "アイスクリーム",
+    "en_katakana": "アイス・クリーム",
     "ruby": [
       {
         "base": "アイスクリーム",
@@ -40273,7 +40273,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "キウイフルーツ",
     "ja_hiragana": "きういふるーつ",
-    "en_katakana": "キウイフルーツ",
+    "en_katakana": "キーウィ・フルーツ",
     "ruby": [
       {
         "base": "キウイフルーツ",
@@ -40682,7 +40682,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "ミネラルウォーター",
     "ja_hiragana": "みねらるうぉーたー",
-    "en_katakana": "ミネラルウォーター",
+    "en_katakana": "ミネラル・ウォーター",
     "ruby": [
       {
         "base": "ミネラルウォーター",
@@ -41592,7 +41592,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "ピザ",
     "ja_hiragana": "ぴざ",
-    "en_katakana": "ピザ",
+    "en_katakana": "ピッツァ",
     "ruby": [
       {
         "base": "ピザ",
@@ -41834,7 +41834,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "プリン",
     "ja_hiragana": "ぷりん",
-    "en_katakana": "プリン",
+    "en_katakana": "プディング",
     "ruby": [
       {
         "base": "プリン",
@@ -41993,7 +41993,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "おにぎり",
     "ja_hiragana": "おにぎり",
-    "en_katakana": "ライスボール",
+    "en_katakana": "ライス・ボール",
     "ruby": [
       {
         "base": "おにぎり",
@@ -42075,7 +42075,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "サラダ",
     "ja_hiragana": "さらだ",
-    "en_katakana": "サラダ",
+    "en_katakana": "サラド",
     "ruby": [
       {
         "base": "サラダ",
@@ -42159,7 +42159,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "サンドイッチ",
     "ja_hiragana": "さんどいっち",
-    "en_katakana": "サンドイッチ",
+    "en_katakana": "サンドウィッチ",
     "ruby": [
       {
         "base": "サンドイッチ",
@@ -42318,7 +42318,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "かき氷",
     "ja_hiragana": "かきごおり",
-    "en_katakana": "シェイブドアイス",
+    "en_katakana": "シェイヴド・アイス",
     "ruby": [
       {
         "base": "かき",
@@ -42469,7 +42469,7 @@
     "category": "03_fooddrink",
     "ja_kanji": "ソーダ",
     "ja_hiragana": "そーだ",
-    "en_katakana": "ソーダポップ",
+    "en_katakana": "ソーダ・ポップ",
     "ruby": [
       {
         "base": "ソーダ",
@@ -43325,7 +43325,7 @@
     "category": "04_number",
     "ja_kanji": "十一",
     "ja_hiragana": "じゅういち",
-    "en_katakana": "イレブン",
+    "en_katakana": "イレヴン",
     "ruby": [
       {
         "base": "十一",
@@ -43610,7 +43610,7 @@
     "category": "04_number",
     "ja_kanji": "五",
     "ja_hiragana": "ご",
-    "en_katakana": "ファイブ",
+    "en_katakana": "ファイヴ",
     "ruby": [
       {
         "base": "五",
@@ -44471,7 +44471,7 @@
     "category": "04_number",
     "ja_kanji": "七",
     "ja_hiragana": "なな",
-    "en_katakana": "セブン",
+    "en_katakana": "セヴン",
     "ruby": [
       {
         "base": "七",
@@ -44572,7 +44572,7 @@
     "category": "04_number",
     "ja_kanji": "十七",
     "ja_hiragana": "じゅうなな",
-    "en_katakana": "セブンティーン",
+    "en_katakana": "セヴンティーン",
     "ruby": [
       {
         "base": "十七",
@@ -44667,7 +44667,7 @@
     "category": "04_number",
     "ja_kanji": "七十",
     "ja_hiragana": "ななじゅう",
-    "en_katakana": "セブンティ",
+    "en_katakana": "セヴンティ",
     "ruby": [
       {
         "base": "七十",
@@ -45439,7 +45439,7 @@
     "category": "04_number",
     "ja_kanji": "十二",
     "ja_hiragana": "じゅうに",
-    "en_katakana": "トゥエルブ",
+    "en_katakana": "トゥエルヴ",
     "ruby": [
       {
         "base": "十二",
@@ -46059,7 +46059,7 @@
     "category": "05_schoollife",
     "ja_kanji": "コンピューター室",
     "ja_hiragana": "こんぴゅーたーしつ",
-    "en_katakana": "コンピュータールーム",
+    "en_katakana": "コンピューター・ルーム",
     "ruby": [
       {
         "base": "コンピューター",
@@ -46134,7 +46134,7 @@
     "category": "05_schoollife",
     "ja_kanji": "家庭科室",
     "ja_hiragana": "かていかしつ",
-    "en_katakana": "クッキングルーム",
+    "en_katakana": "クッキング・ルーム",
     "ruby": [
       {
         "base": "家庭科室",
@@ -46280,7 +46280,7 @@
     "category": "05_schoollife",
     "ja_kanji": "学芸会",
     "ja_hiragana": "がくげいかい",
-    "en_katakana": "ドラマ・フェスティバル",
+    "en_katakana": "ドラマ・フェスティヴァル",
     "ruby": [
       {
         "base": "学芸会",
@@ -46765,7 +46765,7 @@
     "category": "05_schoollife",
     "ja_kanji": "スティックのり",
     "ja_hiragana": "すてぃっくのり",
-    "en_katakana": "グルースティック",
+    "en_katakana": "グルー・スティック",
     "ruby": [
       {
         "base": "スティックのり",
@@ -47651,7 +47651,7 @@
     "category": "05_schoollife",
     "ja_kanji": "音楽会",
     "ja_hiragana": "おんがくかい",
-    "en_katakana": "ミュージック・フェスティバル",
+    "en_katakana": "ミュージック・フェスティヴァル",
     "ruby": [
       {
         "base": "音楽会",
@@ -48079,7 +48079,7 @@
     "category": "05_schoollife",
     "ja_kanji": "筆箱",
     "ja_hiragana": "ふでばこ",
-    "en_katakana": "ペンシルケース",
+    "en_katakana": "ペンシル・ケイス",
     "ruby": [
       {
         "base": "筆箱",
@@ -48161,7 +48161,7 @@
     "category": "05_schoollife",
     "ja_kanji": "鉛筆削り",
     "ja_hiragana": "えんぴつけずり",
-    "en_katakana": "ペンシルシャープナー",
+    "en_katakana": "ペンシル・シャープナー",
     "ruby": [
       {
         "base": "鉛筆削",
@@ -48482,7 +48482,7 @@
     "category": "05_schoollife",
     "ja_kanji": "保健室",
     "ja_hiragana": "ほけんしつ",
-    "en_katakana": "スクールナースズオフィス",
+    "en_katakana": "スクール・ナーシズ・オフィス",
     "ruby": [
       {
         "base": "保健室",
@@ -48553,7 +48553,7 @@
     "category": "05_schoollife",
     "ja_kanji": "校長室",
     "ja_hiragana": "こうちょうしつ",
-    "en_katakana": "スクールプリンシパルズオフィス",
+    "en_katakana": "スクール・プリンシパルズ・オフィス",
     "ruby": [
       {
         "base": "校長室",
@@ -48944,7 +48944,7 @@
     "category": "05_schoollife",
     "ja_kanji": "運動会",
     "ja_hiragana": "うんどうかい",
-    "en_katakana": "スポーツフェスティバル",
+    "en_katakana": "スポーツ・フェスティヴァル",
     "ruby": [
       {
         "base": "運動会",
@@ -49160,7 +49160,7 @@
     "category": "05_schoollife",
     "ja_kanji": "ボランティアの日",
     "ja_hiragana": "ぼらんてぃあのひ",
-    "en_katakana": "ボランティア・デイ",
+    "en_katakana": "ヴォランティア・デイ",
     "ruby": [
       {
         "base": "ボランティアの",
@@ -49237,7 +49237,7 @@
     "category": "06_facility",
     "ja_kanji": "遊園地",
     "ja_hiragana": "ゆうえんち",
-    "en_katakana": "アミューズメントパーク",
+    "en_katakana": "アミューズメント・パーク",
     "ruby": [
       {
         "base": "遊園地",
@@ -49900,7 +49900,7 @@
     "category": "06_facility",
     "ja_kanji": "バスの運転手",
     "ja_hiragana": "ばすのうんてんしゅ",
-    "en_katakana": "バスドライバー",
+    "en_katakana": "バス・ドライヴァー",
     "ruby": [
       {
         "base": "バスの",
@@ -50152,7 +50152,7 @@
     "category": "06_facility",
     "ja_kanji": "コンビニエンスストア",
     "ja_hiragana": "こんびにえんすすとあ",
-    "en_katakana": "コンビニエンスストア",
+    "en_katakana": "コンヴィニエンス・ストア",
     "ruby": [
       {
         "base": "コンビニエンスストア",
@@ -50398,7 +50398,7 @@
     "category": "06_facility",
     "ja_kanji": "デパート",
     "ja_hiragana": "でぱーと",
-    "en_katakana": "デパートメントストア",
+    "en_katakana": "デパートメント・ストア",
     "ruby": [
       {
         "base": "デパート",
@@ -50812,7 +50812,7 @@
     "category": "06_facility",
     "ja_kanji": "消防署",
     "ja_hiragana": "しょうぼうしょ",
-    "en_katakana": "ファイアステーション",
+    "en_katakana": "ファイア・ステーション",
     "ruby": [
       {
         "base": "消防署",
@@ -50899,7 +50899,7 @@
     "category": "06_facility",
     "ja_kanji": "客室乗務員",
     "ja_hiragana": "きゃくしつじょうむいん",
-    "en_katakana": "フライトアテンダント",
+    "en_katakana": "フライト・アテンダント",
     "ruby": [
       {
         "base": "客室乗務員",
@@ -51051,7 +51051,7 @@
     "category": "06_facility",
     "ja_kanji": "花屋",
     "ja_hiragana": "はなや",
-    "en_katakana": "フラワーショップ",
+    "en_katakana": "フラワー・ショップ",
     "ruby": [
       {
         "base": "花屋",
@@ -51134,7 +51134,7 @@
     "category": "06_facility",
     "ja_kanji": "ガソリンスタンド",
     "ja_hiragana": "がそりんすたんど",
-    "en_katakana": "ガスステーション",
+    "en_katakana": "ガス・ステーション",
     "ruby": [
       {
         "base": "ガソリンスタンド",
@@ -51857,7 +51857,7 @@
     "category": "06_facility",
     "ja_kanji": "警察官",
     "ja_hiragana": "けいさつかん",
-    "en_katakana": "ポリスオフィサー",
+    "en_katakana": "ポリス・オフィサー",
     "ruby": [
       {
         "base": "警察官",
@@ -51927,7 +51927,7 @@
     "category": "06_facility",
     "ja_kanji": "警察署",
     "ja_hiragana": "けいさつしょ",
-    "en_katakana": "ポリスステーション",
+    "en_katakana": "ポリス・ステーション",
     "ruby": [
       {
         "base": "警察署",
@@ -52098,7 +52098,7 @@
     "category": "06_facility",
     "ja_kanji": "郵便局",
     "ja_hiragana": "ゆうびんきょく",
-    "en_katakana": "ポストオフィス",
+    "en_katakana": "ポスト・オフィス",
     "ruby": [
       {
         "base": "郵便局",
@@ -54876,7 +54876,7 @@
     "category": "08_sports",
     "ja_kanji": "グローブ",
     "ja_hiragana": "ぐろーぶ",
-    "en_katakana": "グローブ",
+    "en_katakana": "グラヴ",
     "ruby": [
       {
         "base": "グローブ",
@@ -56011,7 +56011,7 @@
     "category": "07_dailylife",
     "ja_kanji": "机",
     "ja_hiragana": "つくえ",
-    "en_katakana": "テーブル",
+    "en_katakana": "テイブル",
     "ruby": [
       {
         "base": "机",
@@ -56151,7 +56151,7 @@
     "category": "07_dailylife",
     "ja_kanji": "テレビ",
     "ja_hiragana": "てれび",
-    "en_katakana": "ティービー",
+    "en_katakana": "ティーヴィー",
     "ruby": [
       {
         "base": "テレビ",
@@ -56294,7 +56294,7 @@
     "category": "07_dailylife",
     "ja_kanji": "バイオリン",
     "ja_hiragana": "ばいおりん",
-    "en_katakana": "バイオリン",
+    "en_katakana": "ヴァイオリン",
     "ruby": [
       {
         "base": "バイオリン",
@@ -57922,7 +57922,7 @@
     "category": "08_sports",
     "ja_kanji": "卓球",
     "ja_hiragana": "たっきゅう",
-    "en_katakana": "テーブルテニス",
+    "en_katakana": "テイブル・テニス",
     "ruby": [
       {
         "base": "卓球",
@@ -58082,7 +58082,7 @@
     "category": "08_sports",
     "ja_kanji": "陸上競技",
     "ja_hiragana": "りくじょうきょうぎ",
-    "en_katakana": "トラックアンドフィールド",
+    "en_katakana": "トラック・アンド・フィールド",
     "ruby": [
       {
         "base": "陸上競技",
@@ -58152,7 +58152,7 @@
     "category": "08_sports",
     "ja_kanji": "バレーボール",
     "ja_hiragana": "ばれーぼーる",
-    "en_katakana": "バレーボール",
+    "en_katakana": "ヴァリボール",
     "ruby": [
       {
         "base": "バレーボール",
@@ -61437,7 +61437,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "11月",
     "ja_hiragana": "じゅういちがつ",
-    "en_katakana": "ノーベンバー",
+    "en_katakana": "ノーヴェンバー",
     "ruby": [
       {
         "base": "11月",
@@ -62135,7 +62135,7 @@
     "category": "10_calendar_time",
     "ja_kanji": "火曜日",
     "ja_hiragana": "かようび",
-    "en_katakana": "チューズデー",
+    "en_katakana": "トゥーズデイ",
     "ruby": [
       {
         "base": "火曜日",
@@ -64756,7 +64756,7 @@
     "category": "12_nature",
     "ja_kanji": "川",
     "ja_hiragana": "かわ",
-    "en_katakana": "リバー",
+    "en_katakana": "リヴァー",
     "ruby": [
       {
         "base": "川",
@@ -67860,7 +67860,7 @@
     "category": "15_festalday",
     "ja_kanji": "こどもの日",
     "ja_hiragana": "こどものひ",
-    "en_katakana": "チルドレンズデー",
+    "en_katakana": "チルドレンズ・デイ",
     "ruby": [
       {
         "base": "こどもの",
@@ -67937,7 +67937,7 @@
     "category": "15_festalday",
     "ja_kanji": "ひな祭り",
     "ja_hiragana": "ひなまつり",
-    "en_katakana": "ドールズフェスティバル",
+    "en_katakana": "ザ・ドール・フェスティヴァル",
     "ruby": [
       {
         "base": "ひな",
@@ -68024,7 +68024,7 @@
     "category": "15_festalday",
     "ja_kanji": "祭り",
     "ja_hiragana": "まつり",
-    "en_katakana": "フェスティバル",
+    "en_katakana": "フェスティヴァル",
     "ruby": [
       {
         "base": "祭",
@@ -68391,7 +68391,7 @@
     "category": "08_sports",
     "ja_kanji": "なわとび",
     "ja_hiragana": "なわとび",
-    "en_katakana": "ジャンプロープ",
+    "en_katakana": "ジャンプ・ロープ",
     "ruby": [
       {
         "base": "なわとび",
@@ -68465,7 +68465,7 @@
     "category": "15_festalday",
     "ja_kanji": "お正月",
     "ja_hiragana": "おしょうがつ",
-    "en_katakana": "ニューイヤーズデー",
+    "en_katakana": "ニュー・イヤーズ・デイ",
     "ruby": [
       {
         "base": "お",
@@ -68539,7 +68539,7 @@
     "category": "15_festalday",
     "ja_kanji": "大みそか",
     "ja_hiragana": "おおみそか",
-    "en_katakana": "ニューイヤーズイブ",
+    "en_katakana": "ニュー・イヤーズ・イーヴ",
     "ruby": [
       {
         "base": "大",
@@ -68835,7 +68835,7 @@
     "category": "15_festalday",
     "ja_kanji": "雪まつり",
     "ja_hiragana": "ゆきまつり",
-    "en_katakana": "スノーフェスティバル",
+    "en_katakana": "ア・スノー・フェスティヴァル",
     "ruby": [
       {
         "base": "雪",
@@ -68910,7 +68910,7 @@
     "category": "15_festalday",
     "ja_kanji": "七夕",
     "ja_hiragana": "たなばた",
-    "en_katakana": "スターフェスティバル",
+    "en_katakana": "ザ・スター・フェスティヴァル",
     "ruby": [
       {
         "base": "七夕",
@@ -69126,7 +69126,7 @@
     "category": "15_festalday",
     "ja_kanji": "休み",
     "ja_hiragana": "やすみ",
-    "en_katakana": "バケーション",
+    "en_katakana": "ヴァケイション",
     "ruby": [
       {
         "base": "休",
@@ -88640,7 +88640,7 @@
     "category": "05_schoollife",
     "ja_kanji": "スティックのり",
     "ja_hiragana": "すてぃっくのり",
-    "en_katakana": "グルースティックス",
+    "en_katakana": "グルー・スティックス",
     "ruby": [
       {
         "base": "スティックのり",
@@ -88774,7 +88774,7 @@
     "category": "05_schoollife",
     "ja_kanji": "筆箱",
     "ja_hiragana": "ふでばこ",
-    "en_katakana": "ペンシルケースズ",
+    "en_katakana": "ペンシル・ケイシズ",
     "ruby": [
       {
         "base": "筆箱",
@@ -88909,7 +88909,7 @@
     "sub_category": "sightseeing_phrase",
     "ja_kanji": "お寺を訪れる",
     "ja_hiragana": "おてらをおとずれる",
-    "en_katakana": "ビジット テンプルズ",
+    "en_katakana": "ヴィジット・テンプルズ",
     "ruby": [
       {
         "base": "お",
@@ -88984,7 +88984,7 @@
     "sub_category": "sightseeing_phrase",
     "ja_kanji": "郷土料理を食べる",
     "ja_hiragana": "きょうどりょうりをたべる",
-    "en_katakana": "イート ローカル フード",
+    "en_katakana": "イート・ローカル・フード",
     "ruby": [
       {
         "base": "郷土料理",
@@ -89055,7 +89055,7 @@
     "sub_category": "sightseeing_phrase",
     "ja_kanji": "お土産を買う",
     "ja_hiragana": "おみやげをかう",
-    "en_katakana": "バイ スーベニアズ",
+    "en_katakana": "バイ・スーヴェニアズ",
     "ruby": [
       {
         "base": "お",
@@ -89130,7 +89130,7 @@
     "sub_category": "sightseeing_phrase",
     "ja_kanji": "写真を撮る",
     "ja_hiragana": "しゃしんをとる",
-    "en_katakana": "テイク ピクチャーズ",
+    "en_katakana": "テイク・ピクチャーズ",
     "ruby": [
       {
         "base": "写真",
@@ -89322,7 +89322,7 @@
     "sub_category": "greeting_politeness",
     "ja_kanji": "またね",
     "ja_hiragana": "またね",
-    "en_katakana": "シーユー",
+    "en_katakana": "シー・ユー",
     "ruby": [
       {
         "base": "またね",
@@ -89386,7 +89386,7 @@
     "sub_category": "greeting_politeness",
     "ja_kanji": "おはようございます",
     "ja_hiragana": "おはようございます",
-    "en_katakana": "グッド モーニング",
+    "en_katakana": "グッド・モーニング",
     "ruby": [
       {
         "base": "おはようございます",
@@ -89444,7 +89444,7 @@
     "sub_category": "greeting_politeness",
     "ja_kanji": "こんにちは（昼）",
     "ja_hiragana": "こんにちは（ひる）",
-    "en_katakana": "グッド アフタヌーン",
+    "en_katakana": "グッド・アフタヌーン",
     "ruby": [
       {
         "base": "こんにちは（",
@@ -89510,7 +89510,7 @@
     "sub_category": "greeting_politeness",
     "ja_kanji": "おやすみなさい",
     "ja_hiragana": "おやすみなさい",
-    "en_katakana": "グッド ナイト",
+    "en_katakana": "グッド・ナイト",
     "ruby": [
       {
         "base": "おやすみなさい",
@@ -89626,7 +89626,7 @@
     "sub_category": "classroom_tpr",
     "ja_kanji": "回る",
     "ja_hiragana": "まわる",
-    "en_katakana": "ターン アラウンド",
+    "en_katakana": "ターン・アラウンド",
     "ruby": [
       {
         "base": "回",
@@ -89688,7 +89688,7 @@
     "sub_category": "calendar_concept",
     "ja_kanji": "テレビの時間",
     "ja_hiragana": "てれびのじかん",
-    "en_katakana": "ティービー タイム",
+    "en_katakana": "ティーヴィー・タイム",
     "ruby": [
       {
         "base": "テレビの",
@@ -89750,7 +89750,7 @@
     "sub_category": "daily_routine_phrase",
     "ja_kanji": "起きる",
     "ja_hiragana": "おきる",
-    "en_katakana": "ウェイク アップ",
+    "en_katakana": "ウェイク・アップ",
     "ruby": [
       {
         "base": "起",
@@ -89812,7 +89812,7 @@
     "sub_category": "daily_routine_phrase",
     "ja_kanji": "朝ご飯を食べる",
     "ja_hiragana": "あさごはんをたべる",
-    "en_katakana": "ハブ ブレックファスト",
+    "en_katakana": "ハヴ・ブレックファスト",
     "ruby": [
       {
         "base": "朝",
@@ -89960,7 +89960,7 @@
     "category": "06_facility",
     "ja_kanji": "学習塾",
     "ja_hiragana": "がくしゅうじゅく",
-    "en_katakana": "クラムスクール",
+    "en_katakana": "クラム・スクール",
     "ruby": [
       {
         "base": "学習塾",
@@ -90031,7 +90031,7 @@
     "category": "06_facility",
     "ja_kanji": "交番",
     "ja_hiragana": "こうばん",
-    "en_katakana": "ポリスボックス",
+    "en_katakana": "ポリス・ボックス",
     "ruby": [
       {
         "base": "交番",

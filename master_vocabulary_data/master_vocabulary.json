@@ -317,8 +317,8 @@
     "display_label": "angry",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "怒った",
-    "ja_hiragana": "おこった",
+    "ja_kanji": "怒っている",
+    "ja_hiragana": "おこっている",
     "en_katakana": "アングリー",
     "ruby": [
       {
@@ -326,7 +326,7 @@
         "ruby": "おこ"
       },
       {
-        "base": "った",
+        "base": "っている",
         "ruby": ""
       }
     ],
@@ -688,13 +688,13 @@
     "display_label": "art festival",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "文化祭",
-    "ja_hiragana": "ぶんかさい",
+    "ja_kanji": "展覧会",
+    "ja_hiragana": "てんらんかい",
     "en_katakana": "アートフェスティバル",
     "ruby": [
       {
-        "base": "文化祭",
-        "ruby": "ぶんかさい"
+        "base": "展覧会",
+        "ruby": "てんらんかい"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0010/hwg_word_0010_art_festival_jenny.mp3",
@@ -913,13 +913,17 @@
     "display_label": "athlete",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "運動選手",
-    "ja_hiragana": "うんどうせんしゅ",
+    "ja_kanji": "スポーツ選手",
+    "ja_hiragana": "すぽーつせんしゅ",
     "en_katakana": "アスリート",
     "ruby": [
       {
-        "base": "運動選手",
-        "ruby": "うんどうせんしゅ"
+        "base": "スポーツ",
+        "ruby": ""
+      },
+      {
+        "base": "選手",
+        "ruby": "せんしゅ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0013/hwg_word_0013_athlete_jenny.mp3",
@@ -1617,12 +1621,12 @@
     "display_label": "basketball team",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "バスケ部",
-    "ja_hiragana": "ばすけぶ",
+    "ja_kanji": "バスケットボール部",
+    "ja_hiragana": "ばすけっとぼーるぶ",
     "en_katakana": "バスケットボールチーム",
     "ruby": [
       {
-        "base": "バスケ",
+        "base": "バスケットボール",
         "ruby": ""
       },
       {
@@ -2080,13 +2084,13 @@
     "display_label": "block",
     "part_of_speech": "noun",
     "category": "07_dailylife",
-    "ja_kanji": "区画",
-    "ja_hiragana": "くかく",
+    "ja_kanji": "ブロック",
+    "ja_hiragana": "ぶろっく",
     "en_katakana": "ブロック",
     "ruby": [
       {
-        "base": "区画",
-        "ruby": "くかく"
+        "base": "ブロック",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0028/hwg_word_0028_block_jenny.mp3",
@@ -2454,7 +2458,7 @@
     "display_label": "breakfast time",
     "part_of_speech": "phrase",
     "category": "10_calendar_time",
-    "ja_kanji": "朝ごはんの時間",
+    "ja_kanji": "朝ご飯の時間",
     "ja_hiragana": "あさごはんのじかん",
     "en_katakana": "ブレックファストタイム",
     "ruby": [
@@ -2463,7 +2467,15 @@
         "ruby": "あさ"
       },
       {
-        "base": "ごはんの",
+        "base": "ご",
+        "ruby": ""
+      },
+      {
+        "base": "飯",
+        "ruby": "はん"
+      },
+      {
+        "base": "の",
         "ruby": ""
       },
       {
@@ -2944,13 +2956,13 @@
     "display_label": "camping trip",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "林間学校",
-    "ja_hiragana": "りんかんがっこう",
+    "ja_kanji": "移動教室",
+    "ja_hiragana": "いどうきょうしつ",
     "en_katakana": "キャンピングトリップ",
     "ruby": [
       {
-        "base": "林間学校",
-        "ruby": "りんかんがっこう"
+        "base": "移動教室",
+        "ruby": "いどうきょうしつ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0039/hwg_word_0039_camping_trip_jenny.mp3",
@@ -3098,12 +3110,12 @@
     "display_label": "candy",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "あめ",
-    "ja_hiragana": "あめ",
+    "ja_kanji": "キャンディー",
+    "ja_hiragana": "きゃんでぃー",
     "en_katakana": "キャンディ",
     "ruby": [
       {
-        "base": "あめ",
+        "base": "キャンディー",
         "ruby": ""
       }
     ],
@@ -3390,13 +3402,13 @@
     "display_label": "caterpillar",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "毛虫",
-    "ja_hiragana": "けむし",
+    "ja_kanji": "イモムシ",
+    "ja_hiragana": "いもむし",
     "en_katakana": "キャタピラー",
     "ruby": [
       {
-        "base": "毛虫",
-        "ruby": "けむし"
+        "base": "イモムシ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0045/hwg_word_0045_caterpillar_jenny.mp3",
@@ -3538,12 +3550,20 @@
     "display_label": "check my school bag",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "ランドセルを確かめる",
-    "ja_hiragana": "らんどせるをたしかめる",
+    "ja_kanji": "ランドセルの中を確かめる",
+    "ja_hiragana": "らんどせるのなかをたしかめる",
     "en_katakana": "チェックマイスクールバッグ",
     "ruby": [
       {
-        "base": "ランドセルを",
+        "base": "ランドセルの",
+        "ruby": ""
+      },
+      {
+        "base": "中",
+        "ruby": "なか"
+      },
+      {
+        "base": "を",
         "ruby": ""
       },
       {
@@ -3769,13 +3789,13 @@
     "display_label": "chef",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "料理人",
-    "ja_hiragana": "りょうりにん",
+    "ja_kanji": "シェフ",
+    "ja_hiragana": "しぇふ",
     "en_katakana": "シェフ",
     "ruby": [
       {
-        "base": "料理人",
-        "ruby": "りょうりにん"
+        "base": "シェフ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0050/hwg_word_0050_chef_jenny.mp3",
@@ -4387,12 +4407,12 @@
     "display_label": "computer club",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "パソコン部",
-    "ja_hiragana": "ぱそこんぶ",
+    "ja_kanji": "コンピューター部",
+    "ja_hiragana": "こんぴゅーたーぶ",
     "en_katakana": "コンピュータークラブ",
     "ruby": [
       {
-        "base": "パソコン",
+        "base": "コンピューター",
         "ruby": ""
       },
       {
@@ -4546,8 +4566,8 @@
     "display_label": "cooking",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "料理すること",
-    "ja_hiragana": "りょうりすること",
+    "ja_kanji": "料理をすること",
+    "ja_hiragana": "りょうりをすること",
     "en_katakana": "クッキング",
     "ruby": [
       {
@@ -4555,7 +4575,7 @@
         "ruby": "りょうり"
       },
       {
-        "base": "すること",
+        "base": "をすること",
         "ruby": ""
       }
     ],
@@ -5632,7 +5652,7 @@
     "display_label": "dinner time",
     "part_of_speech": "phrase",
     "category": "10_calendar_time",
-    "ja_kanji": "晩ごはんの時間",
+    "ja_kanji": "晩ご飯の時間",
     "ja_hiragana": "ばんごはんのじかん",
     "en_katakana": "ディナータイム",
     "ruby": [
@@ -5641,7 +5661,15 @@
         "ruby": "ばん"
       },
       {
-        "base": "ごはんの",
+        "base": "ご",
+        "ruby": ""
+      },
+      {
+        "base": "飯",
+        "ruby": "はん"
+      },
+      {
+        "base": "の",
         "ruby": ""
       },
       {
@@ -6185,13 +6213,13 @@
     "display_label": "dragon",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "ドラゴン",
-    "ja_hiragana": "どらごん",
+    "ja_kanji": "龍",
+    "ja_hiragana": "りゅう",
     "en_katakana": "ドラゴン",
     "ruby": [
       {
-        "base": "ドラゴン",
-        "ruby": ""
+        "base": "龍",
+        "ruby": "りゅう"
       }
     ],
     "sound_file": "sound_suite/letstry/word_0081/letstry_word_0081_dragon_jenny.mp3",
@@ -6336,12 +6364,12 @@
     "part_of_speech": "verb",
     "category": "01_action",
     "ja_kanji": "描く",
-    "ja_hiragana": "えがく",
+    "ja_hiragana": "かく",
     "en_katakana": "ドロー",
     "ruby": [
       {
         "base": "描",
-        "ruby": "えが"
+        "ruby": "か"
       },
       {
         "base": "く",
@@ -6500,8 +6528,8 @@
     "display_label": "dream time",
     "part_of_speech": "phrase",
     "category": "10_calendar_time",
-    "ja_kanji": "夢の時間",
-    "ja_hiragana": "ゆめのじかん",
+    "ja_kanji": "夢を見る時間",
+    "ja_hiragana": "ゆめをみるじかん",
     "en_katakana": "ドリームタイム",
     "ruby": [
       {
@@ -6509,7 +6537,15 @@
         "ruby": "ゆめ"
       },
       {
-        "base": "の",
+        "base": "を",
+        "ruby": ""
+      },
+      {
+        "base": "見",
+        "ruby": "み"
+      },
+      {
+        "base": "る",
         "ruby": ""
       },
       {
@@ -7045,13 +7081,13 @@
     "display_label": "eggplant",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "茄子",
+    "ja_kanji": "なす",
     "ja_hiragana": "なす",
     "en_katakana": "エッグプラント",
     "ruby": [
       {
-        "base": "茄子",
-        "ruby": "なす"
+        "base": "なす",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0092/hwg_word_0092_eggplant_jenny.mp3",
@@ -7594,12 +7630,12 @@
     "display_label": "excited",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "わくわくした",
-    "ja_hiragana": "わくわくした",
+    "ja_kanji": "わくわくしている",
+    "ja_hiragana": "わくわくしている",
     "en_katakana": "エキサイテッド",
     "ruby": [
       {
-        "base": "わくわくした",
+        "base": "わくわくしている",
         "ruby": ""
       }
     ],
@@ -8141,13 +8177,13 @@
     "display_label": "feather",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "羽毛",
-    "ja_hiragana": "うもう",
+    "ja_kanji": "羽",
+    "ja_hiragana": "はね",
     "en_katakana": "フェザー",
     "ruby": [
       {
-        "base": "羽毛",
-        "ruby": "うもう"
+        "base": "羽",
+        "ruby": "はね"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0106/hwg_word_0106_feather_jenny.mp3",
@@ -8291,8 +8327,8 @@
     "display_label": "finish my dinner",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "晩ごはんを食べ終わる",
-    "ja_hiragana": "ばんごはんをたべおわる",
+    "ja_kanji": "晩ご飯を食べ終える",
+    "ja_hiragana": "ばんごはんをたべおえる",
     "en_katakana": "フィニッシュマイディナー",
     "ruby": [
       {
@@ -8300,7 +8336,15 @@
         "ruby": "ばん"
       },
       {
-        "base": "ごはんを",
+        "base": "ご",
+        "ruby": ""
+      },
+      {
+        "base": "飯",
+        "ruby": "はん"
+      },
+      {
+        "base": "を",
         "ruby": ""
       },
       {
@@ -8316,7 +8360,7 @@
         "ruby": "お"
       },
       {
-        "base": "わる",
+        "base": "える",
         "ruby": ""
       }
     ],
@@ -8457,9 +8501,9 @@
   },
   {
     "id": "word_0110",
-    "english": "fireworks festival",
+    "english": "a fireworks festival",
     "disambiguation": "",
-    "display_label": "fireworks festival",
+    "display_label": "a fireworks festival",
     "part_of_speech": "noun",
     "category": "15_festalday",
     "ja_kanji": "花火大会",
@@ -8484,7 +8528,7 @@
       "festival",
       "summer"
     ],
-    "lemma": "fireworks festival",
+    "lemma": "a fireworks festival",
     "is_plural": false,
     "syllable_count": 6,
     "is_compound": true,
@@ -8519,10 +8563,10 @@
     },
     "hwg_card_illust": "cards/illustration/hwg6_u05_05_a_fireworks_festival_illust.webp",
     "hwg_card_full": "cards/full/hwg6_u05_05_a_fireworks_festival_full.png",
-    "letter_count": 17,
-    "first_letter": "F",
-    "normalized_english": "fireworks festival",
-    "canonical_key": "fireworks_festival",
+    "letter_count": 18,
+    "first_letter": "A",
+    "normalized_english": "a fireworks festival",
+    "canonical_key": "a fireworks festival",
     "article": "a",
     "sub_category": "seasonal_tradition"
   },
@@ -9225,16 +9269,12 @@
     "display_label": "furry",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "毛皮の",
-    "ja_hiragana": "けがわの",
+    "ja_kanji": "ふわふわした",
+    "ja_hiragana": "ふわふわした",
     "en_katakana": "ファーリー",
     "ruby": [
       {
-        "base": "毛皮",
-        "ruby": "けがわ"
-      },
-      {
-        "base": "の",
+        "base": "ふわふわした",
         "ruby": ""
       }
     ],
@@ -10044,13 +10084,13 @@
     "display_label": "glue",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "糊",
+    "ja_kanji": "のり",
     "ja_hiragana": "のり",
     "en_katakana": "グルー",
     "ruby": [
       {
-        "base": "糊",
-        "ruby": "のり"
+        "base": "のり",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0131/hwg_word_0131_glue_jenny.mp3",
@@ -10213,8 +10253,8 @@
     "display_label": "go straight",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "まっすぐ進む",
-    "ja_hiragana": "まっすぐすすむ",
+    "ja_kanji": "まっすぐ行く",
+    "ja_hiragana": "まっすぐいく",
     "en_katakana": "ゴーストレート",
     "ruby": [
       {
@@ -10222,11 +10262,11 @@
         "ruby": ""
       },
       {
-        "base": "進",
-        "ruby": "すす"
+        "base": "行",
+        "ruby": "い"
       },
       {
-        "base": "む",
+        "base": "く",
         "ruby": ""
       }
     ],
@@ -10371,8 +10411,8 @@
     "display_label": "go to school",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "学校へ行く",
-    "ja_hiragana": "がっこうへいく",
+    "ja_kanji": "学校に行く",
+    "ja_hiragana": "がっこうにいく",
     "en_katakana": "ゴートゥスクール",
     "ruby": [
       {
@@ -10380,7 +10420,7 @@
         "ruby": "がっこう"
       },
       {
-        "base": "へ",
+        "base": "に",
         "ruby": ""
       },
       {
@@ -11828,13 +11868,13 @@
     "display_label": "hot pot",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "鍋料理",
-    "ja_hiragana": "なべりょうり",
+    "ja_kanji": "鍋",
+    "ja_hiragana": "なべ",
     "en_katakana": "ホットポット",
     "ruby": [
       {
-        "base": "鍋料理",
-        "ruby": "なべりょうり"
+        "base": "鍋",
+        "ruby": "なべ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0154/hwg_word_0154_hot_pot_jenny.mp3",
@@ -12300,16 +12340,12 @@
     "display_label": "interesting",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "興味深い",
-    "ja_hiragana": "きょうみぶかい",
+    "ja_kanji": "おもしろい",
+    "ja_hiragana": "おもしろい",
     "en_katakana": "インタレスティング",
     "ruby": [
       {
-        "base": "興味深",
-        "ruby": "きょうみぶか"
-      },
-      {
-        "base": "い",
+        "base": "おもしろい",
         "ruby": ""
       }
     ],
@@ -12772,13 +12808,13 @@
     "display_label": "jacket",
     "part_of_speech": "noun",
     "category": "07_dailylife",
-    "ja_kanji": "上着",
-    "ja_hiragana": "うわぎ",
+    "ja_kanji": "ジャケット",
+    "ja_hiragana": "じゃけっと",
     "en_katakana": "ジャケット",
     "ruby": [
       {
-        "base": "上着",
-        "ruby": "うわぎ"
+        "base": "ジャケット",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0166/letstry_word_0166_jacket_jenny.mp3",
@@ -12924,13 +12960,13 @@
     "display_label": "Japanese pear",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "和梨",
-    "ja_hiragana": "わなし",
+    "ja_kanji": "梨",
+    "ja_hiragana": "なし",
     "en_katakana": "ジャパニーズペア",
     "ruby": [
       {
-        "base": "和梨",
-        "ruby": "わなし"
+        "base": "梨",
+        "ruby": "なし"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0168/hwg_word_0168_japanese_pear_jenny.mp3",
@@ -13072,13 +13108,13 @@
     "display_label": "journalist",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "記者",
-    "ja_hiragana": "きしゃ",
+    "ja_kanji": "ジャーナリスト",
+    "ja_hiragana": "じゃーなりすと",
     "en_katakana": "ジャーナリスト",
     "ruby": [
       {
-        "base": "記者",
-        "ruby": "きしゃ"
+        "base": "ジャーナリスト",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0170/hwg_word_0170_journalist_jenny.mp3",
@@ -13155,16 +13191,12 @@
     "display_label": "jumping rope",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "縄跳び",
+    "ja_kanji": "なわとび",
     "ja_hiragana": "なわとび",
     "en_katakana": "ジャンピング・ロープ",
     "ruby": [
       {
-        "base": "縄跳",
-        "ruby": "なわと"
-      },
-      {
-        "base": "び",
+        "base": "なわとび",
         "ruby": ""
       }
     ],
@@ -13769,13 +13801,13 @@
     "display_label": "knees",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "膝",
+    "ja_kanji": "ひざ",
     "ja_hiragana": "ひざ",
     "en_katakana": "ニーズ",
     "ruby": [
       {
-        "base": "膝",
-        "ruby": "ひざ"
+        "base": "ひざ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0179/letstry_word_0179_knees_jenny.mp3",
@@ -14187,12 +14219,12 @@
     "part_of_speech": "noun",
     "category": "12_nature",
     "ja_kanji": "葉",
-    "ja_hiragana": "はっぱ",
+    "ja_hiragana": "は",
     "en_katakana": "リーブズ",
     "ruby": [
       {
         "base": "葉",
-        "ruby": "はっぱ"
+        "ruby": "は"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0184/hwg_word_0184_leaves_jenny.mp3",
@@ -14415,8 +14447,8 @@
     "display_label": "love",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "大好き",
-    "ja_hiragana": "だいすき",
+    "ja_kanji": "大好きである",
+    "ja_hiragana": "だいすきである",
     "en_katakana": "ラヴ",
     "ruby": [
       {
@@ -14424,7 +14456,7 @@
         "ruby": "だいす"
       },
       {
-        "base": "き",
+        "base": "きである",
         "ruby": ""
       }
     ],
@@ -14493,13 +14525,13 @@
     "display_label": "lunch room",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "給食室",
-    "ja_hiragana": "きゅうしょくしつ",
+    "ja_kanji": "ランチルーム",
+    "ja_hiragana": "らんちるーむ",
     "en_katakana": "ランチルーム",
     "ruby": [
       {
-        "base": "給食室",
-        "ruby": "きゅうしょくしつ"
+        "base": "ランチルーム",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0188/letstry_word_0188_lunch_room_jenny.mp3",
@@ -14567,7 +14599,7 @@
     "display_label": "lunch time",
     "part_of_speech": "phrase",
     "category": "10_calendar_time",
-    "ja_kanji": "昼ごはんの時間",
+    "ja_kanji": "昼ご飯の時間",
     "ja_hiragana": "ひるごはんのじかん",
     "en_katakana": "ランチタイム",
     "ruby": [
@@ -14576,7 +14608,15 @@
         "ruby": "ひる"
       },
       {
-        "base": "ごはんの",
+        "base": "ご",
+        "ruby": ""
+      },
+      {
+        "base": "飯",
+        "ruby": "はん"
+      },
+      {
+        "base": "の",
         "ruby": ""
       },
       {
@@ -14974,8 +15014,8 @@
     "display_label": "making sweets",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "お菓子作り",
-    "ja_hiragana": "おかしづくり",
+    "ja_kanji": "お菓子を作ること",
+    "ja_hiragana": "おかしをつくること",
     "en_katakana": "メイキング・スウィーツ",
     "ruby": [
       {
@@ -14983,11 +15023,19 @@
         "ruby": ""
       },
       {
-        "base": "菓子作",
-        "ruby": "かしづく"
+        "base": "菓子",
+        "ruby": "かし"
       },
       {
-        "base": "り",
+        "base": "を",
+        "ruby": ""
+      },
+      {
+        "base": "作",
+        "ruby": "つく"
+      },
+      {
+        "base": "ること",
         "ruby": ""
       }
     ],
@@ -15205,13 +15253,17 @@
     "display_label": "miso soup",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "味噌汁",
+    "ja_kanji": "みそ汁",
     "ja_hiragana": "みそしる",
     "en_katakana": "ミソスープ",
     "ruby": [
       {
-        "base": "味噌汁",
-        "ruby": "みそしる"
+        "base": "みそ",
+        "ruby": ""
+      },
+      {
+        "base": "汁",
+        "ruby": "しる"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0197/hwg_word_0197_miso_soup_jenny.mp3",
@@ -16034,13 +16086,21 @@
     "display_label": "neighbor",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "隣人",
-    "ja_hiragana": "りんじん",
+    "ja_kanji": "近所の人",
+    "ja_hiragana": "きんじょのひと",
     "en_katakana": "ネイバー",
     "ruby": [
       {
-        "base": "隣人",
-        "ruby": "りんじん"
+        "base": "近所",
+        "ruby": "きんじょ"
+      },
+      {
+        "base": "の",
+        "ruby": ""
+      },
+      {
+        "base": "人",
+        "ruby": "ひと"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0208/hwg_word_0208_neighbor_jenny.mp3",
@@ -16108,8 +16168,8 @@
     "display_label": "nervous",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "緊張した",
-    "ja_hiragana": "きんちょうした",
+    "ja_kanji": "緊張している",
+    "ja_hiragana": "きんちょうしている",
     "en_katakana": "ナーバス",
     "ruby": [
       {
@@ -16117,7 +16177,7 @@
         "ruby": "きんちょう"
       },
       {
-        "base": "した",
+        "base": "している",
         "ruby": ""
       }
     ],
@@ -16186,12 +16246,16 @@
     "part_of_speech": "adverb",
     "category": "13_position",
     "ja_kanji": "決して〜ない",
-    "ja_hiragana": "けっしてない",
+    "ja_hiragana": "けっして〜ない",
     "en_katakana": "ネバー",
     "ruby": [
       {
-        "base": "決して〜ない",
-        "ruby": "けっしてない"
+        "base": "決",
+        "ruby": "けっ"
+      },
+      {
+        "base": "して〜ない",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0210/hwg_word_0210_never_jenny.mp3",
@@ -18593,16 +18657,12 @@
     "display_label": "play tag",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "鬼ごっこをする",
+    "ja_kanji": "おにごっこをする",
     "ja_hiragana": "おにごっこをする",
     "en_katakana": "プレイタグ",
     "ruby": [
       {
-        "base": "鬼",
-        "ruby": "おに"
-      },
-      {
-        "base": "ごっこをする",
+        "base": "おにごっこをする",
         "ruby": ""
       }
     ],
@@ -18668,8 +18728,8 @@
     "display_label": "played",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "遊んだ",
-    "ja_hiragana": "あそんだ",
+    "ja_kanji": "遊んだ・した",
+    "ja_hiragana": "あそんだ・した",
     "en_katakana": "プレイド",
     "ruby": [
       {
@@ -18677,7 +18737,7 @@
         "ruby": "あそ"
       },
       {
-        "base": "んだ",
+        "base": "んだ・した",
         "ruby": ""
       }
     ],
@@ -19070,13 +19130,13 @@
     "display_label": "polar bear",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "北極熊",
+    "ja_kanji": "ホッキョクグマ",
     "ja_hiragana": "ほっきょくぐま",
     "en_katakana": "ポーラーベア",
     "ruby": [
       {
-        "base": "北極熊",
-        "ruby": "ほっきょくぐま"
+        "base": "ホッキョクグマ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0247/hwg_word_0247_polar_bear_jenny.mp3",
@@ -19226,8 +19286,8 @@
     "display_label": "popular",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "人気な",
-    "ja_hiragana": "にんきな",
+    "ja_kanji": "人気のある",
+    "ja_hiragana": "にんきのある",
     "en_katakana": "ポピュラー",
     "ruby": [
       {
@@ -19235,7 +19295,7 @@
         "ruby": "にんき"
       },
       {
-        "base": "な",
+        "base": "のある",
         "ruby": ""
       }
     ],
@@ -22445,16 +22505,24 @@
     "display_label": "set the table",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "配膳する",
-    "ja_hiragana": "はいぜんする",
+    "ja_kanji": "食卓の準備をする",
+    "ja_hiragana": "しょくたくのじゅんびをする",
     "en_katakana": "セットザテーブル",
     "ruby": [
       {
-        "base": "配膳",
-        "ruby": "はいぜん"
+        "base": "食卓",
+        "ruby": "しょくたく"
       },
       {
-        "base": "する",
+        "base": "の",
+        "ruby": ""
+      },
+      {
+        "base": "準備",
+        "ruby": "じゅんび"
+      },
+      {
+        "base": "をする",
         "ruby": ""
       }
     ],
@@ -22822,13 +22890,13 @@
     "display_label": "shell",
     "part_of_speech": "noun",
     "category": "07_dailylife",
-    "ja_kanji": "貝殻",
-    "ja_hiragana": "かいがら",
+    "ja_kanji": "甲羅",
+    "ja_hiragana": "こうら",
     "en_katakana": "シェル",
     "ruby": [
       {
-        "base": "貝殻",
-        "ruby": "かいがら"
+        "base": "甲羅",
+        "ruby": "こうら"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0295/hwg_word_0295_shell_jenny.mp3",
@@ -22969,16 +23037,12 @@
     "display_label": "shiny",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "輝く",
-    "ja_hiragana": "かがやく",
+    "ja_kanji": "ぴかぴかした",
+    "ja_hiragana": "ぴかぴかした",
     "en_katakana": "シャイニー",
     "ruby": [
       {
-        "base": "輝",
-        "ruby": "かがや"
-      },
-      {
-        "base": "く",
+        "base": "ぴかぴかした",
         "ruby": ""
       }
     ],
@@ -23345,17 +23409,21 @@
     "display_label": "shy",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "内気な",
-    "ja_hiragana": "うちきな",
+    "ja_kanji": "恥ずかしがり屋",
+    "ja_hiragana": "はずかしがりや",
     "en_katakana": "シャイ",
     "ruby": [
       {
-        "base": "内気",
-        "ruby": "うちき"
+        "base": "恥",
+        "ruby": "は"
       },
       {
-        "base": "な",
+        "base": "ずかしがり",
         "ruby": ""
+      },
+      {
+        "base": "屋",
+        "ruby": "や"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0302/hwg_word_0302_shy_jenny.mp3",
@@ -24278,13 +24346,13 @@
     "display_label": "soda",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "炭酸水",
-    "ja_hiragana": "たんさんすい",
+    "ja_kanji": "ソーダ",
+    "ja_hiragana": "そーだ",
     "en_katakana": "ソーダ",
     "ruby": [
       {
-        "base": "炭酸水",
-        "ruby": "たんさんすい"
+        "base": "ソーダ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0314/hwg_word_0314_soda_jenny.mp3",
@@ -24587,17 +24655,13 @@
     "display_label": "spinach",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "ほうれん草",
+    "ja_kanji": "ほうれんそう",
     "ja_hiragana": "ほうれんそう",
     "en_katakana": "スピナッチ",
     "ruby": [
       {
-        "base": "ほうれん",
+        "base": "ほうれんそう",
         "ruby": ""
-      },
-      {
-        "base": "草",
-        "ruby": "そう"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0318/hwg_word_0318_spinach_jenny.mp3",
@@ -24887,13 +24951,13 @@
     "display_label": "stadium",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "競技場",
-    "ja_hiragana": "きょうぎじょう",
+    "ja_kanji": "スタジアム",
+    "ja_hiragana": "すたじあむ",
     "en_katakana": "スタジアム",
     "ruby": [
       {
-        "base": "競技場",
-        "ruby": "きょうぎじょう"
+        "base": "スタジアム",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0322/hwg_word_0322_stadium_jenny.mp3",
@@ -24975,8 +25039,8 @@
     "display_label": "stand up",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "立ち上がる",
-    "ja_hiragana": "たちあがる",
+    "ja_kanji": "立つ",
+    "ja_hiragana": "たつ",
     "en_katakana": "スタンド・アップ",
     "ruby": [
       {
@@ -24984,15 +25048,7 @@
         "ruby": "た"
       },
       {
-        "base": "ち",
-        "ruby": ""
-      },
-      {
-        "base": "上",
-        "ruby": "あ"
-      },
-      {
-        "base": "がる",
+        "base": "つ",
         "ruby": ""
       }
     ],
@@ -25458,9 +25514,9 @@
   },
   {
     "id": "word_0329",
-    "english": "summer festival",
+    "english": "a summer festival",
     "disambiguation": "",
-    "display_label": "summer festival",
+    "display_label": "a summer festival",
     "part_of_speech": "noun",
     "category": "15_festalday",
     "ja_kanji": "夏祭り",
@@ -25489,7 +25545,7 @@
       "festival",
       "summer"
     ],
-    "lemma": "summer festival",
+    "lemma": "a summer festival",
     "is_plural": false,
     "syllable_count": 5,
     "is_compound": true,
@@ -25524,10 +25580,10 @@
     },
     "hwg_card_illust": "cards/illustration/hwg6_u05_04_a_summer_festival_illust.webp",
     "hwg_card_full": "cards/full/hwg6_u05_04_a_summer_festival_full.png",
-    "letter_count": 14,
-    "first_letter": "S",
-    "normalized_english": "summer festival",
-    "canonical_key": "summer_festival",
+    "letter_count": 15,
+    "first_letter": "A",
+    "normalized_english": "a summer festival",
+    "canonical_key": "a summer festival",
     "article": "a",
     "sub_category": "seasonal_tradition"
   },
@@ -25715,13 +25771,25 @@
     "display_label": "sunset",
     "part_of_speech": "noun",
     "category": "12_nature",
-    "ja_kanji": "日没",
-    "ja_hiragana": "にちぼつ",
+    "ja_kanji": "日の入り",
+    "ja_hiragana": "ひのいり",
     "en_katakana": "サンセット",
     "ruby": [
       {
-        "base": "日没",
-        "ruby": "にちぼつ"
+        "base": "日",
+        "ruby": "ひ"
+      },
+      {
+        "base": "の",
+        "ruby": ""
+      },
+      {
+        "base": "入",
+        "ruby": "い"
+      },
+      {
+        "base": "り",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0332/hwg_word_0332_sunset_jenny.mp3",
@@ -26325,13 +26393,13 @@
     "display_label": "tail",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "尻尾",
+    "ja_kanji": "しっぽ",
     "ja_hiragana": "しっぽ",
     "en_katakana": "テイル",
     "ruby": [
       {
-        "base": "尻尾",
-        "ruby": "しっぽ"
+        "base": "しっぽ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0340/hwg_word_0340_tail_jenny.mp3",
@@ -26488,12 +26556,12 @@
     "display_label": "take out the garbage",
     "part_of_speech": "phrase",
     "category": "01_action",
-    "ja_kanji": "ごみを出す",
+    "ja_kanji": "ゴミを出す",
     "ja_hiragana": "ごみをだす",
     "en_katakana": "テイクアウトザガーベッジ",
     "ruby": [
       {
-        "base": "ごみを",
+        "base": "ゴミを",
         "ruby": ""
       },
       {
@@ -27359,18 +27427,18 @@
   },
   {
     "id": "word_0353",
-    "english": "the UK",
+    "english": "the U.K.",
     "disambiguation": "",
-    "display_label": "the UK",
+    "display_label": "the U.K.",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "英国",
+    "ja_kanji": "イギリス",
     "ja_hiragana": "いぎりす",
     "en_katakana": "ザ・ユーケー",
     "ruby": [
       {
-        "base": "英国",
-        "ruby": "いぎりす"
+        "base": "イギリス",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0353/hwg_word_0353_the_uk_jenny.mp3",
@@ -27392,7 +27460,7 @@
     "hwg_card_full": "cards/full/hwg6_u01_24_the_U_K__full.png",
     "hwg_card_illust": "cards/illustration/hwg6_u01_24_the_U_K__illust.webp",
     "hwg_card_text": "cards/text/hwg6_u01_24_the_U_K__text.png",
-    "lemma": "the UK",
+    "lemma": "the U.K.",
     "is_plural": false,
     "syllable_count": 1,
     "is_compound": true,
@@ -27432,25 +27500,25 @@
     "world_flag_image": "cards/world_flags/flag_gb_united_kingdom.png",
     "letter_count": 5,
     "first_letter": "T",
-    "normalized_english": "the uk",
-    "canonical_key": "the_uk",
+    "normalized_english": "the u.k.",
+    "canonical_key": "the u.k.",
     "article": "",
     "sub_category": "country"
   },
   {
     "id": "word_0354",
-    "english": "the USA",
+    "english": "the U.S.",
     "disambiguation": "",
-    "display_label": "the USA",
+    "display_label": "the U.S.",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "米国",
+    "ja_kanji": "アメリカ",
     "ja_hiragana": "あめりか",
     "en_katakana": "ザ・ユーエスエー",
     "ruby": [
       {
-        "base": "米国",
-        "ruby": "あめりか"
+        "base": "アメリカ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0354/hwg_word_0354_the_usa_jenny.mp3",
@@ -27469,7 +27537,7 @@
       "core_curriculum",
       "world_flag"
     ],
-    "lemma": "the USA",
+    "lemma": "the U.S.",
     "is_plural": false,
     "syllable_count": 2,
     "is_compound": true,
@@ -27508,10 +27576,10 @@
     "country_code": "us",
     "world_flag_image": "cards/world_flags/flag_us_united_states.png",
     "hwg_card_illust": "cards/illustration/hwg6_u01_25_the_U_S__illust.webp",
-    "letter_count": 6,
+    "letter_count": 5,
     "first_letter": "T",
-    "normalized_english": "the usa",
-    "canonical_key": "the_usa",
+    "normalized_english": "the u.s.",
+    "canonical_key": "the u.s.",
     "article": "",
     "sub_category": "country"
   },
@@ -27522,20 +27590,12 @@
     "display_label": "thirsty",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "のどが渇いた",
+    "ja_kanji": "のどがかわいた",
     "ja_hiragana": "のどがかわいた",
     "en_katakana": "サースティ",
     "ruby": [
       {
-        "base": "のどが",
-        "ruby": ""
-      },
-      {
-        "base": "渇",
-        "ruby": "かわ"
-      },
-      {
-        "base": "いた",
+        "base": "のどがかわいた",
         "ruby": ""
       }
     ],
@@ -27677,21 +27737,17 @@
     "display_label": "toes",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "足の指",
-    "ja_hiragana": "あしのゆび",
+    "ja_kanji": "つま先",
+    "ja_hiragana": "つまさき",
     "en_katakana": "トウズ",
     "ruby": [
       {
-        "base": "足",
-        "ruby": "あし"
-      },
-      {
-        "base": "の",
+        "base": "つま",
         "ruby": ""
       },
       {
-        "base": "指",
-        "ruby": "ゆび"
+        "base": "先",
+        "ruby": "さき"
       }
     ],
     "sound_file": "sound_suite/letstry/word_0357/letstry_word_0357_toes_jenny.mp3",
@@ -27981,14 +28037,10 @@
     "display_label": "tsukimi",
     "part_of_speech": "noun",
     "category": "10_calendar_time",
-    "ja_kanji": "お月見",
-    "ja_hiragana": "おつきみ",
+    "ja_kanji": "月見",
+    "ja_hiragana": "つきみ",
     "en_katakana": "ツキミ",
     "ruby": [
-      {
-        "base": "お",
-        "ruby": ""
-      },
       {
         "base": "月見",
         "ruby": "つきみ"
@@ -29808,12 +29860,12 @@
     "display_label": "volleyball team",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "バレー部",
-    "ja_hiragana": "ばれーぶ",
+    "ja_kanji": "バレーボール部",
+    "ja_hiragana": "ばれーぼーるぶ",
     "en_katakana": "ヴァリボール・チーム",
     "ruby": [
       {
-        "base": "バレー",
+        "base": "バレーボール",
         "ruby": ""
       },
       {
@@ -30862,12 +30914,12 @@
     "display_label": "wild boar",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "イノシシ",
+    "ja_kanji": "いのしし",
     "ja_hiragana": "いのしし",
     "en_katakana": "ワイルドボア",
     "ruby": [
       {
-        "base": "イノシシ",
+        "base": "いのしし",
         "ruby": ""
       }
     ],
@@ -32231,8 +32283,8 @@
     "display_label": "cook (action)",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "料理する",
-    "ja_hiragana": "りょうりする",
+    "ja_kanji": "料理をする",
+    "ja_hiragana": "りょうりをする",
     "en_katakana": "クック",
     "ruby": [
       {
@@ -32240,7 +32292,7 @@
         "ruby": "りょうり"
       },
       {
-        "base": "する",
+        "base": "をする",
         "ruby": ""
       }
     ],
@@ -32893,16 +32945,16 @@
     "display_label": "like",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "好き",
-    "ja_hiragana": "すき",
+    "ja_kanji": "好む",
+    "ja_hiragana": "このむ",
     "en_katakana": "ライク",
     "ruby": [
       {
         "base": "好",
-        "ruby": "す"
+        "ruby": "この"
       },
       {
-        "base": "き",
+        "base": "む",
         "ruby": ""
       }
     ],
@@ -33201,8 +33253,8 @@
     "display_label": "play",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "遊ぶ",
-    "ja_hiragana": "あそぶ",
+    "ja_kanji": "遊ぶ・する",
+    "ja_hiragana": "あそぶ・する",
     "en_katakana": "プレイ",
     "ruby": [
       {
@@ -33210,7 +33262,7 @@
         "ruby": "あそ"
       },
       {
-        "base": "ぶ",
+        "base": "ぶ・する",
         "ruby": ""
       }
     ],
@@ -33372,8 +33424,8 @@
     "display_label": "put",
     "part_of_speech": "verb",
     "category": "01_action",
-    "ja_kanji": "置く",
-    "ja_hiragana": "おく",
+    "ja_kanji": "置く・身につける",
+    "ja_hiragana": "おく・みにつける",
     "en_katakana": "プット",
     "ruby": [
       {
@@ -33381,7 +33433,15 @@
         "ruby": "お"
       },
       {
-        "base": "く",
+        "base": "く・",
+        "ruby": ""
+      },
+      {
+        "base": "身",
+        "ruby": "み"
+      },
+      {
+        "base": "につける",
         "ruby": ""
       }
     ],
@@ -35513,16 +35573,12 @@
     "display_label": "delicious",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "美味しい",
+    "ja_kanji": "おいしい",
     "ja_hiragana": "おいしい",
     "en_katakana": "デリシャス",
     "ruby": [
       {
-        "base": "美味",
-        "ruby": "おい"
-      },
-      {
-        "base": "しい",
+        "base": "おいしい",
         "ruby": ""
       }
     ],
@@ -35591,16 +35647,12 @@
     "display_label": "exciting",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "興奮する",
-    "ja_hiragana": "こうふんする",
+    "ja_kanji": "わくわくさせる",
+    "ja_hiragana": "わくわくさせる",
     "en_katakana": "エキサイティング",
     "ruby": [
       {
-        "base": "興奮",
-        "ruby": "こうふん"
-      },
-      {
-        "base": "する",
+        "base": "わくわくさせる",
         "ruby": ""
       }
     ],
@@ -35748,17 +35800,13 @@
     "display_label": "fine",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "元気な",
-    "ja_hiragana": "げんきな",
+    "ja_kanji": "元気",
+    "ja_hiragana": "げんき",
     "en_katakana": "ファイン",
     "ruby": [
       {
         "base": "元気",
         "ruby": "げんき"
-      },
-      {
-        "base": "な",
-        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0457/hwg_word_0457_fine_jenny.mp3",
@@ -36066,16 +36114,12 @@
     "display_label": "good",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "良い",
+    "ja_kanji": "よい",
     "ja_hiragana": "よい",
     "en_katakana": "グッド",
     "ruby": [
       {
-        "base": "良",
-        "ruby": "よ"
-      },
-      {
-        "base": "い",
+        "base": "よい",
         "ruby": ""
       }
     ],
@@ -36571,20 +36615,12 @@
     "display_label": "hungry",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "お腹がすいた",
+    "ja_kanji": "おなかがすいた",
     "ja_hiragana": "おなかがすいた",
     "en_katakana": "ハングリー",
     "ruby": [
       {
-        "base": "お",
-        "ruby": ""
-      },
-      {
-        "base": "腹",
-        "ruby": "なか"
-      },
-      {
-        "base": "がすいた",
+        "base": "おなかがすいた",
         "ruby": ""
       }
     ],
@@ -36946,16 +36982,12 @@
     "display_label": "nice",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "素敵な",
+    "ja_kanji": "すてきな",
     "ja_hiragana": "すてきな",
     "en_katakana": "ナイス",
     "ruby": [
       {
-        "base": "素敵",
-        "ruby": "すてき"
-      },
-      {
-        "base": "な",
+        "base": "すてきな",
         "ruby": ""
       }
     ],
@@ -37220,16 +37252,12 @@
     "display_label": "salty",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "塩辛い",
-    "ja_hiragana": "しおからい",
+    "ja_kanji": "しょっぱい",
+    "ja_hiragana": "しょっぱい",
     "en_katakana": "ソルティ",
     "ruby": [
       {
-        "base": "塩辛",
-        "ruby": "しおから"
-      },
-      {
-        "base": "い",
+        "base": "しょっぱい",
         "ruby": ""
       }
     ],
@@ -37694,16 +37722,12 @@
     "display_label": "sour",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "酸っぱい",
+    "ja_kanji": "すっぱい",
     "ja_hiragana": "すっぱい",
     "en_katakana": "サワー",
     "ruby": [
       {
-        "base": "酸",
-        "ruby": "す"
-      },
-      {
-        "base": "っぱい",
+        "base": "すっぱい",
         "ruby": ""
       }
     ],
@@ -37956,16 +37980,12 @@
     "display_label": "wonderful",
     "part_of_speech": "adjective",
     "category": "02_state",
-    "ja_kanji": "素晴らしい",
+    "ja_kanji": "すばらしい",
     "ja_hiragana": "すばらしい",
     "en_katakana": "ワンダフル",
     "ruby": [
       {
-        "base": "素晴",
-        "ruby": "すば"
-      },
-      {
-        "base": "らしい",
+        "base": "すばらしい",
         "ruby": ""
       }
     ],
@@ -38621,13 +38641,13 @@
     "display_label": "carrot",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "人参",
+    "ja_kanji": "にんじん",
     "ja_hiragana": "にんじん",
     "en_katakana": "キャロット",
     "ruby": [
       {
-        "base": "人参",
-        "ruby": "にんじん"
+        "base": "にんじん",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0489/hwg_word_0489_carrot_jenny.mp3",
@@ -39437,9 +39457,9 @@
   },
   {
     "id": "word_0499",
-    "english": "french fries",
+    "english": "French fries",
     "disambiguation": "",
-    "display_label": "french fries",
+    "display_label": "French fries",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
     "ja_kanji": "フライドポテト",
@@ -39466,7 +39486,7 @@
     "hwg_card_full": "cards/full/hwg5_u08_05_French_fries_full.png",
     "hwg_card_illust": "cards/illustration/hwg5_u08_05_french_fries_illust.webp",
     "hwg_card_text": "cards/text/hwg5_u08_05_French_fries_text.png",
-    "lemma": "french fries",
+    "lemma": "French fries",
     "is_plural": false,
     "syllable_count": 2,
     "is_compound": true,
@@ -39506,7 +39526,7 @@
     "letter_count": 11,
     "first_letter": "F",
     "normalized_english": "french fries",
-    "canonical_key": "french_fries",
+    "canonical_key": "french fries",
     "article": "a",
     "sub_category": "main_dish"
   },
@@ -40730,13 +40750,13 @@
     "display_label": "mushroom",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "茸",
+    "ja_kanji": "きのこ",
     "ja_hiragana": "きのこ",
     "en_katakana": "マッシュルーム",
     "ruby": [
       {
-        "base": "茸",
-        "ruby": "きのこ"
+        "base": "きのこ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0515/hwg_word_0515_mushroom_jenny.mp3",
@@ -42775,17 +42795,13 @@
     "display_label": "tea",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "お茶",
-    "ja_hiragana": "おちゃ",
+    "ja_kanji": "紅茶",
+    "ja_hiragana": "こうちゃ",
     "en_katakana": "ティー",
     "ruby": [
       {
-        "base": "お",
-        "ruby": ""
-      },
-      {
-        "base": "茶",
-        "ruby": "ちゃ"
+        "base": "紅茶",
+        "ruby": "こうちゃ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0540/hwg_word_0540_tea_jenny.mp3",
@@ -42951,12 +42967,12 @@
     "display_label": "watermelon",
     "part_of_speech": "noun",
     "category": "03_fooddrink",
-    "ja_kanji": "すいか",
+    "ja_kanji": "スイカ",
     "ja_hiragana": "すいか",
     "en_katakana": "ウォーターメロン",
     "ruby": [
       {
-        "base": "すいか",
+        "base": "スイカ",
         "ruby": ""
       }
     ],
@@ -46041,12 +46057,12 @@
     "display_label": "computer room",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "パソコン室",
-    "ja_hiragana": "ぱそこんしつ",
+    "ja_kanji": "コンピューター室",
+    "ja_hiragana": "こんぴゅーたーしつ",
     "en_katakana": "コンピュータールーム",
     "ruby": [
       {
-        "base": "パソコン",
+        "base": "コンピューター",
         "ruby": ""
       },
       {
@@ -46116,13 +46132,13 @@
     "display_label": "cooking room",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "調理室",
-    "ja_hiragana": "ちょうりしつ",
+    "ja_kanji": "家庭科室",
+    "ja_hiragana": "かていかしつ",
     "en_katakana": "クッキングルーム",
     "ruby": [
       {
-        "base": "調理室",
-        "ruby": "ちょうりしつ"
+        "base": "家庭科室",
+        "ruby": "かていかしつ"
       }
     ],
     "sound_file": "sound_suite/letstry/word_0576/letstry_word_0576_cooking_room_jenny.mp3",
@@ -46262,13 +46278,13 @@
     "display_label": "drama festival",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "演劇祭",
-    "ja_hiragana": "えんげきさい",
+    "ja_kanji": "学芸会",
+    "ja_hiragana": "がくげいかい",
     "en_katakana": "ドラマ・フェスティバル",
     "ruby": [
       {
-        "base": "演劇祭",
-        "ruby": "えんげきさい"
+        "base": "学芸会",
+        "ruby": "がくげいかい"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0578/hwg_word_0578_drama_festival_jenny.mp3",
@@ -46418,13 +46434,21 @@
     "display_label": "entrance",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "昇降口",
-    "ja_hiragana": "しょうこうぐち",
+    "ja_kanji": "昇降口・玄関",
+    "ja_hiragana": "しょうこうぐち・げんかん",
     "en_katakana": "エントランス",
     "ruby": [
       {
         "base": "昇降口",
         "ruby": "しょうこうぐち"
+      },
+      {
+        "base": "・",
+        "ruby": ""
+      },
+      {
+        "base": "玄関",
+        "ruby": "げんかん"
       }
     ],
     "sound_file": "sound_suite/letstry/word_0580/letstry_word_0580_entrance_jenny.mp3",
@@ -47625,13 +47649,13 @@
     "display_label": "music festival",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "音楽祭",
-    "ja_hiragana": "おんがくさい",
+    "ja_kanji": "音楽会",
+    "ja_hiragana": "おんがくかい",
     "en_katakana": "ミュージック・フェスティバル",
     "ruby": [
       {
-        "base": "音楽祭",
-        "ruby": "おんがくさい"
+        "base": "音楽会",
+        "ruby": "おんがくかい"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0595/hwg_word_0595_music_festival_jenny.mp3",
@@ -48279,12 +48303,20 @@
     "display_label": "restroom",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "トイレ",
-    "ja_hiragana": "といれ",
+    "ja_kanji": "トイレ・お手洗い",
+    "ja_hiragana": "といれ・おてあらい",
     "en_katakana": "レストルーム",
     "ruby": [
       {
-        "base": "トイレ",
+        "base": "トイレ・お",
+        "ruby": ""
+      },
+      {
+        "base": "手洗",
+        "ruby": "てあら"
+      },
+      {
+        "base": "い",
         "ruby": ""
       }
     ],
@@ -49534,8 +49566,8 @@
     "display_label": "baker",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "パン屋さん",
-    "ja_hiragana": "ぱんやさん",
+    "ja_kanji": "パン屋",
+    "ja_hiragana": "ぱんや",
     "en_katakana": "ベイカー",
     "ruby": [
       {
@@ -49545,10 +49577,6 @@
       {
         "base": "屋",
         "ruby": "や"
-      },
-      {
-        "base": "さん",
-        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0619/hwg_word_0619_baker_jenny.mp3",
@@ -50027,10 +50055,22 @@
     "display_label": "comedian",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "芸人",
-    "ja_hiragana": "げいにん",
+    "ja_kanji": "お笑い芸人",
+    "ja_hiragana": "おわらいげいにん",
     "en_katakana": "コメディアン",
     "ruby": [
+      {
+        "base": "お",
+        "ruby": ""
+      },
+      {
+        "base": "笑",
+        "ruby": "わら"
+      },
+      {
+        "base": "い",
+        "ruby": ""
+      },
       {
         "base": "芸人",
         "ruby": "げいにん"
@@ -50110,12 +50150,12 @@
     "display_label": "convenience store",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "コンビニ",
-    "ja_hiragana": "こんびに",
+    "ja_kanji": "コンビニエンスストア",
+    "ja_hiragana": "こんびにえんすすとあ",
     "en_katakana": "コンビニエンスストア",
     "ruby": [
       {
-        "base": "コンビニ",
+        "base": "コンビニエンスストア",
         "ruby": ""
       }
     ],
@@ -50609,13 +50649,17 @@
     "display_label": "figure skater",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "フィギュアスケーター",
-    "ja_hiragana": "ふぃぎゅあすけーたー",
+    "ja_kanji": "フィギュアスケート選手",
+    "ja_hiragana": "ふぃぎゅあすけーとせんしゅ",
     "en_katakana": "フィギュア・スケーター",
     "ruby": [
       {
-        "base": "フィギュアスケーター",
+        "base": "フィギュアスケート",
         "ruby": ""
+      },
+      {
+        "base": "選手",
+        "ruby": "せんしゅ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0632/hwg_word_0632_figure_skater_jenny.mp3",
@@ -50678,9 +50722,9 @@
   },
   {
     "id": "word_0633",
-    "english": "fire fighter",
+    "english": "firefighter",
     "disambiguation": "",
-    "display_label": "fire fighter",
+    "display_label": "firefighter",
     "part_of_speech": "noun",
     "category": "06_facility",
     "ja_kanji": "消防士",
@@ -50709,7 +50753,7 @@
     "hwg_card_full": "cards/full/hwg5_u17_21_firefighter_full.png",
     "hwg_card_illust": "cards/illustration/hwg5_u17_21_firefighter_illust.webp",
     "hwg_card_text": "cards/text/hwg5_u17_21_firefighter_text.png",
-    "lemma": "fire fighter",
+    "lemma": "firefighter",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
@@ -50754,8 +50798,8 @@
     },
     "letter_count": 11,
     "first_letter": "F",
-    "normalized_english": "fire fighter",
-    "canonical_key": "fire_fighter",
+    "normalized_english": "firefighter",
+    "canonical_key": "firefighter",
     "article": "a",
     "sub_category": "job"
   },
@@ -50923,17 +50967,13 @@
     "display_label": "florist",
     "part_of_speech": "noun",
     "category": "06_facility",
-    "ja_kanji": "花屋さん",
-    "ja_hiragana": "はなやさん",
+    "ja_kanji": "花屋",
+    "ja_hiragana": "はなや",
     "en_katakana": "フローリスト",
     "ruby": [
       {
         "base": "花屋",
         "ruby": "はなや"
-      },
-      {
-        "base": "さん",
-        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0636/hwg_word_0636_florist_jenny.mp3",
@@ -53212,9 +53252,9 @@
   },
   {
     "id": "word_0664",
-    "english": "zoo keeper",
+    "english": "zookeeper",
     "disambiguation": "",
-    "display_label": "zoo keeper",
+    "display_label": "zookeeper",
     "part_of_speech": "noun",
     "category": "06_facility",
     "ja_kanji": "飼育員",
@@ -53242,7 +53282,7 @@
     "hwg_card_full": "cards/full/hwg5_u17_22_zookeeper_full.png",
     "hwg_card_illust": "cards/illustration/hwg5_u17_22_zookeeper_illust.webp",
     "hwg_card_text": "cards/text/hwg5_u17_22_zookeeper_text.png",
-    "lemma": "zoo keeper",
+    "lemma": "zookeeper",
     "is_plural": false,
     "syllable_count": 3,
     "is_compound": true,
@@ -53287,8 +53327,8 @@
     },
     "letter_count": 9,
     "first_letter": "Z",
-    "normalized_english": "zoo keeper",
-    "canonical_key": "zoo_keeper",
+    "normalized_english": "zookeeper",
+    "canonical_key": "zookeeper",
     "article": "a",
     "sub_category": "job"
   },
@@ -54079,13 +54119,13 @@
     "display_label": "cap",
     "part_of_speech": "noun",
     "category": "07_dailylife",
-    "ja_kanji": "帽子",
-    "ja_hiragana": "ぼうし",
+    "ja_kanji": "キャップ",
+    "ja_hiragana": "きゃっぷ",
     "en_katakana": "キャップ",
     "ruby": [
       {
-        "base": "帽子",
-        "ruby": "ぼうし"
+        "base": "キャップ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0675/hwg_word_0675_cap_jenny.mp3",
@@ -54163,13 +54203,13 @@
     "display_label": "chair",
     "part_of_speech": "noun",
     "category": "05_schoollife",
-    "ja_kanji": "椅子",
+    "ja_kanji": "いす",
     "ja_hiragana": "いす",
     "en_katakana": "チェアー",
     "ruby": [
       {
-        "base": "椅子",
-        "ruby": "いす"
+        "base": "いす",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0676/hwg_word_0676_chair_jenny.mp3",
@@ -54384,12 +54424,12 @@
     "display_label": "cup",
     "part_of_speech": "noun",
     "category": "07_dailylife",
-    "ja_kanji": "カップ",
-    "ja_hiragana": "かっぷ",
+    "ja_kanji": "コップ",
+    "ja_hiragana": "こっぷ",
     "en_katakana": "カップ",
     "ruby": [
       {
-        "base": "カップ",
+        "base": "コップ",
         "ruby": ""
       }
     ],
@@ -55895,7 +55935,7 @@
     "part_of_speech": "noun",
     "category": "07_dailylife",
     "ja_kanji": "Tシャツ",
-    "ja_hiragana": "てぃーしゃつ",
+    "ja_hiragana": "Tしゃつ",
     "en_katakana": "ティーシャツ",
     "ruby": [
       {
@@ -57267,12 +57307,12 @@
     "display_label": "football",
     "part_of_speech": "noun",
     "category": "08_sports",
-    "ja_kanji": "サッカー",
-    "ja_hiragana": "さっかー",
+    "ja_kanji": "アメリカンフットボール",
+    "ja_hiragana": "あめりかんふっとぼーる",
     "en_katakana": "フットボール",
     "ruby": [
       {
-        "base": "サッカー",
+        "base": "アメリカンフットボール",
         "ruby": ""
       }
     ],
@@ -59614,13 +59654,13 @@
     "display_label": "square",
     "part_of_speech": "noun",
     "category": "09_color_shape",
-    "ja_kanji": "四角",
-    "ja_hiragana": "しかく",
+    "ja_kanji": "正方形",
+    "ja_hiragana": "せいほうけい",
     "en_katakana": "スクエア",
     "ruby": [
       {
-        "base": "四角",
-        "ruby": "しかく"
+        "base": "正方形",
+        "ruby": "せいほうけい"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0744/hwg_word_0744_square_jenny.mp3",
@@ -59814,13 +59854,13 @@
     "display_label": "triangle",
     "part_of_speech": "noun",
     "category": "09_color_shape",
-    "ja_kanji": "三角",
-    "ja_hiragana": "さんかく",
+    "ja_kanji": "三角形",
+    "ja_hiragana": "さんかくけい",
     "en_katakana": "トライアングル",
     "ruby": [
       {
-        "base": "三角",
-        "ruby": "さんかく"
+        "base": "三角形",
+        "ruby": "さんかくけい"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0746/hwg_word_0746_triangle_jenny.mp3",
@@ -60113,10 +60153,18 @@
     "display_label": "afternoon",
     "part_of_speech": "noun",
     "category": "10_calendar_time",
-    "ja_kanji": "午後",
-    "ja_hiragana": "ごご",
+    "ja_kanji": "昼・午後",
+    "ja_hiragana": "ひる・ごご",
     "en_katakana": "アフタヌーン",
     "ruby": [
+      {
+        "base": "昼",
+        "ruby": "ひる"
+      },
+      {
+        "base": "・",
+        "ruby": ""
+      },
       {
         "base": "午後",
         "ruby": "ごご"
@@ -62557,13 +62605,13 @@
     "display_label": "chicken",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "鶏",
+    "ja_kanji": "にわとり",
     "ja_hiragana": "にわとり",
     "en_katakana": "チキン",
     "ruby": [
       {
-        "base": "鶏",
-        "ruby": "にわとり"
+        "base": "にわとり",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0777/hwg_word_0777_chicken_jenny.mp3",
@@ -63326,13 +63374,13 @@
     "display_label": "monkey",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "猿",
+    "ja_kanji": "さる",
     "ja_hiragana": "さる",
     "en_katakana": "モンキー",
     "ruby": [
       {
-        "base": "猿",
-        "ruby": "さる"
+        "base": "さる",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/hwg/word_0786/hwg_word_0786_monkey_jenny.mp3",
@@ -63860,13 +63908,13 @@
     "display_label": "snake",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "蛇",
+    "ja_kanji": "へび",
     "ja_hiragana": "へび",
     "en_katakana": "スネーク",
     "ruby": [
       {
-        "base": "蛇",
-        "ruby": "へび"
+        "base": "へび",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0792/letstry_word_0792_snake_jenny.mp3",
@@ -63939,13 +63987,13 @@
     "display_label": "spider",
     "part_of_speech": "noun",
     "category": "11_animals",
-    "ja_kanji": "蜘蛛",
+    "ja_kanji": "クモ",
     "ja_hiragana": "くも",
     "en_katakana": "スパイダー",
     "ruby": [
       {
-        "base": "蜘蛛",
-        "ruby": "くも"
+        "base": "クモ",
+        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0793/letstry_word_0793_spider_jenny.mp3",
@@ -65214,17 +65262,13 @@
     "display_label": "down",
     "part_of_speech": "preposition",
     "category": "13_position",
-    "ja_kanji": "下へ",
-    "ja_hiragana": "したへ",
+    "ja_kanji": "下",
+    "ja_hiragana": "した",
     "en_katakana": "ダウン",
     "ruby": [
       {
         "base": "下",
         "ruby": "した"
-      },
-      {
-        "base": "へ",
-        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0808/letstry_word_0808_down_jenny.mp3",
@@ -65740,17 +65784,13 @@
     "display_label": "up",
     "part_of_speech": "preposition",
     "category": "13_position",
-    "ja_kanji": "上へ",
-    "ja_hiragana": "うえへ",
+    "ja_kanji": "上",
+    "ja_hiragana": "うえ",
     "en_katakana": "アップ",
     "ruby": [
       {
         "base": "上",
         "ruby": "うえ"
-      },
-      {
-        "base": "へ",
-        "ruby": ""
       }
     ],
     "sound_file": "sound_suite/letstry/word_0815/letstry_word_0815_up_jenny.mp3",
@@ -65905,13 +65945,21 @@
     "display_label": "brother",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "兄弟",
-    "ja_hiragana": "きょうだい",
+    "ja_kanji": "兄・弟",
+    "ja_hiragana": "あに・おとうと",
     "en_katakana": "ブラザー",
     "ruby": [
       {
-        "base": "兄弟",
-        "ruby": "きょうだい"
+        "base": "兄",
+        "ruby": "あに"
+      },
+      {
+        "base": "・",
+        "ruby": ""
+      },
+      {
+        "base": "弟",
+        "ruby": "おとうと"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0817/hwg_word_0817_brother_jenny.mp3",
@@ -66235,21 +66283,13 @@
     "display_label": "father",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "お父さん",
-    "ja_hiragana": "おとうさん",
+    "ja_kanji": "父",
+    "ja_hiragana": "ちち",
     "en_katakana": "ファーザー",
     "ruby": [
       {
-        "base": "お",
-        "ruby": ""
-      },
-      {
         "base": "父",
-        "ruby": "とう"
-      },
-      {
-        "base": "さん",
-        "ruby": ""
+        "ruby": "ちち"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0821/hwg_word_0821_father_jenny.mp3",
@@ -66479,13 +66519,13 @@
     "display_label": "grandfather",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "おじいさん",
-    "ja_hiragana": "おじいさん",
+    "ja_kanji": "祖父",
+    "ja_hiragana": "そふ",
     "en_katakana": "グランドファーザー",
     "ruby": [
       {
-        "base": "おじいさん",
-        "ruby": ""
+        "base": "祖父",
+        "ruby": "そふ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0824/hwg_word_0824_grandfather_jenny.mp3",
@@ -66552,13 +66592,13 @@
     "display_label": "grandmother",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "おばあさん",
-    "ja_hiragana": "おばあさん",
+    "ja_kanji": "祖母",
+    "ja_hiragana": "そぼ",
     "en_katakana": "グランドマザー",
     "ruby": [
       {
-        "base": "おばあさん",
-        "ruby": ""
+        "base": "祖母",
+        "ruby": "そぼ"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0825/hwg_word_0825_grandmother_jenny.mp3",
@@ -66895,12 +66935,12 @@
     "display_label": "leg",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "脚",
+    "ja_kanji": "足",
     "ja_hiragana": "あし",
     "en_katakana": "レッグ",
     "ruby": [
       {
-        "base": "脚",
+        "base": "足",
         "ruby": "あし"
       }
     ],
@@ -66980,21 +67020,13 @@
     "display_label": "mother",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "お母さん",
-    "ja_hiragana": "おかあさん",
+    "ja_kanji": "母",
+    "ja_hiragana": "はは",
     "en_katakana": "マザー",
     "ruby": [
       {
-        "base": "お",
-        "ruby": ""
-      },
-      {
         "base": "母",
-        "ruby": "かあ"
-      },
-      {
-        "base": "さん",
-        "ruby": ""
+        "ruby": "はは"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0830/hwg_word_0830_mother_jenny.mp3",
@@ -67349,13 +67381,21 @@
     "display_label": "sister",
     "part_of_speech": "noun",
     "category": "14_body_family",
-    "ja_kanji": "姉妹",
-    "ja_hiragana": "しまい",
+    "ja_kanji": "姉・妹",
+    "ja_hiragana": "あね・いもうと",
     "en_katakana": "シスター",
     "ruby": [
       {
-        "base": "姉妹",
-        "ruby": "しまい"
+        "base": "姉",
+        "ruby": "あね"
+      },
+      {
+        "base": "・",
+        "ruby": ""
+      },
+      {
+        "base": "妹",
+        "ruby": "いもうと"
       }
     ],
     "sound_file": "sound_suite/hwg/word_0834/hwg_word_0834_sister_jenny.mp3",
@@ -67890,9 +67930,9 @@
   },
   {
     "id": "word_0841",
-    "english": "Dolls' Festival",
+    "english": "the Doll Festival",
     "disambiguation": "",
-    "display_label": "Dolls' Festival",
+    "display_label": "the Doll Festival",
     "part_of_speech": "noun",
     "category": "15_festalday",
     "ja_kanji": "ひな祭り",
@@ -67925,7 +67965,7 @@
     "tags": [
       "holiday"
     ],
-    "lemma": "Dolls' Festival",
+    "lemma": "the Doll Festival",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
@@ -67968,10 +68008,10 @@
       "ana": "sound_suite/hwg/word_0841/hwg_word_0841_dolls_festival_ana.mp3",
       "ja": "sound_suite/hwg/word_0841/hwg_word_0841_dolls_festival_nanami.mp3"
     },
-    "letter_count": 13,
-    "first_letter": "D",
-    "normalized_english": "dolls' festival",
-    "canonical_key": "dolls_festival",
+    "letter_count": 15,
+    "first_letter": "T",
+    "normalized_english": "the doll festival",
+    "canonical_key": "the doll festival",
     "article": "",
     "sub_category": "seasonal_tradition"
   },
@@ -68349,16 +68389,12 @@
     "display_label": "jump rope",
     "part_of_speech": "noun",
     "category": "08_sports",
-    "ja_kanji": "縄跳び",
+    "ja_kanji": "なわとび",
     "ja_hiragana": "なわとび",
     "en_katakana": "ジャンプロープ",
     "ruby": [
       {
-        "base": "縄跳",
-        "ruby": "なわと"
-      },
-      {
-        "base": "び",
+        "base": "なわとび",
         "ruby": ""
       }
     ],
@@ -68792,21 +68828,21 @@
   },
   {
     "id": "word_0853",
-    "english": "Snow Festival",
+    "english": "a snow festival",
     "disambiguation": "",
-    "display_label": "Snow Festival",
+    "display_label": "a snow festival",
     "part_of_speech": "noun",
     "category": "15_festalday",
-    "ja_kanji": "雪祭り",
+    "ja_kanji": "雪まつり",
     "ja_hiragana": "ゆきまつり",
     "en_katakana": "スノーフェスティバル",
     "ruby": [
       {
-        "base": "雪祭",
-        "ruby": "ゆきまつ"
+        "base": "雪",
+        "ruby": "ゆき"
       },
       {
-        "base": "り",
+        "base": "まつり",
         "ruby": ""
       }
     ],
@@ -68823,7 +68859,7 @@
       "holiday",
       "winter"
     ],
-    "lemma": "Snow Festival",
+    "lemma": "a snow festival",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
@@ -68858,18 +68894,18 @@
       "ana": "sound_suite/hwg/word_0853/hwg_word_0853_snow_festival_ana.mp3",
       "ja": "sound_suite/hwg/word_0853/hwg_word_0853_snow_festival_nanami.mp3"
     },
-    "letter_count": 12,
-    "first_letter": "S",
-    "normalized_english": "snow festival",
-    "canonical_key": "snow_festival",
+    "letter_count": 13,
+    "first_letter": "A",
+    "normalized_english": "a snow festival",
+    "canonical_key": "a snow festival",
     "article": "",
     "sub_category": "seasonal_tradition"
   },
   {
     "id": "word_0854",
-    "english": "Star Festival",
+    "english": "the Star Festival",
     "disambiguation": "",
-    "display_label": "Star Festival",
+    "display_label": "the Star Festival",
     "part_of_speech": "noun",
     "category": "15_festalday",
     "ja_kanji": "七夕",
@@ -68893,7 +68929,7 @@
     "tags": [
       "holiday"
     ],
-    "lemma": "Star Festival",
+    "lemma": "the Star Festival",
     "is_plural": false,
     "syllable_count": 4,
     "is_compound": true,
@@ -68928,10 +68964,10 @@
       "ana": "sound_suite/hwg/word_0854/hwg_word_0854_star_festival_ana.mp3",
       "ja": "sound_suite/hwg/word_0854/hwg_word_0854_star_festival_nanami.mp3"
     },
-    "letter_count": 12,
-    "first_letter": "S",
-    "normalized_english": "star festival",
-    "canonical_key": "star_festival",
+    "letter_count": 15,
+    "first_letter": "T",
+    "normalized_english": "the star festival",
+    "canonical_key": "the star festival",
     "article": "",
     "sub_category": "seasonal_tradition"
   },
@@ -89406,12 +89442,20 @@
     "part_of_speech": "phrase",
     "category": "13_position",
     "sub_category": "greeting_politeness",
-    "ja_kanji": "こんにちは",
-    "ja_hiragana": "こんにちは",
+    "ja_kanji": "こんにちは（昼）",
+    "ja_hiragana": "こんにちは（ひる）",
     "en_katakana": "グッド アフタヌーン",
     "ruby": [
       {
-        "base": "こんにちは",
+        "base": "こんにちは（",
+        "ruby": ""
+      },
+      {
+        "base": "昼",
+        "ruby": "ひる"
+      },
+      {
+        "base": "）",
         "ruby": ""
       }
     ],
@@ -89766,7 +89810,7 @@
     "part_of_speech": "phrase",
     "category": "01_action",
     "sub_category": "daily_routine_phrase",
-    "ja_kanji": "朝ごはんを食べる",
+    "ja_kanji": "朝ご飯を食べる",
     "ja_hiragana": "あさごはんをたべる",
     "en_katakana": "ハブ ブレックファスト",
     "ruby": [
@@ -89775,7 +89819,15 @@
         "ruby": "あさ"
       },
       {
-        "base": "ごはんを",
+        "base": "ご",
+        "ruby": ""
+      },
+      {
+        "base": "飯",
+        "ruby": "はん"
+      },
+      {
+        "base": "を",
         "ruby": ""
       },
       {

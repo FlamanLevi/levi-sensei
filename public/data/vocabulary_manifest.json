@@ -1,6 +1,6 @@
 {
-  "version": "e6384bb7c7ac",
-  "coreHash": "74256eebb31c",
+  "version": "39188139e843",
+  "coreHash": "30238449371e",
   "cluesHash": "cef4d38102df",
   "hintsBankHash": "1ad8d7efbbae",
   "packs": {
@@ -55,5 +55,5 @@
     "JHS_G1": 65,
     "JHS_G3": 70
   },
-  "generatedAt": "2026-12-08T04:04:31.370Z"
+  "generatedAt": "2026-12-13T16:41:00.371Z"
 }

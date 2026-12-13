@@ -1415,6 +1415,7 @@ const ALIASES: Record<string, string> = {
   dragon: 'dinosaur',
   zoo: 'elephant',
   'zoo keeper': 'elephant',
+  zookeeper: 'elephant',
   'see animals': 'elephant',
 
   // Clothing / daily
@@ -1575,6 +1576,7 @@ const ALIASES: Record<string, string> = {
   'gas station': 'car',
   'fire station': 'firetruck',
   'fire fighter': 'firetruck',
+  firefighter: 'firetruck',
   'police station': 'police',
   'police officer': 'police',
   'post office': 'box',
@@ -1714,7 +1716,9 @@ const ALIASES: Record<string, string> = {
   stockings: 'stocking',
   firework: 'fireworks',
   'fireworks festival': 'fireworks',
+  'a fireworks festival': 'fireworks',
   'summer festival': 'fireworks',
+  'a summer festival': 'fireworks',
   festival: 'fireworks',
   'new years day': 'sun',
   oshogatsu: 'sun',

@@ -132,6 +132,11 @@ const MonsterMakerGame = React.lazy(() =>
 const JankenWorksheetStudio = React.lazy(() =>
   import('./games/janken_worksheet').then((m) => ({ default: m.JankenWorksheetStudio }))
 );
+const ParfaitPizzaWorksheetStudio = React.lazy(() =>
+  import('./games/parfait_pizza_worksheet').then((m) => ({
+    default: m.ParfaitPizzaWorksheetStudio,
+  }))
+);
 const ProfileStudioHost = React.lazy(() =>
   import('./games/profile_studio/ProfileStudioHost').then((m) => ({ default: m.ProfileStudioHost }))
 );
@@ -694,6 +699,19 @@ export const App: React.FC = () => {
             isScrollable
           >
             <JankenWorksheetStudio onExit={exitToHub} />
+          </GameContainer>
+        );
+      }
+
+      if (activeGameId === 'parfait_pizza_worksheet') {
+        return (
+          <GameContainer
+            title="Parfait & Pizza Order Worksheets"
+            jaTitle={<>パフェ＆ピザ <ruby>注文<rt>ちゅうもん</rt></ruby>ワークシート<ruby>作成<rt>さくせい</rt></ruby></>}
+            hideScopeDropdown
+            isScrollable
+          >
+            <ParfaitPizzaWorksheetStudio onExit={exitToHub} />
           </GameContainer>
         );
       }

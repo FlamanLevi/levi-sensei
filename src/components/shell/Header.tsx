@@ -490,7 +490,11 @@ export const Header: React.FC = () => {
               }}
               aria-expanded={isPrintMenuOpen}
               className={`px-2.5 py-1 rounded-xl font-black text-xs transition-all flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer border ${
-                isPrintMenuOpen || (activeView === 'GAME' && (activeGameId === 'monster_maker' || activeGameId === 'janken_worksheet'))
+                isPrintMenuOpen ||
+                (activeView === 'GAME' &&
+                  (activeGameId === 'monster_maker' ||
+                    activeGameId === 'janken_worksheet' ||
+                    activeGameId === 'parfait_pizza_worksheet'))
                   ? 'bg-emerald-600 text-white border-emerald-700 shadow-md'
                   : 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 border-emerald-300 dark:border-emerald-700/60 shadow-xs'
               }`}
@@ -619,6 +623,36 @@ export const Header: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-1">
+            {/* 0. Parfait & Pizza Order Worksheets */}
+            <button
+              type="button"
+              onClick={() => {
+                playPop();
+                setIsPrintMenuOpen(false);
+                launchGame('parfait_pizza_worksheet');
+              }}
+              className={`w-full p-2 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer ${
+                activeView === 'GAME' && activeGameId === 'parfait_pizza_worksheet'
+                  ? 'bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800'
+                  : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0 text-base font-black">
+                🍨
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center justify-between gap-1">
+                  <span className="truncate">{t('Parfait & Pizza Worksheets', 'パフェ＆ピザ注文プリント')}</span>
+                  <span className="text-[10px] bg-rose-600 text-white px-1.5 py-0.2 rounded font-black shrink-0">
+                    NEW
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {t("Let's Try! 2 U7 • Duplex A4 Parfait & Pizza order sheets", 'A4よこ両面（パフェ／ピザ）注文シート作成')}
+                </div>
+              </div>
+            </button>
+
             {/* 1. Janken Record Worksheets */}
             <button
               type="button"

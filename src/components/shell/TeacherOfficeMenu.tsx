@@ -175,6 +175,25 @@ export const TeacherOfficeMenu: React.FC<TeacherOfficeMenuProps> = ({
               </div>
             </button>
 
+            {/* 2c. Parfait & Pizza Order Worksheets */}
+            <button
+              type="button"
+              onClick={() => handleAction(() => launchGame('parfait_pizza_worksheet'))}
+              className="w-full p-2 rounded-xl flex items-center gap-2.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <div className="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0 font-black text-sm">
+                🍨
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  {t('Parfait & Pizza Order Worksheets', 'パフェ＆ピザ 注文ワークシート')}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {t("Let's Try! 2 U7 • Duplex A4 Parfait/Pizza order sheets", 'A4よこ両面（パフェ／ピザ）注文プリント作成')}
+                </div>
+              </div>
+            </button>
+
             {/* 3. Alphabet Comparison Studio */}
             <button
               type="button"

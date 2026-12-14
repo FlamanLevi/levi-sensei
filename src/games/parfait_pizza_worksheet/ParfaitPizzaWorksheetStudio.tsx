@@ -243,7 +243,7 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
               {/* Quantity Style */}
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {t('Quantity Input (1–3)', 'かずの記入方法（1〜3）')}
+                  {t('Quantity Input (Parfait 1–3 / Pizza 1–4)', 'かずの記入方法（パフェ1〜3／ピザ1〜4）')}
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -258,7 +258,7 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
                         : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {t('Circle ① ② ③', 'まるをつける ①②③')}
+                    {t('Circle ①②③④', 'まるをつける ①②③④')}
                   </button>
                   <button
                     type="button"
@@ -285,9 +285,9 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
-                      { id: 'both', en: 'Both Roles', ja: '両方（店員＋客）' },
+                      { id: 'customer', en: 'Customer (my)', ja: 'じぶん発表（1人称）' },
+                      { id: 'both', en: 'Both Roles', ja: '両方（客＋店員）' },
                       { id: 'shop_worker', en: "Shop (___'s)", ja: '店員のみ（3人称）' },
-                      { id: 'customer', en: 'Customer (my)', ja: 'お客のみ（1人称）' },
                       { id: 'off', en: 'Off', ja: 'なし' },
                     ] as const
                   ).map((opt) => (

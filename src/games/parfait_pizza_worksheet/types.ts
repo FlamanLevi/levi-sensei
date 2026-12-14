@@ -49,7 +49,7 @@ export const DEFAULT_WORKSHEET_OPTIONS: ParfaitPizzaWorksheetOptions = {
   inkTheme: 'color',
   japaneseNotation: 'hiragana',
   quantityStyle: 'circle',
-  presentationScriptMode: 'both',
+  presentationScriptMode: 'customer',
   includeIceCreamRow: true,
   showScriptJaHints: false,
   classHeaderPreset: '',

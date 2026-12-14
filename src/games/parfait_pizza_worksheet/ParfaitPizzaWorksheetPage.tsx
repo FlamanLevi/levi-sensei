@@ -19,7 +19,7 @@ interface ParfaitPizzaWorksheetPageProps {
 const MEXT_FONT =
   "'UD Digi Kyokasho NP-R', 'UD Digi Kyokasho NK-R', 'UD Digi Kyokasho N-R', 'BIZ UDPGothic', 'Zen Maru Gothic', sans-serif";
 
-const CIRCLED_STEPS = ['①', '②', '③', '④'] as const;
+const CIRCLED_STEPS = ['①', '②', '③', '④', '⑤'] as const;
 
 interface IngredientThumbProps {
   item: WorksheetIngredientItem;
@@ -63,6 +63,7 @@ const IngredientThumb: React.FC<IngredientThumbProps> = ({
 
 interface QuantitySelectorProps {
   styleMode: 'circle' | 'blank';
+  maxCount: number;
   isBw: boolean;
   accentCircleClass: string;
   compact?: boolean;
@@ -70,6 +71,7 @@ interface QuantitySelectorProps {
 
 const QuantitySelector: React.FC<QuantitySelectorProps> = ({
   styleMode,
+  maxCount,
   isBw,
   accentCircleClass,
   compact = false,
@@ -89,17 +91,24 @@ const QuantitySelector: React.FC<QuantitySelectorProps> = ({
     );
   }
 
+  const numbers = Array.from({ length: maxCount }, (_, idx) => idx + 1);
+  const tightGap = maxCount >= 4;
+
   return (
     <div
       className={`flex items-center justify-center ${
-        compact ? 'gap-1 mt-0.5' : 'gap-1.5 mt-1'
+        compact ? 'gap-1 mt-0.5' : tightGap ? 'gap-1 mt-1' : 'gap-1.5 mt-1'
       }`}
     >
-      {[1, 2, 3].map((n) => (
+      {numbers.map((n) => (
         <span
           key={n}
           className={`inline-flex items-center justify-center rounded-full border-[1.5px] font-black leading-none bg-white ${
-            compact ? 'w-[18px] h-[18px] text-[10px]' : 'w-[21px] h-[21px] text-[11px]'
+            compact
+              ? 'w-[18px] h-[18px] text-[10px]'
+              : tightGap
+                ? 'w-[20px] h-[20px] text-[10.5px]'
+                : 'w-[21px] h-[21px] text-[11px]'
           } ${isBw ? 'border-slate-800 text-slate-900' : accentCircleClass}`}
         >
           {n}
@@ -119,6 +128,21 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
   const useRuby = options.japaneseNotation === 'ruby';
   const showIceCream = isParfait && options.includeIceCreamRow;
   const items = isParfait ? WORKSHEET_PARFAIT_FRUITS : WORKSHEET_PIZZA_TOPPINGS;
+
+  // Parfait: up to 3 fruits × 3 each = 9 max | Pizza: up to 4 toppings × 4 each = 16 max
+  const maxKinds = isParfait ? 3 : 4;
+  const maxEach = isParfait ? 3 : 4;
+  const maxTotal = maxKinds * maxEach;
+  const countChoices = isParfait ? [1, 2, 3] : [1, 2, 3, 4];
+  const orderSlots = Array.from({ length: maxKinds }, (_, idx) => idx);
+
+  const showCustomerPres =
+    options.presentationScriptMode === 'both' ||
+    options.presentationScriptMode === 'customer';
+  const showShopWorkerPres =
+    options.presentationScriptMode === 'both' ||
+    options.presentationScriptMode === 'shop_worker';
+  const compactOrderSlots = showCustomerPres && (showIceCream || maxKinds >= 4);
 
   // Color palette per dish side so Front (Parfait) and Back (Pizza) are visually distinct at a glance
   const palette = isBw
@@ -204,62 +228,21 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
     'やさい ピザ やさん'
   );
 
-  const shopWorkerLabel = useRuby ? (
+  const myNameLabel = useRuby ? (
     <>
-      お<ruby>店屋<rt>みせや</rt></ruby>さん（<ruby>自分<rt>じぶん</rt></ruby>の<ruby>名前<rt>なまえ</rt></ruby>）
+      <ruby>自分<rt>じぶん</rt></ruby>の <ruby>名前<rt>なまえ</rt></ruby>
     </>
   ) : (
-    'おみせやさん（じぶんの なまえ）'
+    'じぶんの なまえ'
   );
 
-  const customerNameLabel = useRuby ? (
+  const partnerNameLabel = useRuby ? (
     <>
-      お<ruby>客<rt>きゃく</rt></ruby>さんの<ruby>名前<rt>なまえ</rt></ruby>
+      ペア（お<ruby>客<rt>きゃく</rt></ruby>さん）の <ruby>名前<rt>なまえ</rt></ruby>
     </>
   ) : (
-    'おきゃくさんの なまえ'
+    'ペア（おきゃくさん）の なまえ'
   );
-
-  const shopColTitle = useRuby ? (
-    <>
-      お<ruby>店屋<rt>みせや</rt></ruby>さん
-    </>
-  ) : (
-    'おみせやさん'
-  );
-
-  const shopColSub = useRuby ? (
-    <>
-      <ruby>注文<rt>ちゅうもん</rt></ruby>を きこう！
-    </>
-  ) : (
-    'ちゅうもんを きこう！'
-  );
-
-  const menuColTitle = useRuby ? (
-    <>
-      お<ruby>客<rt>きゃく</rt></ruby>さんの <ruby>注文表<rt>ちゅうもんひょう</rt></ruby>
-    </>
-  ) : (
-    'おきゃくさんの ちゅうもんひょう'
-  );
-
-  const menuColSub =
-    options.quantityStyle === 'circle' ? (
-      useRuby ? (
-        <>
-          きいた <ruby>数<rt>かず</rt></ruby>に まる（○）をつけよう！（3<ruby>種類<rt>しゅるい</rt></ruby>まで）
-        </>
-      ) : (
-        'きいた かずに まる（○）をつけよう！（3しゅるい まで）'
-      )
-    ) : useRuby ? (
-      <>
-        きいた <ruby>数<rt>かず</rt></ruby>を かこう！（3<ruby>種類<rt>しゅるい</rt></ruby>まで）
-      </>
-    ) : (
-      'きいた かずを かこう！（3しゅるい まで）'
-    );
 
   const customerColTitle = useRuby ? (
     <>
@@ -271,26 +254,68 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
 
   const customerColSub = useRuby ? (
     <>
-      <ruby>話<rt>はな</rt></ruby>すまえに <ruby>自分<rt>じぶん</rt></ruby>の<ruby>注文<rt>ちゅうもん</rt></ruby>を かこう！
+      まず <ruby>自分<rt>じぶん</rt></ruby>の <ruby>注文<rt>ちゅうもん</rt></ruby>を つくろう！
     </>
   ) : (
-    'はなすまえに じぶんの ちゅうもんを かこう！'
+    'まず じぶんの ちゅうもんを つくろう！'
   );
 
-  const ruleThreeKinds = useRuby ? (
+  const menuColTitle = useRuby ? (
     <>
-      3<ruby>種類<rt>しゅるい</rt></ruby> まで
+      お<ruby>客<rt>きゃく</rt></ruby>さんの <ruby>注文表<rt>ちゅうもんひょう</rt></ruby>
     </>
   ) : (
-    '3しゅるい まで'
+    'おきゃくさんの ちゅうもんひょう'
   );
 
-  const ruleMaxNine = useRuby ? (
+  const ruleKindsText = useRuby ? (
     <>
-      1つ 3こ まで（<ruby>全部<rt>ぜんぶ</rt></ruby>で 9こ まで）
+      {maxKinds}
+      <ruby>種類<rt>しゅるい</rt></ruby> まで
     </>
   ) : (
-    '1つ 3こ まで（ぜんぶで 9こ まで）'
+    `${maxKinds}しゅるい まで`
+  );
+
+  const ruleMaxTotalText = useRuby ? (
+    <>
+      1つ {maxEach}こ まで（<ruby>全部<rt>ぜんぶ</rt></ruby>で {maxTotal}こ まで）
+    </>
+  ) : (
+    `1つ ${maxEach}こ まで（ぜんぶで ${maxTotal}こ まで）`
+  );
+
+  const menuColSub =
+    options.quantityStyle === 'circle' ? (
+      useRuby ? (
+        <>
+          ペアで きいた <ruby>数<rt>かず</rt></ruby>に まる（○）をつけよう！（{ruleKindsText}）
+        </>
+      ) : (
+        `ペアで きいた かずに まる（○）をつけよう！（${maxKinds}しゅるい まで）`
+      )
+    ) : useRuby ? (
+      <>
+        ペアで きいた <ruby>数<rt>かず</rt></ruby>を かこう！（{ruleKindsText}）
+      </>
+    ) : (
+      `ペアで きいた かずを かこう！（${maxKinds}しゅるい まで）`
+    );
+
+  const shopColTitle = useRuby ? (
+    <>
+      お<ruby>店屋<rt>みせや</rt></ruby>さん
+    </>
+  ) : (
+    'おみせやさん'
+  );
+
+  const shopColSub = useRuby ? (
+    <>
+      ペアで <ruby>注文<rt>ちゅうもん</rt></ruby>を きこう！
+    </>
+  ) : (
+    'ペアで ちゅうもんを きこう！'
   );
 
   const classLineNode = options.classHeaderPreset.trim() ? (
@@ -348,17 +373,17 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
           <div className="shrink-0">{classLineNode}</div>
         </div>
 
-        {/* Row 2: Shop Worker (My Name) + Customer's Name */}
+        {/* Row 2: My Name (Left) + Partner / Customer's Name (Right) */}
         <div className="grid grid-cols-2 gap-3">
           <div className="flex items-end gap-1.5 bg-white rounded-lg border border-slate-400 px-2.5 py-1">
             <span className="text-[11px] font-black text-slate-800 whitespace-nowrap shrink-0">
-              {shopWorkerLabel}：
+              {myNameLabel}：
             </span>
             <span className="flex-1 border-b-[1.5px] border-slate-500 h-4" />
           </div>
           <div className="flex items-end gap-1.5 bg-white rounded-lg border border-slate-400 px-2.5 py-1">
             <span className="text-[11px] font-black text-slate-800 whitespace-nowrap shrink-0">
-              {customerNameLabel}：
+              {partnerNameLabel}：
             </span>
             <span className="flex-1 border-b-[1.5px] border-slate-500 h-4" />
           </div>
@@ -367,23 +392,371 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
 
       {/* =====================================================================
           3-COLUMN MAIN CAFE COUNTER BODY
-          Col 1 (23%): Shop Worker Script
-          Col 2 (46%): Shared Illustrated Order Menu (Customer's Order Tally)
-          Col 3 (31%): Customer Script & Order Plan
+          Col 1 (31%): ① Customer Order Plan & 1st-Person Presentation Script
+          Col 2 (46%): Shared Illustrated Order Menu (Partner's Order Tally)
+          Col 3 (23%): ② Shop Worker Dialogue & Rules
           ===================================================================== */}
       <div
         className="flex-1 min-h-0 grid gap-2.5"
-        style={{ gridTemplateColumns: '23fr 46fr 31fr' }}
+        style={{ gridTemplateColumns: '31fr 46fr 23fr' }}
       >
         {/* -----------------------------------------------------------------
-            LEFT COLUMN: SHOP WORKER SCRIPT (+ 3rd-person Presentation Script)
+            LEFT COLUMN: ① CUSTOMER ORDER PLAN & PRESENTATION SCRIPT
+            ----------------------------------------------------------------- */}
+        <div
+          className={`rounded-xl border-2 flex flex-col min-h-0 overflow-hidden ${palette.customerBg} ${palette.customerBorder}`}
+        >
+          <div className={`px-2.5 py-1.5 shrink-0 ${palette.customerHeaderBg}`}>
+            <div className="text-[14px] font-black leading-tight flex items-center gap-1.5">
+              <span>①</span>
+              <span>{customerColTitle}</span>
+            </div>
+            <div className="text-[10px] font-bold opacity-95 mt-0.5">{customerColSub}</div>
+          </div>
+
+          <div className="flex-1 min-h-0 p-2 flex flex-col justify-between gap-1">
+            {/* Optional Ice Cream Plan Box on Parfait side (1-3 scoops: all the same OR mix & match!) */}
+            {showIceCream && (
+              <div
+                className={`rounded-lg border-[1.5px] px-2 py-1 bg-white shrink-0 ${
+                  isBw ? 'border-slate-700' : 'border-pink-300'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[9px] font-black text-slate-700 mb-0.5">
+                  <span>🍨 アイス（1〜3こ・おなじあじも まぜても OK!）</span>
+                </div>
+                <div className="text-[11px] font-black text-slate-950 leading-[1.45]">
+                  “I want{' '}
+                  <span className="inline-block w-[66px] border-b-[1.5px] border-slate-700 align-baseline" />
+                  ,{' '}
+                  <span className="inline-block w-[66px] border-b-[1.5px] border-slate-700 align-baseline" />
+                  , and{' '}
+                  <span className="inline-block w-[66px] border-b-[1.5px] border-slate-700 align-baseline" />{' '}
+                  ice cream, please.”
+                </div>
+              </div>
+            )}
+
+            {/* Order Lines: 3 slots (Parfait, 1-3) or 4 slots (Pizza, 1-4) */}
+            <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
+              {orderSlots.map((slotIdx) => (
+                <div
+                  key={slotIdx}
+                  className={`flex-1 rounded-lg border-[1.5px] px-2 flex flex-col justify-center ${
+                    compactOrderSlots ? 'py-0.5 gap-0.5' : 'py-1.5 gap-1'
+                  } ${palette.scriptBoxBg}`}
+                >
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[12px] font-black text-slate-800 shrink-0">
+                      {CIRCLED_STEPS[slotIdx]}
+                    </span>
+                    <div
+                      className={`font-black text-slate-950 leading-snug flex-1 ${
+                        maxKinds >= 4 ? 'text-[12px]' : 'text-[12.5px]'
+                      }`}
+                    >
+                      “I want{' '}
+                      <span className="inline-block w-[124px] border-b-[1.5px] border-slate-800 align-baseline" />
+                      , please.”
+                    </div>
+                  </div>
+
+                  {/* Quantity Response Line: Circle 1..maxEach OR Write-in Blank */}
+                  <div className="flex items-center gap-1 pl-4">
+                    <span className="text-[11.5px] font-black text-slate-950">“</span>
+                    {options.quantityStyle === 'circle' ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        {countChoices.map((n) => (
+                          <span
+                            key={n}
+                            className={`inline-flex items-center justify-center rounded-full border-[1.5px] font-black leading-none bg-white ${
+                              compactOrderSlots
+                                ? 'w-[18px] h-[18px] text-[10px]'
+                                : 'w-[21px] h-[21px] text-[11px]'
+                            } ${
+                              isBw
+                                ? 'border-slate-900 text-slate-950'
+                                : isParfait
+                                  ? 'border-sky-500 text-sky-800'
+                                  : 'border-orange-500 text-orange-800'
+                            }`}
+                          >
+                            {n}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="inline-block w-14 border-b-[1.5px] border-slate-800 h-4" />
+                    )}
+                    <span className="text-[11.5px] font-black text-slate-950">, please.”</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Closing Thank You + Customer 1st-Person Presentation Script + Rule Footer */}
+            <div className="shrink-0 flex flex-col gap-1">
+              <div
+                className={`rounded-lg border-[1.5px] px-2 py-1 flex items-center justify-between bg-white ${
+                  isBw
+                    ? 'border-slate-800'
+                    : isParfait
+                      ? 'border-sky-300'
+                      : 'border-orange-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-4.5 h-4.5 rounded-full text-[10.5px] font-black inline-flex items-center justify-center shrink-0 ${palette.stepBadge}`}
+                  >
+                    {maxKinds + 1}
+                  </span>
+                  <span className="text-[13px] font-black text-slate-950">“Thank you!”</span>
+                </div>
+                {options.showScriptJaHints && (
+                  <span className="text-[9px] font-bold text-slate-600">ありがとう！</span>
+                )}
+              </div>
+
+              {/* Customer 1st-Person Presentation Script */}
+              {showCustomerPres && (
+                <div
+                  className={`rounded-lg border-[1.5px] px-2 py-1.5 bg-white flex flex-col gap-0.5 ${
+                    isBw
+                      ? 'border-slate-800'
+                      : isParfait
+                        ? 'border-sky-400'
+                        : 'border-orange-400'
+                  }`}
+                >
+                  <div
+                    className={`text-[9.5px] font-black px-1.5 py-0.5 rounded inline-flex items-center gap-1 self-start ${palette.stepBadge}`}
+                  >
+                    <span>🎤</span>
+                    <span>
+                      {useRuby ? (
+                        <>
+                          じぶんの <ruby>発表<rt>はっぴょう</rt></ruby>
+                        </>
+                      ) : (
+                        'じぶんの はっぴょう'
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="text-[10px] font-black text-slate-950 leading-[1.42] space-y-0.5">
+                    <div>“This is my {isParfait ? 'parfait' : 'pizza'}.</div>
+
+                    {showIceCream && (
+                      <div>
+                        It has{' '}
+                        <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,{' '}
+                        <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,
+                        and{' '}
+                        <span className="inline-block w-11 border-b border-slate-700 align-baseline" />{' '}
+                        ice cream.
+                      </div>
+                    )}
+
+                    {isParfait ? (
+                      <div>
+                        It has{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-12 border-b border-slate-700 align-baseline" />,{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-12 border-b border-slate-700 align-baseline" />,
+                        and{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-12 border-b border-slate-700 align-baseline" />.
+                      </div>
+                    ) : (
+                      <div>
+                        It has{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
+                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,
+                        tomato sauce, and cheese.
+                      </div>
+                    )}
+
+                    <div>I like my {isParfait ? 'parfait' : 'pizza'}!”</div>
+                  </div>
+                </div>
+              )}
+
+              <div
+                className={`rounded-lg border px-2 py-0.5 text-[9px] font-bold leading-snug text-center ${
+                  isBw
+                    ? 'bg-slate-50 border-slate-700 text-slate-900'
+                    : isParfait
+                      ? 'bg-sky-50 border-sky-200 text-slate-800'
+                      : 'bg-orange-50 border-orange-200 text-slate-800'
+                }`}
+              >
+                ★ {ruleKindsText}・{ruleMaxTotalText}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* -----------------------------------------------------------------
+            CENTER COLUMN: ILLUSTRATED ORDER MENU
+            ----------------------------------------------------------------- */}
+        <div
+          className={`rounded-xl border-2 flex flex-col min-h-0 overflow-hidden ${palette.menuBg} ${palette.menuBorder}`}
+        >
+          <div className={`px-2.5 py-1.5 shrink-0 flex items-center justify-between gap-2 ${palette.menuHeaderBg}`}>
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-black leading-tight">{menuColTitle}</div>
+              <div className="text-[9.5px] font-bold opacity-95 mt-0.5">{menuColSub}</div>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 p-2 flex flex-col gap-1.5">
+            {/* PARFAIT: 3x3 Fruit Grid — large artwork on top, label tucked right above ①②③ */}
+            {isParfait ? (
+              <div className="flex-1 min-h-0 grid grid-cols-3 grid-rows-3 gap-1.5">
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`rounded-lg border-[1.5px] bg-white px-1.5 pt-1 pb-1.5 flex flex-col items-center min-h-0 ${palette.cardBorder}`}
+                  >
+                    {/* Maximized artwork area */}
+                    <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+                      <IngredientThumb
+                        item={item}
+                        isBw={isBw}
+                        className={
+                          showIceCream
+                            ? 'w-full h-full max-h-[76px] max-w-[118px]'
+                            : 'w-full h-full max-h-[104px] max-w-[128px]'
+                        }
+                        emojiClassName={showIceCream ? 'text-4xl' : 'text-5xl'}
+                      />
+                    </div>
+
+                    {/* Label + Quantity circles grouped tightly together at bottom */}
+                    <div className="shrink-0 w-full flex flex-col items-center pt-0.5">
+                      <div className="text-center leading-[1.06]">
+                        <div className="text-[11.5px] font-black text-slate-950 tracking-tight">
+                          {item.labelLine1}
+                        </div>
+                        {item.labelLine2 && (
+                          <div className="text-[10px] font-bold text-slate-700 tracking-tight">
+                            {item.labelLine2}
+                          </div>
+                        )}
+                      </div>
+
+                      <QuantitySelector
+                        styleMode={options.quantityStyle}
+                        maxCount={maxEach}
+                        isBw={isBw}
+                        accentCircleClass={palette.circleAccent}
+                        compact={showIceCream}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              /* PIZZA: 2x5 Horizontal Order Cards — large artwork on left, label tucked right above ①②③④ */
+              <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-5 gap-1.5">
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`rounded-lg border-[1.5px] bg-white px-2 py-1 flex items-center gap-2 min-h-0 ${palette.cardBorder}`}
+                  >
+                    <div className="w-[78px] h-full flex items-center justify-center shrink-0 overflow-hidden">
+                      <IngredientThumb
+                        item={item}
+                        isBw={isBw}
+                        className="w-full h-full max-h-[78px]"
+                        emojiClassName="text-4xl"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 flex flex-col justify-end self-stretch pb-1">
+                      <div className="leading-[1.08]">
+                        <div className="text-[13px] font-black text-slate-950">
+                          {item.labelLine1}
+                        </div>
+                        {item.labelLine2 && (
+                          <div className="text-[11px] font-bold text-slate-700">
+                            {item.labelLine2}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex justify-start">
+                        <QuantitySelector
+                          styleMode={options.quantityStyle}
+                          maxCount={maxEach}
+                          isBw={isBw}
+                          accentCircleClass={palette.circleAccent}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* OPTIONAL ICE CREAM FLAVOR ROW (Parfait Side Only — Balanced 2-row pills, zero truncation) */}
+            {showIceCream && (
+              <div
+                className={`rounded-lg border-[1.5px] px-2 py-1 shrink-0 ${palette.iceCreamBg}`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[9.5px] font-black text-slate-900">
+                    🍨 アイス（1〜3こ・おなじあじも まぜても OK！）
+                  </span>
+                  <span className="text-[8.5px] font-bold text-slate-600">
+                    かずをかいても OK
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-[3px]">
+                  {WORKSHEET_ICE_CREAM_FLAVORS.map((flavor) => (
+                    <div
+                      key={flavor.id}
+                      className={`rounded-full border px-1 py-0.5 flex items-center gap-[3px] shrink-0 ${palette.iceCreamPill}`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full border shrink-0"
+                        style={
+                          isBw
+                            ? { backgroundColor: '#ffffff', borderColor: '#1e293b' }
+                            : { backgroundColor: flavor.swatch, borderColor: flavor.accentSwatch }
+                        }
+                      />
+                      <span className="text-[8.5px] font-black text-slate-900 leading-none whitespace-nowrap">
+                        {flavor.label}
+                      </span>
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full border shrink-0 bg-white ${
+                          isBw ? 'border-slate-800' : 'border-pink-400'
+                        }`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* -----------------------------------------------------------------
+            RIGHT COLUMN: ② SHOP WORKER SCRIPT (+ Optional 3rd-person Script)
             ----------------------------------------------------------------- */}
         <div
           className={`rounded-xl border-2 flex flex-col min-h-0 overflow-hidden ${palette.shopBg} ${palette.shopBorder}`}
         >
           <div className={`px-2.5 py-1.5 shrink-0 ${palette.shopHeaderBg}`}>
             <div className="text-[14px] font-black leading-tight flex items-center gap-1.5">
-              <span>①</span>
+              <span>②</span>
               <span>{shopColTitle}</span>
             </div>
             <div className="text-[10px] font-bold opacity-95 mt-0.5">{shopColSub}</div>
@@ -457,7 +830,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                 }`}
               >
                 <div>
-                  ↻ 1 と 2 を くりかえそう！（{ruleThreeKinds}）
+                  ↻ 1 と 2 を くりかえそう！（{ruleKindsText}）
                 </div>
                 {showIceCream && (
                   <div className="mt-0.5 pt-0.5 border-t border-amber-300/80 text-[9.5px]">
@@ -494,9 +867,8 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
               </div>
             </div>
 
-            {/* Shop Worker 3rd-Person Presentation Script (for presenting the customer's dish on screen) */}
-            {(options.presentationScriptMode === 'both' ||
-              options.presentationScriptMode === 'shop_worker') && (
+            {/* Optional Shop Worker 3rd-Person Presentation Script (Off by default per JTE feedback; toggleable in studio) */}
+            {showShopWorkerPres && (
               <div
                 className={`rounded-lg border-[1.5px] px-2 py-1.5 bg-white flex flex-col gap-1 ${
                   isBw ? 'border-slate-800' : 'border-amber-400'
@@ -519,7 +891,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   </span>
                 </div>
 
-                <div className="text-[10.5px] font-black text-slate-950 leading-[1.45] space-y-0.5">
+                <div className="text-[10px] font-black text-slate-950 leading-[1.42] space-y-0.5">
                   <div>
                     “This is{' '}
                     <span className="inline-block w-14 border-b-[1.5px] border-slate-700 align-baseline" />
@@ -552,11 +924,13 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                     <div>
                       It has{' '}
                       <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
+                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
                       <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
+                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
                       <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,
+                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
+                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
+                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,
                       tomato sauce, and cheese.
                     </div>
                   )}
@@ -571,7 +945,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
               <div className="font-black text-[10.5px] mb-0.5">★ ルール</div>
               <ul className="space-y-0.5 font-bold">
                 <li>
-                  ・{ruleThreeKinds}／{ruleMaxNine}
+                  ・{ruleKindsText}／{ruleMaxTotalText}
                 </li>
                 <li>
                   ・
@@ -582,369 +956,6 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
               </ul>
             </div>
           </div>
-        </div>
-
-        {/* -----------------------------------------------------------------
-            CENTER COLUMN: ILLUSTRATED ORDER MENU
-            ----------------------------------------------------------------- */}
-        <div
-          className={`rounded-xl border-2 flex flex-col min-h-0 overflow-hidden ${palette.menuBg} ${palette.menuBorder}`}
-        >
-          <div className={`px-2.5 py-1.5 shrink-0 flex items-center justify-between gap-2 ${palette.menuHeaderBg}`}>
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-black leading-tight">{menuColTitle}</div>
-              <div className="text-[9.5px] font-bold opacity-95 mt-0.5">{menuColSub}</div>
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-0 p-2 flex flex-col gap-1.5">
-            {/* PARFAIT: 3x3 Fruit Grid — large artwork on top, label tucked right above ①②③ */}
-            {isParfait ? (
-              <div className="flex-1 min-h-0 grid grid-cols-3 grid-rows-3 gap-1.5">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`rounded-lg border-[1.5px] bg-white px-1.5 pt-1 pb-1.5 flex flex-col items-center min-h-0 ${palette.cardBorder}`}
-                  >
-                    {/* Maximized artwork area */}
-                    <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-                      <IngredientThumb
-                        item={item}
-                        isBw={isBw}
-                        className={
-                          showIceCream
-                            ? 'w-full h-full max-h-[76px] max-w-[118px]'
-                            : 'w-full h-full max-h-[104px] max-w-[128px]'
-                        }
-                        emojiClassName={showIceCream ? 'text-4xl' : 'text-5xl'}
-                      />
-                    </div>
-
-                    {/* Label + Quantity circles grouped tightly together at bottom */}
-                    <div className="shrink-0 w-full flex flex-col items-center pt-0.5">
-                      <div className="text-center leading-[1.06]">
-                        <div className="text-[11.5px] font-black text-slate-950 tracking-tight">
-                          {item.labelLine1}
-                        </div>
-                        {item.labelLine2 && (
-                          <div className="text-[10px] font-bold text-slate-700 tracking-tight">
-                            {item.labelLine2}
-                          </div>
-                        )}
-                      </div>
-
-                      <QuantitySelector
-                        styleMode={options.quantityStyle}
-                        isBw={isBw}
-                        accentCircleClass={palette.circleAccent}
-                        compact={showIceCream}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              /* PIZZA: 2x5 Horizontal Order Cards — large artwork on left, label tucked right above ①②③ */
-              <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-5 gap-1.5">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`rounded-lg border-[1.5px] bg-white px-2 py-1 flex items-center gap-2 min-h-0 ${palette.cardBorder}`}
-                  >
-                    <div className="w-[82px] h-full flex items-center justify-center shrink-0 overflow-hidden">
-                      <IngredientThumb
-                        item={item}
-                        isBw={isBw}
-                        className="w-full h-full max-h-[78px]"
-                        emojiClassName="text-4xl"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0 flex flex-col justify-end self-stretch pb-1">
-                      <div className="leading-[1.08]">
-                        <div className="text-[13px] font-black text-slate-950">
-                          {item.labelLine1}
-                        </div>
-                        {item.labelLine2 && (
-                          <div className="text-[11px] font-bold text-slate-700">
-                            {item.labelLine2}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex justify-start">
-                        <QuantitySelector
-                          styleMode={options.quantityStyle}
-                          isBw={isBw}
-                          accentCircleClass={palette.circleAccent}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* OPTIONAL ICE CREAM FLAVOR ROW (Parfait Side Only — Balanced 2-row pills, zero truncation) */}
-            {showIceCream && (
-              <div
-                className={`rounded-lg border-[1.5px] px-2 py-1 shrink-0 ${palette.iceCreamBg}`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[9.5px] font-black text-slate-900">
-                    🍨 アイス（1〜3こ まるをつけよう！）
-                  </span>
-                  <span className="text-[8.5px] font-bold text-slate-600">
-                    おなじあじ OK（かずをかいても OK）
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-[3px]">
-                  {WORKSHEET_ICE_CREAM_FLAVORS.map((flavor) => (
-                    <div
-                      key={flavor.id}
-                      className={`rounded-full border px-1 py-0.5 flex items-center gap-[3px] shrink-0 ${palette.iceCreamPill}`}
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full border shrink-0"
-                        style={
-                          isBw
-                            ? { backgroundColor: '#ffffff', borderColor: '#1e293b' }
-                            : { backgroundColor: flavor.swatch, borderColor: flavor.accentSwatch }
-                        }
-                      />
-                      <span className="text-[8.5px] font-black text-slate-900 leading-none whitespace-nowrap">
-                        {flavor.label}
-                      </span>
-                      <span
-                        className={`w-3 h-3 rounded-full border shrink-0 bg-white ${
-                          isBw ? 'border-slate-800' : 'border-pink-400'
-                        }`}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* -----------------------------------------------------------------
-            RIGHT COLUMN: CUSTOMER SCRIPT & ORDER PLAN (+ 1st-person Presentation Script)
-            ----------------------------------------------------------------- */}
-        <div
-          className={`rounded-xl border-2 flex flex-col min-h-0 overflow-hidden ${palette.customerBg} ${palette.customerBorder}`}
-        >
-          <div className={`px-2.5 py-1.5 shrink-0 ${palette.customerHeaderBg}`}>
-            <div className="text-[14px] font-black leading-tight flex items-center gap-1.5">
-              <span>②</span>
-              <span>{customerColTitle}</span>
-            </div>
-            <div className="text-[10px] font-bold opacity-95 mt-0.5">{customerColSub}</div>
-          </div>
-
-          {(() => {
-            const showCustomerPres =
-              options.presentationScriptMode === 'both' ||
-              options.presentationScriptMode === 'customer';
-            const compactOrderSlots = showCustomerPres && showIceCream;
-
-            return (
-              <div className="flex-1 min-h-0 p-2 flex flex-col justify-between gap-1.5">
-                {/* Optional Ice Cream Plan Line on Parfait side */}
-                {showIceCream && (
-                  <div
-                    className={`rounded-lg border-[1.5px] px-2 py-1 bg-white shrink-0 ${
-                      isBw ? 'border-slate-700' : 'border-pink-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[9px] font-black text-slate-700 mb-0.5">
-                      <span>🍨 アイス（1〜3こ）</span>
-                      {options.quantityStyle === 'circle' ? (
-                        <span className="inline-flex items-center gap-1">
-                          {[1, 2, 3].map((n) => (
-                            <span
-                              key={n}
-                              className={`inline-flex items-center justify-center w-4 h-4 rounded-full border text-[9px] font-black bg-white ${
-                                isBw
-                                  ? 'border-slate-800 text-slate-900'
-                                  : 'border-pink-400 text-pink-700'
-                              }`}
-                            >
-                              {n}
-                            </span>
-                          ))}
-                        </span>
-                      ) : (
-                        <span className="inline-block w-8 border-b border-slate-600" />
-                      )}
-                    </div>
-                    <div className="text-[11.5px] font-black text-slate-950 leading-snug">
-                      “I want{' '}
-                      <span className="inline-block w-[96px] border-b-[1.5px] border-slate-700 align-baseline" />{' '}
-                      ice cream, please.”
-                    </div>
-                  </div>
-                )}
-
-                {/* 3 Numbered Order Lines (Max 3 kinds, 1-3 each) */}
-                <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
-                  {[0, 1, 2].map((slotIdx) => (
-                    <div
-                      key={slotIdx}
-                      className={`flex-1 rounded-lg border-[1.5px] px-2.5 flex flex-col justify-center ${
-                        compactOrderSlots ? 'py-1 gap-0.5' : 'py-1.5 gap-1'
-                      } ${palette.scriptBoxBg}`}
-                    >
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-[12.5px] font-black text-slate-800 shrink-0">
-                          {CIRCLED_STEPS[slotIdx]}
-                        </span>
-                        <div className="text-[12.5px] font-black text-slate-950 leading-snug flex-1">
-                          “I want{' '}
-                          <span className="inline-block w-[124px] border-b-[1.5px] border-slate-800 align-baseline" />
-                          , please.”
-                        </div>
-                      </div>
-
-                      {/* Quantity Response Line: Circle 1 / 2 / 3 OR Write-in Blank */}
-                      <div className="flex items-center gap-1 pl-5">
-                        <span className="text-[12px] font-black text-slate-950">“</span>
-                        {options.quantityStyle === 'circle' ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            {[1, 2, 3].map((n) => (
-                              <span
-                                key={n}
-                                className={`inline-flex items-center justify-center rounded-full border-[1.5px] font-black leading-none bg-white ${
-                                  compactOrderSlots
-                                    ? 'w-[19px] h-[19px] text-[10.5px]'
-                                    : 'w-[21px] h-[21px] text-[11px]'
-                                } ${
-                                  isBw
-                                    ? 'border-slate-900 text-slate-950'
-                                    : isParfait
-                                      ? 'border-sky-500 text-sky-800'
-                                      : 'border-orange-500 text-orange-800'
-                                }`}
-                              >
-                                {n}
-                              </span>
-                            ))}
-                          </span>
-                        ) : (
-                          <span className="inline-block w-14 border-b-[1.5px] border-slate-800 h-4" />
-                        )}
-                        <span className="text-[12px] font-black text-slate-950">, please.”</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Closing Thank You + Optional Customer 1st-Person Presentation Script + Rule Footer */}
-                <div className="shrink-0 flex flex-col gap-1">
-                  <div
-                    className={`rounded-lg border-[1.5px] px-2.5 py-1 flex items-center justify-between bg-white ${
-                      isBw
-                        ? 'border-slate-800'
-                        : isParfait
-                          ? 'border-sky-300'
-                          : 'border-orange-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`w-5 h-5 rounded-full text-[11px] font-black inline-flex items-center justify-center shrink-0 ${palette.stepBadge}`}
-                      >
-                        4
-                      </span>
-                      <span className="text-[13.5px] font-black text-slate-950">“Thank you!”</span>
-                    </div>
-                    {options.showScriptJaHints && (
-                      <span className="text-[9px] font-bold text-slate-600">ありがとう！</span>
-                    )}
-                  </div>
-
-                  {/* Customer 1st-Person Presentation Script */}
-                  {showCustomerPres && (
-                    <div
-                      className={`rounded-lg border-[1.5px] px-2 py-1.5 bg-white flex flex-col gap-1 ${
-                        isBw
-                          ? 'border-slate-800'
-                          : isParfait
-                            ? 'border-sky-400'
-                            : 'border-orange-400'
-                      }`}
-                    >
-                      <div
-                        className={`text-[9.5px] font-black px-1.5 py-0.5 rounded inline-flex items-center gap-1 self-start ${palette.stepBadge}`}
-                      >
-                        <span>🎤</span>
-                        <span>
-                          {useRuby ? (
-                            <>
-                              お<ruby>客<rt>きゃく</rt></ruby>さんの <ruby>発表<rt>はっぴょう</rt></ruby>
-                            </>
-                          ) : (
-                            'おきゃくさんの はっぴょう'
-                          )}
-                        </span>
-                      </div>
-
-                      <div className="text-[10.5px] font-black text-slate-950 leading-[1.45] space-y-0.5">
-                        <div>“This is my {isParfait ? 'parfait' : 'pizza'}.</div>
-
-                        {showIceCream && (
-                          <div>
-                            It has{' '}
-                            <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,{' '}
-                            <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,
-                            and{' '}
-                            <span className="inline-block w-11 border-b border-slate-700 align-baseline" />{' '}
-                            ice cream.
-                          </div>
-                        )}
-
-                        {isParfait ? (
-                          <div>
-                            It has{' '}
-                            <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                            <span className="inline-block w-12 border-b border-slate-700 align-baseline" />,{' '}
-                            <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                            <span className="inline-block w-12 border-b border-slate-700 align-baseline" />,
-                            and{' '}
-                            <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                            <span className="inline-block w-12 border-b border-slate-700 align-baseline" />.
-                          </div>
-                        ) : (
-                          <div>
-                            It has{' '}
-                            <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                            <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,{' '}
-                            <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                            <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,{' '}
-                            <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                            <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,
-                            tomato sauce, and cheese.
-                          </div>
-                        )}
-
-                        <div>I like my {isParfait ? 'parfait' : 'pizza'}!”</div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div
-                    className={`rounded-lg border px-2 py-0.5 text-[9px] font-bold leading-snug text-center ${
-                      isBw
-                        ? 'bg-slate-50 border-slate-700 text-slate-900'
-                        : isParfait
-                          ? 'bg-sky-50 border-sky-200 text-slate-800'
-                          : 'bg-orange-50 border-orange-200 text-slate-800'
-                    }`}
-                  >
-                    ★ {ruleThreeKinds}・{ruleMaxNine}（まんなかの え を みて かこう！）
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
         </div>
       </div>
     </div>

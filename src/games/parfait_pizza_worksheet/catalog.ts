@@ -23,7 +23,7 @@ export const WORKSHEET_PARFAIT_FRUITS: readonly WorksheetIngredientItem[] = [
     id: 'peaches',
     dish: 'parfait',
     labelLine1: 'peach',
-    labelLine2: 'peaches',
+    labelLine2: '(peaches)',
     imageUrl: '/media/images/letstry2_u7_peach_1_c.webp?v=esrgan',
     fallbackEmoji: '🍑',
     accentHex: '#F97316',
@@ -56,7 +56,7 @@ export const WORKSHEET_PARFAIT_FRUITS: readonly WorksheetIngredientItem[] = [
     id: 'cherries',
     dish: 'parfait',
     labelLine1: 'cherry',
-    labelLine2: 'cherries',
+    labelLine2: '(cherries)',
     imageUrl: '/media/images/letstry2_u7_cherry_1_c.webp?v=esrgan',
     fallbackEmoji: '🍒',
     accentHex: '#BE123C',
@@ -65,7 +65,7 @@ export const WORKSHEET_PARFAIT_FRUITS: readonly WorksheetIngredientItem[] = [
     id: 'strawberries',
     dish: 'parfait',
     labelLine1: 'strawberry',
-    labelLine2: 'strawberries',
+    labelLine2: '(strawberries)',
     imageUrl: '/media/images/letstry2_u7_strawberry_1_c.webp?v=esrgan',
     fallbackEmoji: '🍓',
     accentHex: '#E11D48',
@@ -122,7 +122,7 @@ export const WORKSHEET_PIZZA_TOPPINGS: readonly WorksheetIngredientItem[] = [
     id: 'tomatoes',
     dish: 'pizza',
     labelLine1: 'tomato',
-    labelLine2: 'tomatoes',
+    labelLine2: '(tomatoes)',
     imageUrl: '/media/images/letstry2_u7_tomato_1_c.webp?v=esrgan',
     fallbackEmoji: '🍅',
     accentHex: '#DC2626',
@@ -163,7 +163,7 @@ export const WORKSHEET_PIZZA_TOPPINGS: readonly WorksheetIngredientItem[] = [
     id: 'potatoes',
     dish: 'pizza',
     labelLine1: 'potato',
-    labelLine2: 'potatoes',
+    labelLine2: '(potatoes)',
     imageUrl: '/media/images/letstry2_u7_potato_1_c.webp?v=esrgan',
     fallbackEmoji: '🥔',
     accentHex: '#B45309',
@@ -180,12 +180,28 @@ export const WORKSHEET_PIZZA_TOPPINGS: readonly WorksheetIngredientItem[] = [
 
 /**
  * 10 Ice Cream Scoop Flavors matching PARFAIT_ICE_CREAM_FLAVORS in orderRules.ts.
- * Kept lowercase for clean consistency with fruit/vegetable labels on the worksheet.
+ * Ordered so the 10 pills balance evenly across 2 crisp horizontal rows on A4 landscape.
  */
+const BALANCED_FLAVOR_ORDER = [
+  'vanilla',
+  'chocolate',
+  'mango',
+  'soda',
+  'cookies_cream',
+  'strawberry',
+  'matcha',
+  'choco_mint',
+  'blueberry',
+  'caramel',
+] as const;
+
 export const WORKSHEET_ICE_CREAM_FLAVORS: readonly WorksheetIceCreamItem[] =
-  PARFAIT_ICE_CREAM_FLAVORS.map((f) => ({
-    id: f.id,
-    label: f.id === 'cookies_cream' ? 'cookies & cream' : f.label.toLowerCase(),
-    swatch: f.swatch,
-    accentSwatch: f.accentSwatch,
-  }));
+  BALANCED_FLAVOR_ORDER.map((id) => {
+    const f = PARFAIT_ICE_CREAM_FLAVORS.find((item) => item.id === id) || PARFAIT_ICE_CREAM_FLAVORS[0];
+    return {
+      id: f.id,
+      label: f.id === 'cookies_cream' ? 'cookies & cream' : f.label.toLowerCase(),
+      swatch: f.swatch,
+      accentSwatch: f.accentSwatch,
+    };
+  });

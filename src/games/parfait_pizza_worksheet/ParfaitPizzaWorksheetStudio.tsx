@@ -18,6 +18,7 @@ import {
   DEFAULT_WORKSHEET_OPTIONS,
   type JapaneseNotation,
   type ParfaitPizzaWorksheetOptions,
+  type PresentationScriptMode,
   type PrintInkTheme,
   type QuantityInputStyle,
   type WorksheetDishSide,
@@ -42,6 +43,9 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
   );
   const [quantityStyle, setQuantityStyle] = useState<QuantityInputStyle>(
     DEFAULT_WORKSHEET_OPTIONS.quantityStyle
+  );
+  const [presentationScriptMode, setPresentationScriptMode] = useState<PresentationScriptMode>(
+    DEFAULT_WORKSHEET_OPTIONS.presentationScriptMode
   );
   const [includeIceCreamRow, setIncludeIceCreamRow] = useState<boolean>(
     DEFAULT_WORKSHEET_OPTIONS.includeIceCreamRow
@@ -90,6 +94,7 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
       inkTheme,
       japaneseNotation,
       quantityStyle,
+      presentationScriptMode,
       includeIceCreamRow,
       showScriptJaHints,
       classHeaderPreset,
@@ -99,6 +104,7 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
       inkTheme,
       japaneseNotation,
       quantityStyle,
+      presentationScriptMode,
       includeIceCreamRow,
       showScriptJaHints,
       classHeaderPreset,
@@ -268,6 +274,39 @@ export const ParfaitPizzaWorksheetStudio: React.FC<ParfaitPizzaWorksheetStudioPr
                   >
                     {t('Write-in [ __ ]', 'かずを書く [ __ ]')}
                   </button>
+                </div>
+              </div>
+
+              {/* Presentation Script Selector */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {t('TV Show-and-Tell Script', '発表セリフ（テレビ紹介用）')}
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'both', en: 'Both Roles', ja: '両方（店員＋客）' },
+                      { id: 'shop_worker', en: "Shop (___'s)", ja: '店員のみ（3人称）' },
+                      { id: 'customer', en: 'Customer (my)', ja: 'お客のみ（1人称）' },
+                      { id: 'off', en: 'Off', ja: 'なし' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        soundEffects.playTick();
+                        setPresentationScriptMode(opt.id);
+                      }}
+                      className={`px-2 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer truncate ${
+                        presentationScriptMode === opt.id
+                          ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 text-amber-900 dark:text-amber-200'
+                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t(opt.en, opt.ja)}
+                    </button>
+                  ))}
                 </div>
               </div>
 

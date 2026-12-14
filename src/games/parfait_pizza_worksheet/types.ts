@@ -8,12 +8,14 @@ export type JapaneseNotation = 'hiragana' | 'ruby';
 
 export type QuantityInputStyle = 'circle' | 'blank';
 
+export type PresentationScriptMode = 'both' | 'shop_worker' | 'customer' | 'off';
+
 export interface WorksheetIngredientItem {
   id: string;
   dish: WorksheetDishSide;
   /** Primary line printed under the illustration (e.g. "melon(s)", "peach", "cabbage"). */
   labelLine1: string;
-  /** Optional second line for irregular plurals (e.g. "peaches", "cherries", "strawberries", "tomatoes", "potatoes"). */
+  /** Optional second line in parentheses for irregular plurals (e.g. "(peaches)", "(cherries)", "(strawberries)", "(tomatoes)", "(potatoes)"). */
   labelLine2?: string;
   /** Official Let's Try! 2 Unit 7 full-color illustration path served from /media/images/. */
   imageUrl: string;
@@ -35,6 +37,7 @@ export interface ParfaitPizzaWorksheetOptions {
   inkTheme: PrintInkTheme;
   japaneseNotation: JapaneseNotation;
   quantityStyle: QuantityInputStyle;
+  presentationScriptMode: PresentationScriptMode;
   includeIceCreamRow: boolean;
   showScriptJaHints: boolean;
   /** Optional pre-filled grade/class label (leave blank for master copier sheets). */
@@ -46,6 +49,7 @@ export const DEFAULT_WORKSHEET_OPTIONS: ParfaitPizzaWorksheetOptions = {
   inkTheme: 'color',
   japaneseNotation: 'hiragana',
   quantityStyle: 'circle',
+  presentationScriptMode: 'both',
   includeIceCreamRow: true,
   showScriptJaHints: false,
   classHeaderPreset: '',

@@ -9,7 +9,7 @@ import { AudioButton } from '../common/AudioButton';
 import { RubyText } from '../common/RubyText';
 import { AutoFitVocabText } from '../common/AutoFitVocabText';
 import { LetterGuideModeToggle, NumberColorModeToggle } from '../common/GlyphStyleControls';
-import { getLetterValue, getNumberValue } from '../../utils/cardUtils';
+import { getLetterValue, getNumberValue, resolveCardImage } from '../../utils/cardUtils';
 import {
   PictureDictionarySettingsModal,
   PictureDictionaryDisplaySettings,
@@ -23,6 +23,8 @@ import {
   Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Volume2,
   Shuffle,
   HelpCircle,
@@ -38,6 +40,15 @@ import { speechService } from '../../services/speechService';
 import { loadThreeHintsBank, getCluePoolsForWord } from '../../games/three_hints/utils';
 
 type ModalTab = 'card' | 'practice' | 'audio';
+
+function formatImageAssetUrl(pathStr: string): string {
+  if (!pathStr) return '';
+  return pathStr.startsWith('http') || pathStr.startsWith('/')
+    ? pathStr
+    : pathStr.startsWith('cards/')
+      ? `/${pathStr}`
+      : `/media/images/${pathStr}`;
+}
 
 const LS_SETTINGS_KEY = 'levi_pic_dict_display_settings_v1';
 
@@ -177,6 +188,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [displaySettings, setDisplaySettings] = useState<PictureDictionaryDisplaySettings>(loadSavedDisplaySettings);
   const [hideFloatingText, setHideFloatingText] = useState<boolean>(false);
+  const [variantIndex, setVariantIndex] = useState<number>(0);
   const [selectedLetter, setSelectedLetter] = useState<string>('ALL');
   const [autoPlayAudio, setAutoPlayAudio] = useState<boolean>(false);
   const [quizMode, setQuizMode] = useState<boolean>(false);
@@ -216,6 +228,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
     }
   }, [areCluesLoaded, filteredWords, selectedWord]);
 
+  // Reset image variant index whenever the active word changes
+  useEffect(() => {
+    setVariantIndex(0);
+  }, [selectedWord?.id]);
+
   // Upper elementary (G5 & G6 Here We Go) supports 4-line notebook grid thumbnails
   const isUpperGrade = activeGrade === 'ES_G5' || activeGrade === 'ES_G6';
 
@@ -230,6 +247,67 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
   const shouldAutoHideFloating =
     displaySettings.cardLayoutStyle === 'floating' && displaySettings.autoHideWordOnFlip;
+
+  // Build deduplicated list of image variants ("palette swaps") for the active word (empty when only 1 artwork exists)
+  const imageVariants = useMemo(() => {
+    if (!selectedWord || !selectedWord.image_variants || selectedWord.image_variants.length === 0) {
+      return [];
+    }
+    const entries: Array<{
+      image: string;
+      resolvedUrl: string;
+      label?: string;
+      label_ja?: string;
+      isDefault: boolean;
+    }> = [];
+    const seen = new Set<string>();
+
+    const defaultUrl =
+      resolveCardImage(selectedWord, 'picture_only', activeGrade) ||
+      (selectedWord.card_image ? formatImageAssetUrl(selectedWord.card_image) : '');
+    if (defaultUrl) {
+      seen.add(defaultUrl);
+      entries.push({
+        image: defaultUrl,
+        resolvedUrl: defaultUrl,
+        isDefault: true
+      });
+    }
+
+    for (const v of selectedWord.image_variants) {
+      if (!v || !v.image) continue;
+      const resolvedUrl = formatImageAssetUrl(v.image);
+      if (!resolvedUrl || seen.has(resolvedUrl)) continue;
+      seen.add(resolvedUrl);
+      entries.push({
+        image: v.image,
+        resolvedUrl,
+        label: v.label,
+        label_ja: v.label_ja,
+        isDefault: false
+      });
+    }
+
+    return entries.length > 1 ? entries : [];
+  }, [selectedWord, activeGrade]);
+
+  const safeVariantIndex = imageVariants.length > 0 ? variantIndex % imageVariants.length : 0;
+  const activeVariant = imageVariants[safeVariantIndex] || null;
+  const activeOverrideImage =
+    activeVariant && !activeVariant.isDefault ? activeVariant.image : undefined;
+
+  // Preload adjacent variant images for zero-latency Up/Down palette swaps
+  useEffect(() => {
+    if (!selectedWord || imageVariants.length <= 1) return;
+    const nextIdx = (safeVariantIndex + 1) % imageVariants.length;
+    const prevIdx = (safeVariantIndex - 1 + imageVariants.length) % imageVariants.length;
+    [imageVariants[nextIdx], imageVariants[prevIdx]].forEach(v => {
+      if (v?.resolvedUrl) {
+        const img = new Image();
+        img.src = v.resolvedUrl;
+      }
+    });
+  }, [selectedWord?.id, imageVariants, safeVariantIndex]);
 
   // Discover available first letters in filteredWords
   const availableLetters = useMemo(() => {
@@ -259,10 +337,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
   const handleOpenModal = (word: VocabularyItem) => {
     playPop();
     setSelectedWord(word);
+    setVariantIndex(0);
     setActiveTab('card');
     if (shouldAutoHideFloating) setHideFloatingText(true);
     if (quizMode) setRevealedHints(1);
-    if (autoPlayAudio) {
+    if (autoPlayAudio && !shouldAutoHideFloating) {
       setTimeout(() => {
         playWordAudio(word.primary_audio, word.english);
       }, 100);
@@ -276,9 +355,10 @@ export const PictureDictionaryBrowser: React.FC = () => {
       playPop();
       const nextWord = filteredWords[currentIndex - 1];
       setSelectedWord(nextWord);
+      setVariantIndex(0);
       if (shouldAutoHideFloating) setHideFloatingText(true);
       if (quizMode) setRevealedHints(1);
-      if (autoPlayAudio) {
+      if (autoPlayAudio && !shouldAutoHideFloating) {
         setTimeout(() => {
           playWordAudio(nextWord.primary_audio, nextWord.english);
         }, 100);
@@ -291,14 +371,60 @@ export const PictureDictionaryBrowser: React.FC = () => {
       playPop();
       const nextWord = filteredWords[currentIndex + 1];
       setSelectedWord(nextWord);
+      setVariantIndex(0);
       if (shouldAutoHideFloating) setHideFloatingText(true);
       if (quizMode) setRevealedHints(1);
-      if (autoPlayAudio) {
+      if (autoPlayAudio && !shouldAutoHideFloating) {
         setTimeout(() => {
           playWordAudio(nextWord.primary_audio, nextWord.english);
         }, 100);
       }
     }
+  };
+
+  const handleRevealFloatingWord = () => {
+    if (!selectedWord) return;
+    playPop();
+    setHideFloatingText(false);
+    if (autoPlayAudio) {
+      playWordAudio(selectedWord.primary_audio, selectedWord.english);
+    }
+  };
+
+  const handleToggleFloatingText = () => {
+    if (!selectedWord) return;
+    if (hideFloatingText) {
+      handleRevealFloatingWord();
+    } else {
+      playPop();
+      setHideFloatingText(true);
+    }
+  };
+
+  /** Streamlined 1-key progression: reveals hidden word first in Floating mode, then advances to the next card. */
+  const handleStepForward = (skipReveal = false) => {
+    if (
+      activeTab === 'card' &&
+      displaySettings.cardLayoutStyle === 'floating' &&
+      hideFloatingText &&
+      !skipReveal
+    ) {
+      handleRevealFloatingWord();
+      return;
+    }
+    handleNextCard();
+  };
+
+  const handlePrevVariant = () => {
+    if (imageVariants.length <= 1) return;
+    playPop();
+    setVariantIndex(prev => (prev - 1 + imageVariants.length) % imageVariants.length);
+  };
+
+  const handleNextVariant = () => {
+    if (imageVariants.length <= 1) return;
+    playPop();
+    setVariantIndex(prev => (prev + 1) % imageVariants.length);
   };
 
   const handlePickRandomWord = () => {
@@ -307,10 +433,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
     const randomIndex = Math.floor(Math.random() * filteredWords.length);
     const word = filteredWords[randomIndex];
     setSelectedWord(word);
+    setVariantIndex(0);
     setActiveTab('card');
     if (shouldAutoHideFloating) setHideFloatingText(true);
     if (quizMode) setRevealedHints(1);
-    if (autoPlayAudio) {
+    if (autoPlayAudio && !shouldAutoHideFloating) {
       setTimeout(() => {
         playWordAudio(word.primary_audio, word.english);
       }, 100);
@@ -326,9 +453,10 @@ export const PictureDictionaryBrowser: React.FC = () => {
     }
     const nextWord = filteredWords[randomIndex];
     setSelectedWord(nextWord);
+    setVariantIndex(0);
     if (shouldAutoHideFloating) setHideFloatingText(true);
     if (quizMode) setRevealedHints(1);
-    if (autoPlayAudio) {
+    if (autoPlayAudio && !shouldAutoHideFloating) {
       setTimeout(() => {
         playWordAudio(nextWord.primary_audio, nextWord.english);
       }, 100);
@@ -407,9 +535,17 @@ export const PictureDictionaryBrowser: React.FC = () => {
         if (e.key === 'Escape') {
           setSelectedWord(null);
         } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
           handlePrevCard();
-        } else if (e.key === 'ArrowRight') {
-          handleNextCard();
+        } else if (e.key === 'ArrowRight' || (e.key === 'Enter' && activeTab === 'card')) {
+          e.preventDefault();
+          handleStepForward(e.shiftKey);
+        } else if (e.key === 'ArrowUp' && activeTab === 'card' && imageVariants.length > 1) {
+          e.preventDefault();
+          handlePrevVariant();
+        } else if (e.key === 'ArrowDown' && activeTab === 'card' && imageVariants.length > 1) {
+          e.preventDefault();
+          handleNextVariant();
         } else if (e.code === 'Space' || e.key === 'p' || e.key === 'P') {
           e.preventDefault();
           playWordAudio(selectedWord.primary_audio, selectedWord.english);
@@ -429,8 +565,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
           setIsSettingsOpen(true);
         } else if ((e.key === 'h' || e.key === 'H') && displaySettings.cardLayoutStyle === 'floating') {
           e.preventDefault();
-          playPop();
-          setHideFloatingText(prev => !prev);
+          handleToggleFloatingText();
         } else if (e.key === '1') {
           e.preventDefault();
           playPop();
@@ -462,7 +597,20 @@ export const PictureDictionaryBrowser: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedWord, isSettingsOpen, currentIndex, filteredWords, autoPlayAudio, quizMode, revealedHints, displaySettings.cardLayoutStyle, displaySettings.autoHideWordOnFlip]);
+  }, [
+    selectedWord,
+    isSettingsOpen,
+    activeTab,
+    hideFloatingText,
+    imageVariants.length,
+    currentIndex,
+    filteredWords,
+    autoPlayAudio,
+    quizMode,
+    revealedHints,
+    displaySettings.cardLayoutStyle,
+    displaySettings.autoHideWordOnFlip
+  ]);
 
   // Build dynamic voice entries for the Audio Dictionary tab
   const audioVoiceEntries = useMemo(() => {
@@ -865,17 +1013,61 @@ export const PictureDictionaryBrowser: React.FC = () => {
               const isTop = displaySettings.cardTextPosition === 'top';
               const pronounceCurrent = () => playWordAudio(selectedWord.primary_audio, selectedWord.english);
 
+              const variantSwitcherPill = imageVariants.length > 1 && (
+                <div
+                  onClick={e => e.stopPropagation()}
+                  className={`absolute z-20 flex items-center gap-1 px-1.5 py-1 rounded-xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border border-slate-200/90 dark:border-slate-700 shadow-md ${
+                    isFloating && isTop
+                      ? 'bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2'
+                      : isFloating
+                        ? 'top-4 sm:top-5 left-4 sm:left-6'
+                        : 'top-3 sm:top-4 left-4 sm:left-6'
+                  }`}
+                  title={t('Cycle image varieties (↑ / ↓)', 'イラストの種類を切替 (↑ / ↓)')}
+                >
+                  <button
+                    type="button"
+                    onClick={handlePrevVariant}
+                    className="w-6 h-6 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer active:scale-90"
+                    title={t('Previous image variety (↑)', '前のイラスト (↑)')}
+                    aria-label={t('Previous image variety', '前のイラスト')}
+                  >
+                    <ChevronUp size={15} />
+                  </button>
+                  <div className="flex items-center gap-1.5 px-1 text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                    {!(isFloating && hideFloatingText) && activeVariant && (
+                      <span className="max-w-[140px] sm:max-w-[200px] truncate">
+                        {activeVariant.isDefault
+                          ? t('Default', <><ruby>基本<rt>きほん</rt></ruby></>)
+                          : activeVariant.label || activeVariant.label_ja
+                            ? t(
+                                activeVariant.label || activeVariant.label_ja || '',
+                                activeVariant.label_ja || activeVariant.label || ''
+                              )
+                            : t('Variety', 'バリエーション')}
+                      </span>
+                    )}
+                    <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 tabular-nums">
+                      {safeVariantIndex + 1} / {imageVariants.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleNextVariant}
+                    className="w-6 h-6 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer active:scale-90"
+                    title={t('Next image variety (↓)', '次のイラスト (↓)')}
+                    aria-label={t('Next image variety', '次のイラスト')}
+                  >
+                    <ChevronDown size={15} />
+                  </button>
+                </div>
+              );
+
               const wordBannerContent = (
                 <div
                   onClick={pronounceCurrent}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      pronounceCurrent();
-                    }
-                  }}
                   title={t('Click to hear pronunciation (Space)', 'クリックして発音を聴く (Space)')}
                   className={`w-full flex items-center justify-between gap-4 sm:gap-6 lg:gap-8 cursor-pointer group transition-colors ${
                     isFloating
@@ -938,7 +1130,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                     onClick={handlePrevCard}
                     disabled={currentIndex <= 0}
                     className="hidden md:flex absolute left-3 lg:left-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-20 hover:scale-105 active:scale-95"
-                    title="Previous Card (← Arrow)"
+                    title={t('Previous Card (←)', '前のカード (←)')}
                   >
                     <ChevronLeft size={28} />
                   </button>
@@ -946,7 +1138,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
                     onClick={handleNextCard}
                     disabled={currentIndex >= filteredWords.length - 1}
                     className="hidden md:flex absolute right-3 lg:right-6 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-13 lg:h-13 rounded-2xl bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-0 disabled:pointer-events-none text-slate-700 dark:text-slate-200 items-center justify-center transition-all shadow-lg border border-slate-200/80 dark:border-slate-700 cursor-pointer z-20 hover:scale-105 active:scale-95"
-                    title="Next Card (→ Arrow)"
+                    title={
+                      isFloating && hideFloatingText
+                        ? t('Skip to Next Card (Shift + →)', '次のカードへスキップ (Shift + →)')
+                        : t('Next Card (→ / Enter)', '次のカード (→ / Enter)')
+                    }
                   >
                     <ChevronRight size={28} />
                   </button>
@@ -957,10 +1153,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
                 return (
                   <div className="flex-1 min-h-0 relative bg-white dark:bg-slate-950 overflow-hidden flex items-center justify-center p-4 sm:p-6 lg:p-8">
                     {navChevrons}
+                    {variantSwitcherPill}
 
                     {/* 1-Tap Picture Only / Reveal Word Drill Toggle (avoids floating bar & bottom-right textbook badge) */}
                     <button
-                      onClick={() => { playPop(); setHideFloatingText(prev => !prev); }}
+                      onClick={handleToggleFloatingText}
                       className={`absolute z-20 px-3 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95 ${
                         isTop ? 'left-4 sm:left-6 bottom-4 sm:bottom-5' : 'right-4 sm:right-6 top-4 sm:top-5'
                       } ${
@@ -968,7 +1165,11 @@ export const PictureDictionaryBrowser: React.FC = () => {
                           ? 'bg-blue-600 text-white border-blue-700 hover:bg-blue-700'
                           : 'bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-700'
                       }`}
-                      title={t('Toggle word visibility for flashcard drills (H)', '文字の表示/非表示を切替 (H)')}
+                      title={
+                        hideFloatingText
+                          ? t('Reveal Word (→ / Enter / H)', '文字を見せる (→ / Enter / H)')
+                          : t('Hide word for flashcard drills (H)', '文字を隠す (H)')
+                      }
                     >
                       {hideFloatingText ? <Eye size={14} /> : <EyeOff size={14} />}
                       <span>
@@ -989,6 +1190,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                         grade={activeGrade}
                         variant="illust"
                         adaptiveDark
+                        overrideImage={activeOverrideImage}
                         className="max-w-full max-h-full object-contain rounded-2xl"
                       />
                     </div>
@@ -1015,6 +1217,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                   {/* Full-Width Artwork Stage */}
                   <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 lg:p-6 bg-slate-100/70 dark:bg-slate-950/80 overflow-hidden relative">
                     {navChevrons}
+                    {variantSwitcherPill}
                     <div
                       onClick={pronounceCurrent}
                       title={t('Click to hear pronunciation (Space)', 'クリックして発音を聴く (Space)')}
@@ -1025,6 +1228,7 @@ export const PictureDictionaryBrowser: React.FC = () => {
                         grade={activeGrade}
                         variant="illust"
                         adaptiveDark
+                        overrideImage={activeOverrideImage}
                         className="max-w-full max-h-full object-contain rounded-2xl"
                       />
                     </div>

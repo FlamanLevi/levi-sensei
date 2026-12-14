@@ -80,6 +80,12 @@ export interface WordInflections {
   superlative?: string;
 }
 
+export interface ImageVariant {
+  image: string;
+  label?: string;
+  label_ja?: string;
+}
+
 export interface GradeMediaItem {
   card_image: string;
   card_full?: string;
@@ -116,6 +122,7 @@ export interface VocabularyItem {
   card_image_en?: string;
   card_image_bilingual?: string;
   card_variants?: string[];
+  image_variants?: ImageVariant[];
   token?: string;
   grades: GradeLevel[];
   themes?: string[];

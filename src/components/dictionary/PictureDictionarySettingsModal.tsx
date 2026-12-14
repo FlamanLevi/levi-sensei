@@ -283,8 +283,8 @@ export const PictureDictionarySettingsModal: React.FC<PictureDictionarySettingsM
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-snug mt-0.5">
                       {t(
-                        'Starts each card in Picture Only mode; reveal after students answer, then auto-hides again on the next card.',
-                        <>各カードをイラストのみで<ruby>開始<rt>かいし</rt></ruby>し、<ruby>答<rt>こた</rt></ruby>え<ruby>合<rt>あ</rt></ruby>わせ<ruby>後<rt>ご</rt></ruby>に<ruby>次<rt>つぎ</rt></ruby>へ<ruby>進<rt>すす</rt></ruby>むと<ruby>再<rt>ふたた</rt></ruby>び<ruby>隠<rt>かく</rt></ruby>れます。</>
+                        'Starts each card in Picture Only mode. Press → or Enter once to reveal the word, then again for the next card.',
+                        <>各カードをイラストのみで<ruby>開始<rt>かいし</rt></ruby>。→ / Enter 1<ruby>回<rt>かい</rt></ruby><ruby>目<rt>め</rt></ruby>で<ruby>文字<rt>もじ</rt></ruby>を<ruby>表示<rt>ひょうじ</rt></ruby>、2<ruby>回<rt>かい</rt></ruby><ruby>目<rt>め</rt></ruby>で<ruby>次<rt>つぎ</rt></ruby>のカードへ<ruby>進<rt>すす</rt></ruby>みます。</>
                       )}
                     </p>
                   </div>

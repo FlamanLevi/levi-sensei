@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { VocabularyItem, GradeLevel } from '@data/types';
 import { FourLineNotebookGuide } from './FourLineNotebookGuide';
 import { Letter } from './Letter';
@@ -16,6 +16,8 @@ interface CardDisplayProps {
   showFallbackBadge?: boolean;
   /** Set true when rendered on a dark-mode surface (bg-white dark:bg-slate-900). */
   adaptiveDark?: boolean;
+  /** Optional alternate artwork path/URL (e.g. food variety / palette swap) that overrides the default resolved card image. */
+  overrideImage?: string;
 }
 
 export const CardDisplay: React.FC<CardDisplayProps> = ({
@@ -26,6 +28,7 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
   className = 'w-48 h-48 rounded-2xl shadow-md border-2 border-slate-200 dark:border-slate-700 object-contain bg-white',
   showFallbackBadge = true,
   adaptiveDark = false,
+  overrideImage,
 }) => {
   const [imgError, setImgError] = useState(false);
 
@@ -39,9 +42,10 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
         : `/media/images/${pathStr}`;
   };
 
-  const numberStr = getNumberValue(word.english);
+  const numberStr = !overrideImage ? getNumberValue(word.english) : null;
   const letterStr =
-    word.category === '16_alphabet' || word.part_of_speech === 'alphabet' || !word.category
+    !overrideImage &&
+    (word.category === '16_alphabet' || word.part_of_speech === 'alphabet' || !word.category)
       ? getLetterValue(word.english)
       : null;
 
@@ -73,12 +77,17 @@ export const CardDisplay: React.FC<CardDisplayProps> = ({
 
   // 1. Resolve Illustration Path (for both illust and dynamic full modes)
   let sourceBadge = '';
-  if (grade && word.media_by_grade && word.media_by_grade[grade]) {
+  if (!overrideImage && grade && word.media_by_grade && word.media_by_grade[grade]) {
     sourceBadge = word.media_by_grade[grade]!.source;
   }
-  const illustUrl =
-    resolveCardImage(word, variant === 'full' ? 'picture_word' : 'picture_only', grade) ||
-    (word.card_image ? formatUrl(word.card_image) : '');
+  const illustUrl = overrideImage
+    ? formatUrl(overrideImage)
+    : resolveCardImage(word, variant === 'full' ? 'picture_word' : 'picture_only', grade) ||
+      (word.card_image ? formatUrl(word.card_image) : '');
+
+  useEffect(() => {
+    setImgError(false);
+  }, [word.id, illustUrl]);
 
   // 2. Dynamic 4-Line Notebook Guide Mode
   if (variant === 'full') {

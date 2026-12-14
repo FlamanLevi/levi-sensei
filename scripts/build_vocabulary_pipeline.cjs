@@ -170,6 +170,27 @@ function validateDataset(items) {
       }
     }
 
+    if (w.image_variants !== undefined) {
+      if (!Array.isArray(w.image_variants)) {
+        errors.push(`[${label}] "image_variants" must be an array.`);
+      } else {
+        w.image_variants.forEach((v, vIdx) => {
+          if (!v || typeof v !== 'object' || typeof v.image !== 'string' || !v.image.trim()) {
+            errors.push(`[${label}] image_variants[${vIdx}] must have a non-empty string "image".`);
+            return;
+          }
+          if (v.image.includes('_full.') || v.image.includes('_1_ce.')) {
+            errors.push(`[${label}] image_variants[${vIdx}].image leaks labeled flashcard "${v.image}".`);
+          }
+          if (/_([2-9])(_[a-z0-9]+)?\.(png|webp|svg)$/i.test(v.image)) {
+            warnings.push(
+              `[${label}] image_variants[${vIdx}].image ("${v.image}") matches copy_assets numbered-variant exclusion (_2.._9); use a descriptive suffix instead (e.g. pizza_margherita.webp).`
+            );
+          }
+        });
+      }
+    }
+
     if (!w.three_hints || !w.three_hints.category_hint || !w.three_hints.feature_hint || !w.three_hints.letter_hint) {
       warnings.push(`[${label}] Incomplete "three_hints" object.`);
     }

@@ -432,8 +432,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   <span className="inline-block w-[86px] border-b-[1.5px] border-slate-700 align-baseline" />
                   ,
                   <br />
-                  and{' '}
-                  <span className="inline-block w-[96px] border-b-[1.5px] border-slate-700 align-baseline" />{' '}
+                  <span className="inline-block w-[112px] border-b-[1.5px] border-slate-700 align-baseline" />{' '}
                   ice cream, please.”
                 </div>
               </div>
@@ -554,11 +553,11 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                     <>
                       <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">,</span>
+                        <span className="shrink-0">ice cream.</span>
                       </div>
                       <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">, and</span>
+                        <span className="shrink-0">ice cream.</span>
                       </div>
                       <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
@@ -929,11 +928,11 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                     <>
                       <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">,</span>
+                        <span className="shrink-0">ice cream.</span>
                       </div>
                       <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">, and</span>
+                        <span className="shrink-0">ice cream.</span>
                       </div>
                       <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />

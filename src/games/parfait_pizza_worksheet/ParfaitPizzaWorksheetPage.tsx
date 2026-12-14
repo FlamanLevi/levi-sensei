@@ -414,7 +414,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
             <div className="text-[10px] font-bold opacity-95 mt-0.5">{customerColSub}</div>
           </div>
 
-          <div className="flex-1 min-h-0 p-2 flex flex-col justify-between gap-1">
+          <div className="flex-1 min-h-0 p-2 flex flex-col justify-between gap-1.5">
             {/* Optional Ice Cream Plan Box on Parfait side (1-3 scoops: all the same OR mix & match!) */}
             {showIceCream && (
               <div
@@ -425,38 +425,42 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                 <div className="flex items-center justify-between text-[9px] font-black text-slate-700 mb-0.5">
                   <span>🍨 アイス（1〜3こ・おなじあじも まぜても OK!）</span>
                 </div>
-                <div className="text-[11px] font-black text-slate-950 leading-[1.45]">
+                <div className="text-[11px] font-black text-slate-950 leading-[1.6]">
                   “I want{' '}
-                  <span className="inline-block w-[66px] border-b-[1.5px] border-slate-700 align-baseline" />
+                  <span className="inline-block w-[86px] border-b-[1.5px] border-slate-700 align-baseline" />
                   ,{' '}
-                  <span className="inline-block w-[66px] border-b-[1.5px] border-slate-700 align-baseline" />
-                  , and{' '}
-                  <span className="inline-block w-[66px] border-b-[1.5px] border-slate-700 align-baseline" />{' '}
+                  <span className="inline-block w-[86px] border-b-[1.5px] border-slate-700 align-baseline" />
+                  ,
+                  <br />
+                  and{' '}
+                  <span className="inline-block w-[96px] border-b-[1.5px] border-slate-700 align-baseline" />{' '}
                   ice cream, please.”
                 </div>
               </div>
             )}
 
-            {/* Order Lines: 3 slots (Parfait, 1-3) or 4 slots (Pizza, 1-4) */}
-            <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
+            {/* Order Lines: compact when presentation script is active so the script box gets generous writing room */}
+            <div
+              className={
+                showCustomerPres
+                  ? 'shrink-0 flex flex-col gap-1'
+                  : 'flex-1 min-h-0 flex flex-col justify-between gap-1.5'
+              }
+            >
               {orderSlots.map((slotIdx) => (
                 <div
                   key={slotIdx}
-                  className={`flex-1 rounded-lg border-[1.5px] px-2 flex flex-col justify-center ${
-                    compactOrderSlots ? 'py-0.5 gap-0.5' : 'py-1.5 gap-1'
-                  } ${palette.scriptBoxBg}`}
+                  className={`${
+                    showCustomerPres ? 'shrink-0 py-1 gap-0.5' : 'flex-1 py-1.5 gap-1'
+                  } rounded-lg border-[1.5px] px-2 flex flex-col justify-center ${palette.scriptBoxBg}`}
                 >
                   <div className="flex items-baseline gap-1">
-                    <span className="text-[12px] font-black text-slate-800 shrink-0">
+                    <span className="text-[11.5px] font-black text-slate-800 shrink-0">
                       {CIRCLED_STEPS[slotIdx]}
                     </span>
-                    <div
-                      className={`font-black text-slate-950 leading-snug flex-1 ${
-                        maxKinds >= 4 ? 'text-[12px]' : 'text-[12.5px]'
-                      }`}
-                    >
+                    <div className="text-[12px] font-black text-slate-950 leading-tight flex-1">
                       “I want{' '}
-                      <span className="inline-block w-[124px] border-b-[1.5px] border-slate-800 align-baseline" />
+                      <span className="inline-block w-[132px] border-b-[1.5px] border-slate-800 align-baseline" />
                       , please.”
                     </div>
                   </div>
@@ -472,7 +476,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                             className={`inline-flex items-center justify-center rounded-full border-[1.5px] font-black leading-none bg-white ${
                               compactOrderSlots
                                 ? 'w-[18px] h-[18px] text-[10px]'
-                                : 'w-[21px] h-[21px] text-[11px]'
+                                : 'w-[20px] h-[20px] text-[10.5px]'
                             } ${
                               isBw
                                 ? 'border-slate-900 text-slate-950'
@@ -494,112 +498,137 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
               ))}
             </div>
 
-            {/* Closing Thank You + Customer 1st-Person Presentation Script + Rule Footer */}
-            <div className="shrink-0 flex flex-col gap-1">
+            {/* Closing Thank You */}
+            <div
+              className={`shrink-0 rounded-lg border-[1.5px] px-2 py-1 flex items-center justify-between bg-white ${
+                isBw
+                  ? 'border-slate-800'
+                  : isParfait
+                    ? 'border-sky-300'
+                    : 'border-orange-300'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-4.5 h-4.5 rounded-full text-[10.5px] font-black inline-flex items-center justify-center shrink-0 ${palette.stepBadge}`}
+                >
+                  {maxKinds + 1}
+                </span>
+                <span className="text-[12.5px] font-black text-slate-950">“Thank you!”</span>
+              </div>
+              {options.showScriptJaHints && (
+                <span className="text-[9px] font-bold text-slate-600">ありがとう！</span>
+              )}
+            </div>
+
+            {/* Spacious Customer 1st-Person Presentation Script (expands with flex-1 for comfortable G4 handwriting!) */}
+            {showCustomerPres && (
               <div
-                className={`rounded-lg border-[1.5px] px-2 py-1 flex items-center justify-between bg-white ${
+                className={`flex-1 min-h-0 rounded-lg border-[1.5px] px-2.5 py-2 bg-white flex flex-col justify-between ${
                   isBw
                     ? 'border-slate-800'
                     : isParfait
-                      ? 'border-sky-300'
-                      : 'border-orange-300'
+                      ? 'border-sky-400'
+                      : 'border-orange-400'
                 }`}
               >
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={`w-4.5 h-4.5 rounded-full text-[10.5px] font-black inline-flex items-center justify-center shrink-0 ${palette.stepBadge}`}
-                  >
-                    {maxKinds + 1}
-                  </span>
-                  <span className="text-[13px] font-black text-slate-950">“Thank you!”</span>
-                </div>
-                {options.showScriptJaHints && (
-                  <span className="text-[9px] font-bold text-slate-600">ありがとう！</span>
-                )}
-              </div>
-
-              {/* Customer 1st-Person Presentation Script */}
-              {showCustomerPres && (
                 <div
-                  className={`rounded-lg border-[1.5px] px-2 py-1.5 bg-white flex flex-col gap-0.5 ${
-                    isBw
-                      ? 'border-slate-800'
-                      : isParfait
-                        ? 'border-sky-400'
-                        : 'border-orange-400'
-                  }`}
+                  className={`text-[10px] font-black px-2 py-0.5 rounded inline-flex items-center gap-1 self-start shrink-0 ${palette.stepBadge}`}
                 >
-                  <div
-                    className={`text-[9.5px] font-black px-1.5 py-0.5 rounded inline-flex items-center gap-1 self-start ${palette.stepBadge}`}
-                  >
-                    <span>🎤</span>
-                    <span>
-                      {useRuby ? (
-                        <>
-                          じぶんの <ruby>発表<rt>はっぴょう</rt></ruby>
-                        </>
-                      ) : (
-                        'じぶんの はっぴょう'
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="text-[10px] font-black text-slate-950 leading-[1.42] space-y-0.5">
-                    <div>“This is my {isParfait ? 'parfait' : 'pizza'}.</div>
-
-                    {showIceCream && (
-                      <div>
-                        It has{' '}
-                        <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,{' '}
-                        <span className="inline-block w-11 border-b border-slate-700 align-baseline" />,
-                        and{' '}
-                        <span className="inline-block w-11 border-b border-slate-700 align-baseline" />{' '}
-                        ice cream.
-                      </div>
-                    )}
-
-                    {isParfait ? (
-                      <div>
-                        It has{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-12 border-b border-slate-700 align-baseline" />,{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-12 border-b border-slate-700 align-baseline" />,
-                        and{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-12 border-b border-slate-700 align-baseline" />.
-                      </div>
+                  <span>🎤</span>
+                  <span>
+                    {useRuby ? (
+                      <>
+                        じぶんの <ruby>発表<rt>はっぴょう</rt></ruby>
+                      </>
                     ) : (
-                      <div>
-                        It has{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
-                        <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                        <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,
-                        tomato sauce, and cheese.
-                      </div>
+                      'じぶんの はっぴょう'
                     )}
-
-                    <div>I like my {isParfait ? 'parfait' : 'pizza'}!”</div>
-                  </div>
+                  </span>
                 </div>
-              )}
 
-              <div
-                className={`rounded-lg border px-2 py-0.5 text-[9px] font-bold leading-snug text-center ${
-                  isBw
-                    ? 'bg-slate-50 border-slate-700 text-slate-900'
-                    : isParfait
-                      ? 'bg-sky-50 border-sky-200 text-slate-800'
-                      : 'bg-orange-50 border-orange-200 text-slate-800'
-                }`}
-              >
-                ★ {ruleKindsText}・{ruleMaxTotalText}
+                <div className="flex-1 min-h-0 flex flex-col justify-evenly text-[12px] font-black text-slate-950 leading-none py-0.5">
+                  <div>“This is my {isParfait ? 'parfait' : 'pizza'}.</div>
+
+                  {showIceCream && (
+                    <>
+                      <div className="flex items-baseline gap-1">
+                        <span className="shrink-0">It has</span>
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-baseline gap-1 pl-6">
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">, and</span>
+                      </div>
+                      <div className="flex items-baseline gap-1 pl-6">
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">ice cream.</span>
+                      </div>
+                    </>
+                  )}
+
+                  {isParfait ? (
+                    <>
+                      <div className="flex items-center gap-1">
+                        <span className="shrink-0">It has</span>
+                        <span className="w-[19px] h-[17px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-6">
+                        <span className="w-[19px] h-[17px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">, and</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-6">
+                        <span className="w-[19px] h-[17px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">.</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-1">
+                        <span className="shrink-0">It has</span>
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-6">
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-6">
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-6">
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="pl-6">tomato sauce, and cheese.</div>
+                    </>
+                  )}
+
+                  <div>I like my {isParfait ? 'parfait' : 'pizza'}!”</div>
+                </div>
               </div>
+            )}
+
+            <div
+              className={`shrink-0 rounded-lg border px-2 py-0.5 text-[9px] font-bold leading-snug text-center ${
+                isBw
+                  ? 'bg-slate-50 border-slate-700 text-slate-900'
+                  : isParfait
+                    ? 'bg-sky-50 border-sky-200 text-slate-800'
+                    : 'bg-orange-50 border-orange-200 text-slate-800'
+              }`}
+            >
+              ★ {ruleKindsText}・{ruleMaxTotalText}
             </div>
           </div>
         </div>
@@ -749,7 +778,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
         </div>
 
         {/* -----------------------------------------------------------------
-            RIGHT COLUMN: ② SHOP WORKER SCRIPT (+ Optional 3rd-person Script)
+            RIGHT COLUMN: ② SHOP WORKER SCRIPT (+ Optional Spacious 3rd-person Script)
             ----------------------------------------------------------------- */}
         <div
           className={`rounded-xl border-2 flex flex-col min-h-0 overflow-hidden ${palette.shopBg} ${palette.shopBorder}`}
@@ -764,7 +793,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
 
           <div className="flex-1 min-h-0 p-2 flex flex-col justify-between gap-1.5">
             {/* Dialogue Steps */}
-            <div className="flex flex-col gap-1.5">
+            <div className="shrink-0 flex flex-col gap-1.5">
               {/* Step 1 */}
               <div
                 className={`rounded-lg border-[1.5px] px-2 py-1.5 bg-white ${
@@ -780,7 +809,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                     1
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13.5px] font-black leading-snug text-slate-950">
+                    <div className="text-[13px] font-black leading-snug text-slate-950">
                       “Hello!
                       <br />
                       What do you want?”
@@ -809,7 +838,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                     2
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13.5px] font-black leading-snug text-slate-950">
+                    <div className="text-[13px] font-black leading-snug text-slate-950">
                       “How many?”
                     </div>
                     {options.showScriptJaHints && (
@@ -854,7 +883,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                     3
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[13.5px] font-black leading-snug text-slate-950">
+                    <div className="text-[13px] font-black leading-snug text-slate-950">
                       “Here you are!”
                     </div>
                     {options.showScriptJaHints && (
@@ -867,15 +896,15 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
               </div>
             </div>
 
-            {/* Optional Shop Worker 3rd-Person Presentation Script (Off by default per JTE feedback; toggleable in studio) */}
+            {/* Optional Spacious Shop Worker 3rd-Person Presentation Script (expands with flex-1 when enabled) */}
             {showShopWorkerPres && (
               <div
-                className={`rounded-lg border-[1.5px] px-2 py-1.5 bg-white flex flex-col gap-1 ${
+                className={`flex-1 min-h-0 rounded-lg border-[1.5px] px-2 py-2 bg-white flex flex-col justify-between ${
                   isBw ? 'border-slate-800' : 'border-amber-400'
                 }`}
               >
                 <div
-                  className={`text-[9.5px] font-black px-1.5 py-0.5 rounded inline-flex items-center gap-1 self-start ${
+                  className={`text-[9.5px] font-black px-1.5 py-0.5 rounded inline-flex items-center gap-1 self-start shrink-0 ${
                     isBw ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white'
                   }`}
                 >
@@ -891,48 +920,76 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   </span>
                 </div>
 
-                <div className="text-[10px] font-black text-slate-950 leading-[1.42] space-y-0.5">
-                  <div>
-                    “This is{' '}
-                    <span className="inline-block w-14 border-b-[1.5px] border-slate-700 align-baseline" />
-                    ’s {isParfait ? 'parfait' : 'pizza'}.
+                <div className="flex-1 min-h-0 flex flex-col justify-evenly text-[11px] font-black text-slate-950 leading-none py-0.5">
+                  <div className="flex items-baseline gap-1">
+                    <span className="shrink-0">“This is</span>
+                    <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                    <span className="shrink-0">’s</span>
                   </div>
+                  <div className="pl-3">{isParfait ? 'parfait.' : 'pizza.'}</div>
 
                   {showIceCream && (
-                    <div>
-                      It has{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,
-                      and{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />{' '}
-                      ice cream.
-                    </div>
+                    <>
+                      <div className="flex items-baseline gap-1">
+                        <span className="shrink-0">It has</span>
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-baseline gap-1 pl-3">
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">, and</span>
+                      </div>
+                      <div className="flex items-baseline gap-1 pl-3">
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">ice cream.</span>
+                      </div>
+                    </>
                   )}
 
                   {isParfait ? (
-                    <div>
-                      It has{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-10 border-b border-slate-700 align-baseline" />,
-                      and{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-10 border-b border-slate-700 align-baseline" />.
-                    </div>
+                    <>
+                      <div className="flex items-center gap-1">
+                        <span className="shrink-0">It has</span>
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-3">
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">, and</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-3">
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">.</span>
+                      </div>
+                    </>
                   ) : (
-                    <div>
-                      It has{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,{' '}
-                      <span className="inline-block w-3.5 h-3 border border-slate-600 rounded-[2px] align-middle" />{' '}
-                      <span className="inline-block w-9 border-b border-slate-700 align-baseline" />,
-                      tomato sauce, and cheese.
-                    </div>
+                    <>
+                      <div className="flex items-center gap-1">
+                        <span className="shrink-0">It has</span>
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-3">
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-3">
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="flex items-center gap-1 pl-3">
+                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
+                        <span className="shrink-0">,</span>
+                      </div>
+                      <div className="pl-3">tomato sauce, and cheese.</div>
+                    </>
                   )}
 
                   <div>Here you are!”</div>
@@ -941,7 +998,7 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
             )}
 
             {/* Bottom Rule Reminder Box */}
-            <div className={`rounded-lg border-[1.5px] px-2 py-1.5 text-[9.5px] leading-snug ${palette.ruleBg}`}>
+            <div className={`shrink-0 rounded-lg border-[1.5px] px-2 py-1.5 text-[9.5px] leading-snug ${palette.ruleBg}`}>
               <div className="font-black text-[10.5px] mb-0.5">★ ルール</div>
               <ul className="space-y-0.5 font-bold">
                 <li>

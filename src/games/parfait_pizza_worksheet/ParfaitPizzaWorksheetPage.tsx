@@ -553,15 +553,14 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   {showIceCream && (
                     <>
                       <div className="flex items-baseline gap-1">
-                        <span className="shrink-0">It has</span>
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-baseline gap-1 pl-6">
+                      <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">, and</span>
                       </div>
-                      <div className="flex items-baseline gap-1 pl-6">
+                      <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">ice cream.</span>
                       </div>
@@ -570,47 +569,45 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
 
                   {isParfait ? (
                     <>
-                      <div className="flex items-center gap-1">
-                        <span className="shrink-0">It has</span>
-                        <span className="w-[19px] h-[17px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">,</span>
+                        <span className="shrink-0">.</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-6">
-                        <span className="w-[19px] h-[17px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">, and</span>
+                        <span className="shrink-0">.</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-6">
-                        <span className="w-[19px] h-[17px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">.</span>
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="flex items-center gap-1">
-                        <span className="shrink-0">It has</span>
+                      <div className="flex items-center gap-1.5">
                         <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-6">
+                      <div className="flex items-center gap-1.5">
                         <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-6">
+                      <div className="flex items-center gap-1.5">
                         <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-6">
+                      <div className="flex items-center gap-1.5">
                         <span className="w-[20px] h-[18px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-4" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="pl-6">tomato sauce, and cheese.</div>
+                      <div>tomato sauce, and cheese.</div>
                     </>
                   )}
 
@@ -931,15 +928,14 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   {showIceCream && (
                     <>
                       <div className="flex items-baseline gap-1">
-                        <span className="shrink-0">It has</span>
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-baseline gap-1 pl-3">
+                      <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">, and</span>
                       </div>
-                      <div className="flex items-baseline gap-1 pl-3">
+                      <div className="flex items-baseline gap-1">
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">ice cream.</span>
                       </div>
@@ -949,18 +945,17 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   {isParfait ? (
                     <>
                       <div className="flex items-center gap-1">
-                        <span className="shrink-0">It has</span>
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">,</span>
+                        <span className="shrink-0">.</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-3">
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1">
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
-                        <span className="shrink-0">, and</span>
+                        <span className="shrink-0">.</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-3">
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1">
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">.</span>
                       </div>
@@ -968,27 +963,26 @@ export const ParfaitPizzaWorksheetPage: React.FC<ParfaitPizzaWorksheetPageProps>
                   ) : (
                     <>
                       <div className="flex items-center gap-1">
-                        <span className="shrink-0">It has</span>
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-3">
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1">
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-3">
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1">
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="flex items-center gap-1 pl-3">
-                        <span className="w-[17px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
+                      <div className="flex items-center gap-1">
+                        <span className="w-[18px] h-[16px] border-[1.5px] border-slate-600 rounded-[3px] shrink-0 bg-white" />
                         <span className="flex-1 border-b-[1.5px] border-slate-700 h-3.5" />
                         <span className="shrink-0">,</span>
                       </div>
-                      <div className="pl-3">tomato sauce, and cheese.</div>
+                      <div>tomato sauce, and cheese.</div>
                     </>
                   )}
 

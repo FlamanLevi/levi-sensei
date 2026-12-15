@@ -39,7 +39,7 @@ export type PromptType =
   | 'THREE_HINTS';
 export type EnglishReadingAid = 'SPELLING_ONLY' | 'WITH_KATAKANA';
 export type DistractorEliminationMode = 'OFF' | 'HALFWAY' | 'GRADUAL';
-export type GamePlayType = 'KAHOOT' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL' | 'TOWN_NAVIGATOR';
+export type GamePlayType = 'KAHOOT' | 'SPRINT_RACE' | 'GRAND_PRIX_3D' | 'TUG_OF_WAR' | 'TAMAIRE' | 'VOLLEYBALL' | 'TOWN_NAVIGATOR' | 'SKY_RALLY';
 export type QuizStatus =
   | 'LOBBY'
   | 'QUESTION'
@@ -53,7 +53,8 @@ export type QuizStatus =
   | 'TAMAIRE'
   | 'VOLLEYBALL'
   | 'TOWN_NAVIGATOR'
-  | 'PARFAIT_PIZZA';
+  | 'PARFAIT_PIZZA'
+  | 'SKY_RALLY';
 
 export type TeamId =
   | 'team_red'
@@ -1401,6 +1402,23 @@ export const GAME_MODE_STRATEGIES: Record<GamePlayType, MiniGameStrategyDescript
     defaultLockoutSeconds: 2.5,
     resolveInitialRoomPatch: (nowServerMs, durationSeconds) => ({
       status: 'TOWN_NAVIGATOR',
+      raceStartTime: nowServerMs,
+      raceDurationSeconds: durationSeconds,
+    }),
+  },
+  SKY_RALLY: {
+    gamePlayType: 'SKY_RALLY',
+    activeStatus: 'SKY_RALLY',
+    labelEn: '3D Town Sky Rally',
+    labelJa: '3D 大空スカイラリー',
+    greenFlagOffsetMs: 3000,
+    requiresTwoTeams: false,
+    preWarmInLobby: false,
+    studentSpokeSubscription: 'SELF_ONLY',
+    maxClientWriteHz: 5,
+    defaultLockoutSeconds: 2.3,
+    resolveInitialRoomPatch: (nowServerMs, durationSeconds) => ({
+      status: 'SKY_RALLY',
       raceStartTime: nowServerMs,
       raceDurationSeconds: durationSeconds,
     }),

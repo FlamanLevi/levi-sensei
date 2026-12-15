@@ -49,6 +49,8 @@ export interface GenerateTownOptions {
   townNameEn?: string;
   enableDynamicShadows?: boolean;
   lowPower?: boolean;
+  /** Skip street-level micro props (totem signs, sidewalk hydrants) when viewed from aerial flight altitudes */
+  aerialMode?: boolean;
 }
 
 /**
@@ -1005,7 +1007,7 @@ export function generateRandomTown(
     mesh.rotation.y = spec.rotationY;
     buildingsGroup.add(mesh);
 
-    if (spec.tier > 0 && bInfo) {
+    if (spec.tier > 0 && bInfo && !options?.aerialMode) {
       const totem = buildSidewalkTotemSign({
         id: spec.id,
         nameEn: bInfo.nameEn,
@@ -1110,7 +1112,9 @@ export function generateRandomTown(
     }
   }
 
-  populateStreetscapeProps(roadsGroup, buildingsList, rng, { lowPower: options?.lowPower });
+  if (!options?.aerialMode) {
+    populateStreetscapeProps(roadsGroup, buildingsList, rng, { lowPower: options?.lowPower });
+  }
 
   // Unify roads + streetscape props + buildings into a single static batch pass so shared
   // PBR buckets, pavers, and CanvasTexture sign atlases merge town-wide (~10-14 fewer draw calls).

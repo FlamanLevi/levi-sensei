@@ -31,6 +31,9 @@ const TownNavigatorStudentContainer = React.lazy(() =>
 const ParfaitPizzaStudentContainer = React.lazy(() =>
   import('@/games/parfait_pizza').then((m) => ({ default: m.ParfaitPizzaStudentContainer }))
 );
+const SkyRallyStudentContainer = React.lazy(() =>
+  import('@/games/sky_rally/SkyRallyStudentContainer').then((m) => ({ default: m.SkyRallyStudentContainer }))
+);
 
 interface QuizStudentContainerProps {
   initialPin?: string;
@@ -388,7 +391,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
     );
   }
 
-  const isGameplayScreen = room.status === 'QUESTION' || room.status === 'REVEAL' || room.status === 'SPRINT_RACE' || room.status === 'GRAND_PRIX_3D' || room.status === 'TUG_OF_WAR' || room.status === 'TAMAIRE' || room.status === 'VOLLEYBALL' || room.status === 'ANTICIPATION' || room.status === 'TOWN_NAVIGATOR' || room.status === 'PARFAIT_PIZZA';
+  const isGameplayScreen = room.status === 'QUESTION' || room.status === 'REVEAL' || room.status === 'SPRINT_RACE' || room.status === 'GRAND_PRIX_3D' || room.status === 'TUG_OF_WAR' || room.status === 'TAMAIRE' || room.status === 'VOLLEYBALL' || room.status === 'ANTICIPATION' || room.status === 'TOWN_NAVIGATOR' || room.status === 'PARFAIT_PIZZA' || room.status === 'SKY_RALLY';
 
   // ==========================================================================
   // [ANTIGRAVITY REFACTOR]: Unified Arcade Answer & Telemetry Adapter Callback
@@ -579,6 +582,18 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
         </Suspense>
       )}
 
+      {/* 2c5. 3D Town Sky Rally Flight Mode */}
+      {room.status === 'SKY_RALLY' && pin && playerId && (
+        <Suspense fallback={lazyModeFallback}>
+          <SkyRallyStudentContainer
+            roomCode={pin}
+            playerId={playerId}
+            nickname={currentPlayer?.nickname || 'Pilot'}
+            onExit={handleLeave}
+          />
+        </Suspense>
+      )}
+
       {/* 2d. Sprint/3D/Tug/Tamaire Loading Fallback */}
       {(room.status === 'SPRINT_RACE' || room.status === 'GRAND_PRIX_3D' || room.status === 'TUG_OF_WAR' || room.status === 'TAMAIRE' || room.status === 'VOLLEYBALL') && studentQuestions.length === 0 && (
         <div className="w-full max-w-md mx-auto p-6 text-center select-none animate-in fade-in duration-200">
@@ -689,7 +704,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
       )}
 
       {/* Fallback for unrecognized status to prevent blank screen */}
-      {!['LOBBY', 'SPRINT_RACE', 'GRAND_PRIX_3D', 'TUG_OF_WAR', 'TAMAIRE', 'VOLLEYBALL', 'ANTICIPATION', 'TOWN_NAVIGATOR', 'PARFAIT_PIZZA', 'QUESTION', 'REVEAL', 'LEADERBOARD', 'GAME_OVER', 'CLOSED'].includes(room.status) && (
+      {!['LOBBY', 'SPRINT_RACE', 'GRAND_PRIX_3D', 'TUG_OF_WAR', 'TAMAIRE', 'VOLLEYBALL', 'ANTICIPATION', 'TOWN_NAVIGATOR', 'PARFAIT_PIZZA', 'SKY_RALLY', 'QUESTION', 'REVEAL', 'LEADERBOARD', 'GAME_OVER', 'CLOSED'].includes(room.status) && (
         <QuizStudentLobby
           roomCode={room.code}
           player={currentPlayer}

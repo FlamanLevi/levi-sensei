@@ -108,6 +108,9 @@ const AssetCatalog3D = React.lazy(() =>
 const TownNavigatorHub = React.lazy(() =>
   import('./games/town_navigator/TownNavigatorHub').then((m) => ({ default: m.TownNavigatorHub }))
 );
+const SkyRallyHub = React.lazy(() =>
+  import('./games/sky_rally/SkyRallyHub').then((m) => ({ default: m.SkyRallyHub }))
+);
 const SoloGetDirections = React.lazy(() =>
   import('./games/town_navigator/SoloGetDirections').then((m) => ({ default: m.SoloGetDirections }))
 );
@@ -534,6 +537,10 @@ export const App: React.FC = () => {
 
       if (activeGameId === 'town_navigator') {
         return <TownNavigatorHub onExit={exitToHub} onSwitchToInspector={() => launchGame('town_inspector')} />;
+      }
+
+      if (activeGameId === 'sky_rally') {
+        return <SkyRallyHub onExit={exitToHub} />;
       }
 
       if (activeGameId === 'town_get_directions') {

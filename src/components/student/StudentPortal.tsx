@@ -1601,6 +1601,34 @@ export const StudentPortal: React.FC = () => {
 
             {/* Game Selection Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {/* Sky Rally 3D Flight Simulator (Solo & Live) */}
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsSoloModalOpen(false);
+                  launchGame('sky_rally');
+                }}
+                className="p-4 rounded-2xl border-2 border-indigo-300/80 dark:border-indigo-700/60 bg-indigo-50/70 dark:bg-indigo-950/30 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
+              >
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-600 to-amber-500 text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform text-2xl">
+                  ✈️
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors whitespace-nowrap truncate">
+                      {t("3D Sky Rally", <>3D <ruby>大空<rt>おおぞら</rt></ruby>スカイラリー</>)}
+                    </h4>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-200 whitespace-nowrap shrink-0">
+                      NEW 3D
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                    {t("Fly over the 3D town through vocabulary & landmark sky-rings!", "3Dの街の上空を飛行機で飛んで、英語のリングをくぐり抜けよう！")}
+                  </p>
+                </div>
+              </button>
+
               {/* Game 1: Get Directions (Solo) */}
               <button
                 type="button"
@@ -2028,6 +2056,7 @@ export const StudentPortal: React.FC = () => {
           : gpType === 'ANTICIPATION' ? '✏️'
           : gpType === 'TOWN_NAVIGATOR' ? '🗺️'
           : gpType === 'PARFAIT_PIZZA' ? '🍨🍕'
+          : gpType === 'SKY_RALLY' ? '✈️'
           : '🎮';
         const modeTitleEn =
           gpType === 'GRAND_PRIX_3D' ? '3D Suzuka Grand Prix!'
@@ -2037,6 +2066,7 @@ export const StudentPortal: React.FC = () => {
           : gpType === 'ANTICIPATION' ? 'Anticipation Sketch!'
           : gpType === 'TOWN_NAVIGATOR' ? '3D Town Navigator Race!'
           : gpType === 'PARFAIT_PIZZA' ? '3D Parfait & Pizza Studio!'
+          : gpType === 'SKY_RALLY' ? '3D Town Sky Rally!'
           : 'Live Eigo Arena!';
         const modeTitleJa =
           gpType === 'GRAND_PRIX_3D' ? '3D 鈴鹿グランプリ！'
@@ -2046,6 +2076,7 @@ export const StudentPortal: React.FC = () => {
           : gpType === 'ANTICIPATION' ? 'お絵かき推測ボード！'
           : gpType === 'TOWN_NAVIGATOR' ? '3D まち案内レース！'
           : gpType === 'PARFAIT_PIZZA' ? '3D パフェ＆ピザ工房！'
+          : gpType === 'SKY_RALLY' ? '3D 大空スカイラリー！'
           : 'ライブ英語アリーナ！';
         const lapsBadge =
           gpType === 'GRAND_PRIX_3D' && detectedRoom.sprintMode !== 'TIME_TRIAL' && detectedRoom.targetLaps3D

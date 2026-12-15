@@ -1404,6 +1404,20 @@ export const GAME_REGISTRY: GameDefinition[] = [
     color: 'from-sky-500 via-blue-600 to-indigo-600',
     minPlayers: 'Solo Student',
     status: 'ready'
+  },
+  {
+    id: 'sky_rally',
+    title: '3D Town Sky Rally',
+    jaTitle: '3D 大空スカイラリー',
+    description: 'Pilot a custom-livery plane over the 3D Japanese town! Fly through vocabulary & landmark sky-rings in Corridor Highway or 360° All-Range Scramble modes, solo or live with up to 35 classmates.',
+    jaDescription: '3Dの街の上空を飛行機で飛び回ろう！スカイハイウェイと360°オールレンジ争奪戦の2モードで、単語や建物のリングをくぐる英語フライトゲーム。',
+    stream: 'STREAM_B',
+    targetGrades: ['ES_G3', 'ES_G4', 'ES_G5', 'ES_G6'],
+    skills: ['Listening', 'Speed Recall', 'Vocabulary', 'Spatial Navigation'],
+    icon: 'Plane',
+    color: 'from-sky-500 via-indigo-600 to-amber-500',
+    minPlayers: 'Solo / Whole Class (iPads)',
+    status: 'ready'
   }
 ];
 

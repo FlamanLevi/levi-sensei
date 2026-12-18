@@ -38,7 +38,7 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
   const [nickname, setNickname] = useState(() => {
     if (savedProfile?.nickname) return savedProfile.nickname;
     if (typeof savedProfile?.attendanceNumber === 'number') {
-      if (savedProfile.attendanceNumber === 0) return language === 'ja' ? '00 先生' : '#00 Teacher';
+      if (savedProfile.attendanceNumber === 0) return language === 'ja' ? '00 先生' : '00 Teacher';
       return language === 'ja' ? `${savedProfile.attendanceNumber}番` : `#${savedProfile.attendanceNumber}`;
     }
     return '';
@@ -146,7 +146,7 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
         return;
       }
       setSelectedAttendanceNumber(0);
-      const prefix = language === 'ja' ? '00 先生' : '#00 Teacher';
+      const prefix = language === 'ja' ? '00 先生' : '00 Teacher';
       setNickname(customNameSuffix.trim() ? `00 ${customNameSuffix.trim()}` : prefix);
       return;
     }
@@ -188,7 +188,7 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
       setLocalStudentProfile(teacherStudentProfile);
 
       setSelectedAttendanceNumber(0);
-      const prefix = language === 'ja' ? '00 先生' : '#00 Teacher';
+      const prefix = language === 'ja' ? '00 先生' : '00 Teacher';
       setNickname(customNameSuffix.trim() ? `00 ${customNameSuffix.trim()}` : prefix);
 
       setIsTeacherPinModalOpen(false);
@@ -614,7 +614,7 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
                               const prefix = selectedAttendanceNumber === 0
                                 ? '00'
                                 : (language === 'ja' ? `${selectedAttendanceNumber}番` : `#${selectedAttendanceNumber}`);
-                              const composed = val.trim() ? `${prefix} ${val.trim()}` : (selectedAttendanceNumber === 0 ? (language === 'ja' ? '00 先生' : '#00 Teacher') : prefix);
+                              const composed = val.trim() ? `${prefix} ${val.trim()}` : (selectedAttendanceNumber === 0 ? (language === 'ja' ? '00 先生' : '00 Teacher') : prefix);
                               setNickname(Array.from(composed).slice(0, 10).join(''));
                             } else if (val.trim()) {
                               setNickname(Array.from(val.trim()).slice(0, 10).join(''));

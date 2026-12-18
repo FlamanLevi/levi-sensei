@@ -246,6 +246,7 @@ export const StudentPortal: React.FC = () => {
   const [detectedRoom, setDetectedRoom] = useState<{
     code: string;
     gamePlayType?: string;
+    townActivityMode?: string;
     mode?: string;
     teamAssignment?: string;
     grade?: string;
@@ -389,8 +390,11 @@ export const StudentPortal: React.FC = () => {
     const teacherRoomPath = `schools/${profile.schoolId}/classes/${profile.classId}/analyticsSummary/teacherRoom`;
 
     type RoomSummary = {
-      code: string;
+      code?: string;
+      roomCode?: string;
+      pin?: string;
       gamePlayType?: string;
+      townActivityMode?: string;
       mode?: string;
       teamAssignment?: string;
       grade?: string;
@@ -403,7 +407,8 @@ export const StudentPortal: React.FC = () => {
 
     const verifyAndApplyRoom = async (data: RoomSummary | null) => {
       if (!isMounted) return;
-      if (!data || !data.code) {
+      const resolvedCode = data?.code || data?.roomCode || data?.pin;
+      if (!data || !resolvedCode) {
         setDetectedRoom(null);
         return;
       }
@@ -413,22 +418,24 @@ export const StudentPortal: React.FC = () => {
         return;
       }
 
+      const normalizedData = { ...data, code: resolvedCode };
+
       try {
-        const status = await safeGet<string>(`rooms/${data.code}/status`);
+        const status = await safeGet<string>(`rooms/${resolvedCode}/status`);
         if (!isMounted) return;
         // If room was created very recently (<45s), allow it even if status node is still initializing
         const isFresh = data.updatedAt ? (Date.now() - data.updatedAt < 45 * 1000) : false;
         if (status === 'CLOSED' || status === 'GAME_OVER') {
           setDetectedRoom(null);
         } else if (status || isFresh) {
-          setDetectedRoom(data);
+          setDetectedRoom(normalizedData);
         } else {
           setDetectedRoom(null);
         }
       } catch (err) {
         // On transient network error on iPad, if data.code is fresh, do not discard
-        if (isMounted && data.code) {
-          setDetectedRoom(data);
+        if (isMounted && resolvedCode) {
+          setDetectedRoom(normalizedData);
         }
       }
     };
@@ -869,6 +876,7 @@ export const StudentPortal: React.FC = () => {
           initialClassId={urlRoomHint.classId}
           onLinked={(newProf) => setProfile(newProf)}
           onOpenSetupPin={(code) => setActiveSetupCode(code)}
+          onOpenRoomPin={(code) => { setPinEntrySource('MANUAL'); setActiveQuizPin(code); }}
         />
       </div>
     );
@@ -957,7 +965,13 @@ export const StudentPortal: React.FC = () => {
         <div className="mb-6 p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-white shadow-2xl border-4 border-yellow-300 animate-in fade-in slide-in-from-top-2 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 text-center sm:text-left">
             <span className="text-4xl sm:text-5xl animate-bounce">
-              {detectedRoom.gamePlayType === 'PARFAIT_PIZZA' ? '🍨🍕' : '🚀'}
+              {detectedRoom.gamePlayType === 'PARFAIT_PIZZA'
+                ? '🍨🍕'
+                : detectedRoom.gamePlayType === 'TOWN_NAVIGATOR' && detectedRoom.townActivityMode === 'MAP_SKETCH'
+                ? '🗺️✏️'
+                : detectedRoom.gamePlayType === 'TOWN_NAVIGATOR'
+                ? '🗺️'
+                : '🚀'}
             </span>
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-yellow-300 text-slate-900 font-black text-xs mb-1">
@@ -968,6 +982,11 @@ export const StudentPortal: React.FC = () => {
                   ? t(
                       `Class ${profile.classId}: 3D Parfait & Pizza Studio!`,
                       <>{profile.classId}：3Dパフェ＆ピザ工房がはじまったよ！</>
+                    )
+                  : detectedRoom.gamePlayType === 'TOWN_NAVIGATOR' && detectedRoom.townActivityMode === 'MAP_SKETCH'
+                  ? t(
+                      `Class ${profile.classId}: Map Sketch & Trace!`,
+                      <>{profile.classId}：<ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>がはじまったよ！</>
                     )
                   : t(
                       `Class ${profile.classId} Game is Ready!`,
@@ -2049,11 +2068,13 @@ export const StudentPortal: React.FC = () => {
       {/* 🚀 FULL-SCREEN UNMISSABLE 1-TAP LIVE CLASS GAME MODAL (1:1 iPad Zero-QR / Zero-PIN Launch!) */}
       {detectedRoom && profile && dismissedLiveRoomCode !== detectedRoom.code && !isEditProfileOpen && !isUnlinkModalOpen && !isPinModalOpen && !isGroupModalOpen && !isSoloModalOpen && (() => {
         const gpType = detectedRoom.gamePlayType;
+        const isMapSketch = gpType === 'TOWN_NAVIGATOR' && detectedRoom.townActivityMode === 'MAP_SKETCH';
         const modeEmoji =
           gpType === 'GRAND_PRIX_3D' || gpType === 'SPRINT_RACE' ? '🏎️'
           : gpType === 'TUG_OF_WAR' ? '🚩'
           : gpType === 'TAMAIRE' || gpType === 'VOLLEYBALL' ? '🔴⚪'
           : gpType === 'ANTICIPATION' ? '✏️'
+          : isMapSketch ? '🗺️✏️'
           : gpType === 'TOWN_NAVIGATOR' ? '🗺️'
           : gpType === 'PARFAIT_PIZZA' ? '🍨🍕'
           : gpType === 'SKY_RALLY' ? '✈️'
@@ -2064,6 +2085,7 @@ export const StudentPortal: React.FC = () => {
           : gpType === 'TUG_OF_WAR' ? 'Undokai Tug of War!'
           : gpType === 'TAMAIRE' || gpType === 'VOLLEYBALL' ? 'Undokai Bean Bag Toss!'
           : gpType === 'ANTICIPATION' ? 'Anticipation Sketch!'
+          : isMapSketch ? 'Town Map Sketch & Trace!'
           : gpType === 'TOWN_NAVIGATOR' ? '3D Town Navigator Race!'
           : gpType === 'PARFAIT_PIZZA' ? '3D Parfait & Pizza Studio!'
           : gpType === 'SKY_RALLY' ? '3D Town Sky Rally!'
@@ -2074,6 +2096,7 @@ export const StudentPortal: React.FC = () => {
           : gpType === 'TUG_OF_WAR' ? '運動会 綱引きバトル！'
           : gpType === 'TAMAIRE' || gpType === 'VOLLEYBALL' ? '運動会 玉入れバトル！'
           : gpType === 'ANTICIPATION' ? 'お絵かき推測ボード！'
+          : isMapSketch ? '地図お絵かき道案内！'
           : gpType === 'TOWN_NAVIGATOR' ? '3D まち案内レース！'
           : gpType === 'PARFAIT_PIZZA' ? '3D パフェ＆ピザ工房！'
           : gpType === 'SKY_RALLY' ? '3D 大空スカイラリー！'
@@ -2181,7 +2204,13 @@ export const StudentPortal: React.FC = () => {
           <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-2xl border-3 sm:border-4 border-yellow-300 flex items-center justify-between gap-3 sm:gap-4 ring-4 ring-emerald-500/30 backdrop-blur-md">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <span className="text-2xl sm:text-3xl animate-bounce shrink-0">
-                {detectedRoom.gamePlayType === 'PARFAIT_PIZZA' ? '🍨🍕' : '🏎️'}
+                {detectedRoom.gamePlayType === 'PARFAIT_PIZZA'
+                  ? '🍨🍕'
+                  : detectedRoom.gamePlayType === 'TOWN_NAVIGATOR' && detectedRoom.townActivityMode === 'MAP_SKETCH'
+                  ? '🗺️✏️'
+                  : detectedRoom.gamePlayType === 'TOWN_NAVIGATOR'
+                  ? '🗺️'
+                  : '🏎️'}
               </span>
               <div className="min-w-0 text-left">
                 <div className="flex items-center gap-1.5 leading-none mb-1">
@@ -2191,6 +2220,8 @@ export const StudentPortal: React.FC = () => {
                   <span className="text-xs sm:text-sm font-black truncate">
                     {detectedRoom.gamePlayType === 'PARFAIT_PIZZA'
                       ? t("3D Parfait & Pizza Studio!", "3Dパフェ＆ピザ工房！")
+                      : detectedRoom.gamePlayType === 'TOWN_NAVIGATOR' && detectedRoom.townActivityMode === 'MAP_SKETCH'
+                      ? t("Map Sketch & Trace!", "地図お絵かき道案内！")
                       : <>{profile.classId} {t("Game Ready!", "ゲームがはじまったよ！")}</>}
                   </span>
                 </div>

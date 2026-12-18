@@ -38,6 +38,7 @@ interface QuizStudentLobbyProps {
   classId?: string;
   player: QuizPlayer;
   gamePlayType?: GamePlayType;
+  townActivityMode?: string;
   sprintSettings?: SprintSettings;
   tugOfWarSettings?: TugOfWarSettings;
   tamaireSettings?: TamaireSettings;
@@ -64,6 +65,7 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
   classId,
   player,
   gamePlayType = 'KAHOOT',
+  townActivityMode,
   sprintSettings,
   tugOfWarSettings,
   tamaireSettings,
@@ -119,6 +121,8 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
   const isVolleyball = gamePlayType === 'TAMAIRE' || gamePlayType === 'VOLLEYBALL';
   const isGrandPrix3D = gamePlayType === 'GRAND_PRIX_3D';
   const isAnticipation = gamePlayType === 'ANTICIPATION';
+  const isTownNavigator = gamePlayType === 'TOWN_NAVIGATOR';
+  const isMapSketch = isTownNavigator && townActivityMode === 'MAP_SKETCH';
   const isSprint = gamePlayType === 'SPRINT_RACE' || isGrandPrix3D;
   const isTimeTrial = isSprint && sprintSettings?.sprintMode === 'TIME_TRIAL';
   const targetLaps3D = sprintSettings?.targetLaps3D || 1;
@@ -836,7 +840,19 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
           {/* How to Play for Kahoot / Tug of War / Tamaire / Anticipation */}
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700/80 p-4 text-left space-y-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
             <div className="font-black text-indigo-600 dark:text-indigo-400">
-              {isAnticipation ? (
+              {isMapSketch ? (
+                language === 'ja' ? (
+                  <>🗺️✏️ <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby></>
+                ) : (
+                  '🗺️✏️ Town Map Sketch & Trace'
+                )
+              ) : isTownNavigator ? (
+                language === 'ja' ? (
+                  <>🗺️ 3D まち<ruby>案内<rt>あんない</rt></ruby>レース</>
+                ) : (
+                  '🗺️ 3D Town Navigator Race'
+                )
+              ) : isAnticipation ? (
                 language === 'ja' ? (
                   <>✏️ アンティシペーション（お<ruby>絵<rt>え</rt></ruby>かき<ruby>推測<rt>すいそく</rt></ruby>）</>
                 ) : (
@@ -851,7 +867,23 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
               )}
             </div>
             <p>
-              {isAnticipation ? (
+              {isMapSketch ? (
+                language === 'ja' ? (
+                  <>
+                    1. <ruby>緑<rt>みどり</rt></ruby>の<ruby>旗<rt>はた</rt></ruby>（スタート）から<ruby>英文<rt>えいぶん</rt></ruby>の<ruby>指示<rt>しじ</rt></ruby>どおりに<ruby>指<rt>ゆび</rt></ruby>で<ruby>道<rt>みち</rt></ruby>をなぞって、<ruby>目的地<rt>もくてきち</rt></ruby>の<ruby>建物<rt>たてもの</rt></ruby>をタップしたら「<ruby>提出<rt>ていしゅつ</rt></ruby>」しよう！
+                  </>
+                ) : (
+                  '1. Draw your route from the green flag following the English directions, tap the destination building, and submit!'
+                )
+              ) : isTownNavigator ? (
+                language === 'ja' ? (
+                  <>
+                    1. 3Dのまちで<ruby>英語<rt>えいご</rt></ruby>の<ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>いて、<ruby>正<rt>ただ</rt></ruby>しい<ruby>目的地<rt>もくてきち</rt></ruby>へ<ruby>移動<rt>いどう</rt></ruby>しよう！
+                  </>
+                ) : (
+                  '1. Follow the English directions around the 3D town grid to reach the destination building!'
+                )
+              ) : isAnticipation ? (
                 language === 'ja' ? (
                   <>
                     1. 前のテレビやiPadで<ruby>線<rt>せん</rt></ruby>や点つなぎのスケッチが<ruby>完成<rt>かんせい</rt></ruby>するまえに、<ruby>正<rt>ただ</rt></ruby>しい英単語をスピード<ruby>回答<rt>かいとう</rt></ruby>！（おてつきは2.5<ruby>秒<rt>びょう</rt></ruby>ストップ）

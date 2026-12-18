@@ -51,29 +51,29 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
   const [pin, setPin] = useState<string | null>(() => {
     if (initialPin) return initialPin;
     try {
-      return localStorage.getItem('activeQuizRoomCode') || sessionStorage.getItem('activeQuizRoomCode') || null;
+      return sessionStorage.getItem('activeQuizRoomCode') || localStorage.getItem('activeQuizRoomCode') || null;
     } catch {
       return null;
     }
   });
   const [playerId, setPlayerId] = useState<string | null>(() => {
     try {
-      const savedPin = localStorage.getItem('activeQuizRoomCode') || sessionStorage.getItem('activeQuizRoomCode');
+      const savedPin = sessionStorage.getItem('activeQuizRoomCode') || localStorage.getItem('activeQuizRoomCode');
       if (initialPin && savedPin && initialPin !== savedPin) {
         return null;
       }
-      return localStorage.getItem('activeQuizPlayerId') || sessionStorage.getItem('activeQuizPlayerId') || null;
+      return sessionStorage.getItem('activeQuizPlayerId') || localStorage.getItem('activeQuizPlayerId') || null;
     } catch {
       return null;
     }
   });
   const [nickname, setNickname] = useState<string | null>(() => {
     try {
-      const savedPin = localStorage.getItem('activeQuizRoomCode') || sessionStorage.getItem('activeQuizRoomCode');
+      const savedPin = sessionStorage.getItem('activeQuizRoomCode') || localStorage.getItem('activeQuizRoomCode');
       if (initialPin && savedPin && initialPin !== savedPin) {
         return null;
       }
-      return localStorage.getItem('activeQuizNickname') || sessionStorage.getItem('activeQuizNickname') || null;
+      return sessionStorage.getItem('activeQuizNickname') || localStorage.getItem('activeQuizNickname') || null;
     } catch {
       return null;
     }
@@ -85,6 +85,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
   const questionReceivedAtRef = React.useRef<number>(getServerTime());
   const lastSeenQuestionIndexRef = React.useRef<number | null>(null);
   const wasInRoomRef = React.useRef<string | null>(null);
+  const justJoinedAtRef = React.useRef<number>(0);
 
   const {
     room,
@@ -124,6 +125,9 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
   useEffect(() => {
     if (playerId && room && room.status !== 'CLOSED' && !room.players?.[playerId]) {
       const wasInThisRoom = wasInRoomRef.current === `${room.code}:${playerId}`;
+      if (!wasInThisRoom && Date.now() - justJoinedAtRef.current < 4000) {
+        return;
+      }
       if (wasInThisRoom) {
         setJoinError(t('You were removed by the teacher. Please join again.', '先生によって退室させられました。もう一度参加してください。'));
         setPin(null);
@@ -161,6 +165,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
     setJoinError(null);
     const result = await joinRoom(code, nick, teamId, attendanceNumber);
     if (result.success && result.playerId) {
+      justJoinedAtRef.current = Date.now();
       setPin(code);
       setPlayerId(result.playerId);
       setNickname(nick);
@@ -496,6 +501,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
             classId={room.classId}
             player={currentPlayer}
             gamePlayType={room.gamePlayType}
+            townActivityMode={(room as typeof room & { townState?: { activityMode?: string } }).townState?.activityMode}
             sprintSettings={room.sprintSettings}
             tugOfWarSettings={room.tugOfWarSettings}
             tamaireSettings={room.tamaireSettings || room.volleyballSettings}

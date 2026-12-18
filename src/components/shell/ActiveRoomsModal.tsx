@@ -151,7 +151,14 @@ export const ActiveRoomsModal: React.FC<ActiveRoomsModalProps> = ({ isOpen, onCl
     };
 
     setLocalStudentProfile(teacherStudentProfile);
-    sessionStorage.setItem('activeQuizRoomCode', pinToUse);
+    try {
+      sessionStorage.removeItem('activeQuizPlayerId');
+      sessionStorage.removeItem('activeQuizNickname');
+      localStorage.removeItem('activeQuizPlayerId');
+      localStorage.removeItem('activeQuizNickname');
+      sessionStorage.setItem('activeQuizRoomCode', pinToUse);
+      localStorage.setItem('activeQuizRoomCode', pinToUse);
+    } catch {}
     setIsContestantMode(true);
 
     onClose();

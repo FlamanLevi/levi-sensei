@@ -27,6 +27,7 @@ import { ProfileSetupWizardModal, ProfileWizardResult } from './ProfileSetupWiza
 interface StudentDeviceLinkerProps {
   onLinked: (profile: StudentProfile) => void;
   onOpenSetupPin?: (code: string) => void;
+  onOpenRoomPin?: (code: string) => void;
   initialSchoolId?: SchoolId;
   initialClassId?: string;
   quickJoinMode?: boolean;
@@ -35,6 +36,7 @@ interface StudentDeviceLinkerProps {
 export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
   onLinked,
   onOpenSetupPin,
+  onOpenRoomPin,
   initialSchoolId,
   initialClassId,
   quickJoinMode = false,
@@ -295,12 +297,12 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
     }
   }, [activeSchoolId, activeClassId]);
 
-  // Handle school secret word submission or 4-digit setup PIN
+  // Handle school secret word submission, 4-digit setup PIN, or 4-digit live room PIN
   const handleKeywordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const input = keywordInput.trim();
 
-    // Check if user entered a 4-digit Setup Room PIN (e.g. "2301")
+    // Check if user entered a 4-digit Setup Room PIN or Live Game Room PIN (e.g. "2301")
     if (/^\d{4}$/.test(input)) {
       try {
         const setupRoom = await safeGet<{ status: string }>(`setupRooms/${input}`);
@@ -313,6 +315,19 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
         }
       } catch (err) {
         console.error('Error checking setup room:', err);
+      }
+
+      try {
+        const roomStatus = await safeGet<string>(`rooms/${input}/status`);
+        if (roomStatus && roomStatus !== 'CLOSED') {
+          soundEffects.playReveal();
+          if (onOpenRoomPin) {
+            onOpenRoomPin(input);
+            return;
+          }
+        }
+      } catch (err) {
+        console.error('Error checking game room:', err);
       }
     }
 
@@ -916,10 +931,10 @@ export const StudentDeviceLinker: React.FC<StudentDeviceLinkerProps> = ({
               <div className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-teal-500/10 border-2 border-purple-300 dark:border-purple-700/60 shadow-xs">
                 <div className="flex items-center gap-1.5 text-purple-700 dark:text-purple-300 font-black text-xs sm:text-sm mb-1">
                   <span>📺</span>
-                  <span>{t('TV Setup Screen PIN / QR', 'テレビに4桁PIN・QRコードが出てる？')}</span>
+                  <span>{t('TV Room / Setup PIN / QR', 'テレビに4桁PIN・QRコードが出てる？')}</span>
                 </div>
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-snug">
-                  {t('Scan QR with camera, or type the 4-digit PIN on the right!', 'カメラでQRコードを読むか、右の枠に4桁PINを入れて決定してね！')}
+                  {t('Scan QR with camera, or type the 4-digit room/setup PIN on the right!', 'カメラでQRコードを読むか、右の枠に4桁PINを入れて決定してね！')}
                 </p>
               </div>
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">

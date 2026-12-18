@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ensureAnonymousAuth } from '@/services/firebase';
+import { clearClassRoomPointers, sweepStaleRooms } from '@/services/roomSweeper';
 import {
   getServerTime,
   safeConfigureOnDisconnectUpdate,
+  safeGet,
   safeRemove,
   safeSet,
   safeSubscribe,
@@ -143,8 +145,19 @@ export function useTownSketchRoom({
     async (initialSketchSettings: TownSketchSettings = DEFAULT_SKETCH_SETTINGS) => {
       setIsCreating(true);
       try {
+        sweepStaleRooms().catch(() => {});
         const hostId = await ensureAnonymousAuth();
-        const code = generateRoomCode();
+
+        let code = generateRoomCode();
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidate = attempt === 0 ? code : generateRoomCode();
+          const existingStatus = await safeGet<string>(`rooms/${candidate}/status`).catch(() => null);
+          if (!existingStatus || existingStatus === 'CLOSED') {
+            code = candidate;
+            break;
+          }
+        }
+
         const now = getServerTime();
         const townSeed = Math.floor(Math.random() * 900000) + 100000;
 
@@ -183,11 +196,15 @@ export function useTownSketchRoom({
         await safeConfigureOnDisconnectUpdate(`rooms/${code}`, { status: 'CLOSED' });
 
         // Publish active class room pointer for Zero-PIN Auto-SSO
-        if (schoolId && classId) {
+        if (schoolId && classId && classId !== 'TEST') {
           const pointer = {
+            code,
             pin: code,
             roomCode: code,
             gamePlayType: 'TOWN_NAVIGATOR',
+            townActivityMode: 'MAP_SKETCH',
+            unit: 'Map Sketch & Trace',
+            isTeacher: true,
             hostId,
             updatedAt: now,
           };
@@ -477,23 +494,33 @@ export function useTownSketchRoom({
   const spawnBots = useCallback(
     async (count = 5) => {
       if (!roomCode) return;
+      await ensureAnonymousAuth();
       const existing = Object.keys(playersRef.current).filter((id) => id.startsWith('bot_'));
+      const toAdd = Math.min(count, Math.max(0, 30 - existing.length));
+      if (toAdd <= 0) return;
+
       const startSeat = existing.length + 1;
+      const now = getServerTime();
       const patch: Record<string, unknown> = {};
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < toAdd; i++) {
         const seat = startSeat + i;
-        const botId = `bot_${Date.now()}_${seat}`;
+        const botId = `bot_${now}_${seat}`;
         const name = BOT_NAMES[(seat - 1) % BOT_NAMES.length];
-        patch[`rooms/${roomCode}/players/${botId}`] = {
+        patch[botId] = {
           id: botId,
           nickname: `${name} (Bot)`,
           attendanceNumber: seat,
           score: 0,
-          streak: 0,
-          joinedAt: getServerTime(),
+          currentStreak: 0,
+          maxStreak: 0,
+          correctCount: 0,
+          totalAnswered: 0,
+          fastestTimeMs: 999999,
+          joinedAt: now,
+          answers: {},
         };
       }
-      await safeUpdate('', patch);
+      await safeUpdate(`rooms/${roomCode}/players`, patch);
     },
     [roomCode]
   );
@@ -502,11 +529,22 @@ export function useTownSketchRoom({
   const closeRoom = useCallback(async () => {
     clearBotTimers();
     if (!roomCode) return;
-    await safeUpdate(`rooms/${roomCode}`, {
-      status: 'CLOSED',
-      updatedAt: getServerTime(),
-    }).catch(() => {});
-  }, [roomCode, clearBotTimers]);
+    const codeToRemove = roomCode;
+    await Promise.all([
+      safeRemove(`roomResponses/${codeToRemove}`).catch(() => {}),
+      safeRemove(`roomPlayers/${codeToRemove}`).catch(() => {}),
+      schoolId && classId && classId !== 'TEST'
+        ? clearClassRoomPointers(schoolId, classId, codeToRemove).catch(() => {})
+        : Promise.resolve(),
+      safeUpdate(`rooms/${codeToRemove}`, {
+        status: 'CLOSED',
+        updatedAt: getServerTime(),
+      }).catch(() => {}),
+    ]);
+    window.setTimeout(() => {
+      safeRemove(`rooms/${codeToRemove}`).catch(() => {});
+    }, 2500);
+  }, [roomCode, clearBotTimers, schoolId, classId]);
 
   // STUDENT: Submit drawn strokes + tapped destination building
   const submitSketch = useCallback(

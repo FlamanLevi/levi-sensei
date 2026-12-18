@@ -60,16 +60,17 @@ export const TeacherProfileSwitcher: React.FC = () => {
     if (!isOpen || !activeSchool || !activeClassId) return;
 
     const activeRoomPath = `schools/${activeSchool}/classes/${activeClassId}/analyticsSummary/activeRoom`;
-    const unsub = safeSubscribe<{ code: string; gamePlayType?: string; updatedAt?: number }>(
+    const unsub = safeSubscribe<{ code?: string; roomCode?: string; pin?: string; gamePlayType?: string; updatedAt?: number }>(
       activeRoomPath,
       async (data) => {
-        if (!data || !data.code || (data.updatedAt && Date.now() - data.updatedAt > 90 * 60 * 1000)) {
+        const resolvedCode = data?.code || data?.roomCode || data?.pin;
+        if (!data || !resolvedCode || (data.updatedAt && Date.now() - data.updatedAt > 90 * 60 * 1000)) {
           setDetectedRoom(null);
           return;
         }
-        const status = await safeGet<string>(`rooms/${data.code}/status`);
+        const status = await safeGet<string>(`rooms/${resolvedCode}/status`);
         if (status && status !== 'CLOSED' && status !== 'GAME_OVER') {
-          setDetectedRoom(data);
+          setDetectedRoom({ ...data, code: resolvedCode });
         } else {
           setDetectedRoom(null);
         }
@@ -115,7 +116,14 @@ export const TeacherProfileSwitcher: React.FC = () => {
     };
 
     setLocalStudentProfile(teacherStudentProfile);
-    sessionStorage.setItem('activeQuizRoomCode', pinToUse);
+    try {
+      sessionStorage.removeItem('activeQuizPlayerId');
+      sessionStorage.removeItem('activeQuizNickname');
+      localStorage.removeItem('activeQuizPlayerId');
+      localStorage.removeItem('activeQuizNickname');
+      sessionStorage.setItem('activeQuizRoomCode', pinToUse);
+      localStorage.setItem('activeQuizRoomCode', pinToUse);
+    } catch {}
     setIsContestantMode(true);
 
     setIsOpen(false);
@@ -260,7 +268,15 @@ export const TeacherProfileSwitcher: React.FC = () => {
                 </span>
               </button>
             ) : showPinInput ? (
-              <div className="flex gap-1.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (customPin.length === 4) {
+                    handleJoinGameAsSeat0(customPin);
+                  }
+                }}
+                className="flex gap-1.5"
+              >
                 <input
                   type="text"
                   maxLength={4}
@@ -271,14 +287,13 @@ export const TeacherProfileSwitcher: React.FC = () => {
                   className="w-20 py-2 text-center font-mono font-black text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
                 />
                 <button
-                  type="button"
+                  type="submit"
                   disabled={customPin.length !== 4}
-                  onClick={() => handleJoinGameAsSeat0(customPin)}
-                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs"
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs cursor-pointer"
                 >
                   {t('Join #0', '参加')}
                 </button>
-              </div>
+              </form>
             ) : (
               <button
                 type="button"

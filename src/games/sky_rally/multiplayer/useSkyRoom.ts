@@ -326,11 +326,13 @@ export function useSkyRoom({
         await safeConfigureOnDisconnectUpdate(`rooms/${code}`, { status: 'CLOSED' });
 
         // Publish active classroom pointer for Zero-PIN 1-Tap iPad Launch
-        if (schoolId && classId) {
+        if (schoolId && classId && classId !== 'TEST') {
           const pointer = {
+            code,
             pin: code,
             roomCode: code,
             gamePlayType: 'SKY_RALLY',
+            isTeacher: true,
             hostId,
             updatedAt: now,
           };

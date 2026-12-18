@@ -389,22 +389,24 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
   // 1. LOBBY PHASE (shared Stream B QuizHostLobby!)
   if (room?.status === 'LOBBY') {
     return (
-      <QuizHostLobby
-        roomCode={roomCode}
-        grade="G5-G6"
-        unit="Map Sketch & Trace"
-        schoolId={activeSchool || 'futakotamagawa'}
-        classId={activeClassId || undefined}
-        gamePlayType="TOWN_NAVIGATOR"
-        totalQuestions={settings.totalRounds}
-        players={players}
-        botCount={botCount}
-        onAddBots={(count) => spawnBots(count)}
-        onClearBots={handleClearBots}
-        onStart={() => startRound(0)}
-        onKickPlayer={handleKickPlayer}
-        onCancel={handleCancel}
-      />
+      <div className="h-[100dvh] w-full bg-slate-50 dark:bg-slate-950 overflow-hidden flex flex-col">
+        <QuizHostLobby
+          roomCode={roomCode}
+          grade="G5-G6"
+          unit="Map Sketch & Trace"
+          schoolId={activeSchool || 'futakotamagawa'}
+          classId={activeClassId || undefined}
+          gamePlayType="TOWN_NAVIGATOR"
+          totalQuestions={settings.totalRounds}
+          players={players}
+          botCount={botCount}
+          onAddBots={(count) => spawnBots(count)}
+          onClearBots={handleClearBots}
+          onStart={() => startRound(0)}
+          onKickPlayer={handleKickPlayer}
+          onCancel={handleCancel}
+        />
+      </div>
     );
   }
 

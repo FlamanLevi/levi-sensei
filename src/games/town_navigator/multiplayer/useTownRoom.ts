@@ -178,11 +178,13 @@ export function useTownRoom({
         await safeConfigureOnDisconnectUpdate(`rooms/${code}`, { status: 'CLOSED' });
 
         // Publish active classroom room pointer for Zero-PIN Auto-SSO (non-blocking)
-        if (schoolId && classId) {
+        if (schoolId && classId && classId !== 'TEST') {
           const pointer = {
+            code,
             pin: code,
             roomCode: code,
             gamePlayType: 'TOWN_NAVIGATOR',
+            isTeacher: true,
             hostId,
             updatedAt: now,
           };

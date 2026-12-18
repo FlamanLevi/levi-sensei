@@ -8,6 +8,7 @@ import {
   Layers,
   Map as MapIcon,
   MessageSquare,
+  Pencil,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -18,9 +19,17 @@ import { SoloGiveDirections } from './SoloGiveDirections';
 import { PairCoopDirections } from './PairCoopDirections';
 import { TownNavigator } from './TownNavigator';
 import { TownNavigatorHostContainer } from './TownNavigatorHostContainer';
+import { TownMapSketchHost } from './TownMapSketchHost';
 import type { TownViewMode } from './Town3DStage';
 
-type ActiveTownMode = 'HUB' | 'SOLO_GET' | 'SOLO_GIVE' | 'PAIR_COOP' | 'CLASS_RACE' | 'FREE_EXPLORE';
+type ActiveTownMode =
+  | 'HUB'
+  | 'SOLO_GET'
+  | 'SOLO_GIVE'
+  | 'PAIR_COOP'
+  | 'CLASS_RACE'
+  | 'MAP_SKETCH'
+  | 'FREE_EXPLORE';
 
 interface TownNavigatorHubProps {
   onExit: () => void;
@@ -68,6 +77,10 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 
   if (activeMode === 'CLASS_RACE') {
     return <TownNavigatorHostContainer onExit={() => setActiveMode('HUB')} />;
+  }
+
+  if (activeMode === 'MAP_SKETCH') {
+    return <TownMapSketchHost onExit={() => setActiveMode('HUB')} />;
   }
 
   if (activeMode === 'FREE_EXPLORE') {
@@ -147,8 +160,8 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
         </div>
       </header>
 
-      {/* Main Landscape 2×2 Mode Grid (zero scrolling on landscape iPads & TVs) */}
-      <main className="flex-1 min-h-0 p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 overflow-y-auto md:overflow-hidden">
+      {/* Main Landscape 3×2 Mode Grid (zero scrolling on landscape iPads & TVs) */}
+      <main className="flex-1 min-h-0 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-y-auto lg:overflow-hidden">
         {/* 1. SOLO: GET DIRECTIONS */}
         <button
           onClick={() => setActiveMode('SOLO_GET')}
@@ -364,10 +377,118 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
             </span>
           </div>
         </button>
+
+        {/* 5. WHOLE-CLASS MAP SKETCH & TRACE */}
+        <button
+          onClick={() => setActiveMode('MAP_SKETCH')}
+          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-teal-200 dark:border-teal-900 hover:border-teal-500 dark:hover:border-teal-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 font-black text-[11px]">
+                <Pencil className="w-3.5 h-3.5" />
+                {lang === 'ja' ? 'クラス全員 • お絵かき道案内' : 'WHOLE CLASS • SKETCH & OVERLAY'}
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black">
+                {lang === 'ja' ? (
+                  <>
+                    <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>
+                    <span className="block text-sm font-bold text-teal-600 dark:text-teal-400">
+                      Map Sketch &amp; Trace
+                    </span>
+                  </>
+                ) : (
+                  'Map Sketch & Trace'
+                )}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
+                {lang === 'ja'
+                  ? '緑の旗からiPadでルートを描いてゴールをタップ！全員の描いた線をテレビに重ねて比較・フィルター表示。'
+                  : 'Students trace directions from the green flag on iPads & tap the goal—overlay, filter & spotlight all drawings on TV!'}
+              </p>
+            </div>
+            <div className="flex items-center -space-x-5 shrink-0 pt-1">
+              <img
+                src={getBuildingSpriteUrl('BOOKSTORE')}
+                alt="Bookstore"
+                className="w-18 h-18 sm:w-20 sm:h-20 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
+              />
+              <img
+                src={getBuildingSpriteUrl('FLOWER_SHOP')}
+                alt="Flower Shop"
+                className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
+              Auto &amp; Sensei Live • Stacked TV Overlays
+            </span>
+            <span className="px-3.5 py-1.5 rounded-xl bg-teal-600 group-hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1 shadow">
+              {lang === 'ja' ? 'ホスト開始' : 'Host Sketch'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </button>
+
+        {/* 6. 3D FREE EXPLORE SANDBOX */}
+        <button
+          onClick={() => setActiveMode('FREE_EXPLORE')}
+          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-900 hover:border-indigo-500 dark:hover:border-indigo-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 font-black text-[11px]">
+                <Compass className="w-3.5 h-3.5" />
+                {lang === 'ja' ? '自由探検 • サンドボックス' : 'FREE ROAM • 3D SANDBOX'}
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black">
+                {lang === 'ja' ? (
+                  <>
+                    3D <ruby>自由探検<rt>じゆうたんけん</rt></ruby>モード
+                    <span className="block text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                      3D Free Explore Sandbox
+                    </span>
+                  </>
+                ) : (
+                  '3D Free Explore Sandbox'
+                )}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
+                {lang === 'ja'
+                  ? '日本の3Dタウンを自由に歩いたり運転したりして、建物や道案内の英語表現を観察しよう！'
+                  : 'Walk or cruise freely through the 3D Japanese town to explore buildings, signs, and weather.'}
+              </p>
+            </div>
+            <div className="flex items-center -space-x-5 shrink-0 pt-1">
+              <img
+                src={getBuildingSpriteUrl('CASTLE')}
+                alt="Castle"
+                className="w-18 h-18 sm:w-20 sm:h-20 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
+              />
+              <img
+                src={getBuildingSpriteUrl('SHRINE')}
+                alt="Shrine"
+                className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
+              71 Japanese 3D Building Themes
+            </span>
+            <span className="px-3.5 py-1.5 rounded-xl bg-indigo-600 group-hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1 shadow">
+              {lang === 'ja' ? '探検する' : 'Explore'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </button>
       </main>
 
-      {/* Compact Footer with 3D Free Explore Sandbox Link */}
-      <footer className="px-4 sm:px-6 py-2.5 bg-white/80 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+      {/* Compact Footer */}
+      <footer className="px-4 sm:px-6 py-2 bg-white/80 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400 min-w-0">
           <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
           <span className="truncate">
@@ -376,13 +497,6 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
               : 'Illustrated 2D Map + 71 Japanese 3D Building Themes'}
           </span>
         </div>
-        <button
-          onClick={() => setActiveMode('FREE_EXPLORE')}
-          className="px-3.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-black text-xs flex items-center gap-1.5 shrink-0 transition"
-        >
-          <Compass className="w-3.5 h-3.5 text-indigo-500" />
-          <span>{lang === 'ja' ? '3D 自由探検モード' : '3D Free Explore Sandbox'}</span>
-        </button>
       </footer>
     </div>
   );

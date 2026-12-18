@@ -28,6 +28,9 @@ const AnticipationStudentContainer = React.lazy(() =>
 const TownNavigatorStudentContainer = React.lazy(() =>
   import('@/games/town_navigator/TownNavigatorStudentContainer').then((m) => ({ default: m.TownNavigatorStudentContainer }))
 );
+const TownMapSketchStudent = React.lazy(() =>
+  import('@/games/town_navigator/TownMapSketchStudent').then((m) => ({ default: m.TownMapSketchStudent }))
+);
 const ParfaitPizzaStudentContainer = React.lazy(() =>
   import('@/games/parfait_pizza').then((m) => ({ default: m.ParfaitPizzaStudentContainer }))
 );
@@ -558,15 +561,24 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
         </Suspense>
       )}
 
-      {/* 2c3. 3D Town Navigator Directions Race Mode */}
+      {/* 2c3. 3D Town Navigator Directions Race OR 2D Map Sketch & Trace Mode */}
       {room.status === 'TOWN_NAVIGATOR' && pin && playerId && (
         <Suspense fallback={lazyModeFallback}>
-          <TownNavigatorStudentContainer
-            roomCode={pin}
-            playerId={playerId}
-            nickname={currentPlayer?.nickname || 'Student'}
-            onExit={handleLeave}
-          />
+          {(room as typeof room & { townState?: { activityMode?: string } }).townState?.activityMode === 'MAP_SKETCH' ? (
+            <TownMapSketchStudent
+              roomCode={pin}
+              playerId={playerId}
+              nickname={currentPlayer?.nickname || 'Student'}
+              onExit={handleLeave}
+            />
+          ) : (
+            <TownNavigatorStudentContainer
+              roomCode={pin}
+              playerId={playerId}
+              nickname={currentPlayer?.nickname || 'Student'}
+              onExit={handleLeave}
+            />
+          )}
         </Suspense>
       )}
 

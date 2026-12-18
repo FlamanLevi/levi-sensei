@@ -90,13 +90,79 @@ export interface TownRoundState {
   roundScores?: TownRoundScoreEntry[];
 }
 
+export type TownActivityMode = 'RACE' | 'MAP_SKETCH';
+
+export type TownSketchMode = 'AUTO' | 'SENSEI_LIVE';
+
+export type TownSketchPhase = 'DRAWING' | 'REVEAL' | 'GAME_OVER';
+
+export interface TownSketchSettings {
+  totalRounds: number;
+  difficulty: TownDifficulty;
+  mode: TownSketchMode;
+  hideDirectionsText: boolean;
+  showJapaneseHints: boolean;
+}
+
+export const DEFAULT_SKETCH_SETTINGS: TownSketchSettings = {
+  totalRounds: 5,
+  difficulty: 'MEDIUM',
+  mode: 'AUTO',
+  hideDirectionsText: false,
+  showJapaneseHints: true,
+};
+
+/** Compact world-coordinate polyline stroke (points stored as flat [x0, z0, x1, z1, ...]). */
+export interface TownSketchStroke {
+  color: string;
+  width: number;
+  points: number[];
+}
+
+/**
+ * Student Map Sketch submission written to `roomResponses/{code}/{playerId}` when the student taps "Done!".
+ */
+export interface TownSketchSubmission {
+  playerId: string;
+  nickname: string;
+  attendanceNumber?: number;
+  avatarColor: string;
+  roundIndex: number;
+  strokes: TownSketchStroke[];
+  selectedBuildingId: string | null;
+  submittedAt: number;
+}
+
+/**
+ * Synced to `rooms/{code}/townState/sketchRound`.
+ * Target building identity & optimal path are withheld during DRAWING and populated on REVEAL.
+ */
+export interface TownSketchRoundState {
+  roundIndex: number;
+  mode: TownSketchMode;
+  startBuildingId: string;
+  startNameEn: string;
+  startNameJa: string;
+  flagPos: [number, number];
+  flagHeading: number;
+  stepsEn: string[];
+  stepsJa: string[];
+  hideDirectionsText: boolean;
+  startedAt: number;
+  revealedTarget?: TownRevealedTarget;
+}
+
 export interface TownRoomState {
+  activityMode?: TownActivityMode;
   townSeed: number;
   phase: TownPhase;
+  sketchPhase?: TownSketchPhase;
   roundIndex: number;
   totalRounds: number;
   settings: TownGameSettings;
+  sketchSettings?: TownSketchSettings;
   currentRound?: TownRoundState;
+  sketchRound?: TownSketchRoundState;
   updatedAt: number;
 }
 

@@ -18,6 +18,7 @@ import { useTownRoom } from './multiplayer/useTownRoom';
 import { findNearestNamedBuilding } from './multiplayer/roundBuilder';
 import { Town3DStage, type TownViewMode } from './Town3DStage';
 import { Town2DMap } from './Town2DMap';
+import { TownMapSketchStudent } from './TownMapSketchStudent';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import {
   clampToWalkableCorridor,
@@ -267,6 +268,17 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
     joystickRef.current = { x: 0, y: 0 };
     setJoyKnob({ x: 0, y: 0 });
   };
+
+  if (townState?.activityMode === 'MAP_SKETCH') {
+    return (
+      <TownMapSketchStudent
+        roomCode={roomCode}
+        playerId={playerId}
+        nickname={nickname}
+        onExit={onExit}
+      />
+    );
+  }
 
   if (!townState || !cr) {
     return (

@@ -272,6 +272,163 @@ export function buildRaceRoundPlan(
 }
 
 /**
+ * Generates a Map Sketch directions round starting from a green flag placed immediately
+ * in front of the start building (`getBuildingRoadAccessPoint(start)`) facing straight out
+ * the front door (`start.rotationY`), so directions naturally begin with
+ * "Turn left and go straight for X blocks", "Turn right and go straight for X blocks", or
+ * "Go straight for X blocks".
+ */
+export function buildSketchRoundPlan(
+  buildings: PlacedBuilding[],
+  roundIndex: number,
+  difficulty: TownDifficulty,
+  usedTargetIds: Set<string>,
+  seed: number,
+  forcedStartBuildingId?: string
+): HostSecretRoundPlan {
+  const named = buildings.filter((b) => b.tier > 0);
+  if (named.length < 2) {
+    throw new Error('Town requires at least 2 named buildings to build a sketch round.');
+  }
+
+  const rng = seededRandom(seed + (roundIndex + 1) * 9973);
+  const bounds = getDifficultyBounds(difficulty);
+  const preferredTargets = named.filter((b) => !usedTargetIds.has(b.id));
+  const targetPool = preferredTargets.length > 0 ? preferredTargets : named;
+
+  const startPool = forcedStartBuildingId
+    ? named.filter((b) => b.id === forcedStartBuildingId)
+    : [...named].sort(() => rng() - 0.5).slice(0, 14);
+  const effectiveStarts = startPool.length > 0 ? startPool : named.slice(0, 8);
+  const shuffledTargets = [...targetPool].sort(() => rng() - 0.5).slice(0, 14);
+
+  interface SketchCandidate {
+    start: PlacedBuilding;
+    target: PlacedBuilding;
+    flagPos: [number, number];
+    flagHeading: number;
+    path: Array<{ x: number; z: number }>;
+    turnCount: number;
+    totalMeters: number;
+    hasTurnAroundStart: boolean;
+    cleanBlockScore: number;
+  }
+
+  const exactMatches: SketchCandidate[] = [];
+  const fallbackMatches: SketchCandidate[] = [];
+
+  for (const start of effectiveStarts) {
+    const startRoad = getBuildingRoadAccessPoint(start);
+    const flagHeading = start.rotationY;
+
+    for (const target of shuffledTargets) {
+      if (start.id === target.id) continue;
+      const path = computeManhattanRoadPath(startRoad.x, startRoad.z, target);
+      if (path.length < 3) continue;
+
+      const roadPts = path.slice(0, -1);
+      let totalMeters = 0;
+      let cleanPenalty = 0;
+      let hasTinyLeg = false;
+
+      for (let i = 0; i < roadPts.length - 1; i++) {
+        const len = Math.hypot(roadPts[i + 1].x - roadPts[i].x, roadPts[i + 1].z - roadPts[i].z);
+        totalMeters += len;
+        if (len < 16) hasTinyLeg = true;
+        // Prefer legs close to clean multiples of ~30m (1 block)
+        const nearestBlock = Math.max(1, Math.round(len / 30)) * 30;
+        cleanPenalty += Math.abs(len - nearestBlock);
+      }
+
+      if (totalMeters < 26) continue;
+
+      const firstDx = path[1].x - path[0].x;
+      const firstDz = path[1].z - path[0].z;
+      const firstAngle = Math.atan2(firstDx, firstDz);
+      let startDiff = firstAngle - flagHeading;
+      while (startDiff > Math.PI) startDiff -= Math.PI * 2;
+      while (startDiff < -Math.PI) startDiff += Math.PI * 2;
+      const hasTurnAroundStart = Math.abs(startDiff) > 2.35;
+
+      const turnCount = Math.max(0, roadPts.length - 2);
+      const cand: SketchCandidate = {
+        start,
+        target,
+        flagPos: [Math.round(startRoad.x * 10) / 10, Math.round(startRoad.z * 10) / 10],
+        flagHeading,
+        path,
+        turnCount,
+        totalMeters,
+        hasTurnAroundStart,
+        cleanBlockScore: cleanPenalty + (hasTinyLeg ? 30 : 0) + (hasTurnAroundStart ? 45 : 0),
+      };
+
+      if (
+        !hasTurnAroundStart &&
+        !hasTinyLeg &&
+        totalMeters >= bounds.minMeters &&
+        totalMeters <= bounds.maxMeters &&
+        turnCount >= bounds.minTurns &&
+        turnCount <= bounds.maxTurns
+      ) {
+        exactMatches.push(cand);
+      } else {
+        fallbackMatches.push(cand);
+      }
+    }
+  }
+
+  const pickBest = (list: SketchCandidate[]): SketchCandidate | null => {
+    if (list.length === 0) return null;
+    const sorted = [...list].sort((a, b) => a.cleanBlockScore - b.cleanBlockScore);
+    const topSlice = sorted.slice(0, Math.min(5, sorted.length));
+    return topSlice[Math.floor(rng() * topSlice.length)];
+  };
+
+  const chosen =
+    pickBest(exactMatches) ??
+    pickBest(fallbackMatches) ??
+    (() => {
+      const start = effectiveStarts[0];
+      const target = named.find((b) => b.id !== start.id) ?? named[1];
+      const startRoad = getBuildingRoadAccessPoint(start);
+      const path = computeManhattanRoadPath(startRoad.x, startRoad.z, target);
+      return {
+        start,
+        target,
+        flagPos: [startRoad.x, startRoad.z] as [number, number],
+        flagHeading: start.rotationY,
+        path,
+        turnCount: Math.max(0, path.length - 3),
+        totalMeters: 45,
+        hasTurnAroundStart: false,
+        cleanBlockScore: 0,
+      };
+    })();
+
+  const script = buildMextStepByStepScript(chosen.path, chosen.flagHeading, chosen.target);
+
+  return {
+    roundIndex,
+    startBuildingId: chosen.start.id,
+    startNameEn: chosen.start.nameEn,
+    startNameJa: chosen.start.nameJa,
+    targetBuildingId: chosen.target.id,
+    targetNameEn: chosen.target.nameEn,
+    targetNameJa: chosen.target.nameJa,
+    targetWorldPos: chosen.target.worldPos,
+    targetEntrancePos: chosen.target.entrancePos,
+    spawnPos: chosen.flagPos,
+    spawnHeading: chosen.flagHeading,
+    optimalPath: chosen.path,
+    stepsEn: script.stepsEn,
+    stepsJa: script.stepsJa,
+    turnCount: chosen.turnCount,
+    totalPathMeters: Math.round(chosen.totalMeters),
+  };
+}
+
+/**
  * Sorts round scores for the leaderboard (highest roundPts first, then fastest finishMs, then totalPts).
  */
 export function sortRoundScores(entries: TownRoundScoreEntry[]): TownRoundScoreEntry[] {

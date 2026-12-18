@@ -1,0 +1,692 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import confetti from 'canvas-confetti';
+import {
+  Check,
+  CheckCircle2,
+  Compass,
+  Edit3,
+  Headphones,
+  LogOut,
+  MapPin,
+  Mic,
+  Pencil,
+  Send,
+  Trash2,
+  Undo2,
+  XCircle,
+} from 'lucide-react';
+import { useLanguage } from '@/context/LanguageContext';
+import { soundEffects } from '@/services/soundEffects';
+import { Town2DMap, type Town2DSketchOverlay } from './Town2DMap';
+import { getBuildingSpriteUrl } from './buildingSprites';
+import { useTownSketchRoom } from './multiplayer/useTownSketchRoom';
+import type { PlacedBuilding } from './townGenerator';
+import type { TownSketchStroke } from './multiplayer/types';
+
+interface TownMapSketchStudentProps {
+  roomCode: string;
+  playerId: string;
+  nickname: string;
+  onExit: () => void;
+}
+
+const INK_COLORS = [
+  { id: 'red', hex: '#ef4444', label: 'Red' },
+  { id: 'blue', hex: '#2563eb', label: 'Blue' },
+  { id: 'emerald', hex: '#059669', label: 'Green' },
+  { id: 'purple', hex: '#9333ea', label: 'Purple' },
+  { id: 'orange', hex: '#ea580c', label: 'Orange' },
+];
+
+const PEN_SIZES = [
+  { id: 'S', width: 1.25, label: 'S' },
+  { id: 'M', width: 1.85, label: 'M' },
+  { id: 'L', width: 2.6, label: 'L' },
+];
+
+export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
+  roomCode,
+  playerId,
+  nickname,
+  onExit,
+}) => {
+  const { language: lang } = useLanguage();
+  const {
+    room,
+    townState,
+    submissions,
+    layout,
+    submitSketch,
+    unsubmitSketch,
+  } = useTownSketchRoom({
+    role: 'STUDENT',
+    roomCode,
+    playerId,
+    nickname,
+  });
+
+  const [strokes, setStrokes] = useState<TownSketchStroke[]>([]);
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
+  const [toolMode, setToolMode] = useState<'DRAW' | 'PICK'>('DRAW');
+  const [penColor, setPenColor] = useState<string>(INK_COLORS[0].hex);
+  const [penWidth, setPenWidth] = useState<number>(PEN_SIZES[1].width);
+  const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
+  const [showLRCues, setShowLRCues] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Enforce quiet classroom mode on student iPads
+  useEffect(() => {
+    soundEffects.setQuietClassroomMode(true);
+    return () => soundEffects.setQuietClassroomMode(false);
+  }, []);
+
+  const round = townState?.sketchRound;
+  const phase = townState?.sketchPhase ?? 'DRAWING';
+  const mySubmission = submissions[playerId];
+  const isSubmitted = Boolean(mySubmission && round && mySubmission.roundIndex === round.roundIndex);
+  const isReveal = phase === 'REVEAL';
+
+  // Reset local canvas whenever a new round or new map starts
+  useEffect(() => {
+    setStrokes([]);
+    setSelectedBuildingId(null);
+    setCheckedSteps(new Set());
+    setToolMode('DRAW');
+  }, [round?.roundIndex, round?.startedAt, townState?.townSeed]);
+
+  // Confetti celebration on Reveal if student picked the exact destination building!
+  const celebratedRoundRef = React.useRef<string>('');
+  useEffect(() => {
+    if (!isReveal || !round?.revealedTarget || !selectedBuildingId) return;
+    const key = `${round.roundIndex}-${round.startedAt}-${round.revealedTarget.id}`;
+    if (celebratedRoundRef.current === key) return;
+    if (selectedBuildingId === round.revealedTarget.id) {
+      celebratedRoundRef.current = key;
+      confetti({ particleCount: 55, spread: 65, origin: { y: 0.7 } });
+    }
+  }, [isReveal, round?.roundIndex, round?.startedAt, round?.revealedTarget, selectedBuildingId]);
+
+  const selectedBuilding = useMemo(
+    () => layout?.buildingsList.find((b) => b.id === selectedBuildingId) ?? null,
+    [layout, selectedBuildingId]
+  );
+
+  const handleStrokeComplete = useCallback((stroke: TownSketchStroke) => {
+    setStrokes((prev) => [...prev, stroke]);
+  }, []);
+
+  const handleBuildingTap = useCallback(
+    (b: PlacedBuilding) => {
+      if (isSubmitted || isReveal) return;
+      setSelectedBuildingId((prev) => (prev === b.id ? null : b.id));
+    },
+    [isSubmitted, isReveal]
+  );
+
+  const handleUndo = () => {
+    setStrokes((prev) => prev.slice(0, -1));
+  };
+
+  const handleClear = () => {
+    setStrokes([]);
+  };
+
+  const handleSubmit = async () => {
+    if (isSubmitting || (!strokes.length && !selectedBuildingId)) return;
+    setIsSubmitting(true);
+    try {
+      await submitSketch(strokes, selectedBuildingId);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEdit = async () => {
+    if (isReveal) return;
+    await unsubmitSketch();
+  };
+
+  const toggleStep = (idx: number) => {
+    setCheckedSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  // Overlay of student's own submitted strokes during locked/reveal view
+  const ownOverlays: Town2DSketchOverlay[] = useMemo(() => {
+    const activeStrokes = isSubmitted && mySubmission ? mySubmission.strokes : strokes;
+    if (!isSubmitted && !isReveal) return [];
+    if (!activeStrokes || activeStrokes.length === 0) return [];
+    return [
+      {
+        id: playerId,
+        color: activeStrokes[0]?.color || penColor,
+        strokes: activeStrokes,
+        opacity: 0.95,
+        strokeScale: 1.15,
+        isSpotlight: true,
+      },
+    ];
+  }, [isSubmitted, isReveal, mySubmission, strokes, playerId, penColor]);
+
+  if (!layout || !round || room?.status === 'CLOSED') {
+    return (
+      <div className="h-[100dvh] w-full flex flex-col items-center justify-center bg-slate-950 text-white gap-4 p-6">
+        <Compass className="w-12 h-12 text-emerald-400 animate-spin" />
+        <p className="text-lg font-black">
+          {room?.status === 'CLOSED'
+            ? lang === 'ja'
+              ? 'ルームが終了しました'
+              : 'Session ended'
+            : lang === 'ja'
+            ? 'マップを読み込み中…'
+            : 'Loading Town Map…'}
+        </p>
+        <button
+          onClick={onExit}
+          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-sm"
+        >
+          {lang === 'ja' ? 'もどる' : 'Back'}
+        </button>
+      </div>
+    );
+  }
+
+  const showJapanese = townState?.sketchSettings?.showJapaneseHints ?? true;
+  const isListeningHidden = round.mode === 'SENSEI_LIVE' || round.hideDirectionsText;
+  const startSprite = getBuildingSpriteUrl(round.startBuildingId);
+  const selectedSprite = selectedBuilding ? getBuildingSpriteUrl(selectedBuilding.id) : undefined;
+  const targetSprite = round.revealedTarget
+    ? getBuildingSpriteUrl(round.revealedTarget.id)
+    : undefined;
+  const isCorrect = Boolean(
+    isReveal && round.revealedTarget && selectedBuildingId === round.revealedTarget.id
+  );
+  const canSubmit = strokes.length > 0 || Boolean(selectedBuildingId);
+
+  return (
+    <div className="h-[100dvh] w-full bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
+      {/* Zero-Shift Bilingual Top Bar */}
+      <header className="px-3 sm:px-5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow shrink-0">
+            <Pencil className="w-4 h-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="font-black text-sm sm:text-base truncate">
+                {lang === 'ja' ? (
+                  <>
+                    <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>
+                  </>
+                ) : (
+                  'Town Map Sketch'
+                )}
+              </h1>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                R{round.roundIndex + 1}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          <button
+            onClick={() => setShowLRCues((v) => !v)}
+            className={`px-2.5 py-1 rounded-xl text-xs font-black border transition whitespace-nowrap ${
+              showLRCues
+                ? 'bg-sky-100 dark:bg-sky-950 border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300'
+                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+            }`}
+            title="Toggle Left / Right start flag cues"
+          >
+            L/R
+          </button>
+          <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 max-w-[120px] truncate">
+            {nickname}
+          </span>
+          <button
+            onClick={onExit}
+            className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600 transition shrink-0"
+            aria-label="Leave room"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Landscape 2-Column Stage (Zero Scrolling on Landscape iPads) */}
+      <main className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-2.5 p-2.5 overflow-hidden">
+        {/* LEFT COLUMN: Interactive Drawing Map + Compact Drawing Toolbar */}
+        <section className="md:col-span-8 min-h-0 flex flex-col gap-2 overflow-hidden">
+          <div className="flex-1 min-h-0 relative rounded-2xl border-2 border-slate-300 dark:border-slate-700 shadow-lg overflow-hidden bg-emerald-100 dark:bg-slate-900">
+            <Town2DMap
+              buildings={layout.buildingsList}
+              players={[]}
+              startBuildingId={round.startBuildingId}
+              selectedBuildingId={selectedBuildingId}
+              revealedTargetId={isReveal ? round.revealedTarget?.id : undefined}
+              optimalPath={isReveal ? round.revealedTarget?.optimalPath : undefined}
+              startFlag={{
+                x: round.flagPos[0],
+                z: round.flagPos[1],
+                heading: round.flagHeading,
+                showLeftRightCues: showLRCues,
+              }}
+              sketchOverlays={ownOverlays}
+              drawingConfig={
+                !isSubmitted && !isReveal
+                  ? {
+                      enabled: true,
+                      toolMode,
+                      penColor,
+                      penWidth,
+                      strokes,
+                      onStrokeComplete: handleStrokeComplete,
+                      onBuildingTap: handleBuildingTap,
+                    }
+                  : undefined
+              }
+              showJapanese={showJapanese}
+            />
+
+            {/* Subtle top-left helper chip on map */}
+            {!isSubmitted && !isReveal && (
+              <div className="absolute top-2.5 left-2.5 px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-black shadow backdrop-blur pointer-events-none flex items-center gap-1.5">
+                {toolMode === 'DRAW' ? (
+                  <>
+                    <Pencil className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>
+                      {lang === 'ja' ? (
+                        <>
+                          みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>線<rt>せん</rt></ruby>を<ruby>描<rt>か</rt></ruby>いて、ゴールをタップ！
+                        </>
+                      ) : (
+                        'Draw from the green flag, then tap the goal building!'
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>
+                      {lang === 'ja' ? (
+                        <>
+                          ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてね！
+                        </>
+                      ) : (
+                        'Tap the destination building on the map!'
+                      )}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Compact Bottom Drawing Dock (Hidden during Reveal) */}
+          {!isReveal && (
+            <div className="px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2 shrink-0 flex-wrap">
+              {/* Draw vs Pick Goal Mode Switch */}
+              <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+                <button
+                  disabled={isSubmitted}
+                  onClick={() => setToolMode('DRAW')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                    toolMode === 'DRAW'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-300'
+                  } disabled:opacity-40`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>{lang === 'ja' ? '描く' : 'Draw'}</span>
+                </button>
+                <button
+                  disabled={isSubmitted}
+                  onClick={() => setToolMode('PICK')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                    toolMode === 'PICK'
+                      ? 'bg-cyan-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-300'
+                  } disabled:opacity-40`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>{lang === 'ja' ? '建物を選ぶ' : 'Pick Goal'}</span>
+                </button>
+              </div>
+
+              {/* Ink Colors */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {INK_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    disabled={isSubmitted}
+                    onClick={() => {
+                      setPenColor(c.hex);
+                      setToolMode('DRAW');
+                    }}
+                    className={`w-7 h-7 rounded-full border-2 transition-transform ${
+                      penColor === c.hex && toolMode === 'DRAW'
+                        ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-emerald-400'
+                        : 'border-white dark:border-slate-700'
+                    } disabled:opacity-40`}
+                    style={{ backgroundColor: c.hex }}
+                    aria-label={c.label}
+                  />
+                ))}
+              </div>
+
+              {/* Pen Size + Undo / Clear */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="hidden sm:flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+                  {PEN_SIZES.map((sz) => (
+                    <button
+                      key={sz.id}
+                      disabled={isSubmitted}
+                      onClick={() => {
+                        setPenWidth(sz.width);
+                        setToolMode('DRAW');
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-black transition ${
+                        penWidth === sz.width
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                          : 'text-slate-500 dark:text-slate-400'
+                      } disabled:opacity-40`}
+                    >
+                      {sz.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  disabled={isSubmitted || strokes.length === 0}
+                  onClick={handleUndo}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition"
+                  title="Undo last stroke"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{lang === 'ja' ? '戻す' : 'Undo'}</span>
+                </button>
+                <button
+                  disabled={isSubmitted || strokes.length === 0}
+                  onClick={handleClear}
+                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition"
+                  title="Clear all strokes"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{lang === 'ja' ? '消す' : 'Clear'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT SIDEBAR: Directions + Destination Chip + Done Button */}
+        <aside className="md:col-span-4 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+          {/* Start Building Banner */}
+          <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-300 dark:border-emerald-800 flex items-center gap-3 shrink-0">
+            {startSprite ? (
+              <img
+                src={startSprite}
+                alt={round.startNameEn}
+                className="w-12 h-12 object-contain shrink-0 drop-shadow"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">
+                🚩
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                <span>🟢</span>
+                <span>{lang === 'ja' ? 'スタート地点' : 'START AT'}</span>
+              </div>
+              <p className="font-black text-base sm:text-lg leading-tight truncate text-slate-900 dark:text-white">
+                {round.startNameEn}
+              </p>
+              {showJapanese && (
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">
+                  {round.startNameJa}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Directions Card (or Listening-Only / Sensei Live Prompt) */}
+          <div className="flex-1 min-h-0 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {lang === 'ja' ? (
+                  <>
+                    <ruby>道案内<rt>みちあんない</rt></ruby>のヒント
+                  </>
+                ) : (
+                  'Directions'
+                )}
+              </span>
+              {!isListeningHidden && round.stepsEn.length > 0 && (
+                <span className="text-[11px] font-bold text-slate-400">
+                  {checkedSteps.size}/{round.stepsEn.length}
+                </span>
+              )}
+            </div>
+
+            {isListeningHidden && !isReveal ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-4 gap-3">
+                <div className="w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+                  {round.mode === 'SENSEI_LIVE' ? (
+                    <Mic className="w-7 h-7" />
+                  ) : (
+                    <Headphones className="w-7 h-7" />
+                  )}
+                </div>
+                <p className="font-black text-base text-slate-800 dark:text-slate-100">
+                  {round.mode === 'SENSEI_LIVE'
+                    ? lang === 'ja'
+                      ? (
+                        <>
+                          <ruby>先生<rt>せんせい</rt></ruby>の<ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>こう！
+                        </>
+                      )
+                      : 'Listen to Sensei Live!'
+                    : lang === 'ja'
+                    ? (
+                      <>
+                        リスニングモード！よく<ruby>聞<rt>き</rt></ruby>いて<ruby>描<rt>か</rt></ruby>こう！
+                      </>
+                    )
+                    : 'Listening Challenge!'}
+                </p>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {lang === 'ja'
+                    ? 'みどりの旗からスタートして、聞こえたとおりにルートを描いてね。'
+                    : 'Start at the green flag and draw the route you hear.'}
+                </p>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+                {round.stepsEn.length === 0 ? (
+                  <p className="text-xs font-bold text-slate-400 text-center py-6">
+                    {lang === 'ja' ? '先生の道案内を聞こう！' : 'Follow Sensei’s spoken directions!'}
+                  </p>
+                ) : (
+                  round.stepsEn.map((stepEn, idx) => {
+                    const isChecked = checkedSteps.has(idx);
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => toggleStep(idx)}
+                        className={`w-full text-left p-2.5 rounded-xl border-2 transition flex items-start gap-2.5 ${
+                          isChecked
+                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 opacity-75'
+                            : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                        }`}
+                      >
+                        <span
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 mt-0.5 ${
+                            isChecked
+                              ? 'bg-emerald-500 text-white'
+                              : 'bg-indigo-600 text-white'
+                          }`}
+                        >
+                          {isChecked ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-sm font-black leading-snug ${
+                              isChecked ? 'line-through text-slate-500' : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {stepEn}
+                          </p>
+                          {showJapanese && round.stepsJa[idx] && (
+                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                              {round.stepsJa[idx]}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Card: Selected Destination + Submit / Reveal Result */}
+          <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
+            {isReveal ? (
+              round.revealedTarget ? (
+                <div
+                  className={`p-3 rounded-xl border-2 flex items-center gap-3 ${
+                    isCorrect
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-700'
+                      : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800'
+                  }`}
+                >
+                  {targetSprite && (
+                    <img
+                      src={targetSprite}
+                      alt={round.revealedTarget.nameEn}
+                      className="w-12 h-12 object-contain shrink-0 drop-shadow"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 font-black text-sm">
+                      {isCorrect ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="text-emerald-700 dark:text-emerald-300">
+                            {lang === 'ja' ? (
+                              <>
+                                <ruby>正解<rt>せいかい</rt></ruby>！ナイス！
+                              </>
+                            ) : (
+                              'Correct! Great job!'
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="text-amber-800 dark:text-amber-300">
+                            {lang === 'ja' ? 'おしい！答えは…' : 'Answer:'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <p className="font-black text-base truncate text-slate-900 dark:text-white">
+                      {round.revealedTarget.nameEn}
+                    </p>
+                    {showJapanese && (
+                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">
+                        {round.revealedTarget.nameJa}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-center">
+                  <p className="font-black text-sm text-indigo-700 dark:text-indigo-300">
+                    {lang === 'ja'
+                      ? 'テレビ画面でみんなのルートを見てみよう！'
+                      : 'Check the front TV to see everyone’s routes!'}
+                  </p>
+                </div>
+              )
+            ) : (
+              <>
+                {/* Chosen Destination Chip */}
+                <div
+                  className={`px-3 py-2 rounded-xl border-2 flex items-center gap-2.5 ${
+                    selectedBuilding
+                      ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-400 dark:border-cyan-700'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-dashed border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  {selectedSprite ? (
+                    <img
+                      src={selectedSprite}
+                      alt={selectedBuilding?.nameEn}
+                      className="w-9 h-9 object-contain shrink-0"
+                    />
+                  ) : (
+                    <MapPin className="w-5 h-5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      {lang === 'ja' ? 'えらんだゴール' : 'YOUR GOAL'}
+                    </div>
+                    <p className="font-black text-sm truncate text-slate-900 dark:text-white">
+                      {selectedBuilding
+                        ? selectedBuilding.nameEn
+                        : lang === 'ja'
+                        ? '地図の建物をタップ！'
+                        : 'Tap a building on the map'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Done / Submitted Button */}
+                {isSubmitted ? (
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 px-3 py-2.5 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center gap-1.5 shadow">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{lang === 'ja' ? 'そうしん完了！' : 'Done! Sent to TV'}</span>
+                    </div>
+                    <button
+                      onClick={handleEdit}
+                      className="px-3 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs flex items-center gap-1 shrink-0"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>{lang === 'ja' ? '直す' : 'Edit'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    disabled={!canSubmit || isSubmitting}
+                    onClick={handleSubmit}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-400 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white disabled:text-slate-500 font-black text-base shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>
+                      {lang === 'ja' ? (
+                        <>
+                          できた！<ruby>送信<rt>そうしん</rt></ruby>する
+                        </>
+                      ) : (
+                        "I'm Done! Submit"
+                      )}
+                    </span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
+};

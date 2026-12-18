@@ -46,7 +46,7 @@ import {
   buildSidewalkGuardrail,
 } from '@/games/town_navigator/models/streetProps';
 import { buildSidewalkTotemSign } from '@/games/town_navigator/models/sidewalkTotemSign';
-import type { ActiveModel } from '@/games/town_navigator/TownModelInspector';
+import type { ActiveModel } from '@/games/town_navigator/buildingCatalog';
 import { createStudioTextures } from '@/games/parfait_pizza/scene/textures';
 import { buildBurgerRig } from '@/games/parfait_pizza/scene/burgerBuilder';
 import { buildPizzaRig } from '@/games/parfait_pizza/scene/pizzaBuilder';

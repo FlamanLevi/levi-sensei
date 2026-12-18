@@ -52,9 +52,6 @@ const ParfaitPizzaStudentContainer = React.lazy(() =>
 const AssetCatalog3D = React.lazy(() =>
   import('@/games/asset_catalog/AssetCatalog3D').then((m) => ({ default: m.AssetCatalog3D }))
 );
-const TownModelInspector = React.lazy(() =>
-  import('@/games/town_navigator/TownModelInspector').then((m) => ({ default: m.TownModelInspector }))
-);
 const DreamTownContainer = React.lazy(() =>
   import('@/games/dream_town/DreamTownContainer').then((m) => ({ default: m.DreamTownContainer }))
 );
@@ -118,7 +115,6 @@ type NativeDemoId =
 type FallbackGameId =
   | 'anticipation_solo'
   | 'dream_town'
-  | 'town_inspector'
   | 'typhoon'
   | 'speed_flash'
   | 'three_hints'
@@ -267,7 +263,6 @@ const FALLBACK_ACTIVITIES: {
 }[] = [
   { id: 'anticipation_solo', emoji: '🎨', titleEn: 'Anticipation Sketch & Spiral Board', titleJa: 'お絵かき推測ボード (CPU対戦)', badge: 'Solo + CPU' },
   { id: 'dream_town', emoji: '🏙️', titleEn: 'Dream Town Architects (3D)', titleJa: 'ドリーム・タウン設計士', badge: '3D Builder' },
-  { id: 'town_inspector', emoji: '🏛️', titleEn: '3D Town Architecture Lab', titleJa: '3D 建物ラボ', badge: '3D World' },
   { id: 'typhoon', emoji: '🌀', titleEn: 'Typhoon Team Battle', titleJa: 'タイフーン・チームバトル', badge: 'Team Classic' },
   { id: 'speed_flash', emoji: '⚡', titleEn: 'Speed Flashcard Race', titleJa: 'スピードフラッシュ', badge: 'Choral Warmup' },
   { id: 'three_hints', emoji: '🔎', titleEn: 'Three-Hint Master', titleJa: '3ヒントクイズ', badge: 'Listening' },
@@ -361,12 +356,7 @@ export const MobileDemoHub: React.FC = () => {
         case 'parfait_demo':
           return <ParfaitPizzaStudentContainer onLeave={exitDemo} />;
         case 'asset_catalog_demo':
-          return (
-            <AssetCatalog3D
-              onExit={exitDemo}
-              onOpenTownInspector={() => openDemo('town_inspector')}
-            />
-          );
+          return <AssetCatalog3D onExit={exitDemo} />;
         case 'town_demo':
           return <MobileTownNavigatorDemo onExit={exitDemo} />;
         case 'pixel_demo':
@@ -389,12 +379,6 @@ export const MobileDemoHub: React.FC = () => {
           return (
             <LandscapeAutoFitStage title="Dream Town Architects (3D)" onExit={exitDemo}>
               <DreamTownContainer onExit={exitDemo} />
-            </LandscapeAutoFitStage>
-          );
-        case 'town_inspector':
-          return (
-            <LandscapeAutoFitStage title="3D Town Architecture Lab" onExit={exitDemo}>
-              <TownModelInspector onExit={exitDemo} />
             </LandscapeAutoFitStage>
           );
         case 'typhoon':

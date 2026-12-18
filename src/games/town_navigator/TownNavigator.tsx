@@ -164,7 +164,6 @@ function resolveCameraWallCollision(
 
 interface TownNavigatorProps {
   onExit?: () => void;
-  onSwitchToInspector?: () => void;
   initialTimeOfDay?: TimeOfDay;
   initialWeather?: WeatherMode;
   onWeatherChange?: (weather: WeatherMode) => void;
@@ -185,7 +184,6 @@ type QuestMode = 'GUIDED' | 'MYSTERY';
 
 export const TownNavigator: React.FC<TownNavigatorProps> = ({
   onExit,
-  onSwitchToInspector,
   initialTimeOfDay = 'DAY',
   initialWeather = 'CLEAR',
   onWeatherChange,

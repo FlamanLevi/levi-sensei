@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ActiveModel } from '../TownModelInspector';
+import { ActiveModel } from '../buildingCatalog';
 
 export interface TotemSignOptions {
   id: ActiveModel;

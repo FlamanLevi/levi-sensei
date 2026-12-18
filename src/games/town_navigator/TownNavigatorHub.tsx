@@ -24,7 +24,6 @@ type ActiveTownMode = 'HUB' | 'SOLO_GET' | 'SOLO_GIVE' | 'PAIR_COOP' | 'CLASS_RA
 
 interface TownNavigatorHubProps {
   onExit: () => void;
-  onSwitchToInspector?: () => void;
 }
 
 const VIEW_LABELS: Record<TownViewMode, string> = {
@@ -35,7 +34,6 @@ const VIEW_LABELS: Record<TownViewMode, string> = {
 
 export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
   onExit,
-  onSwitchToInspector,
 }) => {
   const { language: lang } = useLanguage();
   const [activeMode, setActiveMode] = useState<ActiveTownMode>('HUB');
@@ -73,12 +71,7 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
   }
 
   if (activeMode === 'FREE_EXPLORE') {
-    return (
-      <TownNavigator
-        onExit={() => setActiveMode('HUB')}
-        onSwitchToInspector={onSwitchToInspector}
-      />
-    );
+    return <TownNavigator onExit={() => setActiveMode('HUB')} />;
   }
 
   return (

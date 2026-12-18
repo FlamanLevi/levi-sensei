@@ -1,6 +1,6 @@
 import React from 'react';
 import * as THREE from 'three';
-import { ActiveModel, TIER1_CATALOG, TIER2_CATALOG, TIER3_CATALOG, Tier1Model, Tier2Model, Tier3Model } from './TownModelInspector';
+import { ActiveModel, TIER1_CATALOG, TIER2_CATALOG, TIER3_CATALOG, Tier1Model, Tier2Model, Tier3Model } from './buildingCatalog';
 
 // Building model constructors
 import { buildHouseMesh, HOUSE_PALETTES, generateTownHouseDeck, HouseDNA } from './models/house';
@@ -349,7 +349,7 @@ export interface TownMap {
 }
 
 // TIER 1 UNIQUE FACILITIES: Each appears EXACTLY ONCE per town!
-export const TIER1_UNIQUE_POOL: Array<Exclude<Tier1Model, 'AVENUE_8' | 'HOUSE' | 'EMPTY_LOT' | 'APARTMENT' | 'POLICE_BOX'>> = [
+export const TIER1_UNIQUE_POOL: Array<Exclude<Tier1Model, 'HOUSE' | 'EMPTY_LOT' | 'APARTMENT' | 'POLICE_BOX'>> = [
   'CONVENIENCE_STORE',
   'POST_OFFICE',
   'BOOKSTORE',
@@ -366,13 +366,13 @@ export const TIER2_GRADE6_POOL: Array<Extract<Tier2Model, 'JUNIOR_HIGH_SCHOOL' |
 ];
 
 // TIER 2 GRADE 5 CIVIC FACILITIES: Each appears AT MOST ONCE per town!
-export const TIER2_GRADE5_POOL: Array<Exclude<Tier2Model, 'BOULEVARD_13' | 'JUNIOR_HIGH_SCHOOL' | 'DEPARTMENT_STORE' | 'SWIMMING_POOL'>> = [
+export const TIER2_GRADE5_POOL: Array<Exclude<Tier2Model, 'JUNIOR_HIGH_SCHOOL' | 'DEPARTMENT_STORE' | 'SWIMMING_POOL'>> = [
   'SCHOOL', 'HOSPITAL', 'FIRE_STATION', 'POLICE_STATION', 'STATION', 'SUPERMARKET',
   'CITY_HALL', 'LIBRARY', 'PARK', 'GYM', 'MUSEUM', 'TEMPLE', 'SHRINE', 'GARDEN'
 ];
 
 // TIER 3 LANDMARKS: Each appears AT MOST ONCE per town!
-const TIER3_POOL: Array<Exclude<Tier3Model, 'ESPLANADE_5'>> = [
+const TIER3_POOL: Array<Tier3Model> = [
   'STADIUM', 'CASTLE', 'AMUSEMENT_PARK', 'AQUARIUM', 'ZOO'
 ];
 
@@ -620,12 +620,12 @@ export function generateTownLayout(
     const entrancePos: [number, number, number] = [ex, 0.18, ez];
 
     const def = tier === 3
-      ? TIER3_CATALOG[id as Exclude<Tier3Model, 'ESPLANADE_5'>]
+      ? TIER3_CATALOG[id as Tier3Model]
       : tier === 2
-      ? TIER2_CATALOG[id as Exclude<Tier2Model, 'BOULEVARD_13'>]
-      : TIER1_CATALOG[id as Exclude<Tier1Model, 'AVENUE_8'>];
+      ? TIER2_CATALOG[id as Tier2Model]
+      : TIER1_CATALOG[id as Tier1Model];
 
-    const grade = (def as any)?.grade ?? 5;
+    const grade = def?.grade ?? 5;
 
     const modelWidthMeters = isApartment ? 6.0 : isStation ? 24.0 : widthMeters;
     const modelDepthMeters = isApartment ? 12.0 : isStation ? 6.0 : depthMeters;
@@ -655,7 +655,7 @@ export function generateTownLayout(
 
   const placeQuadInBlock = (
     block: { colIdx: number; rowIdx: number; bx: number; bz: number },
-    buildings: Array<Exclude<Tier2Model, 'BOULEVARD_13'>>
+    buildings: Array<Tier2Model>
   ) => {
     const { colIdx, rowIdx, bx, bz } = block;
     const quads = [
@@ -705,7 +705,7 @@ export function generateTownLayout(
     });
   };
 
-  const placeLandmarkInBlock = (bx: number, bz: number, landmarkId: Exclude<Tier3Model, 'ESPLANADE_5'>) => {
+  const placeLandmarkInBlock = (bx: number, bz: number, landmarkId: Tier3Model) => {
     // 4 possible corner locations within the 4x4 block (0: NW, 1: NE, 2: SW, 3: SE)
     const corner = Math.floor(rng() * 4);
     let cx = bx + 1.0;
@@ -771,7 +771,7 @@ export function generateTownLayout(
   }
 
   // 2) Place all 4 Civic District Quads (16 facilities, including POLICE_STATION in Downtown Civic Core):
-  const civicDistrictQuads: Array<Array<Exclude<Tier2Model, 'BOULEVARD_13'>>> = [
+  const civicDistrictQuads: Array<Array<Tier2Model>> = [
     // Downtown Civic Core
     ['POLICE_STATION', 'CITY_HALL', 'DEPARTMENT_STORE', 'MUSEUM'],
     // Public Services & Market Hub

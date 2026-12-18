@@ -99,8 +99,8 @@ const TyphoonGame = React.lazy(() =>
 const KatakanaBreakerGame = React.lazy(() =>
   import('./games/katakana_breaker').then((m) => ({ default: m.KatakanaBreakerGame }))
 );
-const TownModelInspector = React.lazy(() =>
-  import('./games/town_navigator/TownModelInspector').then((m) => ({ default: m.TownModelInspector }))
+const TownNavigator = React.lazy(() =>
+  import('./games/town_navigator/TownNavigator').then((m) => ({ default: m.TownNavigator }))
 );
 const AssetCatalog3D = React.lazy(() =>
   import('./games/asset_catalog/AssetCatalog3D').then((m) => ({ default: m.AssetCatalog3D }))
@@ -523,20 +523,15 @@ export const App: React.FC = () => {
       }
 
       if (activeGameId === 'town_inspector') {
-        return <TownModelInspector onExit={exitToHub} />;
+        return <TownNavigator onExit={exitToHub} />;
       }
 
       if (activeGameId === 'asset_catalog_3d' && isTeacherUnlocked) {
-        return (
-          <AssetCatalog3D
-            onExit={exitToHub}
-            onOpenTownInspector={() => launchGame('town_inspector')}
-          />
-        );
+        return <AssetCatalog3D onExit={exitToHub} />;
       }
 
       if (activeGameId === 'town_navigator') {
-        return <TownNavigatorHub onExit={exitToHub} onSwitchToInspector={() => launchGame('town_inspector')} />;
+        return <TownNavigatorHub onExit={exitToHub} />;
       }
 
       if (activeGameId === 'sky_rally') {

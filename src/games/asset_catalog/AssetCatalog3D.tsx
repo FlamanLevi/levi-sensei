@@ -43,7 +43,6 @@ import {
 
 export interface AssetCatalog3DProps {
   onExit: () => void;
-  onOpenTownInspector?: () => void;
 }
 
 type StudioLighting = 'STUDIO' | 'DAYLIGHT' | 'SUNSET' | 'NIGHT';
@@ -149,7 +148,7 @@ function readInitialUrlSelection(): { assetId: string; variantId: string } {
   }
 }
 
-export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTownInspector }) => {
+export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
   const { t, language } = useLanguage();
 
   const initialSel = useMemo(() => readInitialUrlSelection(), []);
@@ -745,16 +744,6 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit, onOpenTo
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
-          {onOpenTownInspector && (
-            <button
-              onClick={onOpenTownInspector}
-              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition-colors cursor-pointer"
-              title={t('Open Classroom Town Model Inspector', '授業用タウン・インスペクターを開く')}
-            >
-              <Compass size={13} />
-              <span>{t('Town Lab', 'タウン試作')}</span>
-            </button>
-          )}
           <button
             onClick={handleCopyLink}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"

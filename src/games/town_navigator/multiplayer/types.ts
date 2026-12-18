@@ -96,12 +96,18 @@ export type TownSketchMode = 'AUTO' | 'SENSEI_LIVE';
 
 export type TownSketchPhase = 'DRAWING' | 'REVEAL' | 'GAME_OVER';
 
+export type SketchBlockSize = '2x2_COMPACT' | '2x2' | '3x2' | '2x3';
+
+export type SketchMapTheme = 'TEXTBOOK_BOARD' | 'ILLUSTRATED_MAP';
+
 export interface TownSketchSettings {
   totalRounds: number;
   difficulty: TownDifficulty;
   mode: TownSketchMode;
   hideDirectionsText: boolean;
   showJapaneseHints: boolean;
+  blockSize?: SketchBlockSize;
+  mapTheme?: SketchMapTheme;
 }
 
 export const DEFAULT_SKETCH_SETTINGS: TownSketchSettings = {
@@ -110,6 +116,8 @@ export const DEFAULT_SKETCH_SETTINGS: TownSketchSettings = {
   mode: 'AUTO',
   hideDirectionsText: false,
   showJapaneseHints: true,
+  blockSize: '2x2',
+  mapTheme: 'TEXTBOOK_BOARD',
 };
 
 /** Compact world-coordinate polyline stroke (points stored as flat [x0, z0, x1, z1, ...]). */

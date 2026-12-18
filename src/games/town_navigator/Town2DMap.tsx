@@ -41,6 +41,7 @@ export interface Town2DSketchOverlay {
   isSpotlight?: boolean;
   isDimmed?: boolean;
   showEndBadge?: boolean;
+  useStrokeColors?: boolean;
 }
 
 export interface Town2DBuildingBadge {

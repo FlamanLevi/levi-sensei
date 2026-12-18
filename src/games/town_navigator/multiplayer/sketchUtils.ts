@@ -2,11 +2,22 @@ import type { Point2D } from '../navigationLogic';
 import type { PlacedBuilding } from '../townGenerator';
 import type { HostSecretRoundPlan, TownSketchStroke } from './types';
 
-const WORLD_MIN = -78;
-const WORLD_MAX = 78;
+const DEFAULT_STROKE_BOUNDS = {
+  minX: -78,
+  maxX: 78,
+  minZ: -78,
+  maxZ: 78,
+};
 
-function clampWorld(v: number): number {
-  return Math.max(WORLD_MIN, Math.min(WORLD_MAX, v));
+export interface StrokeBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export function clampToBounds(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
 }
 
 function round1(v: number): number {
@@ -52,7 +63,11 @@ export function simplifyStrokePoints(points: Point2D[], epsilon = 0.65): Point2D
 }
 
 /** Encodes a list of Point2D points into a compact flat [x0, z0, x1, z1, ...] array rounded to 0.1m. */
-export function encodeStrokePoints(points: Point2D[], maxPoints = 120): number[] {
+export function encodeStrokePoints(
+  points: Point2D[],
+  maxPoints = 120,
+  bounds: StrokeBounds = DEFAULT_STROKE_BOUNDS
+): number[] {
   if (points.length === 0) return [];
   let simplified = simplifyStrokePoints(points, 0.55);
   if (simplified.length > maxPoints) {
@@ -65,7 +80,10 @@ export function encodeStrokePoints(points: Point2D[], maxPoints = 120): number[]
   }
   const flat: number[] = [];
   for (const pt of simplified) {
-    flat.push(round1(clampWorld(pt.x)), round1(clampWorld(pt.z)));
+    flat.push(
+      round1(clampToBounds(pt.x, bounds.minX, bounds.maxX)),
+      round1(clampToBounds(pt.z, bounds.minZ, bounds.maxZ))
+    );
   }
   return flat;
 }

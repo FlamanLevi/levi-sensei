@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Compass,
   Edit3,
   Headphones,
@@ -17,11 +18,12 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { soundEffects } from '@/services/soundEffects';
-import { Town2DMap, type Town2DSketchOverlay } from './Town2DMap';
+import type { Town2DSketchOverlay } from './Town2DMap';
+import { SketchTownMap } from './SketchTownMap';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import { useTownSketchRoom } from './multiplayer/useTownSketchRoom';
-import type { PlacedBuilding } from './townGenerator';
-import type { TownSketchStroke } from './multiplayer/types';
+import type { SketchGridBuilding } from './multiplayer/sketchGridGenerator';
+import type { SketchMapTheme, TownSketchStroke } from './multiplayer/types';
 
 interface TownMapSketchStudentProps {
   roomCode: string;
@@ -39,9 +41,9 @@ const INK_COLORS = [
 ];
 
 const PEN_SIZES = [
-  { id: 'S', width: 1.25, label: 'S' },
-  { id: 'M', width: 1.85, label: 'M' },
-  { id: 'L', width: 2.6, label: 'L' },
+  { id: 'S', width: 1.5, label: 'S' },
+  { id: 'M', width: 2.3, label: 'M' },
+  { id: 'L', width: 3.3, label: 'L' },
 ];
 
 export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
@@ -72,6 +74,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   const [penWidth, setPenWidth] = useState<number>(PEN_SIZES[1].width);
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [showLRCues, setShowLRCues] = useState<boolean>(true);
+  const [isDockCollapsed, setIsDockCollapsed] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Enforce quiet classroom mode on student iPads
@@ -92,7 +95,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
     setSelectedBuildingId(null);
     setCheckedSteps(new Set());
     setToolMode('DRAW');
-  }, [round?.roundIndex, round?.startedAt, townState?.townSeed]);
+  }, [round?.roundIndex, round?.startedAt, townState?.townSeed, townState?.sketchSettings?.blockSize]);
 
   // Confetti celebration on Reveal if student picked the exact destination building!
   const celebratedRoundRef = React.useRef<string>('');
@@ -107,7 +110,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   }, [isReveal, round?.roundIndex, round?.startedAt, round?.revealedTarget, selectedBuildingId]);
 
   const selectedBuilding = useMemo(
-    () => layout?.buildingsList.find((b) => b.id === selectedBuildingId) ?? null,
+    () => layout?.buildings.find((b) => b.id === selectedBuildingId) ?? null,
     [layout, selectedBuildingId]
   );
 
@@ -116,7 +119,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   }, []);
 
   const handleBuildingTap = useCallback(
-    (b: PlacedBuilding) => {
+    (b: SketchGridBuilding) => {
       if (isSubmitted || isReveal) return;
       setSelectedBuildingId((prev) => (prev === b.id ? null : b.id));
     },
@@ -155,19 +158,19 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
     });
   };
 
-  // Overlay of student's own submitted strokes during locked/reveal view
+  // Render student's own strokes continuously while drawing, locked after submit, and on Reveal
   const ownOverlays: Town2DSketchOverlay[] = useMemo(() => {
     const activeStrokes = isSubmitted && mySubmission ? mySubmission.strokes : strokes;
-    if (!isSubmitted && !isReveal) return [];
     if (!activeStrokes || activeStrokes.length === 0) return [];
     return [
       {
         id: playerId,
         color: activeStrokes[0]?.color || penColor,
         strokes: activeStrokes,
-        opacity: 0.95,
-        strokeScale: 1.15,
-        isSpotlight: true,
+        opacity: isSubmitted || isReveal ? 0.95 : 0.96,
+        strokeScale: isSubmitted || isReveal ? 1.15 : 1.05,
+        isSpotlight: isSubmitted || isReveal,
+        useStrokeColors: true,
       },
     ];
   }, [isSubmitted, isReveal, mySubmission, strokes, playerId, penColor]);
@@ -187,7 +190,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
         </p>
         <button
           onClick={onExit}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-sm"
+          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-sm cursor-pointer"
         >
           {lang === 'ja' ? 'もどる' : 'Back'}
         </button>
@@ -196,6 +199,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   }
 
   const showJapanese = townState?.sketchSettings?.showJapaneseHints ?? true;
+  const activeMapTheme: SketchMapTheme = townState?.sketchSettings?.mapTheme ?? 'TEXTBOOK_BOARD';
   const isListeningHidden = round.mode === 'SENSEI_LIVE' || round.hideDirectionsText;
   const startSprite = getBuildingSpriteUrl(round.startBuildingId);
   const selectedSprite = selectedBuilding ? getBuildingSpriteUrl(selectedBuilding.id) : undefined;
@@ -236,7 +240,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <button
             onClick={() => setShowLRCues((v) => !v)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-black border transition whitespace-nowrap ${
+            className={`px-2.5 py-1 rounded-xl text-xs font-black border transition whitespace-nowrap cursor-pointer ${
               showLRCues
                 ? 'bg-sky-100 dark:bg-sky-950 border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300'
                 : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
@@ -250,7 +254,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
           </span>
           <button
             onClick={onExit}
-            className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600 transition shrink-0"
+            className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-600 transition shrink-0 cursor-pointer"
             aria-label="Leave room"
           >
             <LogOut className="w-4 h-4" />
@@ -258,196 +262,220 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
         </div>
       </header>
 
-      {/* Main Landscape 2-Column Stage (Zero Scrolling on Landscape iPads) */}
+      {/* Main Landscape 2-Column Stage (Edge-to-Edge Map + Compact Right Sidebar) */}
       <main className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-2.5 p-2.5 overflow-hidden">
-        {/* LEFT COLUMN: Interactive Drawing Map + Compact Drawing Toolbar */}
-        <section className="md:col-span-8 min-h-0 flex flex-col gap-2 overflow-hidden">
-          <div className="flex-1 min-h-0 relative rounded-2xl border-2 border-slate-300 dark:border-slate-700 shadow-lg overflow-hidden bg-emerald-100 dark:bg-slate-900">
-            <Town2DMap
-              buildings={layout.buildingsList}
-              players={[]}
-              startBuildingId={round.startBuildingId}
-              selectedBuildingId={selectedBuildingId}
-              revealedTargetId={isReveal ? round.revealedTarget?.id : undefined}
-              optimalPath={isReveal ? round.revealedTarget?.optimalPath : undefined}
-              startFlag={{
-                x: round.flagPos[0],
-                z: round.flagPos[1],
-                heading: round.flagHeading,
-                showLeftRightCues: showLRCues,
-              }}
-              sketchOverlays={ownOverlays}
-              drawingConfig={
-                !isSubmitted && !isReveal
-                  ? {
-                      enabled: true,
-                      toolMode,
-                      penColor,
-                      penWidth,
-                      strokes,
-                      onStrokeComplete: handleStrokeComplete,
-                      onBuildingTap: handleBuildingTap,
-                    }
-                  : undefined
-              }
-              showJapanese={showJapanese}
-            />
+        {/* LEFT COLUMN (9 cols): Rectangular Sketch Map + Floating Drawing Dock */}
+        <section className="md:col-span-9 min-h-0 relative rounded-3xl border-2 border-slate-300 dark:border-slate-700 shadow-lg overflow-hidden bg-emerald-50 dark:bg-slate-900">
+          <SketchTownMap
+            layout={layout}
+            theme={activeMapTheme}
+            startBuildingId={round.startBuildingId}
+            selectedBuildingId={selectedBuildingId}
+            revealedTargetId={isReveal ? round.revealedTarget?.id : undefined}
+            optimalPath={isReveal ? round.revealedTarget?.optimalPath : undefined}
+            startFlag={{
+              x: round.flagPos[0],
+              z: round.flagPos[1],
+              heading: round.flagHeading,
+              showLeftRightCues: showLRCues,
+            }}
+            sketchOverlays={ownOverlays}
+            drawingConfig={
+              !isSubmitted && !isReveal
+                ? {
+                    enabled: true,
+                    toolMode,
+                    penColor,
+                    penWidth,
+                    strokes,
+                    onStrokeComplete: handleStrokeComplete,
+                    onBuildingTap: handleBuildingTap,
+                  }
+                : undefined
+            }
+            showJapanese={showJapanese}
+          />
 
-            {/* Subtle top-left helper chip on map */}
-            {!isSubmitted && !isReveal && (
-              <div className="absolute top-2.5 left-2.5 px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-black shadow backdrop-blur pointer-events-none flex items-center gap-1.5">
-                {toolMode === 'DRAW' ? (
-                  <>
-                    <Pencil className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>
-                      {lang === 'ja' ? (
-                        <>
-                          みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>線<rt>せん</rt></ruby>を<ruby>描<rt>か</rt></ruby>いて、ゴールをタップ！
-                        </>
-                      ) : (
-                        'Draw from the green flag, then tap the goal building!'
-                      )}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <MapPin className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>
-                      {lang === 'ja' ? (
-                        <>
-                          ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてね！
-                        </>
-                      ) : (
-                        'Tap the destination building on the map!'
-                      )}
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          {/* Subtle top-left helper chip on map */}
+          {!isSubmitted && !isReveal && (
+            <div className="absolute top-2.5 left-2.5 z-10 px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-black shadow backdrop-blur pointer-events-none flex items-center gap-1.5">
+              {toolMode === 'DRAW' ? (
+                <>
+                  <Pencil className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>
+                    {lang === 'ja' ? (
+                      <>
+                        みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>線<rt>せん</rt></ruby>を<ruby>描<rt>か</rt></ruby>いて、ゴールをタップ！
+                      </>
+                    ) : (
+                      'Draw from the green flag, then tap the goal building!'
+                    )}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>
+                    {lang === 'ja' ? (
+                      <>
+                        ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてね！
+                      </>
+                    ) : (
+                      'Tap the destination building on the map!'
+                    )}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
 
-          {/* Compact Bottom Drawing Dock (Hidden during Reveal) */}
+          {/* Floating Frosted-Glass Drawing Dock (Overlaid neatly at bottom-center of map!) */}
           {!isReveal && (
-            <div className="px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2 shrink-0 flex-wrap">
-              {/* Draw vs Pick Goal Mode Switch */}
-              <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+            <div
+              className="absolute bottom-2.5 inset-x-0 mx-auto w-fit max-w-[96%] z-20 pointer-events-auto"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              {isDockCollapsed ? (
                 <button
-                  disabled={isSubmitted}
-                  onClick={() => setToolMode('DRAW')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                    toolMode === 'DRAW'
-                      ? 'bg-emerald-600 text-white shadow'
-                      : 'text-slate-600 dark:text-slate-300'
-                  } disabled:opacity-40`}
+                  type="button"
+                  onClick={() => setIsDockCollapsed(false)}
+                  className="px-3.5 py-1.5 rounded-full bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-300/80 dark:border-slate-700 shadow-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>{lang === 'ja' ? '描く' : 'Draw'}</span>
+                  <Pencil className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>{lang === 'ja' ? 'ペンツール' : 'Drawing Tools'}</span>
                 </button>
-                <button
-                  disabled={isSubmitted}
-                  onClick={() => setToolMode('PICK')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                    toolMode === 'PICK'
-                      ? 'bg-cyan-600 text-white shadow'
-                      : 'text-slate-600 dark:text-slate-300'
-                  } disabled:opacity-40`}
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>{lang === 'ja' ? '建物を選ぶ' : 'Pick Goal'}</span>
-                </button>
-              </div>
-
-              {/* Ink Colors */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                {INK_COLORS.map((c) => (
-                  <button
-                    key={c.id}
-                    disabled={isSubmitted}
-                    onClick={() => {
-                      setPenColor(c.hex);
-                      setToolMode('DRAW');
-                    }}
-                    className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                      penColor === c.hex && toolMode === 'DRAW'
-                        ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-emerald-400'
-                        : 'border-white dark:border-slate-700'
-                    } disabled:opacity-40`}
-                    style={{ backgroundColor: c.hex }}
-                    aria-label={c.label}
-                  />
-                ))}
-              </div>
-
-              {/* Pen Size + Undo / Clear */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className="hidden sm:flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
-                  {PEN_SIZES.map((sz) => (
+              ) : (
+                <div className="px-2.5 py-1.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-300/80 dark:border-slate-700/80 shadow-2xl flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+                  {/* Draw vs Pick Goal Mode Switch */}
+                  <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
                     <button
-                      key={sz.id}
                       disabled={isSubmitted}
-                      onClick={() => {
-                        setPenWidth(sz.width);
-                        setToolMode('DRAW');
-                      }}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-black transition ${
-                        penWidth === sz.width
-                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                          : 'text-slate-500 dark:text-slate-400'
+                      onClick={() => setToolMode('DRAW')}
+                      className={`px-2 py-1 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap cursor-pointer ${
+                        toolMode === 'DRAW'
+                          ? 'bg-emerald-600 text-white shadow'
+                          : 'text-slate-600 dark:text-slate-300'
                       } disabled:opacity-40`}
                     >
-                      {sz.label}
+                      <Pencil className="w-3 h-3" />
+                      <span>{lang === 'ja' ? '描く' : 'Draw'}</span>
                     </button>
-                  ))}
+                    <button
+                      disabled={isSubmitted}
+                      onClick={() => setToolMode('PICK')}
+                      className={`px-2 py-1 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap cursor-pointer ${
+                        toolMode === 'PICK'
+                          ? 'bg-cyan-600 text-white shadow'
+                          : 'text-slate-600 dark:text-slate-300'
+                      } disabled:opacity-40`}
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>{lang === 'ja' ? '建物' : 'Goal'}</span>
+                    </button>
+                  </div>
+
+                  {/* Ink Colors */}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {INK_COLORS.map((c) => (
+                      <button
+                        key={c.id}
+                        disabled={isSubmitted}
+                        onClick={() => {
+                          setPenColor(c.hex);
+                          setToolMode('DRAW');
+                        }}
+                        className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 transition-transform cursor-pointer ${
+                          penColor === c.hex && toolMode === 'DRAW'
+                            ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-emerald-400'
+                            : 'border-white dark:border-slate-700'
+                        } disabled:opacity-40`}
+                        style={{ backgroundColor: c.hex }}
+                        aria-label={c.label}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Pen Size */}
+                  <div className="hidden sm:flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+                    {PEN_SIZES.map((sz) => (
+                      <button
+                        key={sz.id}
+                        disabled={isSubmitted}
+                        onClick={() => {
+                          setPenWidth(sz.width);
+                          setToolMode('DRAW');
+                        }}
+                        className={`px-1.5 py-0.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                          penWidth === sz.width
+                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                            : 'text-slate-500 dark:text-slate-400'
+                        } disabled:opacity-40`}
+                      >
+                        {sz.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Undo / Clear */}
+                  <button
+                    disabled={isSubmitted || strokes.length === 0}
+                    onClick={handleUndo}
+                    className="px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
+                    title="Undo last stroke"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">{lang === 'ja' ? '戻す' : 'Undo'}</span>
+                  </button>
+                  <button
+                    disabled={isSubmitted || strokes.length === 0}
+                    onClick={handleClear}
+                    className="px-2 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
+                    title="Clear all strokes"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">{lang === 'ja' ? '消す' : 'Clear'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDockCollapsed(true)}
+                    className="p-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 cursor-pointer shrink-0"
+                    title="Minimize drawing toolbar"
+                    aria-label="Minimize drawing toolbar"
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button
-                  disabled={isSubmitted || strokes.length === 0}
-                  onClick={handleUndo}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition"
-                  title="Undo last stroke"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{lang === 'ja' ? '戻す' : 'Undo'}</span>
-                </button>
-                <button
-                  disabled={isSubmitted || strokes.length === 0}
-                  onClick={handleClear}
-                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition"
-                  title="Clear all strokes"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{lang === 'ja' ? '消す' : 'Clear'}</span>
-                </button>
-              </div>
+              )}
             </div>
           )}
         </section>
 
-        {/* RIGHT SIDEBAR: Directions + Destination Chip + Done Button */}
-        <aside className="md:col-span-4 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+        {/* RIGHT SIDEBAR (3 cols): Directions + Destination Chip + Done Button */}
+        <aside className="md:col-span-3 min-h-0 flex flex-col gap-2 overflow-hidden">
           {/* Start Building Banner */}
-          <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-300 dark:border-emerald-800 flex items-center gap-3 shrink-0">
+          <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-300 dark:border-emerald-800 flex items-center gap-2.5 shrink-0">
             {startSprite ? (
               <img
                 src={startSprite}
                 alt={round.startNameEn}
-                className="w-12 h-12 object-contain shrink-0 drop-shadow"
+                className="w-11 h-11 object-contain shrink-0 drop-shadow"
               />
             ) : (
-              <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">
                 🚩
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+              <div className="text-[10px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                 <span>🟢</span>
                 <span>{lang === 'ja' ? 'スタート地点' : 'START AT'}</span>
               </div>
-              <p className="font-black text-base sm:text-lg leading-tight truncate text-slate-900 dark:text-white">
+              <p className="font-black text-sm sm:text-base leading-tight truncate text-slate-900 dark:text-white">
                 {round.startNameEn}
               </p>
               {showJapanese && (
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">
+                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
                   {round.startNameJa}
                 </p>
               )}
@@ -455,9 +483,9 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
           </div>
 
           {/* Directions Card (or Listening-Only / Sensei Live Prompt) */}
-          <div className="flex-1 min-h-0 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="flex-1 min-h-0 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {lang === 'ja' ? (
                   <>
                     <ruby>道案内<rt>みちあんない</rt></ruby>のヒント
@@ -474,15 +502,15 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
             </div>
 
             {isListeningHidden && !isReveal ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-4 gap-3">
-                <div className="w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-3 gap-2.5">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
                   {round.mode === 'SENSEI_LIVE' ? (
-                    <Mic className="w-7 h-7" />
+                    <Mic className="w-6 h-6" />
                   ) : (
-                    <Headphones className="w-7 h-7" />
+                    <Headphones className="w-6 h-6" />
                   )}
                 </div>
-                <p className="font-black text-base text-slate-800 dark:text-slate-100">
+                <p className="font-black text-sm text-slate-800 dark:text-slate-100">
                   {round.mode === 'SENSEI_LIVE'
                     ? lang === 'ja'
                       ? (
@@ -499,14 +527,14 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     )
                     : 'Listening Challenge!'}
                 </p>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {lang === 'ja'
                     ? 'みどりの旗からスタートして、聞こえたとおりにルートを描いてね。'
                     : 'Start at the green flag and draw the route you hear.'}
                 </p>
               </div>
             ) : (
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
                 {round.stepsEn.length === 0 ? (
                   <p className="text-xs font-bold text-slate-400 text-center py-6">
                     {lang === 'ja' ? '先生の道案内を聞こう！' : 'Follow Sensei’s spoken directions!'}
@@ -518,31 +546,31 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                       <button
                         key={idx}
                         onClick={() => toggleStep(idx)}
-                        className={`w-full text-left p-2.5 rounded-xl border-2 transition flex items-start gap-2.5 ${
+                        className={`w-full text-left p-2 rounded-xl border-2 transition flex items-start gap-2 cursor-pointer ${
                           isChecked
                             ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 opacity-75'
                             : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-sky-400'
                         }`}
                       >
                         <span
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 mt-0.5 ${
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 mt-0.5 ${
                             isChecked
                               ? 'bg-emerald-500 text-white'
                               : 'bg-indigo-600 text-white'
                           }`}
                         >
-                          {isChecked ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                          {isChecked ? <Check className="w-3 h-3" /> : idx + 1}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p
-                            className={`text-sm font-black leading-snug ${
+                            className={`text-xs sm:text-sm font-black leading-snug ${
                               isChecked ? 'line-through text-slate-500' : 'text-slate-900 dark:text-white'
                             }`}
                           >
                             {stepEn}
                           </p>
                           {showJapanese && round.stepsJa[idx] && (
-                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
                               {round.stepsJa[idx]}
                             </p>
                           )}
@@ -556,11 +584,11 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
           </div>
 
           {/* Bottom Card: Selected Destination + Submit / Reveal Result */}
-          <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
+          <div className="p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
             {isReveal ? (
               round.revealedTarget ? (
                 <div
-                  className={`p-3 rounded-xl border-2 flex items-center gap-3 ${
+                  className={`p-2.5 rounded-xl border-2 flex items-center gap-2.5 ${
                     isCorrect
                       ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-700'
                       : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800'
@@ -570,46 +598,46 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     <img
                       src={targetSprite}
                       alt={round.revealedTarget.nameEn}
-                      className="w-12 h-12 object-contain shrink-0 drop-shadow"
+                      className="w-11 h-11 object-contain shrink-0 drop-shadow"
                     />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 font-black text-sm">
+                    <div className="flex items-center gap-1 font-black text-xs">
                       {isCorrect ? (
                         <>
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <span className="text-emerald-700 dark:text-emerald-300">
                             {lang === 'ja' ? (
                               <>
                                 <ruby>正解<rt>せいかい</rt></ruby>！ナイス！
                               </>
                             ) : (
-                              'Correct! Great job!'
+                              'Correct!'
                             )}
                           </span>
                         </>
                       ) : (
                         <>
-                          <XCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <XCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                           <span className="text-amber-800 dark:text-amber-300">
                             {lang === 'ja' ? 'おしい！答えは…' : 'Answer:'}
                           </span>
                         </>
                       )}
                     </div>
-                    <p className="font-black text-base truncate text-slate-900 dark:text-white">
+                    <p className="font-black text-sm truncate text-slate-900 dark:text-white">
                       {round.revealedTarget.nameEn}
                     </p>
                     {showJapanese && (
-                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
                         {round.revealedTarget.nameJa}
                       </p>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-center">
-                  <p className="font-black text-sm text-indigo-700 dark:text-indigo-300">
+                <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-center">
+                  <p className="font-black text-xs text-indigo-700 dark:text-indigo-300">
                     {lang === 'ja'
                       ? 'テレビ画面でみんなのルートを見てみよう！'
                       : 'Check the front TV to see everyone’s routes!'}
@@ -618,9 +646,8 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
               )
             ) : (
               <>
-                {/* Chosen Destination Chip */}
                 <div
-                  className={`px-3 py-2 rounded-xl border-2 flex items-center gap-2.5 ${
+                  className={`px-2.5 py-2 rounded-xl border-2 flex items-center gap-2 ${
                     selectedBuilding
                       ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-400 dark:border-cyan-700'
                       : 'bg-slate-50 dark:bg-slate-800/70 border-dashed border-slate-300 dark:border-slate-700'
@@ -630,37 +657,36 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     <img
                       src={selectedSprite}
                       alt={selectedBuilding?.nameEn}
-                      className="w-9 h-9 object-contain shrink-0"
+                      className="w-8 h-8 object-contain shrink-0"
                     />
                   ) : (
-                    <MapPin className="w-5 h-5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                    <MapPin className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {lang === 'ja' ? 'えらんだゴール' : 'YOUR GOAL'}
                     </div>
-                    <p className="font-black text-sm truncate text-slate-900 dark:text-white">
+                    <p className="font-black text-xs sm:text-sm truncate text-slate-900 dark:text-white">
                       {selectedBuilding
                         ? selectedBuilding.nameEn
                         : lang === 'ja'
-                        ? '地図の建物をタップ！'
-                        : 'Tap a building on the map'}
+                        ? '建物をタップ！'
+                        : 'Tap a building'}
                     </p>
                   </div>
                 </div>
 
-                {/* Done / Submitted Button */}
                 {isSubmitted ? (
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 px-3 py-2.5 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center gap-1.5 shadow">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>{lang === 'ja' ? 'そうしん完了！' : 'Done! Sent to TV'}</span>
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex-1 px-2.5 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center gap-1 shadow">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{lang === 'ja' ? 'そうしん完了' : 'Submitted!'}</span>
                     </div>
                     <button
                       onClick={handleEdit}
-                      className="px-3 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs flex items-center gap-1 shrink-0"
+                      className="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs flex items-center gap-1 shrink-0 cursor-pointer"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-3 h-3" />
                       <span>{lang === 'ja' ? '直す' : 'Edit'}</span>
                     </button>
                   </div>
@@ -668,9 +694,9 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                   <button
                     disabled={!canSubmit || isSubmitting}
                     onClick={handleSubmit}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-400 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white disabled:text-slate-500 font-black text-base shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2"
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-400 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white disabled:text-slate-500 font-black text-sm shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Send className="w-4 h-4" />
+                    <Send className="w-3.5 h-3.5" />
                     <span>
                       {lang === 'ja' ? (
                         <>

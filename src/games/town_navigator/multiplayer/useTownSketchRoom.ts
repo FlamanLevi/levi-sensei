@@ -12,15 +12,20 @@ import {
 } from '@/services/rtdbSafe';
 import type { QuizPlayer, QuizRoomState } from '../../quiz/types';
 import type { SchoolId } from '@/types/roster';
-import { generateTownLayout, TownLayout } from '../townGenerator';
-import { computeManhattanRoadPath, getBuildingRoadAccessPoint } from '../navigationLogic';
-import { buildSketchRoundPlan } from './roundBuilder';
-import { buildSimulatedBotSketch } from './sketchUtils';
+import {
+  buildSimulatedGridBotSketch,
+  buildSketchGridRoundPlan,
+  computeSketchGridPath,
+  generateSketchGridLayout,
+  type SketchGridLayout,
+} from './sketchGridGenerator';
 import { getPlayerColor } from './useTownRoom';
 import {
   DEFAULT_SKETCH_SETTINGS,
   DEFAULT_TOWN_SETTINGS,
   HostSecretRoundPlan,
+  SketchBlockSize,
+  SketchMapTheme,
   TownDifficulty,
   TownRevealedTarget,
   TownRoomState,
@@ -54,6 +59,8 @@ export interface StartSketchRoundOptions {
   newMap?: boolean;
   mode?: TownSketchMode;
   difficulty?: TownDifficulty;
+  blockSize?: SketchBlockSize;
+  mapTheme?: SketchMapTheme;
   forcedStartBuildingId?: string;
 }
 
@@ -71,7 +78,7 @@ export function useTownSketchRoom({
   const [townState, setTownState] = useState<TownRoomState | null>(null);
   const [players, setPlayers] = useState<Record<string, QuizPlayer>>({});
   const [submissions, setSubmissions] = useState<Record<string, TownSketchSubmission>>({});
-  const [layout, setLayout] = useState<TownLayout | null>(null);
+  const [layout, setLayout] = useState<SketchGridLayout | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
   // Host-only secret target (never leaked to RTDB during DRAWING)
@@ -97,12 +104,14 @@ export function useTownSketchRoom({
     }
   }, [initialRoomCode, roomCode]);
 
-  // Deterministically generate the shared 2D/3D town layout from townSeed
+  const activeBlockSize: SketchBlockSize = townState?.sketchSettings?.blockSize ?? '2x2';
+
+  // Deterministically generate the shared rectangular town grid from townSeed & blockSize
   useEffect(() => {
     if (!townState?.townSeed) return;
-    const nextLayout = generateTownLayout(townState.townSeed, { schoolId });
+    const nextLayout = generateSketchGridLayout(townState.townSeed, activeBlockSize);
     setLayout(nextLayout);
-  }, [townState?.townSeed, schoolId]);
+  }, [townState?.townSeed, activeBlockSize]);
 
   // Subscribe to rooms/{code}, rooms/{code}/players, and roomResponses/{code}
   useEffect(() => {
@@ -254,22 +263,30 @@ export function useTownSketchRoom({
       const activeSettings = townState.sketchSettings ?? DEFAULT_SKETCH_SETTINGS;
       const effectiveMode: TownSketchMode = options.mode ?? activeSettings.mode;
       const effectiveDifficulty: TownDifficulty = options.difficulty ?? activeSettings.difficulty;
+      const effectiveBlockSize: SketchBlockSize =
+        options.blockSize ?? activeSettings.blockSize ?? '2x2';
+      const effectiveMapTheme: SketchMapTheme =
+        options.mapTheme ?? activeSettings.mapTheme ?? 'TEXTBOOK_BOARD';
 
       let activeSeed = townState.townSeed;
       let activeLayout = layout;
-      if (options.newMap || !activeLayout) {
+      if (
+        options.newMap ||
+        !activeLayout ||
+        activeLayout.blockSize !== effectiveBlockSize
+      ) {
         activeSeed = options.newMap
           ? Math.floor(Math.random() * 900000) + 100000
           : townState.townSeed;
-        activeLayout = generateTownLayout(activeSeed, { schoolId });
+        activeLayout = generateSketchGridLayout(activeSeed, effectiveBlockSize);
         setLayout(activeLayout);
-        if (options.newMap) {
+        if (options.newMap || layout?.blockSize !== effectiveBlockSize) {
           usedTargetsRef.current.clear();
         }
       }
 
-      const plan = buildSketchRoundPlan(
-        activeLayout.buildingsList,
+      const plan = buildSketchGridRoundPlan(
+        activeLayout,
         roundIndex,
         effectiveDifficulty,
         usedTargetsRef.current,
@@ -323,6 +340,8 @@ export function useTownSketchRoom({
           ...activeSettings,
           mode: effectiveMode,
           difficulty: effectiveDifficulty,
+          blockSize: effectiveBlockSize,
+          mapTheme: effectiveMapTheme,
         },
         'townState/sketchRound': publicRound,
         'townState/updatedAt': now,
@@ -339,9 +358,9 @@ export function useTownSketchRoom({
             const color = getPlayerColor(botId, botPlayer.attendanceNumber);
             // ~65% correct, ~35% plausible wrong routes so filtering & grouping look authentic!
             const shouldBeCorrect = Math.random() < 0.65;
-            const { strokes, selectedBuildingId } = buildSimulatedBotSketch(
+            const { strokes, selectedBuildingId } = buildSimulatedGridBotSketch(
               botPlan,
-              activeLayout!.buildingsList,
+              activeLayout!,
               color,
               shouldBeCorrect,
               Math.random
@@ -362,20 +381,16 @@ export function useTownSketchRoom({
         });
       }
     },
-    [roomCode, townState, layout, schoolId, clearBotTimers]
+    [roomCode, townState, layout, clearBotTimers]
   );
 
   // HOST: Change starting building in Sensei Live mode (updates green flag immediately!)
   const setStartBuilding = useCallback(
     async (buildingId: string) => {
       if (!roomCode || !townState?.sketchRound || !layout) return;
-      const b = layout.buildingsList.find((item) => item.id === buildingId && item.tier > 0);
+      const b = layout.buildings.find((item) => item.id === buildingId);
       if (!b) return;
-      const startRoad = getBuildingRoadAccessPoint(b);
-      const flagPos: [number, number] = [
-        Math.round(startRoad.x * 10) / 10,
-        Math.round(startRoad.z * 10) / 10,
-      ];
+      const flagPos = b.flagPos;
       if (secretPlanRef.current) {
         secretPlanRef.current = {
           ...secretPlanRef.current,
@@ -383,7 +398,7 @@ export function useTownSketchRoom({
           startNameEn: b.nameEn,
           startNameJa: b.nameJa,
           spawnPos: flagPos,
-          spawnHeading: b.rotationY,
+          spawnHeading: b.flagHeading,
         };
       }
       await safeUpdate(`rooms/${roomCode}/townState/sketchRound`, {
@@ -391,7 +406,7 @@ export function useTownSketchRoom({
         startNameEn: b.nameEn,
         startNameJa: b.nameJa,
         flagPos,
-        flagHeading: b.rotationY,
+        flagHeading: b.flagHeading,
       });
     },
     [roomCode, townState?.sketchRound, layout]
@@ -418,10 +433,10 @@ export function useTownSketchRoom({
         return;
       }
 
-      const target = layout.buildingsList.find((b) => b.id === buildingId && b.tier > 0);
+      const target = layout.buildings.find((b) => b.id === buildingId);
       if (!target) return;
       const [fx, fz] = townState.sketchRound.flagPos;
-      const optimalPath = computeManhattanRoadPath(fx, fz, target);
+      const optimalPath = computeSketchGridPath(layout, { x: fx, z: fz }, target);
 
       setHostSecretTargetId(target.id);
       if (secretPlanRef.current) {

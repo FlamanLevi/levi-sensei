@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {
   INNER_TRACK_HALF,
   OUTER_TRACK_HALF,
@@ -19,6 +20,11 @@ import {
   CROSSING_EDGE_COORD,
 } from './perimeterRailway';
 import { generateTownLayout } from './townGenerator';
+import {
+  buildPerimeterScenery,
+  signedDistanceOutsideRoundedSquare,
+} from './environmentScenery';
+import { disposeObject3D } from '../../utils/classroom3d';
 
 test('crossing arms lower smoothly to 0, hold, then raise back upright without overshoot', () => {
   let a = CROSSING_ARM_RAISED_RAD;
@@ -158,5 +164,160 @@ test('STATION always spawns as a 24x6m (4x1) trackside lot at ±69m adjacent to 
       alongCoord <= INNER_TRACK_HALF - INNER_CORNER_RADIUS - 14 + 0.01,
       `Station track projection (${alongCoord.toFixed(2)}m) too close to corner for 4-car consist`
     );
+  }
+});
+
+test('no town building overlaps the inner or outer perimeter railway loop across 20 seeds (including seed 222246)', () => {
+  const seeds = [222246, ...Array.from({ length: 19 }, (_, i) => 1001 + i)];
+  for (const seed of seeds) {
+    const layout = generateTownLayout(seed);
+    for (const b of layout.buildingsList) {
+      assert.ok(
+        !(Math.abs(b.worldPos[0]) > 66 && Math.abs(b.worldPos[2]) > 66),
+        `Seed ${seed}: building ${b.id} placed in reserved railway corner cell (${b.worldPos[0]}, ${b.worldPos[2]})`
+      );
+
+      const hw = b.widthMeters * 0.5;
+      const hd = b.depthMeters * 0.5;
+      const cos = Math.cos(b.rotationY);
+      const sin = Math.sin(b.rotationY);
+      const samples: Array<[number, number]> = [
+        [-hw, -hd],
+        [0, -hd],
+        [hw, -hd],
+        [hw, 0],
+        [hw, hd],
+        [0, hd],
+        [-hw, hd],
+        [-hw, 0],
+      ];
+
+      for (const [lx, lz] of samples) {
+        const px = b.worldPos[0] + lx * cos + lz * sin;
+        const pz = b.worldPos[2] - lx * sin + lz * cos;
+        const dInner = signedDistanceOutsideRoundedSquare(px, pz, INNER_TRACK_HALF, INNER_CORNER_RADIUS);
+        assert.ok(
+          dInner <= -0.5,
+          `Seed ${seed}: building ${b.id} footprint point (${px.toFixed(2)}, ${pz.toFixed(2)}) intrudes on inner railway (d=${dInner.toFixed(2)}m)`
+        );
+      }
+    }
+  }
+});
+
+test('buildPerimeterScenery places zero vertices on roads, corner lots, or the perimeter railway corridor', () => {
+  const prevDoc = (globalThis as { document?: unknown }).document;
+  const prevCanvas = (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement;
+  const noop = () => {};
+
+  class FakeCanvas {
+    width = 256;
+    height = 256;
+    getContext() {
+      const base: Record<string, unknown> = {
+        fillStyle: '#000',
+        strokeStyle: '#000',
+        lineWidth: 1,
+        font: '16px sans-serif',
+        textAlign: 'left',
+        textBaseline: 'alphabetic',
+        globalAlpha: 1,
+        shadowColor: 'transparent',
+        shadowBlur: 0,
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+        measureText: (t: string) => ({ width: t.length * 8 }),
+        createLinearGradient: () => ({ addColorStop: noop }),
+        createRadialGradient: () => ({ addColorStop: noop }),
+        createPattern: () => null,
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4),
+          width: w,
+          height: h,
+        }),
+        createImageData: (w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4),
+          width: w,
+          height: h,
+        }),
+      };
+      return new Proxy(base, {
+        get(target, prop) {
+          if (prop in target) return target[prop as string];
+          return noop;
+        },
+      });
+    }
+  }
+
+  (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement = FakeCanvas;
+  (globalThis as { document?: unknown }).document = {
+    createElement: (tag: string) => (tag === 'canvas' ? new FakeCanvas() : {}),
+  };
+
+  try {
+    const configs = [
+      { label: 'TownNavigator', boundaryHalfSize: 74.0, includeBoundaryFence: true, includeRoadBarricades: false },
+      { label: 'SkyRally3DStage', boundaryHalfSize: 69, includeBoundaryFence: false, includeRoadBarricades: false },
+    ];
+
+    const v = new THREE.Vector3();
+    for (const cfg of configs) {
+      const scenery = buildPerimeterScenery({
+        boundaryHalfSize: cfg.boundaryHalfSize,
+        includeBoundaryFence: cfg.includeBoundaryFence,
+        includeRoadBarricades: cfg.includeRoadBarricades,
+        lowPower: false,
+      });
+      scenery.updateMatrixWorld(true);
+
+      let checkedVertices = 0;
+      scenery.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.geometry) return;
+        const pos = mesh.geometry.attributes.position;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+          assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z));
+          if (v.y >= 25) continue; // High horizon clouds / towers / mountain peaks above sky zone
+          checkedVertices++;
+
+          const maxCoord = Math.max(Math.abs(v.x), Math.abs(v.z));
+          if (maxCoord <= 71.6) {
+            assert.equal(
+              cfg.includeBoundaryFence,
+              true,
+              `${cfg.label}: unexpected scenery vertex inside 71.6m at (${v.x.toFixed(2)}, ${v.y.toFixed(2)}, ${v.z.toFixed(2)})`
+            );
+            assert.ok(
+              !(Math.abs(v.x) > 60.0 && Math.abs(v.z) > 60.0),
+              `${cfg.label}: boundary fence vertex entered railway corner zone at (${v.x.toFixed(2)}, ${v.z.toFixed(2)})`
+            );
+            const alongCoord = Math.abs(v.x) > 70 ? Math.abs(v.z) : Math.abs(v.x);
+            const inRoadOpening =
+              alongCoord < 6.5 || (alongCoord > 30.0 && alongCoord < 36.0) || alongCoord > 60.0;
+            assert.ok(
+              !inRoadOpening,
+              `${cfg.label}: boundary fence vertex blocked road/corner opening at (${v.x.toFixed(2)}, ${v.z.toFixed(2)})`
+            );
+          } else {
+            const dOuter = signedDistanceOutsideRoundedSquare(v.x, v.z, OUTER_TRACK_HALF, OUTER_CORNER_RADIUS);
+            assert.ok(
+              dOuter >= 4.0,
+              `${cfg.label}: scenery vertex (${v.x.toFixed(2)}, ${v.y.toFixed(2)}, ${v.z.toFixed(2)}) within 4m of outer railway (d=${dOuter.toFixed(2)}m)`
+            );
+          }
+        }
+      });
+
+      assert.ok(checkedVertices > 100, `${cfg.label}: expected scenery vertices to be checked`);
+      disposeObject3D(scenery);
+    }
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as { document?: unknown }).document;
+    else (globalThis as { document?: unknown }).document = prevDoc;
+    if (prevCanvas === undefined) delete (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement;
+    else (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement = prevCanvas;
   }
 });

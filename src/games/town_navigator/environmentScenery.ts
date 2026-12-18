@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getLawnGrassTexture, getGrassBumpMap, getIshigakiStoneTexture } from './models/wallTextures';
 import { batchStaticMeshes } from './staticBatcher';
+import { OUTER_TRACK_HALF, OUTER_CORNER_RADIUS } from './perimeterRailway';
 
 export type SkyPreset = 'MORNING' | 'DAY' | 'SUNSET' | 'NIGHT' | 'SUNRISE' | 'NOON' | 'MIDNIGHT';
 
@@ -595,6 +596,56 @@ function createSkyscraperCylinderGeometry(
 }
 
 /**
+ * Returns the exact ray distance from the origin along angle `angle` (radians in XZ plane)
+ * to a rounded square of half-extent `halfExtent` and corner radius `cornerRadius`.
+ * Because the Minkowski offset of a rounded square `(H, R)` by Euclidean distance `M` is
+ * `(H + M, R + M)`, placing objects at `getRoundedSquareRadiusAtAngle(a, H + M, R + M)`
+ * guarantees exact Euclidean clearance `>= M` on both straight edges and rounded corners.
+ */
+export function getRoundedSquareRadiusAtAngle(
+  angle: number,
+  halfExtent: number,
+  cornerRadius: number
+): number {
+  const r = Math.max(0, Math.min(cornerRadius, halfExtent));
+  const ca = Math.abs(Math.cos(angle));
+  const sa = Math.abs(Math.sin(angle));
+  const maxComp = Math.max(ca, sa);
+  if (maxComp < 1e-6) return halfExtent;
+  const tSide = halfExtent / maxComp;
+  if (r <= 1e-6) return tSide;
+  const c = Math.max(0, halfExtent - r);
+  const px = ca * tSide;
+  const pz = sa * tSide;
+  if (px <= c || pz <= c) return tSide;
+  const b = c * (ca + sa);
+  const disc = Math.max(0, b * b - (2 * c * c - r * r));
+  return b + Math.sqrt(disc);
+}
+
+/**
+ * Signed Euclidean distance outside a rounded square centered at the origin with half-extent
+ * `halfExtent` and corner radius `cornerRadius` (negative inside, positive outside).
+ */
+export function signedDistanceOutsideRoundedSquare(
+  x: number,
+  z: number,
+  halfExtent: number,
+  cornerRadius: number
+): number {
+  const r = Math.max(0, Math.min(cornerRadius, halfExtent));
+  const c = halfExtent - r;
+  const ax = Math.abs(x);
+  const az = Math.abs(z);
+  const qx = ax - c;
+  const qz = az - c;
+  if (qx > 0 && qz > 0) {
+    return Math.hypot(qx, qz) - r;
+  }
+  return Math.max(ax, az) - halfExtent;
+}
+
+/**
  * Builds the 360° Perimeter Scenery outside the town/studio boundary:
  * - Outer Meadow Belt with fitted *Ishigaki* boundary wall, country fences, rolling grassy mounds & Sakura/Pine/Ginkgo tree groves
  * - Distant Metropolitan City Skyline on the East/North-East horizon with lit skyscrapers, Tokyo Tower observation spire & suspension bridge
@@ -613,6 +664,14 @@ export function buildPerimeterScenery(options: {
     includeRoadBarricades = true,
     lowPower = false,
   } = options;
+
+  const isExpanded = boundaryHalfSize > 50;
+  const hasPerimeterRailway = isExpanded && !includeRoadBarricades;
+  const outerEnvelopeHalf = isExpanded ? OUTER_TRACK_HALF : boundaryHalfSize;
+  const outerEnvelopeCornerR = isExpanded ? OUTER_CORNER_RADIUS : 0;
+  const shinkansenRadius = isExpanded ? 122 : 96;
+  const shinkansenStartAngle = -0.92;
+  const shinkansenEndAngle = -0.26;
 
   const scenery = new THREE.Group();
   scenery.name = 'PerimeterVistaScenery';
@@ -731,10 +790,18 @@ export function buildPerimeterScenery(options: {
   // 1. TOWN BOUNDARY STONE EMBANKMENT CURB, FENCE POSTS, BARRICADES & GATEWAYS
   // ============================================================================
   if (includeBoundaryFence) {
-    const isExpanded = boundaryHalfSize > 50;
-    const B = isExpanded && !includeRoadBarricades ? 71.2 : boundaryHalfSize;
+    const B = hasPerimeterRailway ? 71.2 : boundaryHalfSize;
     // Road openings at perimeter (12m grand boulevard in center + 6m side streets)
-    const wallSegments: Array<[number, number]> = isExpanded
+    // When the perimeter railway wraps the town, omit the 4 corner fence segments ([-B, -66.2], [66.2, B])
+    // so curbs/rails never cross the curved inner railway track arcs.
+    const wallSegments: Array<[number, number]> = hasPerimeterRailway
+      ? [
+          [-59.8, -36.2],
+          [-29.8, -6.8],
+          [6.8, 29.8],
+          [36.2, 59.8],
+        ]
+      : isExpanded
       ? [
           [-B, -66.2],
           [-59.8, -36.2],
@@ -773,7 +840,7 @@ export function buildPerimeterScenery(options: {
           post.position.set(px, 0.78, zPos);
           scenery.add(post);
         }
-        if (!lowPower) {
+        if (!lowPower && !hasPerimeterRailway) {
           const outZ = zPos < 0 ? zPos - 0.65 : zPos + 0.65;
           for (let sx = s0 + 2.5; sx <= s1 - 2.0; sx += 7.5) {
             const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), shrubMat);
@@ -803,7 +870,7 @@ export function buildPerimeterScenery(options: {
           post.position.set(xPos, 0.78, pz);
           scenery.add(post);
         }
-        if (!lowPower) {
+        if (!lowPower && !hasPerimeterRailway) {
           const outX = xPos < 0 ? xPos - 0.65 : xPos + 0.65;
           for (let sz = s0 + 2.5; sz <= s1 - 2.0; sz += 7.5) {
             const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), shrubMat);
@@ -921,17 +988,27 @@ export function buildPerimeterScenery(options: {
   const ginkgoGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.8 });
 
   // Rolling grassy meadow mounds outside the 4 sides of town
-  const hScale = boundaryHalfSize > 50 ? boundaryHalfSize / 40.5 : 1.0;
-  const hillConfigs = [
-    { x: -64 * hScale, z: -62 * hScale, rx: 18, ry: 2.2, rz: 14 },
-    { x: 0, z: -68 * hScale, rx: 24, ry: 2.4, rz: 13 },
-    { x: 64 * hScale, z: -62 * hScale, rx: 16, ry: 2.0, rz: 14 },
-    { x: -68 * hScale, z: 0, rx: 14, ry: 2.4, rz: 22 },
-    { x: -64 * hScale, z: 62 * hScale, rx: 18, ry: 2.3, rz: 16 },
-    { x: 0, z: 68 * hScale, rx: 22, ry: 2.1, rz: 13 },
-    { x: 64 * hScale, z: 62 * hScale, rx: 17, ry: 2.0, rz: 15 },
-    { x: 68 * hScale, z: 12 * hScale, rx: 12, ry: 1.8, rz: 18 },
-  ];
+  const hillConfigs = isExpanded
+    ? [
+        { x: -116, z: -112, rx: 18, ry: 2.2, rz: 14 },
+        { x: 0, z: -118, rx: 24, ry: 2.4, rz: 13 },
+        { x: 112, z: -124, rx: 16, ry: 2.0, rz: 14 },
+        { x: -118, z: 0, rx: 14, ry: 2.4, rz: 22 },
+        { x: -116, z: 112, rx: 18, ry: 2.3, rz: 16 },
+        { x: 0, z: 118, rx: 22, ry: 2.1, rz: 13 },
+        { x: 116, z: 112, rx: 17, ry: 2.0, rz: 15 },
+        { x: 118, z: 16, rx: 12, ry: 1.8, rz: 18 },
+      ]
+    : [
+        { x: -64, z: -62, rx: 18, ry: 2.2, rz: 14 },
+        { x: 0, z: -68, rx: 24, ry: 2.4, rz: 13 },
+        { x: 64, z: -62, rx: 16, ry: 2.0, rz: 14 },
+        { x: -68, z: 0, rx: 14, ry: 2.4, rz: 22 },
+        { x: -64, z: 62, rx: 18, ry: 2.3, rz: 16 },
+        { x: 0, z: 68, rx: 22, ry: 2.1, rz: 13 },
+        { x: 64, z: 62, rx: 17, ry: 2.0, rz: 15 },
+        { x: 68, z: 12, rx: 12, ry: 1.8, rz: 18 },
+      ];
 
   const moundGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
   for (const h of hillConfigs) {
@@ -942,7 +1019,7 @@ export function buildPerimeterScenery(options: {
     scenery.add(mound);
   }
 
-  // Countryside Trees along the outer meadow belt (placed near the town perimeter so they never float in front of distant mountains)
+  // Countryside Trees along the outer meadow belt (conformal rounded-square offset outside railway & road exits)
   const numMeadowTrees = 48;
   const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.4, 7);
   const coneGeo = new THREE.ConeGeometry(1.65, 3.2, 8);
@@ -950,16 +1027,18 @@ export function buildPerimeterScenery(options: {
 
   for (let i = 0; i < numMeadowTrees; i++) {
     const angle = (i / numMeadowTrees) * Math.PI * 2;
-    const dist = includeBoundaryFence
-      ? boundaryHalfSize + 4.8 + ((i * 11) % 13) // 45.3m..57.3m in TownNavigator
-      : 54 + ((i * 9) % 10); // 54m..63m in ModelInspector
+    const normAngle = angle > Math.PI ? angle - Math.PI * 2 : angle;
+    const treeMargin = isExpanded ? 9.0 + ((i * 11) % 7) : 4.8 + ((i * 11) % 13);
+    const dist = getRoundedSquareRadiusAtAngle(
+      angle,
+      outerEnvelopeHalf + treeMargin,
+      outerEnvelopeCornerR + treeMargin
+    );
     const tx = Math.cos(angle) * dist;
     const tz = Math.sin(angle) * dist;
 
-    // In ModelInspector, leave the central North-South sightline clear so the distant mountains & skyline are unobstructed
-    if (!includeBoundaryFence && Math.abs(tx) < 26) continue;
     // Leave main road exits clear of trees
-    if (includeBoundaryFence) {
+    if (isExpanded || includeBoundaryFence) {
       const isRoadExit = (v: number) => {
         const absV = Math.abs(v);
         return absV < 7.5 || Math.abs(absV - 30) < 4.5 || Math.abs(absV - 33) < 4.5 || Math.abs(absV - 63) < 4.5;
@@ -967,6 +1046,15 @@ export function buildPerimeterScenery(options: {
       if (isRoadExit(tx) || isRoadExit(tz)) {
         continue;
       }
+    }
+    // Leave the elevated Shinkansen viaduct corridor clear of trees
+    if (
+      isExpanded &&
+      normAngle >= shinkansenStartAngle - 0.05 &&
+      normAngle <= shinkansenEndAngle + 0.05 &&
+      Math.abs(dist - shinkansenRadius) < 5.0
+    ) {
+      continue;
     }
 
     const scale = 0.82 + ((i * 13) % 6) * 0.12;
@@ -1019,11 +1107,12 @@ export function buildPerimeterScenery(options: {
   const trimLightFrameMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.4 });
   const helipadYellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
 
+  const baseSkylineR = isExpanded ? 146 : 122;
   for (let i = 0; i < numSkyscrapers; i++) {
     const t = i / (numSkyscrapers - 1);
     const angle = -0.52 + t * 1.44; // Clean East horizon sector (+X)
     const tierOffset = (i % 3) * 14;
-    const radius = 122 + tierOffset;
+    const radius = baseSkylineR + tierOffset;
     const sx = Math.cos(angle) * radius;
     const sz = Math.sin(angle) * radius;
 
@@ -1203,7 +1292,7 @@ export function buildPerimeterScenery(options: {
   // Landmark Red-and-White Observation Tower (Tokyo Tower / Denpa-tō style) at East-North-East
   const obsTower = new THREE.Group();
   obsTower.name = 'LandmarkObservationTower';
-  obsTower.position.set(118, 0, -28);
+  obsTower.position.set(isExpanded ? 148 : 118, 0, isExpanded ? -36 : -28);
 
   const bands = [
     { y0: 0, h: 10, rBot: 6.6, rTop: 4.2, mat: towerRedMat },
@@ -1231,7 +1320,7 @@ export function buildPerimeterScenery(options: {
 
   // Cable-Stayed Bay Suspension Bridge on South-East Horizon
   const bridgeGroup = new THREE.Group();
-  bridgeGroup.position.set(108, 0, 76);
+  bridgeGroup.position.set(isExpanded ? 126 : 108, 0, isExpanded ? 92 : 76);
   bridgeGroup.rotation.y = -0.55;
 
   const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 68), towerWhiteMat);
@@ -1276,9 +1365,8 @@ export function buildPerimeterScenery(options: {
   viaductGroup.name = 'ShinkansenViaduct';
   const viaductMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
   const shinkansenBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.2 });
-  const shinkansenRadius = 96;
-  const startAngle = -0.92;
-  const endAngle = -0.26;
+  const startAngle = shinkansenStartAngle;
+  const endAngle = shinkansenEndAngle;
   const spans = lowPower ? 8 : 12;
 
   for (let i = 0; i < spans; i++) {
@@ -1360,7 +1448,7 @@ export function buildPerimeterScenery(options: {
   // Iconic Snow-Capped Mount Fuji (*Fujisan*) on the North-North-West Horizon
   const fujiGroup = new THREE.Group();
   fujiGroup.name = 'MountFujiLandmark';
-  fujiGroup.position.set(-88, -0.5, -142);
+  fujiGroup.position.set(isExpanded ? -106 : -88, -0.5, isExpanded ? -158 : -142);
 
   const fujiBase = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 62, 44, 16), fujiSlopeMat);
   fujiBase.position.y = 22;
@@ -1386,9 +1474,16 @@ export function buildPerimeterScenery(options: {
     const t = i / (numPeaks - 1);
     const angle = 1.28 + t * 3.88; // Sweeps cleanly from South -> West -> North
 
-    // Multi-ridged Forested Foothill Massif
-    const footDist = 118 + ((i * 13) % 16);
+    // Multi-ridged Forested Foothill Massif (push outer corners via conformal Minkowski offset)
     const footR = 19 + ((i * 7) % 9);
+    const footEffR = footR * 1.25;
+    const footMargin = footEffR + 14 + ((i * 13) % 14);
+    const footDist = isExpanded
+      ? Math.max(
+          122 + ((i * 13) % 16),
+          getRoundedSquareRadiusAtAngle(angle, outerEnvelopeHalf + footMargin, outerEnvelopeCornerR + footMargin)
+        )
+      : 118 + ((i * 13) % 16);
     const footH = 14 + ((i * 11) % 9);
     const fx = Math.cos(angle) * footDist;
     const fz = Math.sin(angle) * footDist;
@@ -1400,16 +1495,29 @@ export function buildPerimeterScenery(options: {
     mountainsGroup.add(foothill);
 
     // Flanking shoulder ridge
-    const shoulder = new THREE.Mesh(new THREE.ConeGeometry(footR * 0.75, footH * 0.72, 6), foothillRidgeMat);
     const shAngle = angle + 0.08;
-    shoulder.position.set(Math.cos(shAngle) * (footDist + 4), (footH * 0.72) / 2 - 0.5, Math.sin(shAngle) * (footDist + 4));
+    const shR = footR * 0.75;
+    const shDist = isExpanded
+      ? Math.max(
+          footDist + 4,
+          getRoundedSquareRadiusAtAngle(shAngle, outerEnvelopeHalf + shR + 14, outerEnvelopeCornerR + shR + 14)
+        )
+      : footDist + 4;
+    const shoulder = new THREE.Mesh(new THREE.ConeGeometry(shR, footH * 0.72, 6), foothillRidgeMat);
+    shoulder.position.set(Math.cos(shAngle) * shDist, (footH * 0.72) / 2 - 0.5, Math.sin(shAngle) * shDist);
     shoulder.rotation.y = i * 0.9;
     mountainsGroup.add(shoulder);
 
     // Outer Alpine Peak (skip directly in front of Mt. Fuji at angle ~4.16 rad so Fuji's silhouette is unobstructed)
     if (Math.abs(angle - 4.16) > 0.34) {
-      const alpDist = 148 + ((i * 17) % 24);
       const alpR = 26 + ((i * 9) % 12);
+      const alpDist = isExpanded
+        ? Math.max(
+            158 + ((i * 17) % 22),
+            footDist + 24,
+            getRoundedSquareRadiusAtAngle(angle, outerEnvelopeHalf + alpR + 36, outerEnvelopeCornerR + alpR + 36)
+          )
+        : 148 + ((i * 17) % 24);
       const alpH = 28 + ((i * 19) % 16);
       const ax = Math.cos(angle) * alpDist;
       const az = Math.sin(angle) * alpDist;
@@ -1435,7 +1543,7 @@ export function buildPerimeterScenery(options: {
   const cloudPuffGeo = new THREE.DodecahedronGeometry(3.8, 1);
   for (let c = 0; c < 12; c++) {
     const ca = (c / 12) * Math.PI * 2;
-    const cDist = 146 + (c % 3) * 14;
+    const cDist = (isExpanded ? 166 : 146) + (c % 3) * 14;
     const cy = 36 + (c % 4) * 5;
     const cloudCluster = new THREE.Group();
     cloudCluster.position.set(Math.cos(ca) * cDist, cy, Math.sin(ca) * cDist);

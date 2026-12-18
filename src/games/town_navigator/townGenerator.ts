@@ -518,6 +518,12 @@ export function generateTownLayout(
       }
     }
   }
+  // Reserve the 4 extreme outer corner cells for the curved perimeter railway arcs
+  // (INNER_TRACK_HALF=72.6, INNER_CORNER_RADIUS=8.5 curves through (±70.1, ±70.1) inside [±66, ±72]²).
+  occupied[0][0] = true;
+  occupied[gridSize - 1][0] = true;
+  occupied[0][gridSize - 1] = true;
+  occupied[gridSize - 1][gridSize - 1] = true;
 
   function getRoadFrontage(x0: number, z0: number, w: number, d: number) {
     const bordersSouth = (z0 + d < gridSize) && roadIndicesZ.has(z0 + d);

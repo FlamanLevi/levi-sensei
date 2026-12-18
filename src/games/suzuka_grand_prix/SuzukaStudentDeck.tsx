@@ -9,6 +9,7 @@ import {
   shouldAutoPlaySuzukaAudioPrompt,
   resolveNewQuestionReadGuardMs,
   computePitStopMashPenalty,
+  computePitStopHeatVeil,
 } from '@/games/quiz/core/quizEngine';
 import { soundEffects } from '@/services/soundEffects';
 import { suzukaAudio } from './services/suzukaAudio';
@@ -89,10 +90,14 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   const [lastWrongOption, setLastWrongOption] = useState<QuizOption | null>(null);
   const [isAnswering, setIsAnswering] = useState<boolean>(false);
   const [penaltySecondsLeft, setPenaltySecondsLeft] = useState<number>(0);
+  const [pitStopVeilOpacity, setPitStopVeilOpacity] = useState<number>(0.2);
   const penaltyEndTimeRef = useRef<number>(0);
   const penaltyTotalMsRef = useRef<number>(0);
   const lockedTapCountRef = useRef<number>(0);
   const addedPenaltyMsRef = useRef<number>(0);
+  const heatAnchorExtraRef = useRef<number>(0);
+  const heatAnchorTimeRef = useRef<number>(0);
+  const heatRemainingAtAnchorRef = useRef<number>(0);
   const [overheatWarning, setOverheatWarning] = useState<{ addedSec: number; pulseId: number } | null>(null);
   const [readGuardActive, setReadGuardActive] = useState<boolean>(false);
   const readGuardEndTimeRef = useRef<number>(0);
@@ -164,6 +169,10 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
     penaltyTotalMsRef.current = 0;
     lockedTapCountRef.current = 0;
     addedPenaltyMsRef.current = 0;
+    heatAnchorExtraRef.current = 0;
+    heatAnchorTimeRef.current = 0;
+    heatRemainingAtAnchorRef.current = 0;
+    setPitStopVeilOpacity(0.2);
     setPenaltySecondsLeft(0);
 
     const isFirstQuestion = !hasSeenFirstQuestionRef.current || questionNumber <= 1;
@@ -261,47 +270,72 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   useEffect(() => {
     if (!isPenaltyTimerActive) return;
     const timer = setInterval(() => {
-      const remainingMs = penaltyEndTimeRef.current - Date.now();
+      const now = Date.now();
+      const remainingMs = penaltyEndTimeRef.current - now;
       const remainingSec = Math.max(0, remainingMs / 1000);
       setPenaltySecondsLeft(parseFloat(remainingSec.toFixed(1)));
+      const veil = computePitStopHeatVeil({
+        anchorExtraOpacity: heatAnchorExtraRef.current,
+        elapsedSinceAnchorMs: now - heatAnchorTimeRef.current,
+        remainingAtAnchorMs: heatRemainingAtAnchorRef.current,
+        addTapBump: false,
+      });
+      setPitStopVeilOpacity(veil.opacity);
       if (remainingMs <= 0) {
         clearInterval(timer);
         lockedTapCountRef.current = 0;
         addedPenaltyMsRef.current = 0;
+        heatAnchorExtraRef.current = 0;
+        setPitStopVeilOpacity(0.2);
         setOverheatWarning(null);
       }
     }, 80);
     return () => clearInterval(timer);
   }, [isPenaltyTimerActive]);
 
-  // Catch mash-taps on the Pit Stop Curtain during cooldown and apply Engine Overheat extension (+0.5s, cap +1.5s)
+  // Catch mash-taps on the Pit Stop Heat Veil during cooldown:
+  // - Progressive +10% opacity per tap (20% base -> 95% cap) that fades back to 20% as timer drains
+  // - >=2 taps triggers Engine Overheat extension (+0.5s, cap +1.5s)
   const handleLockedDeckTap = () => {
     if (disabled || penaltySecondsLeft <= 0) return;
+    const now = Date.now();
     lockedTapCountRef.current += 1;
     const result = computePitStopMashPenalty({
       lockedTapCount: lockedTapCountRef.current,
       addedPenaltyMsSoFar: addedPenaltyMsRef.current,
     });
-    if (!result.isOverheatWarning) return;
 
-    soundEffects.playTick();
-    if (result.shouldExtend) {
-      addedPenaltyMsRef.current = result.nextAddedPenaltyMs;
-      penaltyEndTimeRef.current += result.addMs;
-      penaltyTotalMsRef.current += result.addMs;
-      const updatedSec = Math.max(0, (penaltyEndTimeRef.current - Date.now()) / 1000);
-      setPenaltySecondsLeft(parseFloat(updatedSec.toFixed(1)));
-      onExtendPitStop?.(result.addMs);
+    if (result.isOverheatWarning) {
+      soundEffects.playTick();
+      if (result.shouldExtend) {
+        addedPenaltyMsRef.current = result.nextAddedPenaltyMs;
+        penaltyEndTimeRef.current += result.addMs;
+        penaltyTotalMsRef.current += result.addMs;
+        const updatedSec = Math.max(0, (penaltyEndTimeRef.current - now) / 1000);
+        setPenaltySecondsLeft(parseFloat(updatedSec.toFixed(1)));
+        onExtendPitStop?.(result.addMs);
+      }
+      setOverheatWarning((prev) => ({
+        addedSec: result.addMs / 1000,
+        pulseId: (prev?.pulseId || 0) + 1,
+      }));
+      if (overheatTimerRef.current) clearTimeout(overheatTimerRef.current);
+      overheatTimerRef.current = setTimeout(() => {
+        overheatTimerRef.current = null;
+        setOverheatWarning(null);
+      }, 1100);
     }
-    setOverheatWarning((prev) => ({
-      addedSec: result.addMs / 1000,
-      pulseId: (prev?.pulseId || 0) + 1,
-    }));
-    if (overheatTimerRef.current) clearTimeout(overheatTimerRef.current);
-    overheatTimerRef.current = setTimeout(() => {
-      overheatTimerRef.current = null;
-      setOverheatWarning(null);
-    }, 1100);
+
+    const veil = computePitStopHeatVeil({
+      anchorExtraOpacity: heatAnchorExtraRef.current,
+      elapsedSinceAnchorMs: now - heatAnchorTimeRef.current,
+      remainingAtAnchorMs: heatRemainingAtAnchorRef.current,
+      addTapBump: true,
+    });
+    heatAnchorExtraRef.current = veil.nextExtra;
+    heatAnchorTimeRef.current = now;
+    heatRemainingAtAnchorRef.current = Math.max(100, penaltyEndTimeRef.current - now);
+    setPitStopVeilOpacity(veil.opacity);
   };
 
   const handleSelectOption = (optionId: string) => {
@@ -388,15 +422,23 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
 
       lockedTapCountRef.current = 0;
       addedPenaltyMsRef.current = 0;
+      heatAnchorExtraRef.current = 0;
       setOverheatWarning(null);
       if (resolvedLockoutSec > 0) {
+        const now = Date.now();
         const lockoutMs = Math.round(resolvedLockoutSec * 1000);
-        penaltyEndTimeRef.current = Date.now() + lockoutMs;
+        penaltyEndTimeRef.current = now + lockoutMs;
         penaltyTotalMsRef.current = lockoutMs;
+        heatAnchorTimeRef.current = now;
+        heatRemainingAtAnchorRef.current = lockoutMs;
+        setPitStopVeilOpacity(0.2);
         setPenaltySecondsLeft(resolvedLockoutSec);
       } else {
         penaltyEndTimeRef.current = 0;
         penaltyTotalMsRef.current = 0;
+        heatAnchorTimeRef.current = 0;
+        heatRemainingAtAnchorRef.current = 0;
+        setPitStopVeilOpacity(0.2);
         setPenaltySecondsLeft(0);
       }
       if (wrongTimerRef.current) clearTimeout(wrongTimerRef.current);
@@ -468,11 +510,9 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
   const targetOnsetHint = (question.targetWordEnglish || '').slice(0, 2);
   const { isEnPromptType, hasChoiceImages, hasPromptHero } = shouldShowSuzukaPromptHero(question);
 
-  // Shared Pit Stop Curtain covering the 4 choices during cooldown:
-  // - Captures impatient mash-taps for the Engine Overheat guard (+0.5s up to +1.5s)
-  // - Shows a draining progress bar + constructive clue (or clickable Listen Again button on AUDIO_ONLY)
-  const renderPitStopCurtain = () => {
-    if (penaltySecondsLeft <= 0) return null;
+  // Docked Top Pit-Stop Bar (sits cleanly in the Prompt Bar slot so the 4 choices underneath stay unobstructed):
+  // Shows countdown timer, draining progress bar, constructive hint/feedback, and Replay on AUDIO_ONLY.
+  const renderDockedPitStopBanner = (compact = false) => {
     const totalMs = Math.max(100, penaltyTotalMsRef.current || 1000);
     const remainingMs = Math.max(0, penaltySecondsLeft * 1000);
     const pctRemaining = Math.min(100, Math.max(0, (remainingMs / totalMs) * 100));
@@ -481,95 +521,115 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
 
     return (
       <div
+        className={`w-full shrink-0 ${
+          compact ? 'min-h-10 sm:min-h-11' : 'min-h-11 sm:min-h-12 mb-1 sm:mb-1.5'
+        } px-3 sm:px-4 py-1 rounded-xl border-2 flex items-center justify-between gap-2.5 shadow-lg relative overflow-hidden transition-colors ${
+          isOverheated
+            ? 'bg-rose-950/95 border-rose-400 animate-shake'
+            : 'bg-slate-950/95 border-amber-400/90'
+        }`}
+      >
+        {/* Bottom-edge draining progress bar */}
+        <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-800/90 pointer-events-none">
+          <div
+            className={`h-full transition-[width] duration-75 ease-linear ${
+              isOverheated
+                ? 'bg-gradient-to-r from-rose-500 to-amber-400'
+                : 'bg-gradient-to-r from-amber-400 to-emerald-400'
+            }`}
+            style={{ width: `${pctRemaining}%` }}
+          />
+        </div>
+
+        {/* Left: Status + Countdown Pill */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <span
+            className={`font-black text-xs sm:text-sm tracking-tight flex items-center gap-1 ${
+              isOverheated ? 'text-rose-300' : 'text-amber-300'
+            }`}
+          >
+            <span>{isOverheated ? '🔥' : '🔧'}</span>
+            <span className="whitespace-nowrap">
+              {isOverheated
+                ? overheatWarning.addedSec > 0
+                  ? t(
+                      `DON'T MASH! (+${overheatWarning.addedSec.toFixed(1)}s)`,
+                      `連打ストップ！ (+${overheatWarning.addedSec.toFixed(1)}s)`
+                    )
+                  : t("DON'T MASH!", '連打ストップ！')
+                : wrongSpeedLossRatio > 0
+                ? t(
+                    `PIT STOP -${Math.round(wrongSpeedLossRatio * 100)}%`,
+                    `ピットストップ -${Math.round(wrongSpeedLossRatio * 100)}%`
+                  )
+                : t('PIT STOP', 'ピットストップ')}
+            </span>
+          </span>
+          <span
+            className={`font-mono-tabular font-black text-xs px-2 py-0.5 rounded-md border shrink-0 ${
+              isOverheated
+                ? 'bg-rose-500/30 border-rose-300 text-white'
+                : 'bg-amber-500/25 border-amber-400/70 text-white'
+            }`}
+          >
+            {penaltySecondsLeft.toFixed(1)}s
+          </span>
+        </div>
+
+        {/* Center/Right: Constructive hint OR clickable Listen Again button on AUDIO_ONLY */}
+        {isAudioOnly ? (
+          <button
+            type="button"
+            onClick={handleTapAudioPromptBar}
+            className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 border border-cyan-300/80 text-white font-black text-xs shadow-sm active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+          >
+            <Volume2 size={14} />
+            <span>{t('Listen Again', 'もういちど きく')}</span>
+          </button>
+        ) : (
+          <div className="flex-1 flex items-center justify-end gap-2 min-w-0 text-right">
+            {!question.isMath && lastWrongOption && (
+              <span className="hidden md:inline-block text-[11px] font-bold text-rose-200 truncate">
+                {t(
+                  `“${lastWrongOption.english}” ≠`,
+                  `「${lastWrongOption.english}」=${lastWrongOption.ja_kanji || lastWrongOption.en_katakana || '別'}`
+                )}
+              </span>
+            )}
+            {!question.isMath && !isEnPromptType && targetOnsetHint ? (
+              <span className="text-[11px] sm:text-xs font-black text-cyan-300 truncate">
+                {t(`Hint: “${targetOnsetHint}...”`, `ヒント: 「${targetOnsetHint}...」`)}
+              </span>
+            ) : (
+              <span className="text-[11px] sm:text-xs font-bold text-slate-300 truncate">
+                {t('Read the remaining choices!', 'のこりの こたえを よもう！')}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // GPU-composited Heat Veil over the 4 choices during Pit Stop cooldown:
+  // Starts at 20% opacity (remaining choices stay crisp & readable) and climbs +10% per locked tap
+  // up to 95%, then fades smoothly back down toward 20% as the timer drains to 0s.
+  const renderPitStopHeatVeil = () => {
+    if (penaltySecondsLeft <= 0) return null;
+    const isOverheated = overheatWarning !== null;
+    return (
+      <div
         role="button"
         tabIndex={-1}
         onClick={handleLockedDeckTap}
         aria-label={t('Pit stop cooldown active — wait before tapping', 'ピットストップ中 — 終わるまで待ってね')}
-        className={`absolute inset-0 z-40 rounded-2xl backdrop-blur-[3px] flex flex-col items-center justify-center px-3 py-2 shadow-2xl cursor-not-allowed select-none transition-colors ${
+        style={{ opacity: pitStopVeilOpacity }}
+        className={`absolute inset-0 z-40 rounded-2xl cursor-not-allowed select-none transition-opacity duration-100 ${
           isOverheated
-            ? 'bg-rose-950/90 border-2 border-rose-400 animate-shake'
-            : 'bg-slate-950/86 border-2 border-amber-400/90'
+            ? 'bg-rose-950 ring-2 ring-inset ring-rose-400'
+            : 'bg-slate-950 ring-2 ring-inset ring-amber-400/75'
         }`}
-      >
-        <div className="w-full max-w-md flex flex-col items-center gap-1.5 text-center">
-          {/* Header Row: Pit Stop Title + Countdown Pill */}
-          <div className="flex items-center justify-center gap-2 flex-wrap">
-            <span className={`font-black text-xs sm:text-sm tracking-wide flex items-center gap-1.5 ${isOverheated ? 'text-rose-300' : 'text-amber-300'}`}>
-              <span>{isOverheated ? '🔥' : '🔧'}</span>
-              <span>
-                {isOverheated
-                  ? overheatWarning.addedSec > 0
-                    ? t(
-                        `DON'T MASH! WAIT (+${overheatWarning.addedSec.toFixed(1)}s)`,
-                        `連打ストップ！まってね (+${overheatWarning.addedSec.toFixed(1)}s)`
-                      )
-                    : t("DON'T MASH! WAIT FOR GREEN!", '連打ストップ！終わるまでまってね！')
-                  : wrongSpeedLossRatio > 0
-                  ? t(
-                      `PIT STOP · SPEED -${Math.round(wrongSpeedLossRatio * 100)}%`,
-                      `ピットストップ · 減速 -${Math.round(wrongSpeedLossRatio * 100)}%`
-                    )
-                  : t('PIT STOP · READ & TRY AGAIN', 'ピットストップ · よく見てから！')}
-              </span>
-            </span>
-            <span
-              className={`font-mono-tabular font-black text-xs sm:text-sm px-2.5 py-0.5 rounded-lg border ${
-                isOverheated
-                  ? 'bg-rose-500/30 border-rose-300 text-white'
-                  : 'bg-amber-500/25 border-amber-400/70 text-white'
-              }`}
-            >
-              {penaltySecondsLeft.toFixed(1)}s
-            </span>
-          </div>
-
-          {/* Smooth Draining Progress Bar */}
-          <div className="w-full max-w-xs h-2 rounded-full bg-slate-800/95 border border-white/15 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-[width] duration-75 ease-linear ${
-                isOverheated
-                  ? 'bg-gradient-to-r from-rose-500 to-amber-400'
-                  : 'bg-gradient-to-r from-amber-400 to-emerald-400'
-              }`}
-              style={{ width: `${pctRemaining}%` }}
-            />
-          </div>
-
-          {/* Constructive Mistake Feedback */}
-          {!question.isMath && lastWrongOption && (
-            <p className="text-[11px] sm:text-xs font-bold text-rose-200 leading-tight">
-              {t(
-                `“${lastWrongOption.english}” means ${lastWrongOption.ja_kanji || lastWrongOption.en_katakana || 'another word'}.`,
-                `「${lastWrongOption.english}」は「${lastWrongOption.ja_kanji || lastWrongOption.en_katakana || '別の意味'}」だよ！`
-              )}
-            </p>
-          )}
-
-          {/* AUDIO_ONLY: Clickable Replay Button (exempt from mash-tap overheat!) */}
-          {isAudioOnly ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleTapAudioPromptBar();
-              }}
-              className="mt-0.5 px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 border border-cyan-300/80 text-white font-black text-xs sm:text-sm shadow-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              <Volume2 size={15} />
-              <span>{t('Listen Again', '🔊 もういちど きく')}</span>
-            </button>
-          ) : (
-            !question.isMath && !isEnPromptType && targetOnsetHint && (
-              <p className="text-[11px] sm:text-xs font-black text-cyan-300 leading-tight">
-                {t(
-                  `Hint: Look for the word starting with “${targetOnsetHint}...”!`,
-                  `ヒント: 「${targetOnsetHint}...」から始まる英単語を探そう！`
-                )}
-              </p>
-            )
-          )}
-        </div>
-      </div>
+      />
     );
   };
 
@@ -657,55 +717,59 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
               </div>
             </div>
 
-            {/* Right: Question Prompt Bar on Top + 2x2 Answer Grid on Bottom */}
+            {/* Right: Question Prompt Bar (or Docked Pit-Stop Bar) on Top + 2x2 Answer Grid on Bottom */}
             <div className="flex-1 flex flex-col gap-1.5 min-w-0 h-full">
               {/* Question Prompt Bar */}
-              <div className="w-full min-h-10 sm:min-h-11 px-3 sm:px-4 py-1 rounded-xl bg-slate-900/90 border border-slate-700/80 flex items-center justify-between gap-2 text-center shadow-md shrink-0">
-                <div className="w-4 shrink-0" />
-                <div className="flex-1 flex items-center justify-center min-w-0">
-                  {question.isMath ? (
-                    <h4 className="text-xl sm:text-2xl font-black text-amber-300 tracking-tight leading-tight text-center truncate">
-                      {question.promptText}
-                    </h4>
-                  ) : question.promptType === 'JA_MEANING' ? (
-                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
-                      <RubyText
-                        ruby={question.targetWordRuby}
-                        kanji={question.targetWordJa}
-                        hiragana={question.targetWordHiragana}
-                        className="text-lg sm:text-xl md:text-2xl font-black text-white text-center leading-tight break-words"
-                        rtClassName="text-cyan-300 font-semibold select-none"
-                      />
-                      <span className="text-xs sm:text-sm md:text-base font-bold text-slate-300 whitespace-nowrap shrink-0">
-                        {t('in English?', 'は英語で？')}
+              {penaltySecondsLeft > 0 ? (
+                renderDockedPitStopBanner(true)
+              ) : (
+                <div className="w-full min-h-10 sm:min-h-11 px-3 sm:px-4 py-1 rounded-xl bg-slate-900/90 border border-slate-700/80 flex items-center justify-between gap-2 text-center shadow-md shrink-0">
+                  <div className="w-4 shrink-0" />
+                  <div className="flex-1 flex items-center justify-center min-w-0">
+                    {question.isMath ? (
+                      <h4 className="text-xl sm:text-2xl font-black text-amber-300 tracking-tight leading-tight text-center truncate">
+                        {question.promptText}
+                      </h4>
+                    ) : question.promptType === 'JA_MEANING' ? (
+                      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
+                        <RubyText
+                          ruby={question.targetWordRuby}
+                          kanji={question.targetWordJa}
+                          hiragana={question.targetWordHiragana}
+                          className="text-lg sm:text-xl md:text-2xl font-black text-white text-center leading-tight break-words"
+                          rtClassName="text-cyan-300 font-semibold select-none"
+                        />
+                        <span className="text-xs sm:text-sm md:text-base font-bold text-slate-300 whitespace-nowrap shrink-0">
+                          {t('in English?', 'は英語で？')}
+                        </span>
+                      </div>
+                    ) : (
+                      <h4
+                        className={`${
+                          (question.promptText?.length || 0) > 36
+                            ? 'text-xs sm:text-sm md:text-base'
+                            : (question.promptText?.length || 0) > 22
+                            ? 'text-sm sm:text-base md:text-lg'
+                            : 'text-base sm:text-lg md:text-xl'
+                        } font-black text-white tracking-tight leading-snug text-center line-clamp-2 break-words`}
+                      >
+                        {question.promptText}
+                      </h4>
+                    )}
+                    {feedback?.isCorrect && question.exampleSentenceEn && (
+                      <span className="hidden sm:inline-block ml-2 text-xs font-black text-emerald-300 truncate shrink-0">
+                        ✓ {question.exampleSentenceEn}
                       </span>
-                    </div>
-                  ) : (
-                    <h4
-                      className={`${
-                        (question.promptText?.length || 0) > 36
-                          ? 'text-xs sm:text-sm md:text-base'
-                          : (question.promptText?.length || 0) > 22
-                          ? 'text-sm sm:text-base md:text-lg'
-                          : 'text-base sm:text-lg md:text-xl'
-                      } font-black text-white tracking-tight leading-snug text-center line-clamp-2 break-words`}
-                    >
-                      {question.promptText}
-                    </h4>
-                  )}
-                  {feedback?.isCorrect && question.exampleSentenceEn && (
-                    <span className="hidden sm:inline-block ml-2 text-xs font-black text-emerald-300 truncate shrink-0">
-                      ✓ {question.exampleSentenceEn}
-                    </span>
-                  )}
+                    )}
+                  </div>
+                  <div className="w-4 shrink-0" />
                 </div>
-                <div className="w-4 shrink-0" />
-              </div>
+              )}
 
               {/* 2x2 Choice Buttons Grid */}
               <div className={`grid grid-cols-2 gap-1.5 sm:gap-2 w-full flex-1 min-h-0 relative transition-all duration-200 ${readGuardActive ? 'opacity-85 scale-[0.99]' : 'opacity-100 scale-100'}`}>
-                {/* Pit-Stop Curtain with Overheat Guard */}
-                {renderPitStopCurtain()}
+                {/* Progressive Heat Veil (20% + 10%/tap -> fades back down) */}
+                {renderPitStopHeatVeil()}
 
                 {question.options.map((option, idx) => {
                   const style = OPTION_STYLES[idx % OPTION_STYLES.length];
@@ -854,8 +918,10 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
           </div>
         ) : (
           <>
-            {/* Standard Full-Width Layout: Top Prompt Bar */}
-            {question.promptType === 'AUDIO_ONLY' ? (
+            {/* Standard Full-Width Layout: Top Prompt Bar (or Docked Pit-Stop Bar) */}
+            {penaltySecondsLeft > 0 ? (
+              renderDockedPitStopBanner(false)
+            ) : question.promptType === 'AUDIO_ONLY' ? (
               <button
                 type="button"
                 onClick={handleTapAudioPromptBar}
@@ -970,8 +1036,8 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
         {/* 4 Touch Choice Buttons: Interlocking L-Pods when options contain illustrations, or standard 2x2 grid for text */}
         {hasChoiceImages && question.options.length === 4 ? (
           <div className={`grid grid-cols-2 gap-2 sm:gap-2.5 relative w-full h-[clamp(164px,27dvh,264px)] shrink-0 select-none touch-manipulation transition-all duration-200 ${readGuardActive ? 'opacity-85 scale-[0.99]' : 'opacity-100 scale-100'}`}>
-            {/* Pit-Stop Curtain with Overheat Guard */}
-            {renderPitStopCurtain()}
+            {/* Progressive Heat Veil (20% + 10%/tap -> fades back down) */}
+            {renderPitStopHeatVeil()}
 
             {/* Helper to format ESL text */}
             {(() => {
@@ -1227,8 +1293,8 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
           </div>
         ) : (
           <div className={`grid grid-cols-2 gap-1.5 sm:gap-2 relative w-full h-[clamp(156px,25dvh,252px)] shrink-0 select-none touch-manipulation transition-all duration-200 ${readGuardActive ? 'opacity-85 scale-[0.99]' : 'opacity-100 scale-100'}`}>
-            {/* Pit-Stop Curtain with Overheat Guard */}
-            {renderPitStopCurtain()}
+            {/* Progressive Heat Veil (20% + 10%/tap -> fades back down) */}
+            {renderPitStopHeatVeil()}
 
             {question.options.map((option, idx) => {
               const style = OPTION_STYLES[idx % OPTION_STYLES.length];

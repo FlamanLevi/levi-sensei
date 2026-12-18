@@ -39,6 +39,7 @@ import {
   resolveNewQuestionReadGuardMs,
   computePitStopMashPenalty,
   computeGrandPrixThrottleBoost,
+  computePitStopHeatVeil,
   QuizQuestion,
   QuizPlayer,
 } from './quizEngine';
@@ -961,6 +962,64 @@ test('computeGrandPrixThrottleBoost rewards first-try reading over multi-miss el
     { throttleBoost: 18, tier: 'PIT_EXIT' }
   );
 });
+
+test('computePitStopHeatVeil starts at 0.20, adds +0.10 per tap up to 0.95, and fades back to 0.20 on cooldown', () => {
+  // Initial miss: 20% dim, choices remain readable
+  const initial = computePitStopHeatVeil({
+    anchorExtraOpacity: 0,
+    elapsedSinceAnchorMs: 0,
+    remainingAtAnchorMs: 2000,
+    addTapBump: false,
+  });
+  assert.equal(initial.opacity, 0.2);
+
+  // Tap 1: 0.20 -> 0.30
+  const tap1 = computePitStopHeatVeil({
+    anchorExtraOpacity: 0,
+    elapsedSinceAnchorMs: 0,
+    remainingAtAnchorMs: 2000,
+    addTapBump: true,
+  });
+  assert.equal(tap1.opacity, 0.3);
+
+  // Spamming 8+ times caps cleanly at 0.95
+  let extra = tap1.nextExtra;
+  for (let i = 0; i < 9; i++) {
+    const step = computePitStopHeatVeil({
+      anchorExtraOpacity: extra,
+      elapsedSinceAnchorMs: 0,
+      remainingAtAnchorMs: 2000,
+      addTapBump: true,
+    });
+    extra = step.nextExtra;
+  }
+  const capped = computePitStopHeatVeil({
+    anchorExtraOpacity: extra,
+    elapsedSinceAnchorMs: 0,
+    remainingAtAnchorMs: 2000,
+    addTapBump: false,
+  });
+  assert.equal(capped.opacity, 0.95);
+
+  // Halfway through cooldown without tapping: fades halfway back from 0.95 -> 0.57
+  const halfway = computePitStopHeatVeil({
+    anchorExtraOpacity: extra,
+    elapsedSinceAnchorMs: 1000,
+    remainingAtAnchorMs: 2000,
+    addTapBump: false,
+  });
+  assert.equal(halfway.opacity, 0.57);
+
+  // At 0s remaining: returns cleanly to 0.20
+  const cleared = computePitStopHeatVeil({
+    anchorExtraOpacity: extra,
+    elapsedSinceAnchorMs: 2000,
+    remainingAtAnchorMs: 2000,
+    addTapBump: false,
+  });
+  assert.equal(cleared.opacity, 0.2);
+});
+
 
 
 

@@ -1832,6 +1832,42 @@ export function computeGrandPrixThrottleBoost(params: {
   return { throttleBoost: 18, tier: 'PIT_EXIT' };
 }
 
+/**
+ * Computes progressive Pit Stop heat veil opacity (0.20 base + 0.10 per locked tap, capped at 0.95)
+ * with smooth linear cooldown decay back toward 0.20 as the remaining lockout drains to 0s.
+ */
+export function computePitStopHeatVeil(params: {
+  anchorExtraOpacity: number;
+  elapsedSinceAnchorMs: number;
+  remainingAtAnchorMs: number;
+  addTapBump?: boolean;
+  baseOpacity?: number;
+  stepOpacity?: number;
+  maxOpacity?: number;
+}): {
+  opacity: number;
+  decayedExtra: number;
+  nextExtra: number;
+} {
+  const baseOpacity = params.baseOpacity ?? 0.2;
+  const stepOpacity = params.stepOpacity ?? 0.1;
+  const maxOpacity = params.maxOpacity ?? 0.95;
+  const maxExtra = Math.max(0, maxOpacity - baseOpacity);
+
+  const safeElapsed = Math.max(0, params.elapsedSinceAnchorMs);
+  const safeRemaining = Math.max(0, params.remainingAtAnchorMs);
+  const fractionLeft =
+    safeRemaining <= 0 ? 0 : Math.max(0, Math.min(1, 1 - safeElapsed / safeRemaining));
+  const decayedExtra = Math.max(0, Math.min(maxExtra, params.anchorExtraOpacity * fractionLeft));
+  const nextExtra = params.addTapBump
+    ? Math.min(maxExtra, decayedExtra + stepOpacity)
+    : decayedExtra;
+
+  const opacity = Math.round((baseOpacity + nextExtra) * 100) / 100;
+  return { opacity, decayedExtra, nextExtra };
+}
+
+
 
 
 

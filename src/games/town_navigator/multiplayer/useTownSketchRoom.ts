@@ -94,10 +94,20 @@ export function useTownSketchRoom({
   const botTimersRef = useRef<number[]>([]);
   const playersRef = useRef<Record<string, QuizPlayer>>({});
   playersRef.current = players;
+  const townStateRef = useRef<TownRoomState | null>(null);
+  townStateRef.current = townState;
+  const pendingBotRoundRef = useRef<{
+    roundIndex: number;
+    plan: HostSecretRoundPlan;
+    layout: SketchGridLayout;
+    durationSec: SketchRoundDurationSec;
+    roundStartedAt: number;
+  } | null>(null);
 
   const clearBotTimers = useCallback(() => {
     botTimersRef.current.forEach((id) => window.clearTimeout(id));
     botTimersRef.current = [];
+    pendingBotRoundRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -267,13 +277,94 @@ export function useTownSketchRoom({
         townState.sketchPhase === 'DRAWING'
       ) {
         patch['sketchRound/roundDurationSec'] = partial.roundDurationSec;
-        patch['sketchRound/endsAt'] =
-          partial.roundDurationSec > 0 ? getServerTime() + partial.roundDurationSec * 1000 : null;
-        patch['sketchRound/pausedRemainingMs'] = null;
+        if (partial.roundDurationSec === 0) {
+          patch['sketchRound/endsAt'] = null;
+          patch['sketchRound/pausedRemainingMs'] = null;
+        } else if (
+          townState.sketchRound.endsAt != null ||
+          townState.sketchRound.pausedRemainingMs != null
+        ) {
+          patch['sketchRound/endsAt'] = getServerTime() + partial.roundDurationSec * 1000;
+          patch['sketchRound/pausedRemainingMs'] = null;
+        }
       }
       await safeUpdate(`rooms/${roomCode}/townState`, patch);
     },
     [roomCode, townState]
+  );
+
+  // Schedule simulated bots to draw & submit realistic traces with staggered timelines
+  const scheduleBotsForRound = useCallback(
+    (params: {
+      roundIndex: number;
+      plan: HostSecretRoundPlan;
+      layout: SketchGridLayout;
+      durationSec: number;
+      roundStartedAt: number;
+    }) => {
+      if (!roomCode) return;
+      const { roundIndex, plan: botPlan, layout: activeLayout, durationSec, roundStartedAt } = params;
+      const currentPlayers = playersRef.current;
+      const botEntries = Object.entries(currentPlayers).filter(([pid]) => pid.startsWith('bot_'));
+      if (botEntries.length === 0) return;
+
+      const now = getServerTime();
+      const elapsedSinceStart = Math.max(0, now - roundStartedAt);
+      const maxBotMs =
+        durationSec > 0 ? Math.max(2500, durationSec * 1000 - 1400) : 6800;
+      const minBotMs = Math.min(1800, maxBotMs * 0.35);
+
+      botEntries.forEach(([botId, botPlayer], idx) => {
+        const stagger = (idx * 140) % Math.max(600, maxBotMs - minBotMs);
+        const delayMs = Math.min(
+          maxBotMs,
+          Math.round(
+            minBotMs + Math.random() * Math.max(500, maxBotMs - minBotMs - stagger) + stagger * 0.5
+          )
+        );
+        const endMs = Math.max(750, elapsedSinceStart + delayMs);
+        const startMs = Math.max(
+          250,
+          Math.min(
+            endMs - 900,
+            Math.round(elapsedSinceStart * 0.35 + 450 + Math.random() * Math.min(2600, delayMs * 0.38))
+          )
+        );
+        const timerId = window.setTimeout(() => {
+          const color = getPlayerColor(botId, botPlayer.attendanceNumber);
+          // ~65% correct, ~35% plausible wrong routes so filtering & grouping look authentic!
+          const shouldBeCorrect = Math.random() < 0.65;
+          const { strokes, selectedBuildingId } = buildSimulatedGridBotSketch(
+            botPlan,
+            activeLayout,
+            color,
+            shouldBeCorrect,
+            Math.random
+          );
+          const totalLen = computeStrokesTotalLength(strokes);
+          const drawTimeline = buildSyntheticBotTimeline(
+            totalLen,
+            startMs,
+            endMs,
+            Math.random
+          );
+          const submission: TownSketchSubmission = {
+            playerId: botId,
+            nickname: botPlayer.nickname || `Bot ${idx + 1}`,
+            attendanceNumber: botPlayer.attendanceNumber,
+            avatarColor: color,
+            roundIndex,
+            strokes,
+            selectedBuildingId,
+            submittedAt: getServerTime(),
+            drawTimeline,
+          };
+          safeSet(`roomResponses/${roomCode}/${botId}`, submission).catch(() => {});
+        }, delayMs);
+        botTimersRef.current.push(timerId);
+      });
+    },
+    [roomCode]
   );
 
   // HOST: Start or regenerate a Map Sketch round
@@ -363,7 +454,8 @@ export function useTownSketchRoom({
         hideDirectionsText: activeSettings.hideDirectionsText,
         startedAt: now,
         roundDurationSec: effectiveDurationSec,
-        endsAt: effectiveDurationSec > 0 ? now + effectiveDurationSec * 1000 : null,
+        // Armed (null) when timed so narration / Sensei Live finishes before countdown starts
+        endsAt: null,
         pausedRemainingMs: null,
       };
 
@@ -386,60 +478,25 @@ export function useTownSketchRoom({
         'townState/updatedAt': now,
       });
 
-      // Schedule simulated bots to draw & submit realistic traces with staggered timelines!
-      const currentPlayers = playersRef.current;
-      const botEntries = Object.entries(currentPlayers).filter(([pid]) => pid.startsWith('bot_'));
-      if (botEntries.length > 0 && activeLayout) {
-        const botPlan = plan; // Use full plan for bot simulation even in Sensei Live preview
-        const maxBotMs =
-          effectiveDurationSec > 0 ? Math.max(2500, effectiveDurationSec * 1000 - 1400) : 6800;
-        const minBotMs = Math.min(1800, maxBotMs * 0.35);
-        botEntries.forEach(([botId, botPlayer], idx) => {
-          const stagger = (idx * 140) % Math.max(600, maxBotMs - minBotMs);
-          const delayMs = Math.min(
-            maxBotMs,
-            Math.round(minBotMs + Math.random() * Math.max(500, maxBotMs - minBotMs - stagger) + stagger * 0.5)
-          );
-          const startDelayMs = Math.max(
-            250,
-            Math.min(delayMs - 900, Math.round(450 + Math.random() * Math.min(2600, delayMs * 0.38)))
-          );
-          const timerId = window.setTimeout(() => {
-            const color = getPlayerColor(botId, botPlayer.attendanceNumber);
-            // ~65% correct, ~35% plausible wrong routes so filtering & grouping look authentic!
-            const shouldBeCorrect = Math.random() < 0.65;
-            const { strokes, selectedBuildingId } = buildSimulatedGridBotSketch(
-              botPlan,
-              activeLayout!,
-              color,
-              shouldBeCorrect,
-              Math.random
-            );
-            const totalLen = computeStrokesTotalLength(strokes);
-            const drawTimeline = buildSyntheticBotTimeline(
-              totalLen,
-              startDelayMs,
-              delayMs,
-              Math.random
-            );
-            const submission: TownSketchSubmission = {
-              playerId: botId,
-              nickname: botPlayer.nickname || `Bot ${idx + 1}`,
-              attendanceNumber: botPlayer.attendanceNumber,
-              avatarColor: color,
-              roundIndex,
-              strokes,
-              selectedBuildingId,
-              submittedAt: getServerTime(),
-              drawTimeline,
-            };
-            safeSet(`roomResponses/${roomCode}/${botId}`, submission).catch(() => {});
-          }, delayMs);
-          botTimersRef.current.push(timerId);
+      if (effectiveDurationSec === 0) {
+        scheduleBotsForRound({
+          roundIndex,
+          plan,
+          layout: activeLayout,
+          durationSec: 0,
+          roundStartedAt: now,
         });
+      } else {
+        pendingBotRoundRef.current = {
+          roundIndex,
+          plan,
+          layout: activeLayout,
+          durationSec: effectiveDurationSec,
+          roundStartedAt: now,
+        };
       }
     },
-    [roomCode, townState, layout, clearBotTimers]
+    [roomCode, townState, layout, clearBotTimers, scheduleBotsForRound]
   );
 
   // HOST: Change starting building in Sensei Live mode (updates green flag immediately!)
@@ -524,12 +581,39 @@ export function useTownSketchRoom({
     [roomCode, townState?.sketchRound, townState?.sketchPhase, layout]
   );
 
-  // HOST: Extend active countdown (or start a timer if untimed)
+  // HOST: Start armed countdown (called automatically after narration finishes or manually in Sensei Live)
+  const beginRoundTimer = useCallback(
+    async (expectedStartedAt?: number) => {
+      const ts = townStateRef.current;
+      if (!roomCode || !ts || ts.sketchPhase !== 'DRAWING' || !ts.sketchRound) return;
+      const r = ts.sketchRound;
+      if (expectedStartedAt !== undefined && r.startedAt !== expectedStartedAt) return;
+      if (r.endsAt != null || r.pausedRemainingMs != null) return;
+      const sec = r.roundDurationSec ?? 0;
+      if (sec <= 0) return;
+
+      const now = getServerTime();
+      await safeUpdate(`rooms/${roomCode}/townState`, {
+        'sketchRound/endsAt': now + sec * 1000,
+        'sketchRound/pausedRemainingMs': null,
+        updatedAt: now,
+      });
+
+      const pending = pendingBotRoundRef.current;
+      if (pending && pending.roundStartedAt === r.startedAt) {
+        pendingBotRoundRef.current = null;
+        scheduleBotsForRound({ ...pending, durationSec: sec });
+      }
+    },
+    [roomCode, scheduleBotsForRound]
+  );
+
+  // HOST: Extend active countdown (or start a timer if armed / untimed)
   const extendTimer = useCallback(
     async (extraSec = 10) => {
       if (!roomCode || !townState?.sketchRound) return;
       const now = getServerTime();
-      const { endsAt, pausedRemainingMs } = townState.sketchRound;
+      const { endsAt, pausedRemainingMs, roundDurationSec, startedAt } = townState.sketchRound;
       if (pausedRemainingMs != null) {
         await safeUpdate(`rooms/${roomCode}/townState`, {
           'sketchRound/pausedRemainingMs': pausedRemainingMs + extraSec * 1000,
@@ -541,14 +625,24 @@ export function useTownSketchRoom({
           updatedAt: now,
         });
       } else {
+        const baseSec = roundDurationSec ?? 0;
+        const totalSec = baseSec + extraSec;
         await safeUpdate(`rooms/${roomCode}/townState`, {
-          'sketchRound/endsAt': now + extraSec * 1000,
+          'sketchRound/endsAt': now + totalSec * 1000,
           'sketchRound/pausedRemainingMs': null,
           updatedAt: now,
         });
+        const pending = pendingBotRoundRef.current;
+        if (pending && pending.roundStartedAt === startedAt) {
+          pendingBotRoundRef.current = null;
+          scheduleBotsForRound({
+            ...pending,
+            durationSec: totalSec,
+          });
+        }
       }
     },
-    [roomCode, townState?.sketchRound]
+    [roomCode, townState?.sketchRound, scheduleBotsForRound]
   );
 
   // HOST: Pause or resume active countdown timer
@@ -739,6 +833,7 @@ export function useTownSketchRoom({
     setStartBuilding,
     setOfficialTarget,
     startReplayPhase,
+    beginRoundTimer,
     extendTimer,
     togglePauseTimer,
     revealRound,

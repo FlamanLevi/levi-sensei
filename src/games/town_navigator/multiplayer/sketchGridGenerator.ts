@@ -46,69 +46,25 @@ export interface SketchBlockPreset {
 }
 
 export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = {
-  '5x3': {
-    id: '5x3',
-    labelEn: '5×3 Textbook',
-    labelJa: '5×3 教科書',
-    subtitleEn: '15 large • 2–4 blks',
-    subtitleJa: '15棟・大きめ2–4ブロック',
-    blockCols: 5,
-    blockRows: 3,
-    slotsX: 1,
-    slotsZ: 1,
-    totalBuildings: 15,
-    cellW: 40,
-    cellH: 29,
-    cardGapX: 0,
-    cardGapZ: 0,
-    blockPad: 2.2,
-    streetW: 9.5,
-    marginX: 6.5,
-    marginY: 6.5,
-    cardLayout: 'VERTICAL',
-    accessAxis: 'NS',
-  },
-  '3x3': {
-    id: '3x3',
-    labelEn: '3×3 Blocks',
-    labelJa: '3×3 ブロック',
-    subtitleEn: '18 • 2–3 blks both ways',
-    subtitleJa: '18棟・縦横2–3ブロック',
+  '2x2': {
+    id: '2x2',
+    labelEn: '2×2 Classic',
+    labelJa: '2×2 標準',
+    subtitleEn: '24 • 2–3 blks grid',
+    subtitleJa: '24棟・2–3ブロック',
     blockCols: 3,
-    blockRows: 3,
+    blockRows: 2,
     slotsX: 2,
-    slotsZ: 1,
-    totalBuildings: 18,
-    cellW: 38,
-    cellH: 29,
-    cardGapX: 2.4,
-    cardGapZ: 0,
-    blockPad: 2.4,
-    streetW: 9.8,
-    marginX: 6.5,
-    marginY: 6.5,
-    cardLayout: 'VERTICAL',
-    accessAxis: 'NS',
-  },
-  '6x4': {
-    id: '6x4',
-    labelEn: '6×4 City',
-    labelJa: '6×4 シティ',
-    subtitleEn: '24 • 2–4 blks grid',
-    subtitleJa: '24棟・本格2–4ブロック',
-    blockCols: 6,
-    blockRows: 4,
-    slotsX: 1,
-    slotsZ: 1,
+    slotsZ: 2,
     totalBuildings: 24,
     cellW: 35,
-    cellH: 25,
-    cardGapX: 0,
-    cardGapZ: 0,
-    blockPad: 1.8,
-    streetW: 8.6,
-    marginX: 6,
-    marginY: 6,
+    cellH: 26,
+    cardGapX: 2.2,
+    cardGapZ: 2.2,
+    blockPad: 2.2,
+    streetW: 10.5,
+    marginX: 7,
+    marginY: 6.5,
     cardLayout: 'VERTICAL',
     accessAxis: 'NS',
   },
@@ -129,28 +85,6 @@ export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = 
     cardGapZ: 2.4,
     blockPad: 2.4,
     streetW: 11,
-    marginX: 7,
-    marginY: 6.5,
-    cardLayout: 'VERTICAL',
-    accessAxis: 'NS',
-  },
-  '2x2': {
-    id: '2x2',
-    labelEn: '2×2 Classic',
-    labelJa: '2×2 標準',
-    subtitleEn: '24 • Corner grid',
-    subtitleJa: '24棟・定番',
-    blockCols: 3,
-    blockRows: 2,
-    slotsX: 2,
-    slotsZ: 2,
-    totalBuildings: 24,
-    cellW: 35,
-    cellH: 26,
-    cardGapX: 2.2,
-    cardGapZ: 2.2,
-    blockPad: 2.2,
-    streetW: 10.5,
     marginX: 7,
     marginY: 6.5,
     cardLayout: 'VERTICAL',
@@ -433,8 +367,7 @@ export function generateSketchGridLayout(
           let primaryRoad: SketchGridBuilding['primaryRoad'];
 
           if (preset.accessAxis === 'NS') {
-            const useNorth = preset.slotsZ === 1 ? bz % 2 === 1 : touchesTopRoad;
-            if (useNorth) {
+            if (touchesTopRoad) {
               accessSide = 'N';
               flagX = cx;
               flagZ = roadZs[bz];
@@ -469,17 +402,10 @@ export function generateSketchGridLayout(
 
           let cornerIntersection: { ix: number; iz: number } | undefined;
           if (isCorner) {
-            const ix =
-              preset.slotsX === 1 ? (bx === 0 ? 1 : bx) : touchesLeftRoad ? bx : bx + 1;
-            const iz =
-              preset.accessAxis === 'NS' && preset.slotsZ === 1
-                ? bz % 2 === 1
-                  ? bz
-                  : bz + 1
-                : touchesTopRoad
-                ? bz
-                : bz + 1;
-            cornerIntersection = { ix, iz };
+            cornerIntersection = {
+              ix: touchesLeftRoad ? bx : bx + 1,
+              iz: touchesTopRoad ? bz : bz + 1,
+            };
           }
 
           buildings.push({
@@ -513,7 +439,7 @@ export function generateSketchGridLayout(
 
   return {
     seed,
-    blockSize,
+    blockSize: preset.id,
     curriculumGrade,
     preset,
     width,
@@ -738,10 +664,7 @@ function buildGridMextScript(
   };
 }
 
-/**
- * Computes shortest Manhattan road path from `startFlagPos` to `target` along the rectangular grid.
- */
-export function computeSketchGridPath(
+function computeRawSketchGridRoadPath(
   layout: SketchGridLayout,
   startFlagPos: Point2D,
   target: SketchGridBuilding
@@ -865,15 +788,60 @@ export function computeSketchGridPath(
     simplified.push(pt);
   }
 
-  const lastRoadPt = simplified[simplified.length - 1] ?? stopOnRoad;
+  return simplified;
+}
+
+/**
+ * Trims the final road segment so the path stops right alongside the target building
+ * (before entering the cross-street) and turns cleanly 90° into the building edge.
+ */
+function finalizeSketchArrivalPath(
+  roadPts: Point2D[],
+  target: SketchGridBuilding
+): Point2D[] {
+  const pts = roadPts.map((p) => ({ x: p.x, z: p.z }));
+  if (pts.length >= 2) {
+    const prev = pts[pts.length - 2];
+    const end = pts[pts.length - 1];
+    const dx = end.x - prev.x;
+    const dz = end.z - prev.z;
+    if (Math.abs(dz) > Math.abs(dx)) {
+      const minZ = Math.min(prev.z, end.z);
+      const maxZ = Math.max(prev.z, end.z);
+      if (target.cz > minZ + 0.5 && target.cz < maxZ - 0.5) {
+        pts[pts.length - 1] = { x: end.x, z: round1(target.cz) };
+      }
+    } else {
+      const minX = Math.min(prev.x, end.x);
+      const maxX = Math.max(prev.x, end.x);
+      if (target.cx > minX + 0.5 && target.cx < maxX - 0.5) {
+        pts[pts.length - 1] = { x: round1(target.cx), z: end.z };
+      }
+    }
+  }
+
+  const lastRoadPt = pts[pts.length - 1] ?? { x: target.flagPos[0], z: target.flagPos[1] };
   const tipX = round1(
     Math.max(target.x - 0.8, Math.min(target.x + target.w + 0.8, lastRoadPt.x))
   );
   const tipZ = round1(
     Math.max(target.z - 0.8, Math.min(target.z + target.h + 0.8, lastRoadPt.z))
   );
-  simplified.push({ x: tipX, z: tipZ });
-  return simplified;
+  pts.push({ x: tipX, z: tipZ });
+  return pts;
+}
+
+/**
+ * Computes shortest Manhattan road path from `startFlagPos` to `target` along the rectangular grid,
+ * stopping cleanly beside the target building before turning into it.
+ */
+export function computeSketchGridPath(
+  layout: SketchGridLayout,
+  startFlagPos: Point2D,
+  target: SketchGridBuilding
+): Point2D[] {
+  const roadPts = computeRawSketchGridRoadPath(layout, startFlagPos, target);
+  return finalizeSketchArrivalPath(roadPts, target);
 }
 
 function getGridDifficultyBounds(difficulty: TownDifficulty): {
@@ -938,18 +906,19 @@ export function buildSketchGridRoundPlan(
     const startPt: Point2D = { x: start.flagPos[0], z: start.flagPos[1] };
     for (const target of targets) {
       if (start.id === target.id) continue;
-      const fullPath = computeSketchGridPath(layout, startPt, target);
-      if (fullPath.length < 3) continue;
+      const roadPts = computeRawSketchGridRoadPath(layout, startPt, target);
+      if (roadPts.length < 2) continue;
 
-      const roadPts = fullPath.slice(0, -1);
       const analysis = buildGridMextScript(layout, roadPts, start.flagHeading, target);
       if (!analysis.valid) continue;
 
+      const fullPath = finalizeSketchArrivalPath(roadPts, target);
+      const trimmedRoadPts = fullPath.slice(0, -1);
       let totalMeters = 0;
-      for (let i = 0; i < roadPts.length - 1; i++) {
+      for (let i = 0; i < trimmedRoadPts.length - 1; i++) {
         totalMeters += Math.hypot(
-          roadPts[i + 1].x - roadPts[i].x,
-          roadPts[i + 1].z - roadPts[i].z
+          trimmedRoadPts[i + 1].x - trimmedRoadPts[i].x,
+          trimmedRoadPts[i + 1].z - trimmedRoadPts[i].z
         );
       }
 
@@ -1000,10 +969,11 @@ export function buildSketchGridRoundPlan(
       const startPt: Point2D = { x: start.flagPos[0], z: start.flagPos[1] };
       for (const target of allBuildings) {
         if (start.id === target.id) continue;
-        const fullPath = computeSketchGridPath(layout, startPt, target);
-        const roadPts = fullPath.slice(0, -1);
+        const roadPts = computeRawSketchGridRoadPath(layout, startPt, target);
+        if (roadPts.length < 2) continue;
         const analysis = buildGridMextScript(layout, roadPts, start.flagHeading, target);
         if (analysis.valid) {
+          const fullPath = finalizeSketchArrivalPath(roadPts, target);
           const endPt = fullPath[fullPath.length - 1] ?? {
             x: target.entrancePos[0],
             z: target.entrancePos[2],

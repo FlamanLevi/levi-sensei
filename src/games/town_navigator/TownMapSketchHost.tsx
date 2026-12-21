@@ -95,7 +95,7 @@ type SubmissionFilter = 'ALL' | 'CORRECT' | 'WRONG';
 type SubmissionSort = 'SEAT' | 'FASTEST' | 'CORRECT_FIRST' | 'BUILDING';
 type OverlayColorMode = 'STUDENT' | 'ACCURACY';
 
-const BLOCK_SIZE_ORDER: SketchBlockSize[] = ['5x3', '3x3', '6x4', '2x2', '3x2', '2x3'];
+const BLOCK_SIZE_ORDER: SketchBlockSize[] = ['2x2', '2x2_COMPACT', '3x2', '2x3'];
 
 export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
   initialGrade,
@@ -128,6 +128,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
     setStartBuilding,
     setOfficialTarget,
     startReplayPhase,
+    beginRoundTimer,
     extendTimer,
     togglePauseTimer,
     revealRound,
@@ -194,7 +195,8 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
   const isReveal = phase === 'REVEAL';
   const isShowingOverlays = isReplay || isReveal;
   const settings = townState?.sketchSettings ?? DEFAULT_SKETCH_SETTINGS;
-  const activeBlockSize: SketchBlockSize = settings.blockSize ?? '5x3';
+  const activeBlockSize: SketchBlockSize =
+    settings.blockSize && settings.blockSize in SKETCH_BLOCK_PRESETS ? settings.blockSize : '2x2';
   const activeMapTheme: SketchMapTheme = settings.mapTheme ?? 'TEXTBOOK_BOARD';
 
   // Live Setup Preview Layout + Sample Route
@@ -202,7 +204,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
     () =>
       generateSketchGridLayout(
         previewSeed,
-        draftSettings.blockSize ?? '5x3',
+        draftSettings.blockSize ?? '2x2',
         draftSettings.curriculumGrade ?? curriculumGrade
       ),
     [previewSeed, draftSettings.blockSize, draftSettings.curriculumGrade, curriculumGrade]
@@ -260,8 +262,14 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
   // Auto-speak directions once when a new AUTO round starts (if not muted)
   const lastSpokenKeyRef = useRef<string>('');
   const roundVoiceRef = useRef<string | undefined>(undefined);
-  const handleSpeakDirections = (reuseVoice = false) => {
+  const speakSeqRef = useRef<number>(0);
+  const handleSpeakDirections = (
+    reuseVoice = false,
+    startTimerOnFinish = false,
+    expectedStartedAt?: number
+  ) => {
     if (!round || round.stepsEn.length === 0) return;
+    const seq = ++speakSeqRef.current;
     speakDirectionSuite({
       startBuildingId: round.startBuildingId,
       startNameEn: round.startNameEn,
@@ -271,6 +279,9 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
       onStepChange: (idx) => setActiveSpokenStep(idx),
     }).then((usedVoice) => {
       if (usedVoice) roundVoiceRef.current = usedVoice;
+      if (startTimerOnFinish && speakSeqRef.current === seq) {
+        beginRoundTimer(expectedStartedAt);
+      }
     });
   };
 
@@ -280,7 +291,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
     if (lastSpokenKeyRef.current === key) return;
     lastSpokenKeyRef.current = key;
     roundVoiceRef.current = undefined;
-    handleSpeakDirections(false);
+    handleSpeakDirections(false, true, round.startedAt);
   }, [round?.roundIndex, round?.startedAt, round?.mode, phase]);
 
   const handleClearBots = async () => {
@@ -766,7 +777,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
                     {lang === 'ja' ? '1. ブロックサイズ' : '1. Block Size Layout'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
                   {BLOCK_SIZE_ORDER.map((size) => {
                     const preset = SKETCH_BLOCK_PRESETS[size];
                     const active = draftBlockSize === size;
@@ -1169,48 +1180,84 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
           {/* Live Countdown Timer Controls (DRAWING phase) */}
           {phase === 'DRAWING' && round && (
             <div className="flex items-center gap-1 shrink-0">
-              {(remainingSec !== null || round.pausedRemainingMs != null) && (
-                <span
-                  className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums border flex items-center gap-1 whitespace-nowrap ${
-                    round.pausedRemainingMs != null
-                      ? 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      : (remainingSec ?? 0) <= 3
-                      ? 'bg-rose-600 border-rose-500 text-white animate-pulse shadow'
-                      : (remainingSec ?? 0) <= 5
-                      ? 'bg-amber-400 border-amber-500 text-slate-950 shadow'
-                      : 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
-                  }`}
-                >
-                  <Timer className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {round.pausedRemainingMs != null
-                      ? `${Math.ceil(round.pausedRemainingMs / 1000)}s`
-                      : `0:${String(remainingSec ?? 0).padStart(2, '0')}`}
-                  </span>
-                </span>
-              )}
-              {(round.endsAt != null || round.pausedRemainingMs != null) && (
-                <button
-                  type="button"
-                  onClick={togglePauseTimer}
-                  className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
-                  title={round.pausedRemainingMs != null ? 'Resume timer' : 'Pause timer'}
-                >
-                  {round.pausedRemainingMs != null ? (
-                    <Play className="w-3.5 h-3.5" />
-                  ) : (
-                    <Pause className="w-3.5 h-3.5" />
+              {(round.roundDurationSec ?? 0) > 0 &&
+              round.endsAt == null &&
+              round.pausedRemainingMs == null ? (
+                round.mode === 'SENSEI_LIVE' ? (
+                  <button
+                    type="button"
+                    onClick={() => beginRoundTimer(round.startedAt)}
+                    className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500 text-xs font-black tabular-nums flex items-center gap-1 shadow cursor-pointer shrink-0 whitespace-nowrap"
+                    title="Start countdown timer"
+                  >
+                    <Play className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {lang === 'ja'
+                        ? `${round.roundDurationSec}秒スタート`
+                        : `Start ${round.roundDurationSec}s`}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => beginRoundTimer(round.startedAt)}
+                    className="px-2.5 py-1 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 hover:bg-indigo-200 dark:hover:bg-indigo-900 text-indigo-800 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-700 text-xs font-black tabular-nums flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                    title="Timer starts automatically after the last step — click to start now"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 shrink-0 animate-pulse" />
+                    <span>
+                      {lang === 'ja'
+                        ? `読上中 · ${round.roundDurationSec}s`
+                        : `Listening… · ${round.roundDurationSec}s`}
+                    </span>
+                  </button>
+                )
+              ) : (
+                <>
+                  {(remainingSec !== null || round.pausedRemainingMs != null) && (
+                    <span
+                      className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums border flex items-center gap-1 whitespace-nowrap ${
+                        round.pausedRemainingMs != null
+                          ? 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                          : (remainingSec ?? 0) <= 3
+                          ? 'bg-rose-600 border-rose-500 text-white animate-pulse shadow'
+                          : (remainingSec ?? 0) <= 5
+                          ? 'bg-amber-400 border-amber-500 text-slate-950 shadow'
+                          : 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                      }`}
+                    >
+                      <Timer className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {round.pausedRemainingMs != null
+                          ? `${Math.ceil(round.pausedRemainingMs / 1000)}s`
+                          : `0:${String(remainingSec ?? 0).padStart(2, '0')}`}
+                      </span>
+                    </span>
                   )}
-                </button>
+                  {(round.endsAt != null || round.pausedRemainingMs != null) && (
+                    <button
+                      type="button"
+                      onClick={togglePauseTimer}
+                      className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
+                      title={round.pausedRemainingMs != null ? 'Resume timer' : 'Pause timer'}
+                    >
+                      {round.pausedRemainingMs != null ? (
+                        <Play className="w-3.5 h-3.5" />
+                      ) : (
+                        <Pause className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => extendTimer(10)}
+                    className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+                    title="Add 10 seconds to timer"
+                  >
+                    +10s
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                onClick={() => extendTimer(10)}
-                className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap"
-                title="Add 10 seconds to timer"
-              >
-                +10s
-              </button>
             </div>
           )}
 
@@ -1424,7 +1471,14 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
               ) : (
                 <div className="flex items-center gap-1 shrink-0">
                   <button
-                    onClick={() => handleSpeakDirections(true)}
+                    onClick={() => {
+                      if (!round) return;
+                      const isArmed =
+                        (round.roundDurationSec ?? 0) > 0 &&
+                        round.endsAt == null &&
+                        round.pausedRemainingMs == null;
+                      handleSpeakDirections(true, isArmed, round.startedAt);
+                    }}
                     className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1 shadow cursor-pointer whitespace-nowrap"
                   >
                     <Volume2 className="w-3.5 h-3.5" />

@@ -37,17 +37,17 @@ interface TownMapSketchSettingsModalProps {
   lang: 'en' | 'ja';
 }
 
-const BLOCK_ORDER: SketchBlockSize[] = ['5x3', '3x3', '6x4', '2x2', '3x2', '2x3'];
+const BLOCK_ORDER: SketchBlockSize[] = ['2x2', '2x2_COMPACT', '3x2', '2x3'];
 
 export const MiniBlockDiagram: React.FC<{ size: SketchBlockSize; active?: boolean }> = ({
   size,
   active = false,
 }) => {
-  const preset = SKETCH_BLOCK_PRESETS[size];
+  const preset = SKETCH_BLOCK_PRESETS[size] ?? SKETCH_BLOCK_PRESETS['2x2'];
   const cellBg = active
     ? 'bg-emerald-500 border-emerald-200'
     : 'bg-slate-400/70 dark:bg-slate-500/70 border-slate-200 dark:border-slate-700';
-  const dotSize = preset.blockCols >= 5 ? 'w-1 h-1' : 'w-1.5 h-1';
+  const dotSize = 'w-1.5 h-1';
 
   return (
     <div
@@ -83,7 +83,8 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
 }) => {
   if (!isOpen) return null;
 
-  const activeBlockSize: SketchBlockSize = settings.blockSize ?? '2x2';
+  const activeBlockSize: SketchBlockSize =
+    settings.blockSize && settings.blockSize in SKETCH_BLOCK_PRESETS ? settings.blockSize : '2x2';
   const activeTheme: SketchMapTheme = settings.mapTheme ?? 'TEXTBOOK_BOARD';
   const activeDrawMode: SketchDrawMode = settings.drawMode ?? 'ROAD_TRACE';
   const activeGrade: 5 | 6 = settings.curriculumGrade ?? 5;

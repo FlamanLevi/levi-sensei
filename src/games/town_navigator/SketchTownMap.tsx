@@ -101,6 +101,7 @@ interface SketchTownMapProps {
   drawingConfig?: SketchTownDrawingConfig;
   replayConfig?: SketchReplayConfig;
   showJapanese?: boolean;
+  showBuildingNames?: boolean;
   onBuildingClick?: (building: SketchGridBuilding) => void;
   className?: string;
 }
@@ -173,6 +174,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
   drawingConfig,
   replayConfig,
   showJapanese = true,
+  showBuildingNames = true,
   onBuildingClick,
   className = '',
 }) => {
@@ -1035,9 +1037,11 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
         {layout.roadXs.map((ix, i) =>
           layout.roadZs.map((iz, j) => {
             const halfW = layout.streetW / 2;
-            const stripeOffset = halfW + 1.1;
-            const zebraLen = 2.6;
-            const stripes = [-3.6, -1.2, 1.2, 3.6];
+            const stripeOffset = halfW + Math.max(0.7, layout.streetW * 0.085);
+            const zebraLen = Math.max(1.8, layout.streetW * 0.2);
+            const stripeSpread = layout.streetW * 0.27;
+            const stripes = [-stripeSpread, -stripeSpread / 3, stripeSpread / 3, stripeSpread];
+            const zebraStrokeW = Math.max(0.7, layout.streetW * 0.08);
             return (
               <g key={`xw-${i}-${j}`} opacity="0.82">
                 {i < layout.roadXs.length - 1 &&
@@ -1049,7 +1053,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                       x2={ix + stripeOffset + zebraLen}
                       y2={iz + off}
                       stroke="#ffffff"
-                      strokeWidth="1.05"
+                      strokeWidth={zebraStrokeW}
                       strokeLinecap="round"
                     />
                   ))}
@@ -1062,7 +1066,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                       x2={ix - stripeOffset - zebraLen}
                       y2={iz + off}
                       stroke="#ffffff"
-                      strokeWidth="1.05"
+                      strokeWidth={zebraStrokeW}
                       strokeLinecap="round"
                     />
                   ))}
@@ -1075,7 +1079,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                       x2={ix + off}
                       y2={iz + stripeOffset + zebraLen}
                       stroke="#ffffff"
-                      strokeWidth="1.05"
+                      strokeWidth={zebraStrokeW}
                       strokeLinecap="round"
                     />
                   ))}
@@ -1088,7 +1092,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                       x2={ix + off}
                       y2={iz - stripeOffset - zebraLen}
                       stroke="#ffffff"
-                      strokeWidth="1.05"
+                      strokeWidth={zebraStrokeW}
                       strokeLinecap="round"
                     />
                   ))}
@@ -1197,7 +1201,17 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
               />
 
               {/* Subtle Pastel Category Header/Side Tint */}
-              {!isHorizontalCard ? (
+              {!showBuildingNames ? (
+                <rect
+                  x={b.x + 0.6}
+                  y={b.z + 0.6}
+                  width={b.w - 1.2}
+                  height={b.h - 1.2}
+                  rx="2.4"
+                  fill={accent.washLight}
+                  className="dark:fill-slate-800/80"
+                />
+              ) : !isHorizontalCard ? (
                 <>
                   <rect
                     x={b.x + 0.6}
@@ -1290,16 +1304,16 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
               {spriteUrl ? (
                 <image
                   href={spriteUrl}
-                  x={isHorizontalCard ? b.x + 1.4 : b.x + 2.2}
-                  y={isHorizontalCard ? b.z + 1.4 : b.z + 1.0}
-                  width={isHorizontalCard ? hImgW - 1.6 : b.w - 4.4}
-                  height={isHorizontalCard ? b.h - 2.8 : vImgH}
+                  x={!showBuildingNames ? b.x + 1.4 : isHorizontalCard ? b.x + 1.4 : b.x + 2.2}
+                  y={!showBuildingNames ? b.z + 1.0 : isHorizontalCard ? b.z + 1.4 : b.z + 1.0}
+                  width={!showBuildingNames ? b.w - 2.8 : isHorizontalCard ? hImgW - 1.6 : b.w - 4.4}
+                  height={!showBuildingNames ? b.h - 2.0 : isHorizontalCard ? b.h - 2.8 : vImgH}
                   preserveAspectRatio="xMidYMid meet"
                 />
               ) : (
                 <circle
-                  cx={isHorizontalCard ? b.x + hImgW / 2 : b.cx}
-                  cy={isHorizontalCard ? b.cz : b.z + vImgH / 2 + 1}
+                  cx={!showBuildingNames ? b.cx : isHorizontalCard ? b.x + hImgW / 2 : b.cx}
+                  cy={!showBuildingNames ? b.cz : isHorizontalCard ? b.cz : b.z + vImgH / 2 + 1}
                   r="4.5"
                   fill={accent.stripe}
                   opacity="0.25"
@@ -1307,92 +1321,93 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
               )}
 
               {/* Full Unabbreviated English & Japanese Label */}
-              {!isHorizontalCard ? (
-                <g style={{ fontFamily: MEXT_FONT }}>
-                  {(() => {
-                    const footerTop = b.z + b.h - vFooterH;
-                    const textBlockStart =
-                      lines.length === 1
-                        ? footerTop + (showJapanese ? 3.9 : 4.9)
-                        : footerTop + (showJapanese ? 2.75 : 3.4);
-                    return (
-                      <>
-                        <text
-                          x={b.cx}
-                          y={textBlockStart}
-                          textAnchor="middle"
-                          fontSize={fontSizeEn}
-                          fontWeight="900"
-                          className="fill-slate-900 dark:fill-slate-100"
-                        >
-                          {lines.map((line, li) => (
-                            <tspan key={li} x={b.cx} dy={li === 0 ? 0 : lineStep}>
-                              {line}
-                            </tspan>
-                          ))}
-                        </text>
-                        {showJapanese && (
+              {showBuildingNames &&
+                (!isHorizontalCard ? (
+                  <g style={{ fontFamily: MEXT_FONT }}>
+                    {(() => {
+                      const footerTop = b.z + b.h - vFooterH;
+                      const textBlockStart =
+                        lines.length === 1
+                          ? footerTop + (showJapanese ? 3.9 : 4.9)
+                          : footerTop + (showJapanese ? 2.75 : 3.4);
+                      return (
+                        <>
                           <text
                             x={b.cx}
-                            y={b.z + b.h - 1.5}
+                            y={textBlockStart}
                             textAnchor="middle"
-                            fontSize="2.75"
-                            fontWeight="800"
-                            className="fill-slate-600 dark:fill-slate-400"
+                            fontSize={fontSizeEn}
+                            fontWeight="900"
+                            className="fill-slate-900 dark:fill-slate-100"
                           >
-                            {b.nameJa}
+                            {lines.map((line, li) => (
+                              <tspan key={li} x={b.cx} dy={li === 0 ? 0 : lineStep}>
+                                {line}
+                              </tspan>
+                            ))}
                           </text>
-                        )}
-                      </>
-                    );
-                  })()}
-                </g>
-              ) : (
-                <g style={{ fontFamily: MEXT_FONT }}>
-                  {(() => {
-                    const textCx = b.x + hImgW + (b.w - hImgW) / 2 - 0.5;
-                    const firstY =
-                      b.cz +
-                      (lines.length === 1
-                        ? showJapanese
-                          ? 0.2
-                          : 1.5
-                        : showJapanese
-                        ? -1.6
-                        : -0.2);
-                    return (
-                      <>
-                        <text
-                          x={textCx}
-                          y={firstY}
-                          textAnchor="middle"
-                          fontSize={fontSizeEn}
-                          fontWeight="900"
-                          className="fill-slate-900 dark:fill-slate-100"
-                        >
-                          {lines.map((line, li) => (
-                            <tspan key={li} x={textCx} dy={li === 0 ? 0 : lineStep}>
-                              {line}
-                            </tspan>
-                          ))}
-                        </text>
-                        {showJapanese && (
+                          {showJapanese && (
+                            <text
+                              x={b.cx}
+                              y={b.z + b.h - 1.5}
+                              textAnchor="middle"
+                              fontSize="2.75"
+                              fontWeight="800"
+                              className="fill-slate-600 dark:fill-slate-400"
+                            >
+                              {b.nameJa}
+                            </text>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </g>
+                ) : (
+                  <g style={{ fontFamily: MEXT_FONT }}>
+                    {(() => {
+                      const textCx = b.x + hImgW + (b.w - hImgW) / 2 - 0.5;
+                      const firstY =
+                        b.cz +
+                        (lines.length === 1
+                          ? showJapanese
+                            ? 0.2
+                            : 1.5
+                          : showJapanese
+                          ? -1.6
+                          : -0.2);
+                      return (
+                        <>
                           <text
                             x={textCx}
-                            y={b.z + b.h - 2.3}
+                            y={firstY}
                             textAnchor="middle"
-                            fontSize="2.8"
-                            fontWeight="800"
-                            className="fill-slate-600 dark:fill-slate-400"
+                            fontSize={fontSizeEn}
+                            fontWeight="900"
+                            className="fill-slate-900 dark:fill-slate-100"
                           >
-                            {b.nameJa}
+                            {lines.map((line, li) => (
+                              <tspan key={li} x={textCx} dy={li === 0 ? 0 : lineStep}>
+                                {line}
+                              </tspan>
+                            ))}
                           </text>
-                        )}
-                      </>
-                    );
-                  })()}
-                </g>
-              )}
+                          {showJapanese && (
+                            <text
+                              x={textCx}
+                              y={b.z + b.h - 2.3}
+                              textAnchor="middle"
+                              fontSize="2.8"
+                              fontWeight="800"
+                              className="fill-slate-600 dark:fill-slate-400"
+                            >
+                              {b.nameJa}
+                            </text>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </g>
+                ))}
 
               {/* START Badge (Top-Left Corner of Start Card) */}
               {isStart && (

@@ -46,6 +46,72 @@ export interface SketchBlockPreset {
 }
 
 export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = {
+  '5x3': {
+    id: '5x3',
+    labelEn: '5×3 Textbook',
+    labelJa: '5×3 教科書',
+    subtitleEn: '15 large • 2–4 blks',
+    subtitleJa: '15棟・大きめ2–4ブロック',
+    blockCols: 5,
+    blockRows: 3,
+    slotsX: 1,
+    slotsZ: 1,
+    totalBuildings: 15,
+    cellW: 40,
+    cellH: 29,
+    cardGapX: 0,
+    cardGapZ: 0,
+    blockPad: 2.2,
+    streetW: 9.5,
+    marginX: 6.5,
+    marginY: 6.5,
+    cardLayout: 'VERTICAL',
+    accessAxis: 'NS',
+  },
+  '3x3': {
+    id: '3x3',
+    labelEn: '3×3 Blocks',
+    labelJa: '3×3 ブロック',
+    subtitleEn: '18 • 2–3 blks both ways',
+    subtitleJa: '18棟・縦横2–3ブロック',
+    blockCols: 3,
+    blockRows: 3,
+    slotsX: 2,
+    slotsZ: 1,
+    totalBuildings: 18,
+    cellW: 38,
+    cellH: 29,
+    cardGapX: 2.4,
+    cardGapZ: 0,
+    blockPad: 2.4,
+    streetW: 9.8,
+    marginX: 6.5,
+    marginY: 6.5,
+    cardLayout: 'VERTICAL',
+    accessAxis: 'NS',
+  },
+  '6x4': {
+    id: '6x4',
+    labelEn: '6×4 City',
+    labelJa: '6×4 シティ',
+    subtitleEn: '24 • 2–4 blks grid',
+    subtitleJa: '24棟・本格2–4ブロック',
+    blockCols: 6,
+    blockRows: 4,
+    slotsX: 1,
+    slotsZ: 1,
+    totalBuildings: 24,
+    cellW: 35,
+    cellH: 25,
+    cardGapX: 0,
+    cardGapZ: 0,
+    blockPad: 1.8,
+    streetW: 8.6,
+    marginX: 6,
+    marginY: 6,
+    cardLayout: 'VERTICAL',
+    accessAxis: 'NS',
+  },
   '2x2_COMPACT': {
     id: '2x2_COMPACT',
     labelEn: '2×2 Compact',
@@ -59,12 +125,12 @@ export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = 
     totalBuildings: 16,
     cellW: 42,
     cellH: 25,
-    cardGapX: 2.6,
-    cardGapZ: 2.6,
-    blockPad: 2.8,
-    streetW: 13.5,
-    marginX: 13,
-    marginY: 12,
+    cardGapX: 2.4,
+    cardGapZ: 2.4,
+    blockPad: 2.4,
+    streetW: 11,
+    marginX: 7,
+    marginY: 6.5,
     cardLayout: 'VERTICAL',
     accessAxis: 'NS',
   },
@@ -79,14 +145,14 @@ export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = 
     slotsX: 2,
     slotsZ: 2,
     totalBuildings: 24,
-    cellW: 34,
-    cellH: 25,
-    cardGapX: 2.4,
-    cardGapZ: 2.4,
-    blockPad: 2.6,
-    streetW: 13,
-    marginX: 12,
-    marginY: 12,
+    cellW: 35,
+    cellH: 26,
+    cardGapX: 2.2,
+    cardGapZ: 2.2,
+    blockPad: 2.2,
+    streetW: 10.5,
+    marginX: 7,
+    marginY: 6.5,
     cardLayout: 'VERTICAL',
     accessAxis: 'NS',
   },
@@ -101,14 +167,14 @@ export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = 
     slotsX: 3,
     slotsZ: 2,
     totalBuildings: 24,
-    cellW: 34,
-    cellH: 25,
-    cardGapX: 2.4,
-    cardGapZ: 2.4,
-    blockPad: 2.6,
-    streetW: 13,
-    marginX: 12,
-    marginY: 12,
+    cellW: 35,
+    cellH: 26,
+    cardGapX: 2.2,
+    cardGapZ: 2.2,
+    blockPad: 2.2,
+    streetW: 10.5,
+    marginX: 7,
+    marginY: 6.5,
     cardLayout: 'VERTICAL',
     accessAxis: 'NS',
   },
@@ -124,13 +190,13 @@ export const SKETCH_BLOCK_PRESETS: Record<SketchBlockSize, SketchBlockPreset> = 
     slotsZ: 3,
     totalBuildings: 24,
     cellW: 52,
-    cellH: 20,
-    cardGapX: 2.6,
-    cardGapZ: 2.2,
-    blockPad: 2.6,
-    streetW: 13,
-    marginX: 12,
-    marginY: 11,
+    cellH: 21,
+    cardGapX: 2.4,
+    cardGapZ: 2.0,
+    blockPad: 2.2,
+    streetW: 10.5,
+    marginX: 7,
+    marginY: 6.5,
     cardLayout: 'HORIZONTAL',
     accessAxis: 'EW',
   },
@@ -367,7 +433,8 @@ export function generateSketchGridLayout(
           let primaryRoad: SketchGridBuilding['primaryRoad'];
 
           if (preset.accessAxis === 'NS') {
-            if (touchesTopRoad) {
+            const useNorth = preset.slotsZ === 1 ? bz % 2 === 1 : touchesTopRoad;
+            if (useNorth) {
               accessSide = 'N';
               flagX = cx;
               flagZ = roadZs[bz];
@@ -402,8 +469,16 @@ export function generateSketchGridLayout(
 
           let cornerIntersection: { ix: number; iz: number } | undefined;
           if (isCorner) {
-            const ix = touchesLeftRoad ? bx : bx + 1;
-            const iz = touchesTopRoad ? bz : bz + 1;
+            const ix =
+              preset.slotsX === 1 ? (bx === 0 ? 1 : bx) : touchesLeftRoad ? bx : bx + 1;
+            const iz =
+              preset.accessAxis === 'NS' && preset.slotsZ === 1
+                ? bz % 2 === 1
+                  ? bz
+                  : bz + 1
+                : touchesTopRoad
+                ? bz
+                : bz + 1;
             cornerIntersection = { ix, iz };
           }
 
@@ -517,17 +592,18 @@ function buildGridMextScript(
   roadPts: Point2D[],
   initialHeading: number,
   target: SketchGridBuilding
-): { stepsEn: string[]; stepsJa: string[]; legs: LegAnalysis[]; turnCount: number; totalBlocks: number; valid: boolean } {
+): { stepsEn: string[]; stepsJa: string[]; legs: LegAnalysis[]; turnCount: number; totalBlocks: number; maxLegBlocks: number; valid: boolean } {
   const legs: LegAnalysis[] = [];
   const stepsEn: string[] = [];
   const stepsJa: string[] = [];
 
   if (roadPts.length < 2) {
-    return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+    return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
   }
 
   let curHeading = initialHeading;
   let totalBlocks = 0;
+  let maxLegBlocks = 0;
   const typicalBlockW =
     layout.roadXs.length > 1 ? layout.roadXs[1] - layout.roadXs[0] : 80;
   const typicalBlockH =
@@ -548,23 +624,24 @@ function buildGridMextScript(
 
     // Never permit turn-around starts or tiny near-corner stubs before a turn
     if (Math.abs(diff) > 2.35) {
-      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
     }
     if (i === 0 && info.len < blockSpan * 0.44) {
-      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
     }
     if (info.crossings > 4) {
-      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
     }
 
     const isLastRoadLeg = i === roadPts.length - 2;
     const blocks = info.crossings;
     totalBlocks += blocks;
+    if (blocks > maxLegBlocks) maxLegBlocks = blocks;
 
     if (i === 0) {
       // First leg MUST cross at least 1 intersection
       if (blocks < 1) {
-        return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+        return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
       }
       const blocksEn = BLOCK_COUNT_EN[blocks] ?? `${blocks} blocks`;
       const blocksJa = `${blocks}ブロック`;
@@ -581,21 +658,21 @@ function buildGridMextScript(
       }
     } else {
       if (Math.abs(diff) < 0.55) {
-        return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+        return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
       }
       const turnEn = diff > 0 ? 'left' : 'right';
       const turnJa = diff > 0 ? '左' : '右';
 
       if (blocks === 0) {
         if (!isLastRoadLeg || target.isCorner) {
-          return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+          return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
         }
         stepsEn.push(`Turn ${turnEn} at the corner.`);
         stepsJa.push(`角を${turnJa}に曲がろう。`);
       } else {
         // If going 1+ blocks along final leg, target should cleanly sit at the corner intersection
         if (isLastRoadLeg && !info.endsOnIntersection) {
-          return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+          return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
         }
         const blocksEn = BLOCK_COUNT_EN[blocks] ?? `${blocks} blocks`;
         const blocksJa = `${blocks}ブロック`;
@@ -616,7 +693,7 @@ function buildGridMextScript(
   }
 
   if (stepsEn.length === 0) {
-    return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+    return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
   }
 
   // Final left/right side check from the final road point looking at the building center
@@ -625,7 +702,7 @@ function buildGridMextScript(
   const entDiff = normalizeAngle(toTargetAngle - curHeading);
   if (Math.abs(Math.sin(entDiff)) < 0.35) {
     // Target straight ahead/behind rather than clearly on left or right
-    return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+    return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
   }
 
   // For corner buildings stopped at an intersection, guarantee the building is on the NEAR corner
@@ -635,7 +712,7 @@ function buildGridMextScript(
       Math.sin(curHeading) * (target.cx - endRoadPt.x) +
       Math.cos(curHeading) * (target.cz - endRoadPt.z);
     if (fwdDot > 0) {
-      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, valid: false };
+      return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
     }
   }
 
@@ -656,6 +733,7 @@ function buildGridMextScript(
     legs,
     turnCount: Math.max(0, legs.length - 1),
     totalBlocks,
+    maxLegBlocks,
     valid: true,
   };
 }
@@ -877,6 +955,7 @@ export function buildSketchGridRoundPlan(
 
       // Rank multi-block turning routes high and balance corner vs mid-block targets
       const midTargetBonus = !target.isCorner ? 1 : 0;
+      const multiBlockBonus = difficulty !== 'EASY' && analysis.maxLegBlocks >= 2 ? 2.5 : 0;
       const turnQuality = Math.abs(analysis.turnCount - (bounds.minTurns + bounds.maxTurns) * 0.5);
       const blockQuality = Math.abs(
         analysis.totalBlocks - (bounds.minBlocks + bounds.maxBlocks) * 0.5
@@ -890,7 +969,7 @@ export function buildSketchGridRoundPlan(
         turnCount: analysis.turnCount,
         totalBlocks: analysis.totalBlocks,
         totalMeters,
-        score: turnQuality * 3 + blockQuality * 2 - midTargetBonus * 0.5,
+        score: turnQuality * 3 + blockQuality * 2 - midTargetBonus * 0.5 - multiBlockBonus,
       };
 
       if (

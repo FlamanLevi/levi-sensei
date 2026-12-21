@@ -3,7 +3,6 @@ import confetti from 'canvas-confetti';
 import {
   Check,
   CheckCircle2,
-  ChevronDown,
   Compass,
   Droplets,
   Edit3,
@@ -79,7 +78,6 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   const [penColor, setPenColor] = useState<string>(INK_COLORS[0].hex);
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [showLRCues, setShowLRCues] = useState<boolean>(true);
-  const [isDockCollapsed, setIsDockCollapsed] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [nudgeReason, setNudgeReason] = useState<'INK' | 'STROKES' | 'START_AT_FLAG' | null>(null);
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
@@ -347,6 +345,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   }
 
   const showJapanese = townState?.sketchSettings?.showJapaneseHints ?? true;
+  const showBuildingNames = townState?.sketchSettings?.showBuildingNames ?? true;
   const activeMapTheme: SketchMapTheme = townState?.sketchSettings?.mapTheme ?? 'TEXTBOOK_BOARD';
   const isListeningHidden = round.mode === 'SENSEI_LIVE' || round.hideDirectionsText;
   const startSprite = getBuildingSpriteUrl(round.startBuildingId);
@@ -362,26 +361,37 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   return (
     <div className="h-[100dvh] w-full bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
       {/* Zero-Shift Bilingual Top Bar */}
-      <header className="px-3 sm:px-5 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow shrink-0">
-            <Pencil className="w-4 h-4" />
+      <header className="px-3 sm:px-4 py-1.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow shrink-0">
+            <Pencil className="w-3.5 h-3.5" />
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <h1 className="font-black text-sm sm:text-base truncate">
-                {lang === 'ja' ? (
-                  <>
-                    <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>
-                  </>
-                ) : (
-                  'Town Map Sketch'
-                )}
-              </h1>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
-                R{round.roundIndex + 1}
-              </span>
-            </div>
+          <h1 className="font-black text-sm sm:text-base truncate shrink-0">
+            {lang === 'ja' ? (
+              <>
+                <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき
+              </>
+            ) : (
+              'Map Sketch'
+            )}
+          </h1>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+            R{round.roundIndex + 1}
+          </span>
+          <div className="hidden sm:flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 min-w-0 shrink">
+            {startSprite ? (
+              <img
+                src={startSprite}
+                alt={round.startNameEn}
+                className="w-5 h-5 object-contain shrink-0"
+              />
+            ) : (
+              <span className="text-xs leading-none">🟢</span>
+            )}
+            <span className="text-[11px] font-black text-emerald-900 dark:text-emerald-200 truncate">
+              {lang === 'ja' ? 'スタート: ' : 'Start: '}
+              {round.startNameEn}
+            </span>
           </div>
         </div>
 
@@ -418,7 +428,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
           >
             L/R
           </button>
-          <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 max-w-[120px] truncate">
+          <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 max-w-[110px] truncate">
             {nickname}
           </span>
           <button
@@ -431,10 +441,83 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
         </div>
       </header>
 
-      {/* Main Landscape 2-Column Stage (Edge-to-Edge Map + Compact Right Sidebar) */}
-      <main className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-2.5 p-2.5 overflow-hidden">
-        {/* LEFT COLUMN (9 cols): Rectangular Sketch Map + Floating Drawing Dock */}
-        <section className="md:col-span-9 min-h-0 relative rounded-3xl border-2 border-slate-300 dark:border-slate-700 shadow-lg overflow-hidden bg-emerald-50 dark:bg-slate-900">
+      {/* Slim Top Directions Strip (Horizontal — keeps map 100% full width!) */}
+      <div className="px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 shrink-0">
+        {isListeningHidden && !isReveal ? (
+          <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300 py-0.5">
+            {round.mode === 'SENSEI_LIVE' ? (
+              <Mic className="w-4 h-4 shrink-0" />
+            ) : (
+              <Headphones className="w-4 h-4 shrink-0" />
+            )}
+            <span className="truncate">
+              {round.mode === 'SENSEI_LIVE'
+                ? lang === 'ja'
+                  ? (
+                    <>
+                      <ruby>先生<rt>せんせい</rt></ruby>の<ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>いてなぞろう！（スタート: {round.startNameEn}）
+                    </>
+                  )
+                  : `Listen to Sensei Live! — Start at ${round.startNameEn}`
+                : lang === 'ja'
+                ? (
+                  <>
+                    リスニングモード！よく<ruby>聞<rt>き</rt></ruby>いてなぞろう！（スタート: {round.startNameEn}）
+                  </>
+                )
+                : `Listening Challenge! — Start at ${round.startNameEn}`}
+            </span>
+          </div>
+        ) : round.stepsEn.length > 0 ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+            {round.stepsEn.map((stepEn, idx) => {
+              const isChecked = checkedSteps.has(idx);
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => toggleStep(idx)}
+                  className={`text-left px-2 py-1 rounded-xl border transition flex items-start gap-1.5 cursor-pointer min-w-0 ${
+                    isChecked
+                      ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 opacity-75'
+                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                  }`}
+                >
+                  <span
+                    className={`w-4.5 h-4.5 min-w-[18px] min-h-[18px] rounded-full flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5 ${
+                      isChecked ? 'bg-emerald-500 text-white' : 'bg-indigo-600 text-white'
+                    }`}
+                  >
+                    {isChecked ? <Check className="w-2.5 h-2.5" /> : idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`text-[11px] sm:text-xs font-black leading-tight ${
+                        isChecked ? 'line-through text-slate-500' : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {stepEn}
+                    </p>
+                    {showJapanese && round.stepsJa[idx] && (
+                      <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-tight truncate">
+                        {round.stepsJa[idx]}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-center text-xs font-bold text-slate-500 dark:text-slate-400 py-0.5">
+            {lang === 'ja' ? '先生の道案内を聞こう！' : 'Follow Sensei’s spoken directions!'}
+          </div>
+        )}
+      </div>
+
+      {/* Full-Width Unobstructed Map Stage (Zero floating docks covering bottom roads/Start Flag!) */}
+      <main className="flex-1 min-h-0 relative p-1.5 sm:p-2 overflow-hidden flex items-center justify-center">
+        <div className="w-full h-full relative rounded-2xl border-2 border-slate-300 dark:border-slate-700 shadow-lg overflow-hidden bg-emerald-50 dark:bg-slate-900">
           <SketchTownMap
             layout={layout}
             theme={activeMapTheme}
@@ -470,7 +553,25 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                 : undefined
             }
             showJapanese={showJapanese}
+            showBuildingNames={showBuildingNames}
           />
+
+          {/* Brief Nudge Toast when student tries to scribble off-road or hits ink/stroke cap */}
+          {nudgeReason && !isLocked && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-500 text-slate-950 text-xs font-black shadow-xl pointer-events-none whitespace-nowrap">
+              {nudgeReason === 'START_AT_FLAG'
+                ? lang === 'ja'
+                  ? 'みどりの旗か線の先からなぞってね！'
+                  : 'Start from the green flag (or line tip)!'
+                : nudgeReason === 'STROKES'
+                ? lang === 'ja'
+                  ? `線は${MAX_FREEHAND_STROKES}本まで！戻すか消してね`
+                  : `Max ${MAX_FREEHAND_STROKES} lines! Tap Undo or Clear.`
+                : lang === 'ja'
+                ? 'インクがいっぱい！戻すか消してね'
+                : 'Ink full! Tap Undo or Clear.'}
+            </div>
+          )}
 
           {/* Spoiler-free Instant Replay Banner during Beat 1 */}
           {isReplay && (
@@ -487,494 +588,259 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
               </span>
             </div>
           )}
+        </div>
+      </main>
 
-          {/* Subtle top-left helper chip on map */}
-          {!isLocked && (
-            <div className="absolute top-2.5 left-2.5 z-10 px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-black shadow backdrop-blur pointer-events-none flex items-center gap-1.5 max-w-[calc(100%-56px)] truncate">
-              {toolMode === 'DRAW' ? (
-                activeDrawMode === 'ROAD_TRACE' ? (
-                  <>
-                    <Route className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">
-                      {lang === 'ja' ? (
-                        <>
-                          みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>道路<rt>どうろ</rt></ruby>をなぞって、ゴールをタップ！
-                        </>
-                      ) : (
-                        'Trace along the roads from the green flag, then tap the goal!'
-                      )}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Pencil className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">
-                      {lang === 'ja' ? (
-                        <>
-                          みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>線<rt>せん</rt></ruby>を<ruby>描<rt>か</rt></ruby>いて、ゴールをタップ！
-                        </>
-                      ) : (
-                        'Draw from the green flag, then tap the goal building!'
-                      )}
-                    </span>
-                  </>
-                )
-              ) : (
-                <>
-                  <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span className="truncate">
-                    {lang === 'ja' ? (
-                      <>
-                        ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてね！
-                      </>
-                    ) : (
-                      'Tap the destination building on the map!'
-                    )}
-                  </span>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Brief Nudge Toast when student tries to scribble off-road or hits ink/stroke cap */}
-          {nudgeReason && !isSubmitted && !isReveal && (
-            <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-500 text-slate-950 text-xs font-black shadow-xl pointer-events-none whitespace-nowrap">
-              {nudgeReason === 'START_AT_FLAG'
-                ? lang === 'ja'
-                  ? 'みどりの旗か線の先からなぞってね！'
-                  : 'Start from the green flag (or line tip)!'
-                : nudgeReason === 'STROKES'
-                ? lang === 'ja'
-                  ? `線は${MAX_FREEHAND_STROKES}本まで！戻すか消してね`
-                  : `Max ${MAX_FREEHAND_STROKES} lines! Tap Undo or Clear.`
-                : lang === 'ja'
-                ? 'インクがいっぱい！戻すか消してね'
-                : 'Ink full! Tap Undo or Clear.'}
-            </div>
-          )}
-
-          {/* Floating Frosted-Glass Drawing Dock (Overlaid neatly at bottom-center of map!) */}
-          {!isReplay && !isReveal && (
-            <div
-              className="absolute bottom-2.5 inset-x-0 mx-auto w-fit max-w-[96%] z-20 pointer-events-auto"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              {isDockCollapsed ? (
-                <button
-                  type="button"
-                  onClick={() => setIsDockCollapsed(false)}
-                  className="px-3.5 py-1.5 rounded-full bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-300/80 dark:border-slate-700 shadow-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
-                >
-                  {activeDrawMode === 'ROAD_TRACE' ? (
-                    <Route className="w-3.5 h-3.5 text-emerald-500" />
-                  ) : (
-                    <Pencil className="w-3.5 h-3.5 text-emerald-500" />
-                  )}
-                  <span>{lang === 'ja' ? 'ペンツール' : 'Drawing Tools'}</span>
-                </button>
-              ) : (
-                <div className="px-2.5 py-1.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-300/80 dark:border-slate-700/80 shadow-2xl flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
-                  {/* Draw vs Pick Goal Mode Switch */}
-                  <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
-                    <button
-                      disabled={isSubmitted}
-                      onClick={() => setToolMode('DRAW')}
-                      className={`px-2 py-1 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap cursor-pointer ${
-                        toolMode === 'DRAW'
-                          ? 'bg-emerald-600 text-white shadow'
-                          : 'text-slate-600 dark:text-slate-300'
-                      } disabled:opacity-40`}
-                    >
-                      {activeDrawMode === 'ROAD_TRACE' ? (
-                        <Route className="w-3 h-3" />
-                      ) : (
-                        <Pencil className="w-3 h-3" />
-                      )}
-                      <span>
-                        {activeDrawMode === 'ROAD_TRACE'
-                          ? lang === 'ja'
-                            ? 'なぞる'
-                            : 'Trace'
-                          : lang === 'ja'
-                          ? '描く'
-                          : 'Draw'}
-                      </span>
-                    </button>
-                    <button
-                      disabled={isSubmitted}
-                      onClick={() => setToolMode('PICK')}
-                      className={`px-2 py-1 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap cursor-pointer ${
-                        toolMode === 'PICK'
-                          ? 'bg-cyan-600 text-white shadow'
-                          : 'text-slate-600 dark:text-slate-300'
-                      } disabled:opacity-40`}
-                    >
-                      <MapPin className="w-3 h-3" />
-                      <span>{lang === 'ja' ? '建物' : 'Goal'}</span>
-                    </button>
-                  </div>
-
-                  {/* Single-Color Route Ink Dots (changing color tints the whole route) */}
-                  <div className="flex items-center gap-1 shrink-0" title="Route color (single color)">
-                    {INK_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        disabled={isSubmitted}
-                        onClick={() => handleSelectColor(c.hex)}
-                        className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                          penColor === c.hex && toolMode === 'DRAW'
-                            ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-emerald-400'
-                            : 'border-white dark:border-slate-700'
-                        } disabled:opacity-40`}
-                        style={{ backgroundColor: c.hex }}
-                        aria-label={c.label}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Compact Ink Gauge (replaces S/M/L brush size picker) */}
-                  <div
-                    className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
-                    title={lang === 'ja' ? 'のこりインク' : 'Remaining ink'}
-                  >
-                    <Droplets
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        remainingPct === 0
-                          ? 'text-rose-500'
-                          : remainingPct < 30
-                          ? 'text-amber-500'
-                          : 'text-emerald-500'
-                      }`}
-                    />
-                    <div className="w-12 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          remainingPct === 0
-                            ? 'bg-rose-500'
-                            : remainingPct < 30
-                            ? 'bg-amber-500'
-                            : 'bg-emerald-500'
-                        }`}
-                        style={{ width: `${remainingPct}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-black tabular-nums text-slate-600 dark:text-slate-300">
-                      {activeDrawMode === 'FREEHAND_CAPPED'
-                        ? `${strokes.length}/${MAX_FREEHAND_STROKES}`
-                        : `${remainingPct}%`}
-                    </span>
-                  </div>
-
-                  {/* Undo / Clear */}
-                  <button
-                    disabled={isSubmitted || (strokes.length === 0 && undoStack.length === 0)}
-                    onClick={handleUndo}
-                    className="px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
-                    title="Undo last change"
-                  >
-                    <Undo2 className="w-3.5 h-3.5" />
-                    <span className="hidden xl:inline">{lang === 'ja' ? '戻す' : 'Undo'}</span>
-                  </button>
-                  <button
-                    disabled={isSubmitted || strokes.length === 0}
-                    onClick={handleClear}
-                    className="px-2 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
-                    title="Clear route"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span className="hidden xl:inline">{lang === 'ja' ? '消す' : 'Clear'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsDockCollapsed(true)}
-                    className="p-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 cursor-pointer shrink-0"
-                    title="Minimize drawing toolbar"
-                    aria-label="Minimize drawing toolbar"
-                  >
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* RIGHT SIDEBAR (3 cols): Directions + Destination Chip + Done Button */}
-        <aside className="md:col-span-3 min-h-0 flex flex-col gap-2 overflow-hidden">
-          {/* Start Building Banner */}
-          <div className="p-2.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-300 dark:border-emerald-800 flex items-center gap-2.5 shrink-0">
-            {startSprite ? (
-              <img
-                src={startSprite}
-                alt={round.startNameEn}
-                className="w-11 h-11 object-contain shrink-0 drop-shadow"
-              />
-            ) : (
-              <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shrink-0">
-                🚩
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-black uppercase tracking-wide text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                <span>🟢</span>
-                <span>{lang === 'ja' ? 'スタート地点' : 'START AT'}</span>
-              </div>
-              <p className="font-black text-sm sm:text-base leading-tight truncate text-slate-900 dark:text-white">
-                {round.startNameEn}
-              </p>
-              {showJapanese && (
-                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
-                  {round.startNameJa}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Directions Card (or Listening-Only / Sensei Live Prompt) */}
-          <div className="flex-1 min-h-0 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      {/* Non-Overlapping Bottom Action Bar (Never covers the bottom road or Start Flag!) */}
+      <footer className="px-2.5 sm:px-3 py-1.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0">
+        {isReplay ? (
+          <div className="flex items-center justify-center py-1">
+            <div className="px-4 py-1.5 rounded-xl bg-indigo-600 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow">
+              <Tv className="w-4 h-4 shrink-0" />
+              <span>
                 {lang === 'ja' ? (
                   <>
-                    <ruby>道案内<rt>みちあんない</rt></ruby>のヒント
+                    テレビを<ruby>見<rt>み</rt></ruby>てね！みんなのルートをリプレイ<ruby>中<rt>ちゅう</rt></ruby>…
                   </>
                 ) : (
-                  'Directions'
+                  'Watch the Front TV! Instant Replay playing…'
                 )}
               </span>
-              {!isListeningHidden && round.stepsEn.length > 0 && (
-                <span className="text-[11px] font-bold text-slate-400">
-                  {checkedSteps.size}/{round.stepsEn.length}
+            </div>
+          </div>
+        ) : isReveal ? (
+          round.revealedTarget ? (
+            <div className="flex items-center justify-center gap-3">
+              <div
+                className={`px-4 py-1.5 rounded-2xl border-2 flex items-center gap-2.5 ${
+                  isCorrect
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-700'
+                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800'
+                }`}
+              >
+                {targetSprite && (
+                  <img
+                    src={targetSprite}
+                    alt={round.revealedTarget.nameEn}
+                    className="w-8 h-8 object-contain shrink-0 drop-shadow"
+                  />
+                )}
+                <div className="flex items-center gap-2">
+                  {isCorrect ? (
+                    <span className="inline-flex items-center gap-1 font-black text-xs sm:text-sm text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      {lang === 'ja' ? (
+                        <>
+                          <ruby>正解<rt>せいかい</rt></ruby>！
+                        </>
+                      ) : (
+                        'Correct!'
+                      )}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 font-black text-xs sm:text-sm text-amber-800 dark:text-amber-300">
+                      <XCircle className="w-4 h-4 shrink-0" />
+                      {lang === 'ja' ? '答え:' : 'Answer:'}
+                    </span>
+                  )}
+                  <span className="font-black text-sm sm:text-base text-slate-900 dark:text-white">
+                    {round.revealedTarget.nameEn}
+                  </span>
+                  {showJapanese && (
+                    <span className="hidden sm:inline text-xs font-bold text-slate-600 dark:text-slate-300">
+                      ({round.revealedTarget.nameJa})
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center py-1">
+              <p className="font-black text-xs sm:text-sm text-indigo-700 dark:text-indigo-300">
+                {lang === 'ja'
+                  ? 'テレビ画面でみんなのルートを見てみよう！'
+                  : 'Check the front TV to see everyone’s routes!'}
+              </p>
+            </div>
+          )
+        ) : (
+          <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+            {/* Left Cluster: Draw/Goal Switch + Single-Color Ink Dots + Ink Gauge + Undo/Clear */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
+                <button
+                  disabled={isSubmitted}
+                  onClick={() => setToolMode('DRAW')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap cursor-pointer ${
+                    toolMode === 'DRAW'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-300'
+                  } disabled:opacity-40`}
+                >
+                  {activeDrawMode === 'ROAD_TRACE' ? (
+                    <Route className="w-3.5 h-3.5" />
+                  ) : (
+                    <Pencil className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {activeDrawMode === 'ROAD_TRACE'
+                      ? lang === 'ja'
+                        ? 'なぞる'
+                        : 'Trace'
+                      : lang === 'ja'
+                      ? '描く'
+                      : 'Draw'}
+                  </span>
+                </button>
+                <button
+                  disabled={isSubmitted}
+                  onClick={() => setToolMode('PICK')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center justify-center gap-1 transition whitespace-nowrap cursor-pointer ${
+                    toolMode === 'PICK'
+                      ? 'bg-cyan-600 text-white shadow'
+                      : 'text-slate-600 dark:text-slate-300'
+                  } disabled:opacity-40`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>{lang === 'ja' ? '建物' : 'Goal'}</span>
+                </button>
+              </div>
+
+              {/* Single-Color Ink Dots */}
+              <div className="flex items-center gap-1 shrink-0" title="Route color (single color)">
+                {INK_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    disabled={isSubmitted}
+                    onClick={() => handleSelectColor(c.hex)}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
+                      penColor === c.hex && toolMode === 'DRAW'
+                        ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-emerald-400'
+                        : 'border-white dark:border-slate-700'
+                    } disabled:opacity-40`}
+                    style={{ backgroundColor: c.hex }}
+                    aria-label={c.label}
+                  />
+                ))}
+              </div>
+
+              {/* Compact Ink Gauge */}
+              <div
+                className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+                title={lang === 'ja' ? 'のこりインク' : 'Remaining ink'}
+              >
+                <Droplets
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    remainingPct === 0
+                      ? 'text-rose-500'
+                      : remainingPct < 30
+                      ? 'text-amber-500'
+                      : 'text-emerald-500'
+                  }`}
+                />
+                <div className="w-12 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      remainingPct === 0
+                        ? 'bg-rose-500'
+                        : remainingPct < 30
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${remainingPct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-black tabular-nums text-slate-600 dark:text-slate-300">
+                  {activeDrawMode === 'FREEHAND_CAPPED'
+                    ? `${strokes.length}/${MAX_FREEHAND_STROKES}`
+                    : `${remainingPct}%`}
                 </span>
-              )}
+              </div>
+
+              {/* Undo / Clear */}
+              <button
+                disabled={isSubmitted || (strokes.length === 0 && undoStack.length === 0)}
+                onClick={handleUndo}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
+                title="Undo last change"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">{lang === 'ja' ? '戻す' : 'Undo'}</span>
+              </button>
+              <button
+                disabled={isSubmitted || strokes.length === 0}
+                onClick={handleClear}
+                className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
+                title="Clear route"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">{lang === 'ja' ? '消す' : 'Clear'}</span>
+              </button>
             </div>
 
-            {isListeningHidden && !isReveal ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-3 gap-2.5">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
-                  {round.mode === 'SENSEI_LIVE' ? (
-                    <Mic className="w-6 h-6" />
-                  ) : (
-                    <Headphones className="w-6 h-6" />
-                  )}
-                </div>
-                <p className="font-black text-sm text-slate-800 dark:text-slate-100">
-                  {round.mode === 'SENSEI_LIVE'
-                    ? lang === 'ja'
-                      ? (
-                        <>
-                          <ruby>先生<rt>せんせい</rt></ruby>の<ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>こう！
-                        </>
-                      )
-                      : 'Listen to Sensei Live!'
-                    : lang === 'ja'
-                    ? (
-                      <>
-                        リスニングモード！よく<ruby>聞<rt>き</rt></ruby>いて<ruby>描<rt>か</rt></ruby>こう！
-                      </>
-                    )
-                    : 'Listening Challenge!'}
-                </p>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {lang === 'ja'
-                    ? 'みどりの旗からスタートして、聞こえたとおりにルートを描いてね。'
-                    : 'Start at the green flag and draw the route you hear.'}
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
-                {round.stepsEn.length === 0 ? (
-                  <p className="text-xs font-bold text-slate-400 text-center py-6">
-                    {lang === 'ja' ? '先生の道案内を聞こう！' : 'Follow Sensei’s spoken directions!'}
-                  </p>
+            {/* Right Cluster: Selected Goal Chip + Submit / Edit */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                className={`px-2.5 py-1 rounded-xl border-2 flex items-center gap-1.5 max-w-[180px] sm:max-w-[220px] ${
+                  selectedBuilding
+                    ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-400 dark:border-cyan-700'
+                    : 'bg-slate-50 dark:bg-slate-800/70 border-dashed border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {selectedSprite ? (
+                  <img
+                    src={selectedSprite}
+                    alt={selectedBuilding?.nameEn}
+                    className="w-6 h-6 object-contain shrink-0"
+                  />
                 ) : (
-                  round.stepsEn.map((stepEn, idx) => {
-                    const isChecked = checkedSteps.has(idx);
-                    return (
-                      <button
-                        key={idx}
-                        onClick={() => toggleStep(idx)}
-                        className={`w-full text-left p-2 rounded-xl border-2 transition flex items-start gap-2 cursor-pointer ${
-                          isChecked
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 opacity-75'
-                            : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-sky-400'
-                        }`}
-                      >
-                        <span
-                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 mt-0.5 ${
-                            isChecked
-                              ? 'bg-emerald-500 text-white'
-                              : 'bg-indigo-600 text-white'
-                          }`}
-                        >
-                          {isChecked ? <Check className="w-3 h-3" /> : idx + 1}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className={`text-xs sm:text-sm font-black leading-snug ${
-                              isChecked ? 'line-through text-slate-500' : 'text-slate-900 dark:text-white'
-                            }`}
-                          >
-                            {stepEn}
-                          </p>
-                          {showJapanese && round.stepsJa[idx] && (
-                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                              {round.stepsJa[idx]}
-                            </p>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })
+                  <MapPin className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
                 )}
+                <span className="font-black text-xs truncate text-slate-900 dark:text-white">
+                  {selectedBuilding
+                    ? selectedBuilding.nameEn
+                    : lang === 'ja'
+                    ? '建物をタップ'
+                    : 'Tap a building'}
+                </span>
               </div>
-            )}
-          </div>
 
-          {/* Bottom Card: Selected Destination + Submit / Reveal Result */}
-          <div className="p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
-            {isReveal ? (
-              round.revealedTarget ? (
-                <div
-                  className={`p-2.5 rounded-xl border-2 flex items-center gap-2.5 ${
-                    isCorrect
-                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-700'
-                      : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800'
-                  }`}
-                >
-                  {targetSprite && (
-                    <img
-                      src={targetSprite}
-                      alt={round.revealedTarget.nameEn}
-                      className="w-11 h-11 object-contain shrink-0 drop-shadow"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1 font-black text-xs">
-                      {isCorrect ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span className="text-emerald-700 dark:text-emerald-300">
-                            {lang === 'ja' ? (
-                              <>
-                                <ruby>正解<rt>せいかい</rt></ruby>！ナイス！
-                              </>
-                            ) : (
-                              'Correct!'
-                            )}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                          <span className="text-amber-800 dark:text-amber-300">
-                            {lang === 'ja' ? 'おしい！答えは…' : 'Answer:'}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <p className="font-black text-sm truncate text-slate-900 dark:text-white">
-                      {round.revealedTarget.nameEn}
-                    </p>
-                    {showJapanese && (
-                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
-                        {round.revealedTarget.nameJa}
-                      </p>
-                    )}
+              {isSubmitted ? (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center gap-1 shadow whitespace-nowrap">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{lang === 'ja' ? '送信完了' : 'Submitted!'}</span>
                   </div>
+                  <button
+                    onClick={handleEdit}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>{lang === 'ja' ? '直す' : 'Edit'}</span>
+                  </button>
                 </div>
               ) : (
-                <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-center">
-                  <p className="font-black text-xs text-indigo-700 dark:text-indigo-300">
-                    {lang === 'ja'
-                      ? 'テレビ画面でみんなのルートを見てみよう！'
-                      : 'Check the front TV to see everyone’s routes!'}
-                  </p>
-                </div>
-              )
-            ) : (
-              <>
-                <div
-                  className={`px-2.5 py-2 rounded-xl border-2 flex items-center gap-2 ${
-                    selectedBuilding
-                      ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-400 dark:border-cyan-700'
-                      : 'bg-slate-50 dark:bg-slate-800/70 border-dashed border-slate-300 dark:border-slate-700'
-                  }`}
+                <button
+                  disabled={!canSubmit || isSubmitting}
+                  onClick={handleSubmit}
+                  className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-400 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white disabled:text-slate-500 font-black text-xs sm:text-sm shadow-lg active:scale-[0.99] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  {selectedSprite ? (
-                    <img
-                      src={selectedSprite}
-                      alt={selectedBuilding?.nameEn}
-                      className="w-8 h-8 object-contain shrink-0"
-                    />
-                  ) : (
-                    <MapPin className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      {lang === 'ja' ? 'えらんだゴール' : 'YOUR GOAL'}
-                    </div>
-                    <p className="font-black text-xs sm:text-sm truncate text-slate-900 dark:text-white">
-                      {selectedBuilding
-                        ? selectedBuilding.nameEn
-                        : lang === 'ja'
-                        ? '建物をタップ！'
-                        : 'Tap a building'}
-                    </p>
-                  </div>
-                </div>
-
-                {isReplay ? (
-                  <div className="px-3 py-2.5 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow">
-                    <Tv className="w-4 h-4 shrink-0" />
-                    <span>
-                      {lang === 'ja' ? (
-                        <>
-                          テレビを<ruby>見<rt>み</rt></ruby>てね！
-                        </>
-                      ) : (
-                        'Watch the Front TV!'
-                      )}
-                    </span>
-                  </div>
-                ) : isSubmitted ? (
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex-1 px-2.5 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center gap-1 shadow">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{lang === 'ja' ? 'そうしん完了' : 'Submitted!'}</span>
-                    </div>
-                    <button
-                      onClick={handleEdit}
-                      className="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-black text-xs flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <Edit3 className="w-3 h-3" />
-                      <span>{lang === 'ja' ? '直す' : 'Edit'}</span>
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    disabled={!canSubmit || isSubmitting}
-                    onClick={handleSubmit}
-                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-400 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white disabled:text-slate-500 font-black text-sm shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>
-                      {lang === 'ja' ? (
-                        <>
-                          できた！<ruby>送信<rt>そうしん</rt></ruby>する
-                        </>
-                      ) : (
-                        "I'm Done! Submit"
-                      )}
-                    </span>
-                  </button>
-                )}
-              </>
-            )}
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {lang === 'ja' ? (
+                      <>
+                        できた！<ruby>送信<rt>そうしん</rt></ruby>
+                      </>
+                    ) : (
+                      'Submit'
+                    )}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
-        </aside>
-      </main>
+        )}
+      </footer>
     </div>
   );
 };

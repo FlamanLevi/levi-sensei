@@ -104,7 +104,14 @@ export type SketchRoundDurationSec = 0 | 10 | 20 | 30 | 40 | 50 | 60;
 
 export const SKETCH_TIMER_OPTIONS: readonly SketchRoundDurationSec[] = [0, 10, 20, 30, 40, 50, 60];
 
-export type SketchBlockSize = '2x2_COMPACT' | '2x2' | '3x2' | '2x3';
+export type SketchBlockSize =
+  | '5x3'
+  | '3x3'
+  | '6x4'
+  | '2x2_COMPACT'
+  | '2x2'
+  | '3x2'
+  | '2x3';
 
 export type SketchMapTheme = 'TEXTBOOK_BOARD' | 'ILLUSTRATED_MAP';
 
@@ -117,6 +124,7 @@ export interface TownSketchSettings {
   mode: TownSketchMode;
   hideDirectionsText: boolean;
   showJapaneseHints: boolean;
+  showBuildingNames?: boolean;
   blockSize?: SketchBlockSize;
   mapTheme?: SketchMapTheme;
   drawMode?: SketchDrawMode;
@@ -130,7 +138,8 @@ export const DEFAULT_SKETCH_SETTINGS: TownSketchSettings = {
   mode: 'AUTO',
   hideDirectionsText: false,
   showJapaneseHints: true,
-  blockSize: '2x2',
+  showBuildingNames: true,
+  blockSize: '5x3',
   mapTheme: 'TEXTBOOK_BOARD',
   drawMode: 'ROAD_TRACE',
   roundDurationSec: 20,

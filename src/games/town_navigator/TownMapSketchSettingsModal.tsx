@@ -11,6 +11,7 @@ import {
   Sliders,
   Sparkles,
   Timer,
+  Type,
   X,
 } from 'lucide-react';
 import {
@@ -36,7 +37,7 @@ interface TownMapSketchSettingsModalProps {
   lang: 'en' | 'ja';
 }
 
-const BLOCK_ORDER: SketchBlockSize[] = ['2x2_COMPACT', '2x2', '3x2', '2x3'];
+const BLOCK_ORDER: SketchBlockSize[] = ['5x3', '3x3', '6x4', '2x2', '3x2', '2x3'];
 
 export const MiniBlockDiagram: React.FC<{ size: SketchBlockSize; active?: boolean }> = ({
   size,
@@ -46,10 +47,11 @@ export const MiniBlockDiagram: React.FC<{ size: SketchBlockSize; active?: boolea
   const cellBg = active
     ? 'bg-emerald-500 border-emerald-200'
     : 'bg-slate-400/70 dark:bg-slate-500/70 border-slate-200 dark:border-slate-700';
+  const dotSize = preset.blockCols >= 5 ? 'w-1 h-1' : 'w-1.5 h-1';
 
   return (
     <div
-      className="grid gap-1 shrink-0"
+      className="grid gap-0.5 shrink-0"
       style={{
         gridTemplateColumns: `repeat(${preset.blockCols}, minmax(0, 1fr))`,
       }}
@@ -57,13 +59,13 @@ export const MiniBlockDiagram: React.FC<{ size: SketchBlockSize; active?: boolea
       {Array.from({ length: preset.blockCols * preset.blockRows }).map((_, bIdx) => (
         <div
           key={bIdx}
-          className="grid gap-[1.5px] p-[2px] rounded bg-slate-200 dark:bg-slate-700/80"
+          className="grid gap-[1px] p-[1.5px] rounded bg-slate-200 dark:bg-slate-700/80"
           style={{
             gridTemplateColumns: `repeat(${preset.slotsX}, minmax(0, 1fr))`,
           }}
         >
           {Array.from({ length: preset.slotsX * preset.slotsZ }).map((__, cIdx) => (
-            <div key={cIdx} className={`w-1.5 h-1 rounded-[1px] border ${cellBg}`} />
+            <div key={cIdx} className={`${dotSize} rounded-[1px] border ${cellBg}`} />
           ))}
         </div>
       ))}
@@ -406,11 +408,11 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => onChange({ hideDirectionsText: !settings.hideDirectionsText })}
-                className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                className={`p-2.5 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2 ${
                   settings.hideDirectionsText
                     ? 'bg-purple-50 dark:bg-purple-950/60 border-purple-500 text-purple-900 dark:text-purple-200'
                     : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
@@ -418,17 +420,11 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
               >
                 <Headphones className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
-                  <div className="font-black text-xs">
-                    {lang === 'ja' ? 'リスニングのみ' : 'Listening Only'}
+                  <div className="font-black text-[11px] leading-tight truncate">
+                    {lang === 'ja' ? '音声のみ' : 'Audio Only'}
                   </div>
-                  <div className="text-[11px] font-bold opacity-75 truncate">
-                    {settings.hideDirectionsText
-                      ? lang === 'ja'
-                        ? '文字を隠す (ON)'
-                        : 'Text Hidden'
-                      : lang === 'ja'
-                      ? '文字を表示 (OFF)'
-                      : 'Text Shown'}
+                  <div className="text-[10px] font-bold opacity-75 truncate">
+                    {settings.hideDirectionsText ? 'ON' : 'OFF'}
                   </div>
                 </div>
               </button>
@@ -436,7 +432,7 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
               <button
                 type="button"
                 onClick={() => onChange({ showJapaneseHints: !settings.showJapaneseHints })}
-                className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                className={`p-2.5 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2 ${
                   settings.showJapaneseHints
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200'
                     : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
@@ -444,17 +440,33 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
               >
                 <Languages className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
-                  <div className="font-black text-xs">
-                    {lang === 'ja' ? '日本語ヒント' : 'Japanese Hints'}
+                  <div className="font-black text-[11px] leading-tight truncate">
+                    {lang === 'ja' ? '日本語' : 'Japanese'}
                   </div>
-                  <div className="text-[11px] font-bold opacity-75 truncate">
-                    {settings.showJapaneseHints
-                      ? lang === 'ja'
-                        ? '表示 ON'
-                        : 'Shown on Cards'
-                      : lang === 'ja'
-                      ? '非表示 OFF'
-                      : 'English Only'}
+                  <div className="text-[10px] font-bold opacity-75 truncate">
+                    {settings.showJapaneseHints ? 'ON' : 'OFF'}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ showBuildingNames: !(settings.showBuildingNames ?? true) })
+                }
+                className={`p-2.5 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2 ${
+                  (settings.showBuildingNames ?? true)
+                    ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-500 text-sky-900 dark:text-sky-200'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Type className="w-4 h-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-black text-[11px] leading-tight truncate">
+                    {lang === 'ja' ? '建物名' : 'Names'}
+                  </div>
+                  <div className="text-[10px] font-bold opacity-75 truncate">
+                    {(settings.showBuildingNames ?? true) ? 'ON' : 'OFF'}
                   </div>
                 </div>
               </button>

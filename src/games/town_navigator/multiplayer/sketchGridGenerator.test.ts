@@ -39,8 +39,11 @@ const SUPPORTED_VOICE_PHRASES = new Set([
   'You can see it on the corner, on your right.',
 ]);
 
-test('all 4 SketchBlockSize presets produce exact counts, zero duplicates, and valid single-access middles', () => {
+test('all SketchBlockSize presets produce exact counts, zero duplicates, and valid single-access middles', () => {
   const expectedCounts: Record<SketchBlockSize, { total: number; middles: number }> = {
+    '5x3': { total: 15, middles: 0 },
+    '3x3': { total: 18, middles: 0 },
+    '6x4': { total: 24, middles: 0 },
     '2x2_COMPACT': { total: 16, middles: 0 },
     '2x2': { total: 24, middles: 0 },
     '3x2': { total: 24, middles: 8 },
@@ -69,8 +72,8 @@ test('all 4 SketchBlockSize presets produce exact counts, zero duplicates, and v
   }
 });
 
-test('36 generated rounds across all presets, difficulties, and seeds use valid voice phrases with zero U-turns', () => {
-  const presets: SketchBlockSize[] = ['2x2_COMPACT', '2x2', '3x2', '2x3'];
+test('generated rounds across all presets, difficulties, and seeds use valid voice phrases with zero U-turns', () => {
+  const presets: SketchBlockSize[] = ['5x3', '3x3', '6x4', '2x2_COMPACT', '2x2', '3x2', '2x3'];
   const difficulties: TownDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];
   const seeds = [101010, 555666, 987654];
 
@@ -120,9 +123,28 @@ test('36 generated rounds across all presets, difficulties, and seeds use valid 
   }
 });
 
+test('multi-block presets (5x3, 3x3, 6x4) generate 2+ block legs on Medium and Hard', () => {
+  const multiPresets: SketchBlockSize[] = ['5x3', '3x3', '6x4'];
+  const multiRegex = /(two|three|four) blocks/;
+  for (const size of multiPresets) {
+    const layout = generateSketchGridLayout(202612, size, 5);
+    let foundMulti = false;
+    for (const diff of ['MEDIUM', 'HARD'] as TownDifficulty[]) {
+      const plan = buildSketchGridRoundPlan(layout, 0, diff, new Set(), 202612);
+      if (plan.stepsEn.some((s) => multiRegex.test(s))) {
+        foundMulti = true;
+      }
+    }
+    assert.ok(foundMulti, `Expected at least one 2+ block leg on ${size} (MEDIUM/HARD)`);
+  }
+});
+
 test('generateSketchGridLayout filters out Grade 6 buildings when curriculumGrade is 5', () => {
   const grade6Ids = new Set(['JUNIOR_HIGH_SCHOOL', 'DEPARTMENT_STORE', 'SWIMMING_POOL']);
   const expectedCounts: Record<SketchBlockSize, number> = {
+    '5x3': 15,
+    '3x3': 18,
+    '6x4': 24,
     '2x2_COMPACT': 16,
     '2x2': 24,
     '3x2': 24,

@@ -6,12 +6,15 @@ export type TownCameraMode = 'OVERVIEW' | 'MYSTERY_SKY' | 'FOLLOW_LEADER';
 
 export type TownPresentationMode = 'FULL' | 'AUDIO_ONLY' | 'SENSEI_LIVE';
 
+export type TownCurriculumGrade = 5 | 6;
+
 export interface TownGameSettings {
   totalRounds: number;
   briefingSec: number;
   roundDurationSec: number;
   graceDurationSec: number;
   difficulty: TownDifficulty;
+  curriculumGrade?: TownCurriculumGrade;
   presentationMode?: TownPresentationMode;
   showJapaneseHints: boolean;
   showStepChecklist: boolean;
@@ -26,6 +29,7 @@ export const DEFAULT_TOWN_SETTINGS: TownGameSettings = {
   roundDurationSec: 45,
   graceDurationSec: 10,
   difficulty: 'MEDIUM',
+  curriculumGrade: 5,
   presentationMode: 'FULL',
   showJapaneseHints: true,
   showStepChecklist: true,
@@ -94,30 +98,42 @@ export type TownActivityMode = 'RACE' | 'MAP_SKETCH';
 
 export type TownSketchMode = 'AUTO' | 'SENSEI_LIVE';
 
-export type TownSketchPhase = 'DRAWING' | 'REVEAL' | 'GAME_OVER';
+export type TownSketchPhase = 'DRAWING' | 'REPLAY' | 'REVEAL' | 'GAME_OVER';
+
+export type SketchRoundDurationSec = 0 | 10 | 20 | 30 | 40 | 50 | 60;
+
+export const SKETCH_TIMER_OPTIONS: readonly SketchRoundDurationSec[] = [0, 10, 20, 30, 40, 50, 60];
 
 export type SketchBlockSize = '2x2_COMPACT' | '2x2' | '3x2' | '2x3';
 
 export type SketchMapTheme = 'TEXTBOOK_BOARD' | 'ILLUSTRATED_MAP';
 
+export type SketchDrawMode = 'ROAD_TRACE' | 'FREEHAND_CAPPED';
+
 export interface TownSketchSettings {
   totalRounds: number;
   difficulty: TownDifficulty;
+  curriculumGrade?: TownCurriculumGrade;
   mode: TownSketchMode;
   hideDirectionsText: boolean;
   showJapaneseHints: boolean;
   blockSize?: SketchBlockSize;
   mapTheme?: SketchMapTheme;
+  drawMode?: SketchDrawMode;
+  roundDurationSec?: SketchRoundDurationSec;
 }
 
 export const DEFAULT_SKETCH_SETTINGS: TownSketchSettings = {
   totalRounds: 5,
   difficulty: 'MEDIUM',
+  curriculumGrade: 5,
   mode: 'AUTO',
   hideDirectionsText: false,
   showJapaneseHints: true,
   blockSize: '2x2',
   mapTheme: 'TEXTBOOK_BOARD',
+  drawMode: 'ROAD_TRACE',
+  roundDurationSec: 20,
 };
 
 /** Compact world-coordinate polyline stroke (points stored as flat [x0, z0, x1, z1, ...]). */
@@ -139,6 +155,8 @@ export interface TownSketchSubmission {
   strokes: TownSketchStroke[];
   selectedBuildingId: string | null;
   submittedAt: number;
+  /** Compact flat [tMs0, cumLen0, tMs1, cumLen1, ...] elapsed from round.startedAt */
+  drawTimeline?: number[];
 }
 
 /**
@@ -157,6 +175,9 @@ export interface TownSketchRoundState {
   stepsJa: string[];
   hideDirectionsText: boolean;
   startedAt: number;
+  roundDurationSec?: number;
+  endsAt?: number | null;
+  pausedRemainingMs?: number | null;
   revealedTarget?: TownRevealedTarget;
 }
 

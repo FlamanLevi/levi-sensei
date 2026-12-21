@@ -11,6 +11,7 @@ import {
   Dices,
   Eye,
   EyeOff,
+  Film,
   Flag,
   Headphones,
   Languages,
@@ -22,11 +23,14 @@ import {
   Mic,
   Minimize2,
   Palette,
+  Pause,
   Play,
   RotateCcw,
   Settings,
+  SkipForward,
   Sliders,
   Sparkles,
+  Timer,
   Users,
   Volume2,
   X,
@@ -35,10 +39,14 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import { useAudio } from '@/context/AudioContext';
-import { safeRemove } from '@/services/rtdbSafe';
+import { getServerTime, safeRemove } from '@/services/rtdbSafe';
 import { QuizHostLobby } from '../quiz/host/QuizHostLobby';
-import type { Town2DBuildingBadge, Town2DSketchOverlay } from './Town2DMap';
-import { SketchTownMap } from './SketchTownMap';
+import {
+  SketchTownMap,
+  type SketchReplayConfig,
+  type Town2DBuildingBadge,
+  type Town2DSketchOverlay,
+} from './SketchTownMap';
 import {
   MiniBlockDiagram,
   TownMapSketchSettingsModal,
@@ -51,18 +59,33 @@ import {
   generateSketchGridLayout,
   type SketchGridBuilding,
 } from './multiplayer/sketchGridGenerator';
+import {
+  computeReplayTimeSpanMs,
+  REPLAY_TARGET_DURATION_MS,
+} from './multiplayer/sketchReplay';
 import { useTownSketchRoom } from './multiplayer/useTownSketchRoom';
 import { getPlayerColor } from './multiplayer/useTownRoom';
 import {
   DEFAULT_SKETCH_SETTINGS,
+  SKETCH_TIMER_OPTIONS,
   type SketchBlockSize,
   type SketchMapTheme,
+  type SketchRoundDurationSec,
+  type TownCurriculumGrade,
   type TownDifficulty,
   type TownSketchSettings,
   type TownSketchSubmission,
 } from './multiplayer/types';
 
+function formatShortClock(ms: number): string {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 interface TownMapSketchHostProps {
+  initialGrade?: TownCurriculumGrade;
   onExit: () => void;
 }
 
@@ -72,10 +95,21 @@ type OverlayColorMode = 'STUDENT' | 'ACCURACY';
 
 const BLOCK_SIZE_ORDER: SketchBlockSize[] = ['2x2_COMPACT', '2x2', '3x2', '2x3'];
 
-export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) => {
+export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
+  initialGrade,
+  onExit,
+}) => {
   const { language: lang } = useLanguage();
-  const { activeSchool, activeClassId } = useClassroom();
+  const { activeSchool, activeClassId, activeGrade } = useClassroom();
   const { isMuted } = useAudio();
+
+  const curriculumGrade: TownCurriculumGrade = useMemo(() => {
+    if (initialGrade === 5 || initialGrade === 6) return initialGrade;
+    if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
+      return 6;
+    }
+    return 5;
+  }, [initialGrade, activeGrade, activeClassId]);
 
   const {
     roomCode,
@@ -91,6 +125,9 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
     startRound,
     setStartBuilding,
     setOfficialTarget,
+    startReplayPhase,
+    extendTimer,
+    togglePauseTimer,
     revealRound,
     reopenDrawing,
     spawnBots,
@@ -102,7 +139,10 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
   });
 
   // Pre-game setup draft settings & live preview seed
-  const [draftSettings, setDraftSettings] = useState<TownSketchSettings>(DEFAULT_SKETCH_SETTINGS);
+  const [draftSettings, setDraftSettings] = useState<TownSketchSettings>(() => ({
+    ...DEFAULT_SKETCH_SETTINGS,
+    curriculumGrade,
+  }));
   const [previewSeed, setPreviewSeed] = useState<number>(() =>
     Math.floor(Math.random() * 900000) + 100000
   );
@@ -115,6 +155,15 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
   const [senseiClickTool, setSenseiClickTool] = useState<'START' | 'TARGET'>('TARGET');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isRevealDockCollapsed, setIsRevealDockCollapsed] = useState<boolean>(false);
+
+  // Timer & Two-Beat Instant Replay state
+  const [remainingSec, setRemainingSec] = useState<number | null>(null);
+  const [replayPlaying, setReplayPlaying] = useState<boolean>(false);
+  const [replayProgress, setReplayProgress] = useState<number>(1);
+  const [replayPlayToken, setReplayPlayToken] = useState<number>(0);
+  const autoTriggeredRoundRef = useRef<string>('');
+  const allDoneTimerRef = useRef<number | null>(null);
+  const prevPhaseRef = useRef<string>('DRAWING');
 
   // Reveal Overlay Control Center state
   const [filterMode, setFilterMode] = useState<SubmissionFilter>('ALL');
@@ -129,20 +178,33 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
   const [showSeatTags, setShowSeatTags] = useState<boolean>(true);
   const [isPickingRevealTarget, setIsPickingRevealTarget] = useState<boolean>(false);
 
-  // Stop voice on unmount
-  useEffect(() => () => stopDirectionVoice(), []);
+  // Stop voice & timers on unmount
+  useEffect(
+    () => () => {
+      stopDirectionVoice();
+      if (allDoneTimerRef.current !== null) window.clearTimeout(allDoneTimerRef.current);
+    },
+    []
+  );
 
   const round = townState?.sketchRound;
   const phase = townState?.sketchPhase ?? 'DRAWING';
+  const isReplay = phase === 'REPLAY';
   const isReveal = phase === 'REVEAL';
+  const isShowingOverlays = isReplay || isReveal;
   const settings = townState?.sketchSettings ?? DEFAULT_SKETCH_SETTINGS;
   const activeBlockSize: SketchBlockSize = settings.blockSize ?? '2x2';
   const activeMapTheme: SketchMapTheme = settings.mapTheme ?? 'TEXTBOOK_BOARD';
 
   // Live Setup Preview Layout + Sample Route
   const previewLayout = useMemo(
-    () => generateSketchGridLayout(previewSeed, draftSettings.blockSize ?? '2x2'),
-    [previewSeed, draftSettings.blockSize]
+    () =>
+      generateSketchGridLayout(
+        previewSeed,
+        draftSettings.blockSize ?? '2x2',
+        draftSettings.curriculumGrade ?? curriculumGrade
+      ),
+    [previewSeed, draftSettings.blockSize, draftSettings.curriculumGrade, curriculumGrade]
   );
 
   const previewPlan = useMemo(
@@ -157,7 +219,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
     [previewLayout, draftSettings.difficulty, previewSeed]
   );
 
-  // Reset overlay filters cleanly whenever a new round starts
+  // Reset overlay filters & timer triggers cleanly whenever a new round starts
   useEffect(() => {
     setFilterMode('ALL');
     setBuildingFilterId(null);
@@ -166,8 +228,32 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
     setSenseiPeekText(false);
     setIsPickingRevealTarget(false);
     setActiveSpokenStep(null);
+    setReplayPlaying(false);
+    setReplayProgress(1);
+    autoTriggeredRoundRef.current = '';
+    if (allDoneTimerRef.current !== null) {
+      window.clearTimeout(allDoneTimerRef.current);
+      allDoneTimerRef.current = null;
+    }
     stopDirectionVoice();
   }, [round?.roundIndex, round?.startedAt, townState?.townSeed]);
+
+  // Clear auto-trigger guard if teacher manually reopens drawing
+  useEffect(() => {
+    if (phase === 'DRAWING' && prevPhaseRef.current !== 'DRAWING') {
+      autoTriggeredRoundRef.current = '';
+    }
+    if (phase === 'REPLAY' && prevPhaseRef.current !== 'REPLAY') {
+      setReplayProgress(0);
+      setReplayPlaying(true);
+      setReplayPlayToken((t) => t + 1);
+    }
+    if (phase === 'REVEAL' && prevPhaseRef.current === 'REPLAY') {
+      setReplayPlaying(false);
+      setReplayProgress(1);
+    }
+    prevPhaseRef.current = phase;
+  }, [phase]);
 
   // Auto-speak directions once when a new AUTO round starts (if not muted)
   const lastSpokenKeyRef = useRef<string>('');
@@ -215,12 +301,19 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
   const handleModalSettingsChange = (partial: Partial<TownSketchSettings>) => {
     if (!roomCode) return;
     const isLobby = room?.status === 'LOBBY';
-    if (!isLobby && (partial.blockSize || partial.difficulty || partial.mode)) {
+    if (
+      !isLobby &&
+      (partial.blockSize || partial.difficulty || partial.mode || partial.curriculumGrade)
+    ) {
       startRound(round?.roundIndex ?? 0, {
         ...(partial.blockSize ? { blockSize: partial.blockSize } : {}),
         ...(partial.difficulty ? { difficulty: partial.difficulty } : {}),
         ...(partial.mode ? { mode: partial.mode } : {}),
         ...(partial.mapTheme ? { mapTheme: partial.mapTheme } : {}),
+        ...(partial.curriculumGrade ? { curriculumGrade: partial.curriculumGrade } : {}),
+        ...(partial.roundDurationSec !== undefined
+          ? { roundDurationSec: partial.roundDurationSec }
+          : {}),
       });
       return;
     }
@@ -312,27 +405,121 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
     return list;
   }, [roundSubmissions, officialTargetId, filterMode, buildingFilterId, sortMode, buildingById]);
 
-  // Build SketchTownMap overlays from visible filtered submissions
+  // Total elapsed time span across submissions for synchronized replay scaling
+  const replaySpanMs = useMemo(
+    () => computeReplayTimeSpanMs(roundSubmissions, round?.startedAt ?? 0),
+    [roundSubmissions, round?.startedAt]
+  );
+
+  const triggerRevealFlow = () => {
+    const hasAnyStrokes = roundSubmissions.some((s) => s.strokes && s.strokes.length > 0);
+    if (hasAnyStrokes) {
+      startReplayPhase();
+    } else {
+      revealRound();
+    }
+  };
+
+  const triggerRevealRef = useRef(triggerRevealFlow);
+  triggerRevealRef.current = triggerRevealFlow;
+
+  const handleReplayComplete = () => {
+    setReplayPlaying(false);
+    setReplayProgress(1);
+    if (phase === 'REPLAY') {
+      revealRound();
+    }
+  };
+
+  const handleRestartReplay = () => {
+    setReplayProgress(0);
+    setReplayPlaying(true);
+    setReplayPlayToken((t) => t + 1);
+  };
+
+  // Host countdown ticker & Auto-Reveal #1 (Timer Expiry)
+  useEffect(() => {
+    if (phase !== 'DRAWING' || !round) {
+      setRemainingSec(null);
+      return;
+    }
+    if (round.pausedRemainingMs != null) {
+      setRemainingSec(Math.ceil(round.pausedRemainingMs / 1000));
+      return;
+    }
+    if (round.endsAt == null) {
+      setRemainingSec(null);
+      return;
+    }
+
+    const roundKey = `${round.roundIndex}-${round.startedAt}`;
+    const tick = () => {
+      const now = getServerTime();
+      const remMs = round.endsAt! - now;
+      setRemainingSec(Math.max(0, Math.ceil(remMs / 1000)));
+      if (remMs <= -900 && autoTriggeredRoundRef.current !== roundKey) {
+        autoTriggeredRoundRef.current = roundKey;
+        triggerRevealRef.current();
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [phase, round?.roundIndex, round?.startedAt, round?.endsAt, round?.pausedRemainingMs]);
+
+  // Auto-Reveal #2 (100% of connected students submitted)
+  const liveConnectedCount = Object.keys(players).length;
+  useEffect(() => {
+    if (phase !== 'DRAWING' || !round || liveConnectedCount === 0) return;
+    const roundKey = `${round.roundIndex}-${round.startedAt}`;
+    if (roundSubmissions.length >= liveConnectedCount && autoTriggeredRoundRef.current !== roundKey) {
+      if (allDoneTimerRef.current !== null) return;
+      allDoneTimerRef.current = window.setTimeout(() => {
+        allDoneTimerRef.current = null;
+        if (autoTriggeredRoundRef.current !== roundKey) {
+          autoTriggeredRoundRef.current = roundKey;
+          triggerRevealRef.current();
+        }
+      }, 700);
+    } else if (roundSubmissions.length < liveConnectedCount && allDoneTimerRef.current !== null) {
+      window.clearTimeout(allDoneTimerRef.current);
+      allDoneTimerRef.current = null;
+    }
+  }, [phase, round?.roundIndex, round?.startedAt, liveConnectedCount, roundSubmissions.length]);
+
+  // Build SketchTownMap overlays from visible filtered submissions (Beat 1 REPLAY + Beat 2 REVEAL)
   const sketchOverlays: Town2DSketchOverlay[] = useMemo(() => {
-    if (!isReveal) return [];
+    if (!isShowingOverlays) return [];
     const hasSpotlight = Boolean(
-      spotlightPlayerId &&
+      isReveal &&
+        spotlightPlayerId &&
         filteredSortedSubmissions.some(
           (s) => s.playerId === spotlightPlayerId && !hiddenPlayerIds.has(s.playerId)
         )
     );
 
-    return filteredSortedSubmissions
-      .filter((s) => !hiddenPlayerIds.has(s.playerId) && s.strokes && s.strokes.length > 0)
+    const baseList = isReplay ? roundSubmissions : filteredSortedSubmissions;
+    return baseList
+      .filter(
+        (s) =>
+          (isReplay || !hiddenPlayerIds.has(s.playerId)) &&
+          s.strokes &&
+          s.strokes.length > 0
+      )
       .map((s) => {
         const isCorrect = Boolean(officialTargetId && s.selectedBuildingId === officialTargetId);
+        // Keep neutral student ink during Beat 1 REPLAY so correct/wrong stays secret until Beat 2!
         const color =
-          overlayColorMode === 'ACCURACY' && officialTargetId
+          isReveal && overlayColorMode === 'ACCURACY' && officialTargetId
             ? isCorrect
               ? '#10b981'
               : '#ef4444'
             : s.avatarColor || s.strokes[0]?.color || '#2563eb';
-        const isSpot = spotlightPlayerId === s.playerId;
+        const isSpot = isReveal && spotlightPlayerId === s.playerId;
+        const elapsedSubmit =
+          round?.startedAt && s.submittedAt > round.startedAt
+            ? s.submittedAt - round.startedAt
+            : replaySpanMs;
         return {
           id: s.playerId,
           label:
@@ -341,15 +528,21 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
               : (s.nickname || '?').slice(0, 2).toUpperCase(),
           color,
           strokes: s.strokes,
-          opacity: overlayOpacity,
-          strokeScale: filteredSortedSubmissions.length > 15 ? 0.95 : 1.1,
+          opacity: isReplay ? 0.92 : overlayOpacity,
+          strokeScale: baseList.length > 15 ? 0.95 : 1.1,
           isSpotlight: isSpot,
           isDimmed: hasSpotlight && !isSpot,
-          showEndBadge: showSeatTags || isSpot,
+          showEndBadge: isReplay || showSeatTags || isSpot,
+          drawTimeline: s.drawTimeline,
+          fallbackStartMs: Math.max(0, Math.round(elapsedSubmit * 0.2)),
+          fallbackEndMs: Math.max(500, Math.round(elapsedSubmit)),
         };
       });
   }, [
+    isShowingOverlays,
+    isReplay,
     isReveal,
+    roundSubmissions,
     filteredSortedSubmissions,
     hiddenPlayerIds,
     spotlightPlayerId,
@@ -357,6 +550,31 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
     overlayColorMode,
     overlayOpacity,
     showSeatTags,
+    round?.startedAt,
+    replaySpanMs,
+  ]);
+
+  const replayConfig: SketchReplayConfig | undefined = useMemo(() => {
+    if (!isShowingOverlays) return undefined;
+    const isActive = isReplay || replayPlaying || replayProgress < 0.999;
+    if (!isActive) return undefined;
+    return {
+      active: true,
+      playing: replayPlaying,
+      progress: replayProgress,
+      spanMs: replaySpanMs,
+      durationMs: REPLAY_TARGET_DURATION_MS,
+      playToken: replayPlayToken,
+      onProgressSync: (p) => setReplayProgress(p),
+      onComplete: handleReplayComplete,
+    };
+  }, [
+    isShowingOverlays,
+    isReplay,
+    replayPlaying,
+    replayProgress,
+    replaySpanMs,
+    replayPlayToken,
   ]);
 
   // Building vote count badges for Reveal map
@@ -687,6 +905,80 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
                 </div>
               </div>
 
+              {/* 3b. Student Drawing Rule (Road Trace vs Capped Freehand) */}
+              <div>
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+                  {lang === 'ja' ? (
+                    <>
+                      <ruby>描<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>ルール（落書き防止）
+                    </>
+                  ) : (
+                    'Student Drawing Mode'
+                  )}
+                </span>
+                <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setDraftSettings((s) => ({ ...s, drawMode: 'ROAD_TRACE' }))}
+                    className={`py-1.5 rounded-lg text-xs font-black cursor-pointer transition ${
+                      (draftSettings.drawMode ?? 'ROAD_TRACE') === 'ROAD_TRACE'
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {lang === 'ja' ? '道路トレース' : 'Road Trace'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftSettings((s) => ({ ...s, drawMode: 'FREEHAND_CAPPED' }))}
+                    className={`py-1.5 rounded-lg text-xs font-black cursor-pointer transition ${
+                      draftSettings.drawMode === 'FREEHAND_CAPPED'
+                        ? 'bg-amber-500 text-white shadow'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {lang === 'ja' ? '手描き (制限付)' : 'Freehand (Cap)'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 3c. Round Timer (Off / 10s–60s, default 20s) */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    <Timer className="w-3 h-3 text-amber-500" />
+                    <span>
+                      {lang === 'ja' ? (
+                        <>
+                          <ruby>制限時間<rt>せいげんじかん</rt></ruby>（<ruby>自動提出<rt>じどうていしゅつ</rt></ruby>）
+                        </>
+                      ) : (
+                        'Round Timer'
+                      )}
+                    </span>
+                  </span>
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {SKETCH_TIMER_OPTIONS.map((sec: SketchRoundDurationSec) => {
+                    const active = (draftSettings.roundDurationSec ?? 20) === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => setDraftSettings((s) => ({ ...s, roundDurationSec: sec }))}
+                        className={`py-1.5 rounded-lg text-[11px] font-black tabular-nums cursor-pointer border transition ${
+                          active
+                            ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {sec === 0 ? (lang === 'ja' ? 'なし' : 'Off') : `${sec}s`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* 4. Audio & Bilingual Hints */}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -858,6 +1150,54 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
 
         {/* Right Action Cluster (Zero-wrap) */}
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          {/* Live Countdown Timer Controls (DRAWING phase) */}
+          {phase === 'DRAWING' && round && (
+            <div className="flex items-center gap-1 shrink-0">
+              {(remainingSec !== null || round.pausedRemainingMs != null) && (
+                <span
+                  className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums border flex items-center gap-1 whitespace-nowrap ${
+                    round.pausedRemainingMs != null
+                      ? 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      : (remainingSec ?? 0) <= 3
+                      ? 'bg-rose-600 border-rose-500 text-white animate-pulse shadow'
+                      : (remainingSec ?? 0) <= 5
+                      ? 'bg-amber-400 border-amber-500 text-slate-950 shadow'
+                      : 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                  }`}
+                >
+                  <Timer className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {round.pausedRemainingMs != null
+                      ? `${Math.ceil(round.pausedRemainingMs / 1000)}s`
+                      : `0:${String(remainingSec ?? 0).padStart(2, '0')}`}
+                  </span>
+                </span>
+              )}
+              {(round.endsAt != null || round.pausedRemainingMs != null) && (
+                <button
+                  type="button"
+                  onClick={togglePauseTimer}
+                  className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
+                  title={round.pausedRemainingMs != null ? 'Resume timer' : 'Pause timer'}
+                >
+                  {round.pausedRemainingMs != null ? (
+                    <Play className="w-3.5 h-3.5" />
+                  ) : (
+                    <Pause className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => extendTimer(10)}
+                className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+                title="Add 10 seconds to timer"
+              >
+                +10s
+              </button>
+            </div>
+          )}
+
           {/* Auto vs Sensei Live Switch */}
           <div className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
             <button
@@ -1029,13 +1369,37 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
             }
             sketchOverlays={sketchOverlays}
             buildingBadges={buildingBadges}
+            replayConfig={replayConfig}
             onBuildingClick={handleMapBuildingClick}
             showJapanese={settings.showJapaneseHints}
           />
 
           {/* Top-Left Floating Status & Panel Collapse Cluster */}
           <div className="absolute top-3 left-3 z-20 flex items-center gap-2 flex-wrap pointer-events-none">
-            {isReveal ? (
+            {isReplay ? (
+              <>
+                <div className="px-3.5 py-1.5 rounded-full bg-indigo-600/95 text-white text-xs font-black shadow-lg backdrop-blur flex items-center gap-2 border border-indigo-300/60">
+                  <Film className="w-4 h-4 animate-pulse" />
+                  <span className="tabular-nums">
+                    {lang === 'ja'
+                      ? `みんなのリプレイ中 • ${formatShortClock(replayProgress * replaySpanMs)} / ${formatShortClock(replaySpanMs)}`
+                      : `Instant Replay • ${formatShortClock(replayProgress * replaySpanMs)} / ${formatShortClock(replaySpanMs)}`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplayPlaying(false);
+                    setReplayProgress(1);
+                    revealRound();
+                  }}
+                  className="pointer-events-auto px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow-lg flex items-center gap-1 cursor-pointer transition"
+                >
+                  <span>{lang === 'ja' ? '答えを見る' : 'Skip to Answer'}</span>
+                  <SkipForward className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : isReveal ? (
               <div className="px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white text-xs font-black shadow-lg backdrop-blur flex items-center gap-2">
                 <Layers className="w-4 h-4 text-emerald-400" />
                 <span>
@@ -1203,6 +1567,56 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
                     </button>
                   )}
 
+                  {/* Divider + Instant Replay Scrubber */}
+                  <div className="h-5 w-px bg-slate-300 dark:bg-slate-700 shrink-0 mx-0.5" />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (replayPlaying) {
+                          setReplayPlaying(false);
+                        } else if (replayProgress >= 0.995) {
+                          handleRestartReplay();
+                        } else {
+                          setReplayPlaying(true);
+                          setReplayPlayToken((t) => t + 1);
+                        }
+                      }}
+                      className="p-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow cursor-pointer shrink-0 transition"
+                      title={replayPlaying ? 'Pause replay' : 'Play replay'}
+                    >
+                      {replayPlaying ? (
+                        <Pause className="w-3.5 h-3.5" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRestartReplay}
+                      className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0 transition"
+                      title="Replay from start"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.005}
+                      value={replayProgress}
+                      onChange={(e) => {
+                        setReplayPlaying(false);
+                        setReplayProgress(Number(e.target.value));
+                      }}
+                      className="w-24 sm:w-28 accent-indigo-600 cursor-pointer"
+                      aria-label="Replay timeline scrubber"
+                    />
+                    <span className="text-[11px] font-black tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {formatShortClock(replayProgress * replaySpanMs)}
+                    </span>
+                  </div>
+
                   {/* Divider + Opacity Slider */}
                   <div className="h-5 w-px bg-slate-300 dark:bg-slate-700 shrink-0 mx-0.5" />
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1216,7 +1630,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
                       step={0.05}
                       value={overlayOpacity}
                       onChange={(e) => setOverlayOpacity(Number(e.target.value))}
-                      className="w-20 accent-emerald-600 cursor-pointer"
+                      className="w-16 accent-emerald-600 cursor-pointer"
                       aria-label="Overlay opacity"
                     />
                   </div>
@@ -1451,17 +1865,31 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({ onExit }) 
                     </div>
                   )}
 
-                  <button
-                    onClick={revealRound}
-                    className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-lg flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
-                  >
-                    <Layers className="w-4 h-4" />
-                    <span>
-                      {lang === 'ja'
-                        ? `重ねて表示 (${doneCount})`
-                        : `Reveal All Overlays (${doneCount})`}
-                    </span>
-                  </button>
+                  {isReplay ? (
+                    <button
+                      onClick={() => {
+                        setReplayPlaying(false);
+                        setReplayProgress(1);
+                        revealRound();
+                      }}
+                      className="w-full py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm shadow-lg flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
+                    >
+                      <span>{lang === 'ja' ? '答えを見る' : 'Skip to Answer'}</span>
+                      <SkipForward className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={triggerRevealFlow}
+                      className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-lg flex items-center justify-center gap-2 active:scale-[0.99] transition cursor-pointer"
+                    >
+                      <Layers className="w-4 h-4" />
+                      <span>
+                        {lang === 'ja'
+                          ? `重ねて表示 (${doneCount})`
+                          : `Reveal All Overlays (${doneCount})`}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </>
             ) : (

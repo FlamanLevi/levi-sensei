@@ -7,6 +7,7 @@ import {
 } from '../navigationLogic';
 import type {
   HostSecretRoundPlan,
+  TownCurriculumGrade,
   TownDifficulty,
   TownPodiumEntry,
   TownRoundScoreEntry,
@@ -147,9 +148,10 @@ export function buildRaceRoundPlan(
   roundIndex: number,
   difficulty: TownDifficulty,
   usedTargetIds: Set<string>,
-  seed: number
+  seed: number,
+  curriculumGrade: TownCurriculumGrade = 6
 ): HostSecretRoundPlan {
-  const named = buildings.filter((b) => b.tier > 0);
+  const named = buildings.filter((b) => b.tier > 0 && !(curriculumGrade === 5 && b.grade === 6));
   if (named.length < 2) {
     throw new Error('Town requires at least 2 named buildings to build a race round.');
   }

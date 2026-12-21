@@ -1,13 +1,7 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import type { PlacedBuilding } from './townGenerator';
-import { ROAD_COORDS, type Point2D } from './navigationLogic';
+import { ROAD_COORDS } from './navigationLogic';
 import { getBuildingSpriteUrl } from './buildingSprites';
-import type { TownSketchStroke } from './multiplayer/types';
-import {
-  buildSmoothSvgPath,
-  encodeStrokePoints,
-  getSubmissionEndpoint,
-} from './multiplayer/sketchUtils';
 
 export interface Town2DPlayerMarker {
   playerId: string;
@@ -23,43 +17,6 @@ export interface Town2DPlayerMarker {
   showLeftRightCues?: boolean;
 }
 
-export interface Town2DStartFlag {
-  x: number;
-  z: number;
-  /** Facing direction stepping out of the start building (radians: sin=X, cos=Z) */
-  heading: number;
-  showLeftRightCues?: boolean;
-}
-
-export interface Town2DSketchOverlay {
-  id: string;
-  label?: string;
-  color: string;
-  strokes: TownSketchStroke[];
-  opacity?: number;
-  strokeScale?: number;
-  isSpotlight?: boolean;
-  isDimmed?: boolean;
-  showEndBadge?: boolean;
-  useStrokeColors?: boolean;
-}
-
-export interface Town2DBuildingBadge {
-  count: number;
-  isCorrect?: boolean;
-  isSelectedFilter?: boolean;
-}
-
-export interface Town2DDrawingConfig {
-  enabled: boolean;
-  toolMode: 'DRAW' | 'PICK';
-  penColor: string;
-  penWidth: number;
-  strokes: TownSketchStroke[];
-  onStrokeComplete: (stroke: TownSketchStroke) => void;
-  onBuildingTap?: (building: PlacedBuilding) => void;
-}
-
 interface Town2DMapProps {
   buildings: PlacedBuilding[];
   players: Town2DPlayerMarker[];
@@ -69,16 +26,6 @@ interface Town2DMapProps {
   optimalPath?: Array<{ x: number; z: number }>;
   traveledPath?: Array<{ x: number; z: number }>;
   highlightBuildingId?: string;
-  /** Building tapped/selected by the student as their destination answer */
-  selectedBuildingId?: string | null;
-  /** Green start flag placed immediately in front of the start building */
-  startFlag?: Town2DStartFlag | null;
-  /** Overlaid student sketches (or student's own strokes during reveal) */
-  sketchOverlays?: Town2DSketchOverlay[];
-  /** Optional vote count badges on buildings (Host Reveal mode) */
-  buildingBadges?: Record<string, Town2DBuildingBadge>;
-  /** Enables interactive pointer freehand drawing + building tap selection */
-  drawingConfig?: Town2DDrawingConfig;
   /** When true, displays Japanese labels alongside English */
   showJapanese?: boolean;
   /** Zoom in around the primary self/traveler marker */
@@ -118,25 +65,7 @@ function getCompactLabel(nameEn: string, tier: number): string {
   return SHORT_LABELS[nameEn] ?? (nameEn.length > 13 ? `${nameEn.slice(0, 12)}…` : nameEn);
 }
 
-function findHitNamedBuilding(x: number, z: number, namedBuildings: PlacedBuilding[]): PlacedBuilding | null {
-  let best: PlacedBuilding | null = null;
-  let bestDist = Infinity;
-  for (const b of namedBuildings) {
-    const isRot90 = Math.abs(Math.sin(b.rotationY)) > 0.5;
-    const hw = (isRot90 ? b.depthMeters : b.widthMeters) * 0.5 + 2.2;
-    const hd = (isRot90 ? b.widthMeters : b.depthMeters) * 0.5 + 2.2;
-    if (Math.abs(x - b.worldPos[0]) <= hw && Math.abs(z - b.worldPos[2]) <= hd) {
-      const d = Math.hypot(x - b.worldPos[0], z - b.worldPos[2]);
-      if (d < bestDist) {
-        bestDist = d;
-        best = b;
-      }
-    }
-  }
-  return best;
-}
-
-export const Town2DMap: React.FC<Town2DMapProps> = ({
+export const Town2DMap: React.FC<Town2DMapProps> = React.memo(({
   buildings,
   players,
   startBuildingId,
@@ -145,22 +74,12 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
   optimalPath,
   traveledPath,
   highlightBuildingId,
-  selectedBuildingId,
-  startFlag,
-  sketchOverlays,
-  buildingBadges,
-  drawingConfig,
   showJapanese = false,
   zoomFollowSelf = false,
   headingUp = false,
   onBuildingClick,
   className = '',
 }) => {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const activePointerIdRef = useRef<number | null>(null);
-  const pointerOriginRef = useRef<{ cx: number; cy: number; maxPx: number } | null>(null);
-  const activePointsRef = useRef<Point2D[]>([]);
-  const [liveDraftPoints, setLiveDraftPoints] = useState<number[] | null>(null);
 
   const namedBuildings = useMemo(
     () =>
@@ -214,158 +133,15 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
   const rotOriginX = primaryPlayer?.x ?? 0;
   const rotOriginZ = primaryPlayer?.z ?? 0;
 
-  const clientToWorld = useCallback((clientX: number, clientY: number): Point2D | null => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return null;
-    const pt = svg.createSVGPoint();
-    pt.x = clientX;
-    pt.y = clientY;
-    const world = pt.matrixTransform(ctm.inverse());
-    return {
-      x: Math.max(WORLD_MIN, Math.min(WORLD_MIN + WORLD_SPAN, world.x)),
-      z: Math.max(WORLD_MIN, Math.min(WORLD_MIN + WORLD_SPAN, world.y)),
-    };
-  }, []);
-
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!drawingConfig?.enabled) return;
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (activePointerIdRef.current !== null) return;
-      const worldPt = clientToWorld(e.clientX, e.clientY);
-      if (!worldPt) return;
-
-      e.preventDefault();
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if capture fails on synthetic events
-      }
-      activePointerIdRef.current = e.pointerId;
-      pointerOriginRef.current = { cx: e.clientX, cy: e.clientY, maxPx: 0 };
-
-      if (drawingConfig.toolMode === 'DRAW') {
-        activePointsRef.current = [worldPt];
-        setLiveDraftPoints([worldPt.x, worldPt.z]);
-      } else {
-        activePointsRef.current = [];
-        setLiveDraftPoints(null);
-      }
-    },
-    [drawingConfig, clientToWorld]
-  );
-
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!drawingConfig?.enabled) return;
-      if (activePointerIdRef.current !== e.pointerId) return;
-      const origin = pointerOriginRef.current;
-      if (origin) {
-        const movedPx = Math.hypot(e.clientX - origin.cx, e.clientY - origin.cy);
-        if (movedPx > origin.maxPx) origin.maxPx = movedPx;
-      }
-      if (drawingConfig.toolMode !== 'DRAW') return;
-
-      const worldPt = clientToWorld(e.clientX, e.clientY);
-      if (!worldPt) return;
-      const pts = activePointsRef.current;
-      const last = pts[pts.length - 1];
-      if (!last || Math.hypot(worldPt.x - last.x, worldPt.z - last.z) >= 0.7) {
-        pts.push(worldPt);
-        const flat: number[] = [];
-        for (const p of pts) {
-          flat.push(p.x, p.z);
-        }
-        setLiveDraftPoints(flat);
-      }
-    },
-    [drawingConfig, clientToWorld]
-  );
-
-  const finalizePointer = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>, cancelled: boolean) => {
-      if (activePointerIdRef.current !== e.pointerId) return;
-      activePointerIdRef.current = null;
-      try {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-      } catch {
-        // Ignore
-      }
-
-      const origin = pointerOriginRef.current;
-      const pts = activePointsRef.current;
-      pointerOriginRef.current = null;
-      activePointsRef.current = [];
-      setLiveDraftPoints(null);
-
-      if (cancelled || !drawingConfig?.enabled) return;
-
-      const wasTap = !origin || origin.maxPx < 9;
-      const worldPt = clientToWorld(e.clientX, e.clientY);
-
-      // Quick tap (in either DRAW or PICK mode) selects a named building!
-      if (wasTap && worldPt && drawingConfig.onBuildingTap) {
-        const hit = findHitNamedBuilding(worldPt.x, worldPt.z, namedBuildings);
-        if (hit) {
-          drawingConfig.onBuildingTap(hit);
-          return;
-        }
-      }
-
-      if (drawingConfig.toolMode === 'DRAW' && pts.length >= 2) {
-        const encoded = encodeStrokePoints(pts);
-        if (encoded.length >= 4) {
-          drawingConfig.onStrokeComplete({
-            color: drawingConfig.penColor,
-            width: drawingConfig.penWidth,
-            points: encoded,
-          });
-        }
-      }
-    },
-    [drawingConfig, clientToWorld, namedBuildings]
-  );
-
-  const sortedOverlays = useMemo(() => {
-    if (!sketchOverlays || sketchOverlays.length === 0) return [];
-    // Render dimmed paths first, normal next, spotlighted last so spotlight pops on top!
-    return [...sketchOverlays].sort((a, b) => {
-      const rank = (o: Town2DSketchOverlay) => (o.isSpotlight ? 2 : o.isDimmed ? 0 : 1);
-      return rank(a) - rank(b);
-    });
-  }, [sketchOverlays]);
-
   return (
     <div
       className={`relative w-full h-full bg-emerald-100/80 dark:bg-slate-950 overflow-hidden select-none ${className}`}
     >
       <svg
-        ref={svgRef}
         viewBox={viewBox}
-        className={`w-full h-full ${
-          drawingConfig?.enabled
-            ? drawingConfig.toolMode === 'DRAW'
-              ? 'cursor-crosshair'
-              : 'cursor-pointer'
-            : ''
-        }`}
-        style={drawingConfig?.enabled ? { touchAction: 'none' } : undefined}
+        className="w-full h-full"
         preserveAspectRatio="xMidYMid meet"
-        onPointerDown={drawingConfig?.enabled ? handlePointerDown : undefined}
-        onPointerMove={drawingConfig?.enabled ? handlePointerMove : undefined}
-        onPointerUp={drawingConfig?.enabled ? (e) => finalizePointer(e, false) : undefined}
-        onPointerCancel={drawingConfig?.enabled ? (e) => finalizePointer(e, true) : undefined}
       >
-        <defs>
-          <filter id="townSpriteShadow" x="-15%" y="-15%" width="130%" height="135%">
-            <feDropShadow dx="0" dy="0.8" stdDeviation="0.65" floodColor="#0f172a" floodOpacity="0.34" />
-          </filter>
-        </defs>
-
         <g
           transform={
             worldRotationDeg !== 0
@@ -608,8 +384,6 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
             const isTarget = b.id === revealedTargetId;
             const isNearby = b.id === nearbyBuildingId;
             const isHighlight = b.id === highlightBuildingId;
-            const isSelected = b.id === selectedBuildingId;
-            const voteBadge = buildingBadges?.[b.id];
             const palette = TIER_COLORS[b.tier] ?? TIER_COLORS[1];
             const spriteUrl = getBuildingSpriteUrl(b.id);
             const isRot90 = Math.abs(Math.sin(b.rotationY)) > 0.5;
@@ -628,8 +402,8 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
             return (
               <g
                 key={b.id}
-                onClick={!drawingConfig?.enabled && onBuildingClick ? () => onBuildingClick(b) : undefined}
-                style={{ cursor: !drawingConfig?.enabled && onBuildingClick ? 'pointer' : undefined }}
+                onClick={onBuildingClick ? () => onBuildingClick(b) : undefined}
+                style={{ cursor: onBuildingClick ? 'pointer' : undefined }}
               >
                 {/* Lot Base Footprint */}
                 <rect
@@ -641,8 +415,6 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
                   fill={
                     isTarget
                       ? '#fee2e2'
-                      : isSelected
-                      ? '#cffafe'
                       : isStart
                       ? '#dcfce7'
                       : isNearby
@@ -652,8 +424,6 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
                   stroke={
                     isTarget
                       ? '#ef4444'
-                      : isSelected
-                      ? '#06b6d4'
                       : isStart
                       ? '#10b981'
                       : isNearby
@@ -662,7 +432,7 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
                       ? '#38bdf8'
                       : palette.stroke
                   }
-                  strokeWidth={isTarget || isSelected || isStart || isNearby || isHighlight ? 1.3 : 0.45}
+                  strokeWidth={isTarget || isStart || isNearby || isHighlight ? 1.3 : 0.45}
                   opacity={0.94}
                 />
 
@@ -678,16 +448,26 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
 
                 {/* Illustrated Isometric Building Sprite */}
                 {spriteUrl && (
-                  <image
-                    href={spriteUrl}
-                    x={b.worldPos[0] - sw / 2}
-                    y={b.worldPos[2] - sh / 2 - d * 0.08}
-                    width={sw}
-                    height={sh}
-                    preserveAspectRatio="xMidYMid meet"
-                    filter="url(#townSpriteShadow)"
-                    style={{ pointerEvents: 'none' }}
-                  />
+                  <>
+                    <ellipse
+                      cx={b.worldPos[0]}
+                      cy={b.worldPos[2] + d * 0.24}
+                      rx={sw * 0.38}
+                      ry={sh * 0.15}
+                      fill="#0f172a"
+                      opacity={0.18}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                    <image
+                      href={spriteUrl}
+                      x={b.worldPos[0] - sw / 2}
+                      y={b.worldPos[2] - sh / 2 - d * 0.08}
+                      width={sw}
+                      height={sh}
+                      preserveAspectRatio="xMidYMid meet"
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  </>
                 )}
 
                 {/* Counter-rotated Label Pill so text stays upright even in Heading-Up mode */}
@@ -708,17 +488,15 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
                     fill={
                       isTarget
                         ? '#dc2626'
-                        : isSelected
-                        ? '#0891b2'
                         : isStart
                         ? '#059669'
                         : isNearby
                         ? '#ca8a04'
                         : '#0f172a'
                     }
-                    fillOpacity={isTarget || isSelected || isStart || isNearby ? 0.95 : 0.84}
-                    stroke={isTarget ? '#fef08a' : isSelected ? '#a5f3fc' : '#ffffff'}
-                    strokeOpacity={isTarget || isSelected ? 0.95 : 0.32}
+                    fillOpacity={isTarget || isStart || isNearby ? 0.95 : 0.84}
+                    stroke={isTarget ? '#fef08a' : '#ffffff'}
+                    strokeOpacity={isTarget ? 0.95 : 0.32}
                     strokeWidth={0.28}
                   />
                   <text
@@ -777,64 +555,6 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
                       fontWeight="900"
                     >
                       START
-                    </text>
-                  </g>
-                )}
-
-                {/* Student Tapped / Selected Destination Ring & Checkmark */}
-                {isSelected && (
-                  <g style={{ pointerEvents: 'none' }}>
-                    <rect
-                      x={b.worldPos[0] - w / 2 - 0.9}
-                      y={b.worldPos[2] - d / 2 - 0.9}
-                      width={w + 1.8}
-                      height={d + 1.8}
-                      rx={2.0}
-                      fill="none"
-                      stroke="#06b6d4"
-                      strokeWidth={1.25}
-                      strokeDasharray="2.4 1.2"
-                    />
-                    <g transform={`translate(${(b.worldPos[0] + w / 2 - 0.3).toFixed(1)}, ${(b.worldPos[2] - d / 2 + 0.3).toFixed(1)})`}>
-                      <circle r={2.35} fill="#0891b2" stroke="#ffffff" strokeWidth={0.5} />
-                      <path
-                        d="M -1.0 0.05 L -0.2 0.85 L 1.15 -0.75"
-                        fill="none"
-                        stroke="#ffffff"
-                        strokeWidth={0.62}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </g>
-                  </g>
-                )}
-
-                {/* Host Reveal: Building Vote Count Badge */}
-                {voteBadge && voteBadge.count > 0 && (
-                  <g
-                    transform={`translate(${(b.worldPos[0] + w / 2 - 0.4).toFixed(1)}, ${(b.worldPos[2] - d / 2 + 0.4).toFixed(1)})`}
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    <circle
-                      r={2.85}
-                      fill={
-                        voteBadge.isSelectedFilter
-                          ? '#2563eb'
-                          : voteBadge.isCorrect
-                          ? '#10b981'
-                          : '#f97316'
-                      }
-                      stroke="#ffffff"
-                      strokeWidth={0.55}
-                    />
-                    <text
-                      y={0.85}
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize={2.35}
-                      fontWeight="900"
-                    >
-                      {voteBadge.count}
                     </text>
                   </g>
                 )}
@@ -906,181 +626,6 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
               />
             </g>
           )}
-
-          {/* Overlaid Student Sketches (Host TV Reveal & Student Review) */}
-          {sortedOverlays.length > 0 && (
-            <g style={{ pointerEvents: 'none' }}>
-              {sortedOverlays.map((ov) => {
-                const effectiveOpacity = ov.isDimmed
-                  ? 0.14
-                  : ov.isSpotlight
-                  ? 1
-                  : (ov.opacity ?? 0.82);
-                const scale = ov.isSpotlight ? 1.45 : (ov.strokeScale ?? 1.0);
-                const endPt = ov.showEndBadge && ov.label ? getSubmissionEndpoint(ov.strokes) : null;
-
-                return (
-                  <g key={`ov-${ov.id}`} opacity={effectiveOpacity}>
-                    {ov.strokes.map((st, idx) => {
-                      const dAttr = buildSmoothSvgPath(st.points);
-                      if (!dAttr) return null;
-                      const sw = Math.max(0.9, (st.width || 1.5) * scale);
-                      const strokeColor = ov.color || st.color;
-                      return (
-                        <g key={`ov-${ov.id}-s-${idx}`}>
-                          {ov.isSpotlight && (
-                            <path
-                              d={dAttr}
-                              fill="none"
-                              stroke="#ffffff"
-                              strokeWidth={sw + 1.5}
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              opacity={0.92}
-                            />
-                          )}
-                          <path
-                            d={dAttr}
-                            fill="none"
-                            stroke={strokeColor}
-                            strokeWidth={sw}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </g>
-                      );
-                    })}
-                    {endPt && (
-                      <g transform={`translate(${endPt.x.toFixed(1)}, ${endPt.z.toFixed(1)})`}>
-                        <circle
-                          r={ov.isSpotlight ? 2.5 : 1.9}
-                          fill={ov.color}
-                          stroke="#ffffff"
-                          strokeWidth={0.45}
-                        />
-                        <text
-                          y={0.65}
-                          textAnchor="middle"
-                          fill="#ffffff"
-                          fontSize={ov.isSpotlight ? 1.9 : 1.45}
-                          fontWeight="900"
-                        >
-                          {ov.label}
-                        </text>
-                      </g>
-                    )}
-                  </g>
-                );
-              })}
-            </g>
-          )}
-
-          {/* Student's Own Local Freehand Strokes (Active Drawing Mode) */}
-          {drawingConfig && (
-            <g style={{ pointerEvents: 'none' }}>
-              {drawingConfig.strokes.map((st, idx) => {
-                const dAttr = buildSmoothSvgPath(st.points);
-                if (!dAttr) return null;
-                return (
-                  <g key={`local-st-${idx}`}>
-                    <path
-                      d={dAttr}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth={(st.width || 1.6) + 0.9}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      opacity={0.65}
-                    />
-                    <path
-                      d={dAttr}
-                      fill="none"
-                      stroke={st.color}
-                      strokeWidth={st.width || 1.6}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </g>
-                );
-              })}
-              {liveDraftPoints && liveDraftPoints.length >= 4 && (
-                <path
-                  d={buildSmoothSvgPath(liveDraftPoints)}
-                  fill="none"
-                  stroke={drawingConfig.penColor}
-                  strokeWidth={drawingConfig.penWidth}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={0.95}
-                />
-              )}
-            </g>
-          )}
-
-          {/* Green Start Flag + Directional Facing Cone immediately in front of Start Building */}
-          {startFlag && (() => {
-            const deg = (startFlag.heading * 180) / Math.PI;
-            const leftX = Math.cos(startFlag.heading);
-            const leftZ = -Math.sin(startFlag.heading);
-            const cueDist = 5.4;
-            return (
-              <g
-                transform={`translate(${startFlag.x.toFixed(2)}, ${startFlag.z.toFixed(2)})`}
-                style={{ pointerEvents: 'none' }}
-              >
-                {/* Soft emerald ground halo */}
-                <circle r={4.6} fill="#10b981" opacity={0.22} />
-
-                {/* Directional Facing Cone (points straight out of the start building door) */}
-                <g transform={`rotate(${(-deg).toFixed(1)})`}>
-                  <polygon
-                    points="0,6.2 -2.2,2.1 2.2,2.1"
-                    fill="#10b981"
-                    stroke="#ffffff"
-                    strokeWidth={0.45}
-                  />
-                </g>
-
-                {/* Crisp White-Bordered Emerald Flag Medallion */}
-                <circle r={2.95} fill="#059669" stroke="#ffffff" strokeWidth={0.65} />
-                {/* Green Pennant Flag Icon */}
-                <line
-                  x1={-1.05}
-                  y1={-1.55}
-                  x2={-1.05}
-                  y2={1.65}
-                  stroke="#ffffff"
-                  strokeWidth={0.5}
-                  strokeLinecap="round"
-                />
-                <polygon
-                  points="-0.9,-1.45 1.65,-0.55 -0.9,0.4"
-                  fill="#86efac"
-                  stroke="#ffffff"
-                  strokeWidth={0.25}
-                  strokeLinejoin="round"
-                />
-
-                {/* Optional L / R Shoulder Reference Badges for Grade 5 students */}
-                {startFlag.showLeftRightCues && (
-                  <>
-                    <g transform={`translate(${(leftX * cueDist).toFixed(2)}, ${(leftZ * cueDist).toFixed(2)})`}>
-                      <circle r={1.6} fill="#0ea5e9" stroke="#ffffff" strokeWidth={0.35} />
-                      <text y={0.55} textAnchor="middle" fill="#ffffff" fontSize={1.65} fontWeight="900">
-                        L
-                      </text>
-                    </g>
-                    <g transform={`translate(${(-leftX * cueDist).toFixed(2)}, ${(-leftZ * cueDist).toFixed(2)})`}>
-                      <circle r={1.6} fill="#f97316" stroke="#ffffff" strokeWidth={0.35} />
-                      <text y={0.55} textAnchor="middle" fill="#ffffff" fontSize={1.65} fontWeight="900">
-                        R
-                      </text>
-                    </g>
-                  </>
-                )}
-              </g>
-            );
-          })()}
 
           {/* Live / Replay Student or CPU Traveler Markers */}
           {players.map((p) => {
@@ -1205,4 +750,4 @@ export const Town2DMap: React.FC<Town2DMapProps> = ({
       </div>
     </div>
   );
-};
+});

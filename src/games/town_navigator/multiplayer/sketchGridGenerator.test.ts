@@ -119,3 +119,23 @@ test('36 generated rounds across all presets, difficulties, and seeds use valid 
     }
   }
 });
+
+test('generateSketchGridLayout filters out Grade 6 buildings when curriculumGrade is 5', () => {
+  const grade6Ids = new Set(['JUNIOR_HIGH_SCHOOL', 'DEPARTMENT_STORE', 'SWIMMING_POOL']);
+  const expectedCounts: Record<SketchBlockSize, number> = {
+    '2x2_COMPACT': 16,
+    '2x2': 24,
+    '3x2': 24,
+    '2x3': 24,
+  };
+
+  for (const [sizeKey, count] of Object.entries(expectedCounts) as Array<[SketchBlockSize, number]>) {
+    const layout = generateSketchGridLayout(777888, sizeKey, 5);
+    assert.equal(layout.curriculumGrade, 5);
+    assert.equal(layout.buildings.length, count);
+    assert.equal(new Set(layout.buildings.map((b) => b.id)).size, count);
+    for (const b of layout.buildings) {
+      assert.ok(!grade6Ids.has(b.id), `G5 sketch grid leaked ${b.id} in ${sizeKey}`);
+    }
+  }
+});

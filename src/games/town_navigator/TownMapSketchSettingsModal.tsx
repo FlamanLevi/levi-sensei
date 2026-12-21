@@ -1,24 +1,30 @@
 import React from 'react';
 import {
   Dices,
+  GraduationCap,
   Grid,
   Headphones,
   Languages,
   Map as MapIcon,
   Mic,
+  Route,
   Sliders,
   Sparkles,
+  Timer,
   X,
 } from 'lucide-react';
 import {
   SKETCH_BLOCK_PRESETS,
 } from './multiplayer/sketchGridGenerator';
-import type {
-  SketchBlockSize,
-  SketchMapTheme,
-  TownDifficulty,
-  TownSketchMode,
-  TownSketchSettings,
+import {
+  SKETCH_TIMER_OPTIONS,
+  type SketchBlockSize,
+  type SketchDrawMode,
+  type SketchMapTheme,
+  type SketchRoundDurationSec,
+  type TownDifficulty,
+  type TownSketchMode,
+  type TownSketchSettings,
 } from './multiplayer/types';
 
 interface TownMapSketchSettingsModalProps {
@@ -77,6 +83,8 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
 
   const activeBlockSize: SketchBlockSize = settings.blockSize ?? '2x2';
   const activeTheme: SketchMapTheme = settings.mapTheme ?? 'TEXTBOOK_BOARD';
+  const activeDrawMode: SketchDrawMode = settings.drawMode ?? 'ROAD_TRACE';
+  const activeGrade: 5 | 6 = settings.curriculumGrade ?? 5;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -204,6 +212,62 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
                 </button>
               </div>
             </div>
+
+            <div>
+              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-2">
+                <Route className="w-3.5 h-3.5 text-emerald-500" />
+                <span>
+                  {lang === 'ja' ? (
+                    <>
+                      <ruby>生徒<rt>せいと</rt></ruby>の<ruby>描<rt>か</rt></ruby>き<ruby>方<rt>かた</rt></ruby>ルール（落書き防止）
+                    </>
+                  ) : (
+                    'Student Drawing Mode (Anti-Scribble)'
+                  )}
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onChange({ drawMode: 'ROAD_TRACE' })}
+                  className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                    activeDrawMode === 'ROAD_TRACE'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 shadow-md'
+                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-emerald-300'
+                  }`}
+                >
+                  <div className="font-black text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <span>🛣️</span>
+                    <span>{lang === 'ja' ? '道路トレース (おすすめ)' : 'Road-Track Trace'}</span>
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    {lang === 'ja'
+                      ? '道路だけなぞれる・戻ると自動で消える'
+                      : 'Snaps to streets & rewinds on backtrack (scribble-proof)'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onChange({ drawMode: 'FREEHAND_CAPPED' })}
+                  className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                    activeDrawMode === 'FREEHAND_CAPPED'
+                      ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-500 shadow-md'
+                      : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-amber-300'
+                  }`}
+                >
+                  <div className="font-black text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <span>✏️</span>
+                    <span>{lang === 'ja' ? 'フリー手描き (制限付)' : 'Freehand (Capped)'}</span>
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                    {lang === 'ja'
+                      ? '1色・太さ固定・インク＆本数上限つき'
+                      : 'Single color, fixed width & ink/stroke limit'}
+                  </p>
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Right Column: Mode, Difficulty & Classroom Scaffolds */}
@@ -268,6 +332,77 @@ export const TownMapSketchSettingsModal: React.FC<TownMapSketchSettingsModalProp
                       : 'Hard (3–6 blks)'}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-2">
+                <GraduationCap className="w-3.5 h-3.5 text-emerald-500" />
+                <span>
+                  {lang === 'ja' ? (
+                    <>
+                      <ruby>学年<rt>がくねん</rt></ruby>・<ruby>語彙<rt>ごい</rt></ruby>
+                    </>
+                  ) : (
+                    'Curriculum Grade'
+                  )}
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {([5, 6] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => onChange({ curriculumGrade: g })}
+                    className={`py-2.5 px-2 rounded-xl font-black text-xs border-2 transition-all cursor-pointer ${
+                      activeGrade === g
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {g === 5
+                      ? lang === 'ja'
+                        ? '小5 (Here We Go 5)'
+                        : 'Grade 5 (Here We Go 5)'
+                      : lang === 'ja'
+                        ? '小6 (+中学校・デパート・プール)'
+                        : 'Grade 6 (+JH, Dept Store, Pool)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-2">
+                <Timer className="w-3.5 h-3.5 text-amber-500" />
+                <span>
+                  {lang === 'ja' ? (
+                    <>
+                      <ruby>制限時間<rt>せいげんじかん</rt></ruby>（<ruby>自動提出<rt>じどうていしゅつ</rt></ruby>）
+                    </>
+                  ) : (
+                    'Round Timer (Auto-Submit)'
+                  )}
+                </span>
+              </label>
+              <div className="grid grid-cols-7 gap-1">
+                {SKETCH_TIMER_OPTIONS.map((sec: SketchRoundDurationSec) => {
+                  const active = (settings.roundDurationSec ?? 20) === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => onChange({ roundDurationSec: sec })}
+                      className={`py-2 rounded-xl font-black text-xs border-2 transition-all cursor-pointer tabular-nums ${
+                        active
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-amber-300'
+                      }`}
+                    >
+                      {sec === 0 ? (lang === 'ja' ? 'なし' : 'Off') : `${sec}s`}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

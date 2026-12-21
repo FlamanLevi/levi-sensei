@@ -12,7 +12,7 @@ import {
 import type { SchoolId } from '@/types/roster';
 import { generateTownLayout, type PlacedBuilding, type TownLayout } from '../townGenerator';
 import { buildRaceRoundPlan, CHECK_IN_RADIUS_METERS, computeDistanceToBuilding } from './roundBuilder';
-import type { TownDifficulty } from './types';
+import type { TownCurriculumGrade, TownDifficulty } from './types';
 import type { MextCommandKind } from '../roadMovement';
 
 export type PairRole = 'GUIDE' | 'TRAVELER';
@@ -78,6 +78,7 @@ export interface TownPairRoomData {
   townSeed: number;
   schoolId: SchoolId;
   difficulty: TownDifficulty;
+  curriculumGrade?: TownCurriculumGrade;
   commMode: PairCommMode;
   roundIndex: number;
   teamScore: number;
@@ -105,7 +106,8 @@ function buildPairRound(
   townSeed: number,
   difficulty: TownDifficulty,
   roundIndex: number,
-  usedTargets: string[]
+  usedTargets: string[],
+  curriculumGrade: TownCurriculumGrade = 5
 ): PairRoundData {
   const usedSet = new Set(usedTargets);
   const plan = buildRaceRoundPlan(
@@ -113,7 +115,8 @@ function buildPairRound(
     roundIndex,
     difficulty,
     usedSet,
-    townSeed
+    townSeed,
+    curriculumGrade
   );
   const startBuilding = layout.buildingsList.find((b) => b.id === plan.startBuildingId);
   const targetBuilding = layout.buildingsList.find((b) => b.id === plan.targetBuildingId);
@@ -200,6 +203,7 @@ export function usePairRoom(defaultSchoolId: SchoolId = 'futakotamagawa') {
     async (opts: {
       nickname: string;
       difficulty: TownDifficulty;
+      curriculumGrade?: TownCurriculumGrade;
       commMode: PairCommMode;
       schoolId?: SchoolId;
     }) => {
@@ -232,6 +236,7 @@ export function usePairRoom(defaultSchoolId: SchoolId = 'futakotamagawa') {
           townSeed,
           schoolId: opts.schoolId || defaultSchoolId,
           difficulty: opts.difficulty,
+          curriculumGrade: opts.curriculumGrade ?? 5,
           commMode: opts.commMode,
           roundIndex: 0,
           teamScore: 0,
@@ -396,7 +401,8 @@ export function usePairRoom(defaultSchoolId: SchoolId = 'futakotamagawa') {
         nextSeed,
         room.difficulty,
         nextRoundIndex,
-        usedTargets
+        usedTargets,
+        room.curriculumGrade ?? 5
       );
       usedTargets.push(round.targetBuildingId);
 

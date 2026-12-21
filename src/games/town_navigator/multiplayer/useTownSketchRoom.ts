@@ -20,12 +20,16 @@ import {
   type SketchGridLayout,
 } from './sketchGridGenerator';
 import { getPlayerColor } from './useTownRoom';
+import { computeStrokesTotalLength } from './sketchRoadTrace';
+import { buildSyntheticBotTimeline } from './sketchReplay';
 import {
   DEFAULT_SKETCH_SETTINGS,
   DEFAULT_TOWN_SETTINGS,
   HostSecretRoundPlan,
   SketchBlockSize,
   SketchMapTheme,
+  SketchRoundDurationSec,
+  TownCurriculumGrade,
   TownDifficulty,
   TownRevealedTarget,
   TownRoomState,
@@ -59,8 +63,10 @@ export interface StartSketchRoundOptions {
   newMap?: boolean;
   mode?: TownSketchMode;
   difficulty?: TownDifficulty;
+  curriculumGrade?: TownCurriculumGrade;
   blockSize?: SketchBlockSize;
   mapTheme?: SketchMapTheme;
+  roundDurationSec?: SketchRoundDurationSec;
   forcedStartBuildingId?: string;
 }
 
@@ -105,13 +111,19 @@ export function useTownSketchRoom({
   }, [initialRoomCode, roomCode]);
 
   const activeBlockSize: SketchBlockSize = townState?.sketchSettings?.blockSize ?? '2x2';
+  const activeCurriculumGrade: TownCurriculumGrade =
+    townState?.sketchSettings?.curriculumGrade ?? 5;
 
-  // Deterministically generate the shared rectangular town grid from townSeed & blockSize
+  // Deterministically generate the shared rectangular town grid from townSeed, blockSize & grade
   useEffect(() => {
     if (!townState?.townSeed) return;
-    const nextLayout = generateSketchGridLayout(townState.townSeed, activeBlockSize);
+    const nextLayout = generateSketchGridLayout(
+      townState.townSeed,
+      activeBlockSize,
+      activeCurriculumGrade
+    );
     setLayout(nextLayout);
-  }, [townState?.townSeed, activeBlockSize]);
+  }, [townState?.townSeed, activeBlockSize, activeCurriculumGrade]);
 
   // Subscribe to rooms/{code}, rooms/{code}/players, and roomResponses/{code}
   useEffect(() => {
@@ -249,6 +261,16 @@ export function useTownSketchRoom({
       if (partial.hideDirectionsText !== undefined && townState.sketchRound) {
         patch['sketchRound/hideDirectionsText'] = partial.hideDirectionsText;
       }
+      if (
+        partial.roundDurationSec !== undefined &&
+        townState.sketchRound &&
+        townState.sketchPhase === 'DRAWING'
+      ) {
+        patch['sketchRound/roundDurationSec'] = partial.roundDurationSec;
+        patch['sketchRound/endsAt'] =
+          partial.roundDurationSec > 0 ? getServerTime() + partial.roundDurationSec * 1000 : null;
+        patch['sketchRound/pausedRemainingMs'] = null;
+      }
       await safeUpdate(`rooms/${roomCode}/townState`, patch);
     },
     [roomCode, townState]
@@ -265,6 +287,8 @@ export function useTownSketchRoom({
       const effectiveDifficulty: TownDifficulty = options.difficulty ?? activeSettings.difficulty;
       const effectiveBlockSize: SketchBlockSize =
         options.blockSize ?? activeSettings.blockSize ?? '2x2';
+      const effectiveGrade: TownCurriculumGrade =
+        options.curriculumGrade ?? activeSettings.curriculumGrade ?? 5;
       const effectiveMapTheme: SketchMapTheme =
         options.mapTheme ?? activeSettings.mapTheme ?? 'TEXTBOOK_BOARD';
 
@@ -273,14 +297,23 @@ export function useTownSketchRoom({
       if (
         options.newMap ||
         !activeLayout ||
-        activeLayout.blockSize !== effectiveBlockSize
+        activeLayout.blockSize !== effectiveBlockSize ||
+        activeLayout.curriculumGrade !== effectiveGrade
       ) {
         activeSeed = options.newMap
           ? Math.floor(Math.random() * 900000) + 100000
           : townState.townSeed;
-        activeLayout = generateSketchGridLayout(activeSeed, effectiveBlockSize);
+        activeLayout = generateSketchGridLayout(
+          activeSeed,
+          effectiveBlockSize,
+          effectiveGrade
+        );
         setLayout(activeLayout);
-        if (options.newMap || layout?.blockSize !== effectiveBlockSize) {
+        if (
+          options.newMap ||
+          layout?.blockSize !== effectiveBlockSize ||
+          layout?.curriculumGrade !== effectiveGrade
+        ) {
           usedTargetsRef.current.clear();
         }
       }
@@ -315,6 +348,8 @@ export function useTownSketchRoom({
       await safeRemove(`roomResponses/${roomCode}`);
 
       const now = getServerTime();
+      const effectiveDurationSec: SketchRoundDurationSec =
+        options.roundDurationSec ?? activeSettings.roundDurationSec ?? 20;
       const publicRound: TownSketchRoundState = {
         roundIndex,
         mode: effectiveMode,
@@ -327,6 +362,9 @@ export function useTownSketchRoom({
         stepsJa: effectiveMode === 'AUTO' ? plan.stepsJa : [],
         hideDirectionsText: activeSettings.hideDirectionsText,
         startedAt: now,
+        roundDurationSec: effectiveDurationSec,
+        endsAt: effectiveDurationSec > 0 ? now + effectiveDurationSec * 1000 : null,
+        pausedRemainingMs: null,
       };
 
       await safeUpdate(`rooms/${roomCode}`, {
@@ -342,18 +380,30 @@ export function useTownSketchRoom({
           difficulty: effectiveDifficulty,
           blockSize: effectiveBlockSize,
           mapTheme: effectiveMapTheme,
+          roundDurationSec: effectiveDurationSec,
         },
         'townState/sketchRound': publicRound,
         'townState/updatedAt': now,
       });
 
-      // Schedule simulated bots to draw & submit realistic traces so teachers can demo overlays solo!
+      // Schedule simulated bots to draw & submit realistic traces with staggered timelines!
       const currentPlayers = playersRef.current;
       const botEntries = Object.entries(currentPlayers).filter(([pid]) => pid.startsWith('bot_'));
       if (botEntries.length > 0 && activeLayout) {
         const botPlan = plan; // Use full plan for bot simulation even in Sensei Live preview
+        const maxBotMs =
+          effectiveDurationSec > 0 ? Math.max(2500, effectiveDurationSec * 1000 - 1400) : 6800;
+        const minBotMs = Math.min(1800, maxBotMs * 0.35);
         botEntries.forEach(([botId, botPlayer], idx) => {
-          const delayMs = 1800 + Math.floor(Math.random() * 4800) + idx * 140;
+          const stagger = (idx * 140) % Math.max(600, maxBotMs - minBotMs);
+          const delayMs = Math.min(
+            maxBotMs,
+            Math.round(minBotMs + Math.random() * Math.max(500, maxBotMs - minBotMs - stagger) + stagger * 0.5)
+          );
+          const startDelayMs = Math.max(
+            250,
+            Math.min(delayMs - 900, Math.round(450 + Math.random() * Math.min(2600, delayMs * 0.38)))
+          );
           const timerId = window.setTimeout(() => {
             const color = getPlayerColor(botId, botPlayer.attendanceNumber);
             // ~65% correct, ~35% plausible wrong routes so filtering & grouping look authentic!
@@ -365,6 +415,13 @@ export function useTownSketchRoom({
               shouldBeCorrect,
               Math.random
             );
+            const totalLen = computeStrokesTotalLength(strokes);
+            const drawTimeline = buildSyntheticBotTimeline(
+              totalLen,
+              startDelayMs,
+              delayMs,
+              Math.random
+            );
             const submission: TownSketchSubmission = {
               playerId: botId,
               nickname: botPlayer.nickname || `Bot ${idx + 1}`,
@@ -374,6 +431,7 @@ export function useTownSketchRoom({
               strokes,
               selectedBuildingId,
               submittedAt: getServerTime(),
+              drawTimeline,
             };
             safeSet(`roomResponses/${roomCode}/${botId}`, submission).catch(() => {});
           }, delayMs);
@@ -466,7 +524,66 @@ export function useTownSketchRoom({
     [roomCode, townState?.sketchRound, townState?.sketchPhase, layout]
   );
 
-  // HOST: Reveal all student overlays + official answer path on TV & iPads
+  // HOST: Extend active countdown (or start a timer if untimed)
+  const extendTimer = useCallback(
+    async (extraSec = 10) => {
+      if (!roomCode || !townState?.sketchRound) return;
+      const now = getServerTime();
+      const { endsAt, pausedRemainingMs } = townState.sketchRound;
+      if (pausedRemainingMs != null) {
+        await safeUpdate(`rooms/${roomCode}/townState`, {
+          'sketchRound/pausedRemainingMs': pausedRemainingMs + extraSec * 1000,
+          updatedAt: now,
+        });
+      } else if (endsAt != null) {
+        await safeUpdate(`rooms/${roomCode}/townState`, {
+          'sketchRound/endsAt': Math.max(now, endsAt) + extraSec * 1000,
+          updatedAt: now,
+        });
+      } else {
+        await safeUpdate(`rooms/${roomCode}/townState`, {
+          'sketchRound/endsAt': now + extraSec * 1000,
+          'sketchRound/pausedRemainingMs': null,
+          updatedAt: now,
+        });
+      }
+    },
+    [roomCode, townState?.sketchRound]
+  );
+
+  // HOST: Pause or resume active countdown timer
+  const togglePauseTimer = useCallback(async () => {
+    if (!roomCode || !townState?.sketchRound) return;
+    const now = getServerTime();
+    const { endsAt, pausedRemainingMs } = townState.sketchRound;
+    if (endsAt != null) {
+      await safeUpdate(`rooms/${roomCode}/townState`, {
+        'sketchRound/pausedRemainingMs': Math.max(0, endsAt - now),
+        'sketchRound/endsAt': null,
+        updatedAt: now,
+      });
+    } else if (pausedRemainingMs != null) {
+      await safeUpdate(`rooms/${roomCode}/townState`, {
+        'sketchRound/endsAt': now + pausedRemainingMs,
+        'sketchRound/pausedRemainingMs': null,
+        updatedAt: now,
+      });
+    }
+  }, [roomCode, townState?.sketchRound]);
+
+  // HOST: Beat 1 — Start 5s synchronized TV replay while keeping student iPads spoiler-free
+  const startReplayPhase = useCallback(async () => {
+    if (!roomCode || !townState?.sketchRound) return;
+    clearBotTimers();
+    await safeUpdate(`rooms/${roomCode}/townState`, {
+      sketchPhase: 'REPLAY',
+      'sketchRound/endsAt': null,
+      'sketchRound/pausedRemainingMs': null,
+      updatedAt: getServerTime(),
+    });
+  }, [roomCode, townState?.sketchRound, clearBotTimers]);
+
+  // HOST: Beat 2 — Reveal all student overlays + official answer path on TV & iPads
   const revealRound = useCallback(async () => {
     if (!roomCode || !townState?.sketchRound) return;
     clearBotTimers();
@@ -486,6 +603,8 @@ export function useTownSketchRoom({
 
     const patch: Record<string, unknown> = {
       sketchPhase: 'REVEAL',
+      'sketchRound/endsAt': null,
+      'sketchRound/pausedRemainingMs': null,
       updatedAt: getServerTime(),
     };
     if (revealedTarget) {
@@ -498,12 +617,24 @@ export function useTownSketchRoom({
   // HOST: Reopen drawing if teacher wants to give students extra time
   const reopenDrawing = useCallback(async () => {
     if (!roomCode) return;
-    await safeUpdate(`rooms/${roomCode}/townState`, {
+    const now = getServerTime();
+    const configuredSec =
+      townState?.sketchRound?.roundDurationSec ??
+      townState?.sketchSettings?.roundDurationSec ??
+      0;
+    const patch: Record<string, unknown> = {
       sketchPhase: 'DRAWING',
       'sketchRound/revealedTarget': null,
-      updatedAt: getServerTime(),
-    });
-  }, [roomCode]);
+      'sketchRound/pausedRemainingMs': null,
+      updatedAt: now,
+    };
+    if (configuredSec > 0) {
+      patch['sketchRound/endsAt'] = now + Math.max(15, configuredSec) * 1000;
+    } else {
+      patch['sketchRound/endsAt'] = null;
+    }
+    await safeUpdate(`rooms/${roomCode}/townState`, patch);
+  }, [roomCode, townState?.sketchRound?.roundDurationSec, townState?.sketchSettings?.roundDurationSec]);
 
   // HOST: Spawn classroom test bots in Lobby
   const spawnBots = useCallback(
@@ -561,9 +692,13 @@ export function useTownSketchRoom({
     }, 2500);
   }, [roomCode, clearBotTimers, schoolId, classId]);
 
-  // STUDENT: Submit drawn strokes + tapped destination building
+  // STUDENT: Submit drawn strokes + tapped destination building + optional replay timeline
   const submitSketch = useCallback(
-    async (strokes: TownSketchStroke[], selectedBuildingId: string | null) => {
+    async (
+      strokes: TownSketchStroke[],
+      selectedBuildingId: string | null,
+      drawTimeline?: number[]
+    ) => {
       if (role !== 'STUDENT' || !roomCode || !playerId || !townState?.sketchRound) return;
       const myPlayer = playersRef.current[playerId];
       const seat = attendanceNumber ?? myPlayer?.attendanceNumber;
@@ -576,6 +711,7 @@ export function useTownSketchRoom({
         strokes,
         selectedBuildingId,
         submittedAt: getServerTime(),
+        ...(drawTimeline && drawTimeline.length >= 2 ? { drawTimeline } : {}),
       };
       await safeSet(`roomResponses/${roomCode}/${playerId}`, submission);
     },
@@ -602,6 +738,9 @@ export function useTownSketchRoom({
     startRound,
     setStartBuilding,
     setOfficialTarget,
+    startReplayPhase,
+    extendTimer,
+    togglePauseTimer,
     revealRound,
     reopenDrawing,
     spawnBots,

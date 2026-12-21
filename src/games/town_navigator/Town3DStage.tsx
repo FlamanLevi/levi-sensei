@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { createClassroomRenderer } from '../../utils/classroom3d';
+import { createClassroomRenderer, disposeObject3D } from '../../utils/classroom3d';
 import { generateRandomTown, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
 import { clampToWalkableCorridor } from './roadMovement';
@@ -185,6 +185,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
 
   // Local student avatar state + smooth Heading-Up ISO camera yaw & round-start swoop
   const localPoseRef = useRef({ x: spawnPos[0], z: spawnPos[1], yaw: spawnHeading });
+  const lastEmitRef = useRef({ x: NaN, z: NaN, yaw: NaN });
   const isoCamYawRef = useRef(spawnHeading);
   const swoopElapsedRef = useRef(0);
   const replayClockMsRef = useRef(0);
@@ -192,6 +193,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   // Reset local avatar & trigger Bird's-Eye -> Iso swoop when spawn changes or student resets
   useEffect(() => {
     localPoseRef.current = { x: spawnPos[0], z: spawnPos[1], yaw: spawnHeading };
+    lastEmitRef.current = { x: NaN, z: NaN, yaw: NaN };
     isoCamYawRef.current = spawnHeading;
     swoopElapsedRef.current = 0;
   }, [spawnPos[0], spawnPos[1], spawnHeading, respawnTrigger]);
@@ -205,29 +207,27 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const { renderer } = createClassroomRenderer(container, {
+    const { renderer, trackFrameRate, cleanup } = createClassroomRenderer(container, {
       isStudentView: lowPower,
       alpha: false,
+      onContextLost: () => onFallbackRef.current?.(),
     });
 
     const isLowPower = lowPower;
+    let viewW = container.clientWidth || 640;
+    let viewH = container.clientHeight || 360;
     renderer.shadowMap.enabled = false; // Zero dynamic shadows for smooth 60fps across 40 iPads + Intel Dynabooks
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isLowPower ? 1.0 : 1.25));
-    renderer.setSize(container.clientWidth || 640, container.clientHeight || 360);
+    renderer.setSize(viewW, viewH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      onFallbackRef.current?.();
-    };
-    renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
     // Scene & Lighting
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#bae6fd');
     scene.fog = new THREE.Fog('#bae6fd', 95, 230);
 
-    const initAspect = (container.clientWidth || 640) / Math.max(1, container.clientHeight || 360);
+    const initAspect = viewW / Math.max(1, viewH);
+    let lastSingleAspect = initAspect;
     const camera = new THREE.PerspectiveCamera(52, initAspect, 0.5, 360);
     const birdCam = new THREE.PerspectiveCamera(50, initAspect, 1.0, 420);
     const finishCam = new THREE.PerspectiveCamera(54, initAspect, 0.5, 320);
@@ -308,25 +308,39 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     targetBeacon.visible = false;
     scene.add(targetBeacon);
 
-    // Keyboard state for STUDENT_DRIVE
+    // Keyboard state for STUDENT_DRIVE (WASD/Arrows + Q/E 90° snap turns)
     const keys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
         keys.add(e.code);
+      } else if (
+        !e.repeat &&
+        !controlsLockedRef.current &&
+        modeRef.current === 'STUDENT_DRIVE' &&
+        (e.code === 'KeyQ' || e.code === 'KeyE')
+      ) {
+        localPoseRef.current.yaw = wrapAngleRad(
+          localPoseRef.current.yaw + (e.code === 'KeyQ' ? Math.PI / 2 : -Math.PI / 2)
+        );
       }
     };
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
-    // Resize observer
+    // Resize observer (caches viewW/viewH to avoid 60 Hz DOM layout reads in animate loop)
     const ro = new ResizeObserver(() => {
       if (!container) return;
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 360;
-      camera.aspect = w / Math.max(1, h);
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      viewW = w;
+      viewH = h;
+      const aspect = viewW / Math.max(1, viewH);
+      lastSingleAspect = aspect;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(viewW, viewH);
     });
     ro.observe(container);
 
@@ -346,8 +360,12 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       if (disposed) return;
       rafId = requestAnimationFrame(animate);
 
-      const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) / 1000));
+      const rawDt = Math.max(0.001, (now - lastTime) / 1000);
+      const dt = Math.min(0.1, rawDt);
       lastTime = now;
+
+      // Adaptive Dynamic Resolution Scaling (DRS) across iPads & Intel Dynabooks
+      trackFrameRate(rawDt);
 
       // Student iPad FPS watchdog -> auto-fallback to 2D if struggling
       if (modeRef.current === 'STUDENT_DRIVE' && onFallbackRef.current) {
@@ -424,7 +442,18 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
         detailedAvatar.group.position.set(pose.x, 0, pose.z);
         detailedAvatar.group.rotation.y = pose.yaw;
         detailedAvatar.updateAnimation(isMoving, dt, 1.35, 'RUN');
-        onLocalPoseRef.current?.(pose.x, pose.z, pose.yaw);
+
+        const lastEmit = lastEmitRef.current;
+        if (
+          Number.isNaN(lastEmit.x) ||
+          Math.hypot(pose.x - lastEmit.x, pose.z - lastEmit.z) > 0.01 ||
+          Math.abs(wrapAngleRad(pose.yaw - lastEmit.yaw)) > 0.005
+        ) {
+          lastEmit.x = pose.x;
+          lastEmit.z = pose.z;
+          lastEmit.yaw = pose.yaw;
+          onLocalPoseRef.current?.(pose.x, pose.z, pose.yaw);
+        }
 
         const isIso = studentCameraStyleRef.current === 'ISO';
         const isPortrait = camera.aspect < 0.95;
@@ -751,8 +780,8 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
             goldZ + Math.cos(goldYaw) * 8
           );
 
-          const w = container.clientWidth || 640;
-          const h = container.clientHeight || 360;
+          const w = viewW;
+          const h = viewH;
           const layout = replayLayoutRef.current;
 
           if (layout === '2') {
@@ -762,6 +791,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
             // Left: Chase Drone (Gold)
             camera.aspect = halfW / Math.max(1, h);
             camera.updateProjectionMatrix();
+            lastSingleAspect = camera.aspect;
             renderer.setViewport(0, 0, halfW, h);
             renderer.setScissor(0, 0, halfW, h);
             renderer.render(scene, camera);
@@ -786,6 +816,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
             // Top-Left: Chase Drone (Gold)
             camera.aspect = qAspect;
             camera.updateProjectionMatrix();
+            lastSingleAspect = qAspect;
             renderer.setViewport(0, halfH, halfW, h - halfH);
             renderer.setScissor(0, halfH, halfW, h - halfH);
             renderer.render(scene, camera);
@@ -816,8 +847,12 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
           }
 
           // '1' Single full-screen Chase Drone
-          camera.aspect = w / Math.max(1, h);
-          camera.updateProjectionMatrix();
+          const singleAspect = w / Math.max(1, h);
+          if (Math.abs(lastSingleAspect - singleAspect) > 0.0001) {
+            camera.aspect = singleAspect;
+            camera.updateProjectionMatrix();
+            lastSingleAspect = singleAspect;
+          }
           renderer.setScissorTest(false);
           renderer.setViewport(0, 0, w, h);
           renderer.render(scene, camera);
@@ -834,12 +869,14 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
         }
       }
 
-      const fullW = container.clientWidth || 640;
-      const fullH = container.clientHeight || 360;
-      camera.aspect = fullW / Math.max(1, fullH);
-      camera.updateProjectionMatrix();
+      const singleAspect = viewW / Math.max(1, viewH);
+      if (Math.abs(lastSingleAspect - singleAspect) > 0.0001) {
+        camera.aspect = singleAspect;
+        camera.updateProjectionMatrix();
+        lastSingleAspect = singleAspect;
+      }
       renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, fullW, fullH);
+      renderer.setViewport(0, 0, viewW, viewH);
       renderer.render(scene, camera);
     };
 
@@ -851,9 +888,9 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       ro.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       perimeterRailway.dispose();
-      renderer.dispose();
+      disposeObject3D(scene);
+      cleanup();
     };
   }, [townSeed, schoolId, lowPower]);
 

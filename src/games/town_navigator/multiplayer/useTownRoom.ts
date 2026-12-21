@@ -74,6 +74,7 @@ export function useTownRoom({
   const [townState, setTownState] = useState<TownRoomState | null>(null);
   const [players, setPlayers] = useState<Record<string, QuizPlayer>>({});
   const [telemetry, setTelemetry] = useState<Record<string, TownPlayerTelemetry>>({});
+  const telemetryRef = useRef<Record<string, TownPlayerTelemetry>>({});
   const [layout, setLayout] = useState<TownLayout | null>(null);
   const [replayRecording, setReplayRecording] = useState<TownReplayRecording | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -86,6 +87,8 @@ export function useTownRoom({
   const graceTimerStartedRef = useRef(false);
   const finishingRoundRef = useRef(false);
   const lastTelemetryPushRef = useRef(0);
+  const lastTelemetryUiFlushRef = useRef(0);
+  const telemetryUiTimerRef = useRef<number | null>(null);
   const botIntervalRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -126,10 +129,47 @@ export function useTownRoom({
 
     const unsubResponses = safeSubscribe<Record<string, TownPlayerTelemetry>>(
       `roomResponses/${roomCode}`,
-      (val) => setTelemetry(val ?? {})
+      (val) => {
+        const next = val ?? {};
+        const prev = telemetryRef.current;
+        telemetryRef.current = next;
+
+        // Flush immediately when round clears or any student submits a new check-in
+        let isUrgent = Object.keys(next).length === 0;
+        if (!isUrgent) {
+          for (const pid of Object.keys(next)) {
+            const nextAt = next[pid]?.checkInAt;
+            if (nextAt && nextAt !== prev[pid]?.checkInAt) {
+              isUrgent = true;
+              break;
+            }
+          }
+        }
+
+        const now = performance.now();
+        if (isUrgent || now - lastTelemetryUiFlushRef.current >= 160) {
+          if (telemetryUiTimerRef.current !== null) {
+            window.clearTimeout(telemetryUiTimerRef.current);
+            telemetryUiTimerRef.current = null;
+          }
+          lastTelemetryUiFlushRef.current = now;
+          setTelemetry(next);
+        } else if (telemetryUiTimerRef.current === null) {
+          const waitMs = Math.max(16, 160 - (now - lastTelemetryUiFlushRef.current));
+          telemetryUiTimerRef.current = window.setTimeout(() => {
+            telemetryUiTimerRef.current = null;
+            lastTelemetryUiFlushRef.current = performance.now();
+            setTelemetry(telemetryRef.current);
+          }, waitMs);
+        }
+      }
     );
 
     return () => {
+      if (telemetryUiTimerRef.current !== null) {
+        window.clearTimeout(telemetryUiTimerRef.current);
+        telemetryUiTimerRef.current = null;
+      }
       unsubRoom();
       unsubPlayers();
       unsubResponses();
@@ -227,7 +267,8 @@ export function useTownRoom({
         roundIndex,
         townState.settings.difficulty,
         usedTargetsRef.current,
-        townState.townSeed
+        townState.townSeed,
+        townState.settings.curriculumGrade ?? 5
       );
       usedTargetsRef.current.add(plan.targetBuildingId);
       secretPlanRef.current = plan;
@@ -295,7 +336,7 @@ export function useTownRoom({
     const playerScoreUpdates: Record<string, unknown> = {};
 
     Object.entries(players).forEach(([pid, p], idx) => {
-      const tel = telemetry[pid];
+      const tel = telemetryRef.current[pid];
       const pod = podiumByPlayer.get(pid);
       const px = tel ? tel.x : plan.spawnPos[0];
       const pz = tel ? tel.z : plan.spawnPos[1];
@@ -370,7 +411,7 @@ export function useTownRoom({
       },
       'currentRound/roundScores': sortedScores,
     });
-  }, [roomCode, townState, players, telemetry]);
+  }, [roomCode, townState, players]);
 
   // HOST: Advance to next round or GAME_OVER
   const nextRoundOrFinish = useCallback(async () => {

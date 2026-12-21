@@ -19,11 +19,13 @@ import { useClassroom } from '@/context/ClassroomContext';
 import { useAudio } from '@/context/AudioContext';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime, safeRemove } from '@/services/rtdbSafe';
+import { detectClassroomGpuProfile } from '@/utils/classroom3d';
 import { QuizHostLobby } from '../quiz/host/QuizHostLobby';
 import { useTownRoom, getPlayerColor } from './multiplayer/useTownRoom';
 import {
   DEFAULT_TOWN_SETTINGS,
   TownCameraMode,
+  TownCurriculumGrade,
   TownGameSettings,
   TownPresentationMode,
 } from './multiplayer/types';
@@ -34,13 +36,25 @@ import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer'
 import { getBuildingSpriteUrl } from './buildingSprites';
 
 interface TownNavigatorHostContainerProps {
+  initialGrade?: TownCurriculumGrade;
   onExit: () => void;
 }
 
-export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProps> = ({ onExit }) => {
+export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProps> = ({
+  initialGrade,
+  onExit,
+}) => {
   const { language: lang } = useLanguage();
-  const { activeSchool, activeClassId } = useClassroom();
+  const { activeSchool, activeClassId, activeGrade } = useClassroom();
   const { isMuted } = useAudio();
+
+  const curriculumGrade: TownCurriculumGrade = useMemo(() => {
+    if (initialGrade === 5 || initialGrade === 6) return initialGrade;
+    if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
+      return 6;
+    }
+    return 5;
+  }, [initialGrade, activeGrade, activeClassId]);
 
   const {
     roomCode,
@@ -66,7 +80,9 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [replayTrigger, setReplayTrigger] = useState(0);
-  const [replayLayout, setReplayLayout] = useState<'1' | '2' | '4'>('2');
+  const [replayLayout, setReplayLayout] = useState<'1' | '2' | '4'>(() =>
+    detectClassroomGpuProfile().isLowPower ? '1' : '2'
+  );
   const [nowMs, setNowMs] = useState(() => getServerTime());
   const [activeSpokenStep, setActiveSpokenStep] = useState<number | null>(null);
   const [showGoFlash, setShowGoFlash] = useState(false);
@@ -77,15 +93,18 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
   useEffect(() => {
     if (!createdRef.current && !roomCode && !isCreating) {
       createdRef.current = true;
-      createRoom(DEFAULT_TOWN_SETTINGS);
+      createRoom({ ...DEFAULT_TOWN_SETTINGS, curriculumGrade });
     }
-  }, [roomCode, isCreating, createRoom]);
+  }, [roomCode, isCreating, createRoom, curriculumGrade]);
 
-  // 200ms UI clock for smooth 3-2-1-GO & race countdowns
+  // 200ms UI clock (runs only during active BRIEFING/ACTIVE countdowns)
+  const shouldTickClock = townState?.phase === 'BRIEFING' || townState?.phase === 'ACTIVE';
   useEffect(() => {
+    if (!shouldTickClock) return;
+    setNowMs(getServerTime());
     const id = window.setInterval(() => setNowMs(getServerTime()), 200);
     return () => window.clearInterval(id);
-  }, []);
+  }, [shouldTickClock]);
 
   // Stop any playing voice on unmount
   useEffect(() => () => stopDirectionVoice(), []);
@@ -621,7 +640,7 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
                   <div className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     {lang === 'ja' ? 'スタート地点' : 'STARTING POINT'}
                   </div>
-                  <div className="text-base sm:text-lg font-black truncate leading-tight">
+                  <div className="text-lg xl:text-xl font-black truncate leading-tight">
                     {cr.startNameEn}
                   </div>
                   {settings.showJapaneseHints && (
@@ -664,13 +683,13 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
                         key={idx}
                         className={`p-3 rounded-2xl border-2 transition-all ${
                           isSpokenNow
-                            ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-500 shadow-md scale-[1.02]'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-500 ring-2 ring-indigo-400/40 shadow-md scale-[1.01]'
                             : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
                           <span
-                            className={`w-6 h-6 rounded-full font-black text-xs flex items-center justify-center shrink-0 mt-0.5 ${
+                            className={`w-7 h-7 rounded-full font-black text-sm flex items-center justify-center shrink-0 mt-0.5 ${
                               isSpokenNow
                                 ? 'bg-indigo-600 text-white animate-pulse'
                                 : 'bg-indigo-600/90 text-white'
@@ -679,11 +698,11 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
                             {idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="font-black text-base leading-snug text-slate-900 dark:text-white">
+                            <p className="font-black text-lg xl:text-xl leading-snug text-slate-900 dark:text-white">
                               {step}
                             </p>
                             {settings.showJapaneseHints && cr.stepsJa[idx] && (
-                              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-1">
+                              <p className="text-xs xl:text-sm font-bold text-slate-600 dark:text-slate-300 mt-1">
                                 {cr.stepsJa[idx]}
                               </p>
                             )}
@@ -713,23 +732,37 @@ export const TownNavigatorHostContainer: React.FC<TownNavigatorHostContainerProp
                   </div>
 
                   <div>
-                    <h3 className="font-black text-lg">
-                      {presentationMode === 'SENSEI_LIVE'
-                        ? lang === 'ja'
-                          ? '先生の英語を聞こう！'
-                          : 'Listen to Sensei!'
-                        : lang === 'ja'
-                        ? 'リスニングチャレンジ！'
-                        : 'Listening Challenge!'}
+                    <h3 className="font-black text-lg xl:text-xl">
+                      {presentationMode === 'SENSEI_LIVE' ? (
+                        lang === 'ja' ? (
+                          <>
+                            <ruby>先生<rt>せんせい</rt></ruby>の<ruby>英語<rt>えいご</rt></ruby>を<ruby>聞<rt>き</rt></ruby>こう！
+                          </>
+                        ) : (
+                          'Listen to Sensei!'
+                        )
+                      ) : lang === 'ja' ? (
+                        'リスニングチャレンジ！'
+                      ) : (
+                        'Listening Challenge!'
+                      )}
                     </h3>
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">
-                      {presentationMode === 'SENSEI_LIVE'
-                        ? lang === 'ja'
-                          ? '先生が生の声で道案内します'
-                          : 'Teacher reads the directions live!'
-                        : lang === 'ja'
-                        ? `${cr.stepsEn.length}ステップの英語を聞いてゴールしよう！`
-                        : `Listen closely to all ${cr.stepsEn.length} direction steps!`}
+                    <p className="text-xs xl:text-sm font-bold text-slate-600 dark:text-slate-300 mt-0.5">
+                      {presentationMode === 'SENSEI_LIVE' ? (
+                        lang === 'ja' ? (
+                          <>
+                            <ruby>先生<rt>せんせい</rt></ruby>が<ruby>生<rt>なま</rt></ruby>の<ruby>声<rt>こえ</rt></ruby>で<ruby>道案内<rt>みちあんない</rt></ruby>します
+                          </>
+                        ) : (
+                          'Teacher reads the directions live!'
+                        )
+                      ) : lang === 'ja' ? (
+                        <>
+                          {cr.stepsEn.length}ステップの<ruby>英語<rt>えいご</rt></ruby>を<ruby>聞<rt>き</rt></ruby>いてゴールしよう！
+                        </>
+                      ) : (
+                        `Listen closely to all ${cr.stepsEn.length} direction steps!`
+                      )}
                     </p>
                   </div>
 

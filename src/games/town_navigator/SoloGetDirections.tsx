@@ -23,35 +23,43 @@ import { useAudio } from '@/context/AudioContext';
 import { soundEffects } from '@/services/soundEffects';
 import { generateTownLayout, PlacedBuilding } from './townGenerator';
 import { buildRaceRoundPlan, findNearestNamedBuilding } from './multiplayer/roundBuilder';
-import type { HostSecretRoundPlan, TownDifficulty } from './multiplayer/types';
+import type {
+  HostSecretRoundPlan,
+  TownCurriculumGrade,
+  TownDifficulty,
+} from './multiplayer/types';
 import { Town2DMap } from './Town2DMap';
 import { Town3DStage, TownViewMode } from './Town3DStage';
 import { getBuildingSpriteUrl } from './buildingSprites';
-import {
-  clampToWalkableCorridor,
-  executeDirectionCommand,
-  snapHeadingToCardinal,
-  turnHeadingLeft,
-  turnHeadingRight,
-} from './roadMovement';
+import { useTown2DNavigation } from './useTown2DNavigation';
 import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer';
 
 export type GetDirectionsScaffold = 'GUIDED' | 'STANDARD' | 'LISTENING';
 
 interface SoloGetDirectionsProps {
   initialViewMode?: TownViewMode;
+  initialGrade?: TownCurriculumGrade;
   initialSeed?: number;
   onBackToHub: () => void;
 }
 
 export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
   initialViewMode = '3D_ISO',
+  initialGrade,
   initialSeed,
   onBackToHub,
 }) => {
   const { language: lang } = useLanguage();
-  const { activeSchool } = useClassroom();
+  const { activeSchool, activeGrade, activeClassId } = useClassroom();
   const { isMuted } = useAudio();
+
+  const curriculumGrade: TownCurriculumGrade = useMemo(() => {
+    if (initialGrade === 5 || initialGrade === 6) return initialGrade;
+    if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
+      return 6;
+    }
+    return 5;
+  }, [initialGrade, activeGrade, activeClassId]);
 
   const [townSeed, setTownSeed] = useState<number>(
     () => initialSeed ?? Math.floor(Math.random() * 899999) + 100000
@@ -79,14 +87,15 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
       missionIndex,
       difficulty,
       usedTargetsRef.current,
-      townSeed
+      townSeed,
+      curriculumGrade
     );
     usedTargetsRef.current.add(plan.targetBuildingId);
     if (usedTargetsRef.current.size > 16) {
       usedTargetsRef.current.clear();
     }
     return plan;
-  }, [layout, missionIndex, difficulty, townSeed]);
+  }, [layout, missionIndex, difficulty, townSeed, curriculumGrade]);
 
   const targetBuilding = useMemo(
     () => layout.buildingsList.find((b) => b.id === mission.targetBuildingId) ?? null,
@@ -99,19 +108,39 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
     yaw: mission.spawnHeading,
   });
   const poseRef = useRef(pose);
+  const viewModeRef = useRef<TownViewMode>(viewMode);
+  viewModeRef.current = viewMode;
+  const [stageSpawn, setStageSpawn] = useState<{ pos: [number, number]; heading: number }>(() => ({
+    pos: mission.spawnPos,
+    heading: mission.spawnHeading,
+  }));
   const [traveledPath, setTraveledPath] = useState<Array<{ x: number; z: number }>>([
     { x: mission.spawnPos[0], z: mission.spawnPos[1] },
   ]);
+  const traveledPathRef = useRef<Array<{ x: number; z: number }>>([
+    { x: mission.spawnPos[0], z: mission.spawnPos[1] },
+  ]);
+  const lastProximityCheckRef = useRef<number>(0);
+  const [activeSpokenStep, setActiveSpokenStep] = useState<number | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [nearbyBuilding, setNearbyBuilding] = useState<PlacedBuilding | null>(null);
   const [respawnTrigger, setRespawnTrigger] = useState<number>(0);
   const [missionStatus, setMissionStatus] = useState<'PLAYING' | 'SUCCESS'>('PLAYING');
   const [wrongFeedback, setWrongFeedback] = useState<PlacedBuilding | null>(null);
 
-  // Virtual joystick state for both 2D and 3D
-  const joystickRef = useRef({ x: 0, y: 0 });
-  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  const handleSelectViewMode = useCallback((nextMode: TownViewMode) => {
+    const prevMode = viewModeRef.current;
+    if (nextMode === '2D') {
+      setPose({ ...poseRef.current });
+      setTraveledPath([...traveledPathRef.current]);
+    } else if (prevMode === '2D') {
+      setStageSpawn({
+        pos: [poseRef.current.x, poseRef.current.z],
+        heading: poseRef.current.yaw,
+      });
+    }
+    setViewMode(nextMode);
+  }, []);
 
   // Reset pose & speak new directions whenever mission changes
   useEffect(() => {
@@ -122,7 +151,12 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
     };
     poseRef.current = startPose;
     setPose(startPose);
-    setTraveledPath([{ x: startPose.x, z: startPose.z }]);
+    setStageSpawn({ pos: mission.spawnPos, heading: mission.spawnHeading });
+    const startPath = [{ x: startPose.x, z: startPose.z }];
+    traveledPathRef.current = startPath;
+    setTraveledPath(startPath);
+    lastProximityCheckRef.current = 0;
+    setActiveSpokenStep(null);
     setCheckedSteps(new Set());
     setMissionStatus('PLAYING');
     setWrongFeedback(null);
@@ -138,6 +172,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
         startNameEn: mission.startNameEn,
         stepsEn: mission.stepsEn,
         isMuted,
+        onStepChange: (idx) => setActiveSpokenStep(idx),
       }).then((v) => {
         if (v) roundVoiceRef.current = v;
       });
@@ -156,6 +191,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
       stepsEn: mission.stepsEn,
       isMuted,
       voiceId: roundVoiceRef.current,
+      onStepChange: (idx) => setActiveSpokenStep(idx),
     }).then((v) => {
       if (v) roundVoiceRef.current = v;
     });
@@ -164,101 +200,49 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
   const updatePose = useCallback(
     (x: number, z: number, yaw: number) => {
       poseRef.current = { x, z, yaw };
-      setPose({ x, z, yaw });
-      setTraveledPath((prev) => {
-        const last = prev[prev.length - 1];
-        if (!last || Math.hypot(x - last.x, z - last.z) >= 2.2) {
-          return [...prev.slice(-120), { x, z }];
+      const path = traveledPathRef.current;
+      const last = path[path.length - 1];
+      if (!last || Math.hypot(x - last.x, z - last.z) >= 2.2) {
+        const nextPath = [...path.slice(-120), { x, z }];
+        traveledPathRef.current = nextPath;
+        if (viewModeRef.current === '2D') {
+          setTraveledPath(nextPath);
         }
-        return prev;
-      });
-      const nearest = findNearestNamedBuilding(x, z, layout.buildingsList);
-      setNearbyBuilding((prev) =>
-        prev?.id === nearest?.building.id ? prev : nearest?.building ?? null
-      );
+      }
+      if (viewModeRef.current === '2D') {
+        setPose({ x, z, yaw });
+      }
+      const now = performance.now();
+      if (now - lastProximityCheckRef.current >= 120) {
+        lastProximityCheckRef.current = now;
+        const nearest = findNearestNamedBuilding(x, z, layout.buildingsList);
+        setNearbyBuilding((prev) =>
+          prev?.id === nearest?.building.id ? prev : nearest?.building ?? null
+        );
+      }
     },
     [layout.buildingsList]
   );
 
-  // 2D continuous movement loop (Joystick + WASD/Arrows)
-  const keysRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => keysRef.current.add(e.code);
-    const onKeyUp = (e: KeyboardEvent) => keysRef.current.delete(e.code);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (viewMode !== '2D' || missionStatus !== 'PLAYING') return;
-    let rafId = 0;
-    let last = performance.now();
-
-    const step = (now: number) => {
-      rafId = requestAnimationFrame(step);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-
-      let mx = joystickRef.current.x;
-      let my = joystickRef.current.y; // +1 = screen up (-Z in North-up)
-      if (keysRef.current.has('KeyW') || keysRef.current.has('ArrowUp')) my += 1;
-      if (keysRef.current.has('KeyS') || keysRef.current.has('ArrowDown')) my -= 1;
-      if (keysRef.current.has('KeyD') || keysRef.current.has('ArrowRight')) mx += 1;
-      if (keysRef.current.has('KeyA') || keysRef.current.has('ArrowLeft')) mx -= 1;
-
-      const mag = Math.hypot(mx, my);
-      if (mag > 0.08) {
-        const nx = mx / Math.max(1, mag);
-        const ny = my / Math.max(1, mag);
-        const cur = poseRef.current;
-
-        // If Heading-Up is active, steer relative to avatar's current facing direction
-        let vx = nx;
-        let vz = -ny;
-        if (headingUp) {
-          const fx = Math.sin(cur.yaw);
-          const fz = Math.cos(cur.yaw);
-          const rx = -Math.cos(cur.yaw);
-          const rz = Math.sin(cur.yaw);
-          vx = fx * ny + rx * nx;
-          vz = fz * ny + rz * nx;
-        }
-
-        const nextYaw = Math.atan2(vx, vz);
-        const [cx, cz] = clampToWalkableCorridor(
-          cur.x + vx * 14.0 * dt,
-          cur.z + vz * 14.0 * dt
-        );
-        updatePose(cx, cz, nextYaw);
-      }
-    };
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [viewMode, missionStatus, headingUp, updatePose]);
-
-  // Quick 2D block-step buttons (super friendly for iPads!)
-  const handleQuickTurn = (dir: 'LEFT' | 'RIGHT') => {
-    if (missionStatus !== 'PLAYING') return;
-    const cur = poseRef.current;
-    const nextYaw = dir === 'LEFT' ? turnHeadingLeft(cur.yaw) : turnHeadingRight(cur.yaw);
-    updatePose(cur.x, cur.z, nextYaw);
-  };
-
-  const handleQuickStepBlock = () => {
-    if (missionStatus !== 'PLAYING' || !targetBuilding) return;
-    const cur = poseRef.current;
-    const res = executeDirectionCommand(
-      { x: cur.x, z: cur.z, heading: snapHeadingToCardinal(cur.yaw) },
-      { kind: 'GO_STRAIGHT', blocks: 1 },
-      layout.buildingsList,
-      targetBuilding
-    );
-    updatePose(res.endPose.x, res.endPose.z, res.endPose.heading);
-  };
+  const {
+    joystickRef,
+    joyKnob,
+    onJoyDown,
+    onJoyMove,
+    onJoyUp,
+    handleQuickTurn,
+    handleQuickStepBlock,
+  } = useTown2DNavigation({
+    enabled: viewMode === '2D' && missionStatus === 'PLAYING',
+    poseRef,
+    onPoseChange: (x, z, yaw) => updatePose(x, z, yaw),
+    headingUp,
+    enableKeyboard: true,
+    speedMetersPerSec: 14.0,
+    maxRadiusPx: 42,
+    buildings: layout.buildingsList,
+    targetBuilding,
+  });
 
   const handleBackToStart = () => {
     const startPose = {
@@ -268,7 +252,13 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
     };
     poseRef.current = startPose;
     setPose(startPose);
-    setTraveledPath([{ x: startPose.x, z: startPose.z }]);
+    setStageSpawn({ pos: mission.spawnPos, heading: mission.spawnHeading });
+    const startPath = [{ x: startPose.x, z: startPose.z }];
+    traveledPathRef.current = startPath;
+    setTraveledPath(startPath);
+    lastProximityCheckRef.current = 0;
+    const nearest = findNearestNamedBuilding(startPose.x, startPose.z, layout.buildingsList);
+    setNearbyBuilding(nearest?.building ?? null);
     setRespawnTrigger((n) => n + 1);
     setWrongFeedback(null);
   };
@@ -300,31 +290,6 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
     usedTargetsRef.current.clear();
     setTownSeed(Math.floor(Math.random() * 899999) + 100000);
     setMissionIndex(0);
-  };
-
-  // Virtual joystick pointer handlers
-  const onJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = e.currentTarget.getBoundingClientRect();
-    joyOriginRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  };
-  const onJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!joyOriginRef.current) return;
-    const dx = e.clientX - joyOriginRef.current.x;
-    const dy = e.clientY - joyOriginRef.current.y;
-    const maxR = 42;
-    const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(dist, maxR);
-    const angle = Math.atan2(dy, dx);
-    const nx = (Math.cos(angle) * clamped) / maxR;
-    const ny = -(Math.sin(angle) * clamped) / maxR;
-    joystickRef.current = { x: nx, y: ny };
-    setJoyKnob({ x: nx * maxR, y: -ny * maxR });
-  };
-  const onJoyUp = () => {
-    joyOriginRef.current = null;
-    joystickRef.current = { x: 0, y: 0 };
-    setJoyKnob({ x: 0, y: 0 });
   };
 
   const targetSprite = getBuildingSpriteUrl(mission.targetBuildingId);
@@ -375,7 +340,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
             ).map((opt) => (
               <button
                 key={opt.id}
-                onClick={() => setViewMode(opt.id)}
+                onClick={() => handleSelectViewMode(opt.id)}
                 className={`px-2 py-1 rounded-lg font-black text-[11px] transition whitespace-nowrap ${
                   viewMode === opt.id
                     ? opt.id === '2D'
@@ -452,8 +417,8 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
               townSeed={townSeed}
               schoolId={activeSchool || 'futakotamagawa'}
               lowPower
-              spawnPos={[poseRef.current.x, poseRef.current.z]}
-              spawnHeading={poseRef.current.yaw}
+              spawnPos={stageSpawn.pos}
+              spawnHeading={stageSpawn.heading}
               studentCameraStyle={viewMode === '3D_ISO' ? 'ISO' : 'STREET'}
               controlsLocked={missionStatus !== 'PLAYING'}
               joystickRef={joystickRef}
@@ -461,7 +426,7 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
               revealedTargetPos={mission.targetWorldPos}
               showTargetBeacon={scaffold === 'GUIDED' || missionStatus === 'SUCCESS'}
               respawnTrigger={respawnTrigger}
-              onRequest2DFallback={() => setViewMode('2D')}
+              onRequest2DFallback={() => handleSelectViewMode('2D')}
             />
           )}
 
@@ -680,7 +645,13 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
                   ? '“Excuse me. Where is the secret place?”'
                   : `“Excuse me. Where is the ${mission.targetNameEn.toLowerCase()}?”`}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5 truncate">
+              <p
+                className={`text-xs font-bold mt-0.5 truncate rounded-md px-1 -mx-1 transition-colors ${
+                  activeSpokenStep === -1
+                    ? 'bg-amber-200/80 dark:bg-amber-900/70 text-amber-950 dark:text-amber-100'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
                 Start: {mission.startNameEn} ({mission.startNameJa})
               </p>
             </div>
@@ -712,20 +683,31 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
                   {lang === 'ja' ? 'リスニングチャレンジ！' : 'Listening Challenge!'}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
-                  {lang === 'ja'
-                    ? '英語の道案内をよく聞いて、ゴールを見つけよう！'
-                    : 'Listen carefully and navigate to the mystery destination!'}
+                  {lang === 'ja' ? (
+                    <>
+                      <ruby>英語<rt>えいご</rt></ruby>の<ruby>道案内<rt>みちあんない</rt></ruby>をよく<ruby>聞<rt>き</rt></ruby>いて、ゴールを<ruby>見<rt>み</rt></ruby>つけよう！
+                    </>
+                  ) : (
+                    'Listen carefully and navigate to the mystery destination!'
+                  )}
                 </p>
                 <button
                   onClick={() => setScaffold('STANDARD')}
                   className="mt-3 px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-xs font-black"
                 >
-                  {lang === 'ja' ? 'ヒント（英語を表示）' : 'Show Text Hint'}
+                  {lang === 'ja' ? (
+                    <>
+                      ヒント（<ruby>英語<rt>えいご</rt></ruby>を<ruby>表示<rt>ひょうじ</rt></ruby>）
+                    </>
+                  ) : (
+                    'Show Text Hint'
+                  )}
                 </button>
               </div>
             ) : (
               mission.stepsEn.map((stepEn, idx) => {
                 const isDone = checkedSteps.has(idx);
+                const isSpokenNow = activeSpokenStep === idx;
                 return (
                   <button
                     key={idx}
@@ -737,15 +719,19 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
                         return next;
                       })
                     }
-                    className={`w-full text-left p-2.5 rounded-2xl border transition flex items-start gap-2.5 ${
-                      isDone
+                    className={`w-full text-left p-2.5 rounded-2xl border-2 transition flex items-start gap-2.5 ${
+                      isSpokenNow
+                        ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-500 ring-2 ring-indigo-400/30 shadow-md'
+                        : isDone
                         ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 opacity-75'
                         : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-sky-400'
                     }`}
                   >
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs shrink-0 mt-0.5 ${
-                        isDone
+                        isSpokenNow
+                          ? 'bg-indigo-600 text-white animate-pulse'
+                          : isDone
                           ? 'bg-emerald-500 text-white'
                           : 'bg-sky-600 text-white'
                       }`}
@@ -762,6 +748,9 @@ export const SoloGetDirections: React.FC<SoloGetDirectionsProps> = ({
                         </p>
                       )}
                     </div>
+                    {isSpokenNow && (
+                      <Volume2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-1 animate-bounce" />
+                    )}
                   </button>
                 );
               })

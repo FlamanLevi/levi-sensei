@@ -13,10 +13,10 @@ import { buildBicycleMesh } from './models/bicycle';
 import { createSingleSuzukaKart } from '../suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { updateTrafficSignals, setStreetlightLevel } from './models/roadTiles';
 import { townAudio, BUILDING_SOUND_LABELS } from './townAudio';
-import { TownNavigatorHostContainer } from './TownNavigatorHostContainer';
 import { soundEffects } from '@/services/soundEffects';
 import { useAudio } from '@/context/AudioContext';
 import { useClassroom } from '@/context/ClassroomContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { 
   Compass, 
   Volume2, 
@@ -41,7 +41,6 @@ import {
   Trophy,
   HelpCircle,
   MapPin,
-  Radio,
   Bike
 } from 'lucide-react';
 import { 
@@ -52,7 +51,6 @@ import {
 } from './navigationLogic';
 import { createLivingTownController, LivingTownController } from './livingTownSystem';
 import { VirtualJoystickPad } from './VirtualJoystickPad';
-import { TownNavigatorDispatcher } from './TownNavigatorDispatcher';
 import {
   buildAtmosphericSkybox,
   updateAtmosphericSkybox,
@@ -164,6 +162,7 @@ function resolveCameraWallCollision(
 
 interface TownNavigatorProps {
   onExit?: () => void;
+  initialGrade?: 5 | 6;
   initialTimeOfDay?: TimeOfDay;
   initialWeather?: WeatherMode;
   onWeatherChange?: (weather: WeatherMode) => void;
@@ -184,6 +183,7 @@ type QuestMode = 'GUIDED' | 'MYSTERY';
 
 export const TownNavigator: React.FC<TownNavigatorProps> = ({
   onExit,
+  initialGrade: initialGradeProp,
   initialTimeOfDay = 'DAY',
   initialWeather = 'CLEAR',
   onWeatherChange,
@@ -191,15 +191,17 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const { activeGrade, activeClassId, activeSchool } = useClassroom();
+  const { language: lang } = useLanguage();
   const gpuProfile = useMemo(() => detectClassroomGpuProfile(), []);
   const gpuProfileRef = useRef<ClassroomGpuProfile>(gpuProfile);
 
   const initialGrade: 5 | 6 = useMemo(() => {
+    if (initialGradeProp === 5 || initialGradeProp === 6) return initialGradeProp;
     if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
       return 6;
     }
     return 5;
-  }, [activeGrade, activeClassId]);
+  }, [initialGradeProp, activeGrade, activeClassId]);
 
   // Game & Navigation state
   const [seed, setSeed] = useState<number>(() => Math.floor(Math.random() * 899999) + 100000);
@@ -211,7 +213,6 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   const [weather, setWeatherState] = useState<WeatherMode>(initialWeather);
   const [travelMode, setTravelMode] = useState<TravelMode>('WALK');
   const [completedQuestCount, setCompletedQuestCount] = useState<number>(0);
-  const [hostRaceMode, setHostRaceMode] = useState<boolean>(false);
   const { isMuted, toggleMute } = useAudio();
 
   const setTimeOfDay = useCallback((next: TimeOfDay) => {
@@ -229,18 +230,6 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
 
   const weatherRef = useRef<WeatherMode>(weather);
   useEffect(() => { weatherRef.current = weather; }, [weather]);
-
-  // Co-Op View Role (3D Street Traveler vs 2D Mission Control Dispatcher)
-  const [viewRole, setViewRole] = useState<'TRAVELER_3D' | 'DISPATCHER_2D'>('TRAVELER_3D');
-  const viewRoleRef = useRef<'TRAVELER_3D' | 'DISPATCHER_2D'>('TRAVELER_3D');
-  useEffect(() => {
-    viewRoleRef.current = viewRole;
-  }, [viewRole]);
-  const [partnerInstruction, setPartnerInstruction] = useState<{
-    textEn: string;
-    textJa: string;
-    stepIndex: number;
-  } | null>(null);
 
   // Town data state
   const [townMap, setTownMap] = useState<TownMap | null>(null);
@@ -1072,7 +1061,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       lastFrameTime = now;
       const elapsed = (now - startTime) * 0.001;
 
-      if (viewRoleRef.current === 'DISPATCHER_2D' || document.body.dataset.state === 'paused') {
+      if (document.body.dataset.state === 'paused') {
         timeoutId = window.setTimeout(animate, 120);
         return;
       }
@@ -1752,25 +1741,12 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
 
   return (
     <div className="fixed inset-0 w-screen h-dvh overflow-hidden bg-slate-900 select-none font-sans z-50">
-      {viewRole === 'DISPATCHER_2D' && townMap && (
-        <TownNavigatorDispatcher
-          townMap={townMap}
-          playerPos={playerHudState}
-          targetBuilding={questTarget}
-          activeSchool={activeSchool}
-          onSendInstruction={(inst) => {
-            setPartnerInstruction(inst);
-            speakDirectionText(inst.textEn);
-          }}
-          onSwitchTo3D={() => setViewRole('TRAVELER_3D')}
-        />
-      )}
       {/* 3D WebGL Canvas Viewport */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" />
 
       {/* TOP HEADER CONTROLS BAR */}
       <header className="absolute top-0 left-0 right-0 z-30 flex flex-nowrap overflow-x-auto no-scrollbar whitespace-nowrap items-center justify-between gap-2 px-3 sm:px-6 py-2 bg-slate-900/95 border-b border-slate-700/80 text-white min-h-[52px]">
-        {/* Left: Exit & Mode Switching & Grade Selector */}
+        {/* Left: Exit & Explorer Badge & Grade Selector */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {onExit && (
             <button
@@ -1783,32 +1759,12 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
             </button>
           )}
 
-          {/* Mode Switcher Segmented Control */}
-          <div className="flex items-center bg-slate-950/80 p-0.5 rounded-xl border border-slate-700/80">
-            <button
-              onClick={() => setViewRole('TRAVELER_3D')}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 shadow-sm transition cursor-pointer"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Town Navigator</span>
-              <span className="md:hidden">Navigator</span>
-            </button>
-            <button
-              onClick={() => setHostRaceMode(true)}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer"
-              title="Host Multi-iPad Directions Race (Stream B) / クラス全員で3D道案内レース"
-            >
-              <span>🏁</span>
-              <span className="hidden md:inline">Multi-iPad Race</span>
-              <span className="md:hidden">Race</span>
-            </button>
+          {/* Explorer Badge */}
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black bg-amber-500/95 text-slate-950 shadow-sm border border-amber-300/60">
+            <Compass className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">3D Town Explorer</span>
+            <span className="md:hidden">Explorer</span>
           </div>
-
-          {hostRaceMode && (
-            <div className="fixed inset-0 z-[100] bg-slate-950">
-              <TownNavigatorHostContainer onExit={() => setHostRaceMode(false)} />
-            </div>
-          )}
 
           {/* Grade Selector Segmented Control (5th vs 6th Grade Curriculum) */}
           <div className="flex items-center bg-slate-950/80 p-0.5 rounded-xl border border-slate-700/80">
@@ -2087,32 +2043,6 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
             </div>
           )}
 
-          {/* Live Co-Op Dispatcher Partner Direction Banner */}
-          {partnerInstruction && (
-            <div className="mt-2.5 pt-2 border-t border-sky-500/40 bg-sky-950/40 rounded-xl p-2.5 shadow-md">
-              <div className="flex items-center justify-between gap-1.5 mb-1">
-                <div className="flex items-center gap-1.5 text-xs font-black text-sky-300">
-                  <Radio className="w-4 h-4 text-sky-400 shrink-0" />
-                  <span>PARTNER DISPATCH (案内係より)</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => speakDirectionText(partnerInstruction.textEn)}
-                  className="p-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 active:scale-95 transition cursor-pointer"
-                  title="Listen / 音声を聞く"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="text-sm font-black text-white pl-5 leading-snug">
-                "{partnerInstruction.textEn}"
-              </div>
-              <div className="text-[11px] font-bold text-slate-300 mt-0.5 pl-5 leading-tight">
-                「{partnerInstruction.textJa}」
-              </div>
-            </div>
-          )}
-
           {/* MEXT Live Road-Grid Directions Prompt */}
           {questNavigationHint && (
             <div className="mt-2.5 pt-2 border-t border-slate-700/80">
@@ -2348,7 +2278,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
           if (mode === 'BIKE' && !isMutedRef.current) townAudio.playBicycleBell();
           if (mode === 'KART') soundEffects.playCorrect();
         }}
-        language="en"
+        language={lang}
       />
 
       {/* DESKTOP KEYBOARD HINTS PILL (ABOVE RIGHT-HAND SNAP-TURN DECK) */}

@@ -20,13 +20,7 @@ import { Town3DStage, type TownViewMode } from './Town3DStage';
 import { Town2DMap } from './Town2DMap';
 import { TownMapSketchStudent } from './TownMapSketchStudent';
 import { getBuildingSpriteUrl } from './buildingSprites';
-import {
-  clampToWalkableCorridor,
-  executeDirectionCommand,
-  snapHeadingToCardinal,
-  turnHeadingLeft,
-  turnHeadingRight,
-} from './roadMovement';
+import { useTown2DNavigation } from './useTown2DNavigation';
 import type { PlacedBuilding } from './townGenerator';
 import type { TownPresentationMode } from './multiplayer/types';
 
@@ -64,9 +58,6 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
   const [headingUp, setHeadingUp] = useState(false);
   const [showGoFlash, setShowGoFlash] = useState(false);
 
-  const joystickRef = useRef({ x: 0, y: 0 });
-  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const localPoseRef = useRef({ x: 0, z: 33, yaw: 0 });
 
   // Enforce quiet classroom mode on student iPads
@@ -113,12 +104,6 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
     prevPhaseRef.current = phase;
   }, [townState?.phase]);
 
-  // 200ms UI clock
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(getServerTime()), 200);
-    return () => window.clearInterval(id);
-  }, []);
-
   const cr = townState?.currentRound;
   const isBriefing = townState?.phase === 'BRIEFING';
   const isActive = townState?.phase === 'ACTIVE';
@@ -126,15 +111,26 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
   const isGameOver = townState?.phase === 'GAME_OVER' || room?.status === 'GAME_OVER';
   const presentationMode: TownPresentationMode = townState?.settings?.presentationMode ?? 'FULL';
 
+  const isLockedOut = lockoutUntil > Date.now();
+  const lastProximityCheckRef = useRef<number>(0);
+
+  // 200ms UI clock (runs only during active BRIEFING/ACTIVE countdowns or lockout)
+  const shouldTickClock = isBriefing || isActive || isLockedOut;
+  useEffect(() => {
+    if (!shouldTickClock) return;
+    setNowMs(getServerTime());
+    const id = window.setInterval(() => setNowMs(getServerTime()), 200);
+    return () => window.clearInterval(id);
+  }, [shouldTickClock, lockoutUntil]);
+
   const myPodium = useMemo(
     () => cr?.podium?.find((p) => p.playerId === playerId) ?? null,
     [cr?.podium, playerId]
   );
 
-  const isLockedOut = lockoutUntil > Date.now();
   const controlsLocked = !isActive || isLockedOut || Boolean(myPodium);
 
-  // Handle pose updates from 3D stage
+  // Handle pose updates from 3D stage or 2D nav hook
   const handleLocalPoseChange = useCallback(
     (x: number, z: number, yaw: number) => {
       localPoseRef.current = { x, z, yaw };
@@ -142,10 +138,14 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
         pushTelemetry(x, z, yaw);
       }
       if (layout) {
-        const nearest = findNearestNamedBuilding(x, z, layout.buildingsList);
-        setNearbyBuilding((prev) =>
-          prev?.id === nearest?.building.id ? prev : nearest?.building ?? null
-        );
+        const now = performance.now();
+        if (now - lastProximityCheckRef.current >= 120) {
+          lastProximityCheckRef.current = now;
+          const nearest = findNearestNamedBuilding(x, z, layout.buildingsList);
+          setNearbyBuilding((prev) =>
+            prev?.id === nearest?.building.id ? prev : nearest?.building ?? null
+          );
+        }
       }
     },
     [isActive, myPodium, pushTelemetry, layout]
@@ -154,74 +154,42 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
   const podiumRef = useRef(cr?.podium ?? []);
   podiumRef.current = cr?.podium ?? [];
 
-  // 2D Mode driving loop (same road-corridor physics as 3D + optional GPS Heading-Up!)
-  useEffect(() => {
-    if (renderMode !== '2D' || !isActive || controlsLocked) return;
-    let rafId = 0;
-    let last = performance.now();
+  const {
+    joystickRef,
+    joyKnob,
+    onJoyDown,
+    onJoyMove,
+    onJoyUp,
+    handleQuickTurn,
+    handleQuickStepBlock,
+  } = useTown2DNavigation({
+    enabled: renderMode === '2D' && isActive && !controlsLocked,
+    poseRef: localPoseRef,
+    onPoseChange: (x, z, yaw) => {
+      setLocal2DPose({ x, z, yaw });
+      handleLocalPoseChange(x, z, yaw);
+    },
+    headingUp,
+    enableKeyboard: true,
+    speedMetersPerSec: 12.5,
+    maxRadiusPx: 44,
+    buildings: layout?.buildingsList,
+  });
 
-    const step = (now: number) => {
-      rafId = requestAnimationFrame(step);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      const jx = joystickRef.current.x;
-      const jy = joystickRef.current.y;
-      if (Math.abs(jx) > 0.08 || Math.abs(jy) > 0.08) {
-        const pose = localPoseRef.current;
-        let vx = jx;
-        let vz = -jy;
-        if (headingUp) {
-          const fx = Math.sin(pose.yaw);
-          const fz = Math.cos(pose.yaw);
-          const rx = -Math.cos(pose.yaw);
-          const rz = Math.sin(pose.yaw);
-          vx = fx * jy + rx * jx;
-          vz = fz * jy + rz * jx;
-        }
-        pose.yaw = Math.atan2(vx, vz);
-        const [cx, cz] = clampToWalkableCorridor(
-          pose.x + vx * 12.5 * dt,
-          pose.z + vz * 12.5 * dt
-        );
-        pose.x = cx;
-        pose.z = cz;
-        setLocal2DPose({ ...pose });
-        handleLocalPoseChange(pose.x, pose.z, pose.yaw);
-      }
-    };
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [renderMode, isActive, controlsLocked, headingUp, handleLocalPoseChange]);
-
-  // Quick 2D 1-tap turns & 1-block advance (iPad-friendly!)
-  const handleQuickTurn = (dir: 'LEFT' | 'RIGHT') => {
-    if (controlsLocked) return;
-    const pose = localPoseRef.current;
-    const nextYaw = dir === 'LEFT' ? turnHeadingLeft(pose.yaw) : turnHeadingRight(pose.yaw);
-    localPoseRef.current = { x: pose.x, z: pose.z, yaw: nextYaw };
-    setLocal2DPose({ x: pose.x, z: pose.z, yaw: nextYaw });
-    handleLocalPoseChange(pose.x, pose.z, nextYaw);
-  };
-
-  const handleQuickStepBlock = () => {
-    if (controlsLocked || !layout) return;
-    const pose = localPoseRef.current;
-    const dummyTarget = layout.buildingsList[0];
-    if (!dummyTarget) return;
-    const res = executeDirectionCommand(
-      { x: pose.x, z: pose.z, heading: snapHeadingToCardinal(pose.yaw) },
-      { kind: 'GO_STRAIGHT', blocks: 1 },
-      layout.buildingsList,
-      dummyTarget
-    );
-    localPoseRef.current = {
-      x: res.endPose.x,
-      z: res.endPose.z,
-      yaw: res.endPose.heading,
-    };
-    setLocal2DPose({ ...localPoseRef.current });
-    handleLocalPoseChange(res.endPose.x, res.endPose.z, res.endPose.heading);
-  };
+  const handleBackToStart = useCallback(() => {
+    if (!cr || controlsLocked) return;
+    const [sx, sz] = cr.spawnPos;
+    const sh = cr.spawnHeading;
+    localPoseRef.current = { x: sx, z: sz, yaw: sh };
+    setLocal2DPose({ x: sx, z: sz, yaw: sh });
+    lastProximityCheckRef.current = 0;
+    if (layout) {
+      const nearest = findNearestNamedBuilding(sx, sz, layout.buildingsList);
+      setNearbyBuilding(nearest?.building ?? null);
+    }
+    setRespawnTrigger((n) => n + 1);
+    pushTelemetry(sx, sz, sh);
+  }, [cr, controlsLocked, layout, pushTelemetry]);
 
   // Explicit "I'm here!" check-in handler with 2.5s wrong-building vocab feedback lockout
   const handleCheckIn = async () => {
@@ -240,33 +208,6 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
         }, WRONG_CHECKIN_LOCKOUT_MS + 400);
       }
     }, 850);
-  };
-
-  // Virtual Joystick Pointer Handlers
-  const onJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = e.currentTarget.getBoundingClientRect();
-    joyOriginRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  };
-
-  const onJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!joyOriginRef.current) return;
-    const dx = e.clientX - joyOriginRef.current.x;
-    const dy = e.clientY - joyOriginRef.current.y;
-    const maxR = 44;
-    const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(dist, maxR);
-    const angle = Math.atan2(dy, dx);
-    const nx = (Math.cos(angle) * clamped) / maxR;
-    const ny = -(Math.sin(angle) * clamped) / maxR; // up = +1 forward
-    joystickRef.current = { x: nx, y: ny };
-    setJoyKnob({ x: nx * maxR, y: -ny * maxR });
-  };
-
-  const onJoyUp = () => {
-    joyOriginRef.current = null;
-    joystickRef.current = { x: 0, y: 0 };
-    setJoyKnob({ x: 0, y: 0 });
   };
 
   if (townState?.activityMode === 'MAP_SKETCH') {
@@ -472,30 +413,42 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
             )
           )}
 
-          {/* Top-Left 2D Map Controls (Zoom / GPS Up) */}
-          {renderMode === '2D' && isActive && !myPodium && (
-            <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+          {/* Top-Left Map Controls (2D Zoom / GPS Up + Back to Start in 2D & 3D) */}
+          {isActive && !myPodium && (
+            <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 flex-wrap">
+              {renderMode === '2D' && (
+                <>
+                  <button
+                    onClick={() => setZoomFollow((z) => !z)}
+                    className={`px-2.5 py-1.5 rounded-xl font-black text-xs shadow-md backdrop-blur border transition ${
+                      zoomFollow
+                        ? 'bg-sky-600 text-white border-sky-400'
+                        : 'bg-slate-900/90 text-slate-100 border-slate-700'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5 inline mr-1" />
+                    {zoomFollow ? 'Zoom' : 'Full Map'}
+                  </button>
+                  <button
+                    onClick={() => setHeadingUp((h) => !h)}
+                    className={`px-2.5 py-1.5 rounded-xl font-black text-xs shadow-md backdrop-blur border transition ${
+                      headingUp
+                        ? 'bg-indigo-600 text-white border-indigo-400'
+                        : 'bg-slate-900/90 text-slate-100 border-slate-700'
+                    }`}
+                  >
+                    <Compass className="w-3.5 h-3.5 inline mr-1" />
+                    {headingUp ? 'GPS Up' : 'North Up'}
+                  </button>
+                </>
+              )}
               <button
-                onClick={() => setZoomFollow((z) => !z)}
-                className={`px-2.5 py-1.5 rounded-xl font-black text-xs shadow-md backdrop-blur border transition ${
-                  zoomFollow
-                    ? 'bg-sky-600 text-white border-sky-400'
-                    : 'bg-slate-900/90 text-slate-100 border-slate-700'
-                }`}
+                onClick={handleBackToStart}
+                disabled={isLockedOut}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-50 text-slate-100 font-black text-xs shadow-md backdrop-blur border border-slate-700 flex items-center gap-1 cursor-pointer"
               >
-                <Eye className="w-3.5 h-3.5 inline mr-1" />
-                {zoomFollow ? 'Zoom' : 'Full Map'}
-              </button>
-              <button
-                onClick={() => setHeadingUp((h) => !h)}
-                className={`px-2.5 py-1.5 rounded-xl font-black text-xs shadow-md backdrop-blur border transition ${
-                  headingUp
-                    ? 'bg-indigo-600 text-white border-indigo-400'
-                    : 'bg-slate-900/90 text-slate-100 border-slate-700'
-                }`}
-              >
-                <Compass className="w-3.5 h-3.5 inline mr-1" />
-                {headingUp ? 'GPS Up' : 'North Up'}
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{lang === 'ja' ? 'スタートへ' : 'Back to Start'}</span>
               </button>
             </div>
           )}
@@ -505,17 +458,29 @@ export const TownNavigatorStudentContainer: React.FC<TownNavigatorStudentContain
             <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4 z-20">
               <div className="px-7 py-5 rounded-3xl bg-amber-500 border-4 border-white/80 text-slate-950 font-black text-center shadow-2xl">
                 <div className="text-xs uppercase tracking-wider">
-                  {presentationMode === 'SENSEI_LIVE'
-                    ? lang === 'ja'
-                      ? '先生の英語を聞こう！'
-                      : 'LISTEN TO SENSEI!'
-                    : presentationMode === 'AUDIO_ONLY'
-                    ? lang === 'ja'
-                      ? 'テレビの英語を聞こう！'
-                      : 'LISTEN TO THE TV!'
-                    : lang === 'ja'
-                    ? '道案内をよく読んでね！'
-                    : 'READ THE DIRECTIONS!'}
+                  {presentationMode === 'SENSEI_LIVE' ? (
+                    lang === 'ja' ? (
+                      <>
+                        <ruby>先生<rt>せんせい</rt></ruby>の<ruby>英語<rt>えいご</rt></ruby>を<ruby>聞<rt>き</rt></ruby>こう！
+                      </>
+                    ) : (
+                      'LISTEN TO SENSEI!'
+                    )
+                  ) : presentationMode === 'AUDIO_ONLY' ? (
+                    lang === 'ja' ? (
+                      <>
+                        テレビの<ruby>英語<rt>えいご</rt></ruby>を<ruby>聞<rt>き</rt></ruby>こう！
+                      </>
+                    ) : (
+                      'LISTEN TO THE TV!'
+                    )
+                  ) : lang === 'ja' ? (
+                    <>
+                      <ruby>道案内<rt>みちあんない</rt></ruby>をよく<ruby>読<rt>よ</rt></ruby>んでね！
+                    </>
+                  ) : (
+                    'READ THE DIRECTIONS!'
+                  )}
                 </div>
                 <div className="text-5xl mt-1 leading-none">
                   {briefingRemainSec <= 3 ? briefingRemainSec : `GO IN ${briefingRemainSec}…`}

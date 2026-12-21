@@ -207,3 +207,26 @@ export async function speakDirectionSuite(options: {
   }
   return voice;
 }
+
+/**
+ * Speaks a short conversational English phrase using the best available US/CA browser voice.
+ * Shared across Solo Give Directions and 2-Player Co-Op modes.
+ */
+export function speakBriefPhrase(text: string, isMuted: boolean): void {
+  if (isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 0.92;
+    const voices = window.speechSynthesis.getVoices();
+    const pref =
+      voices.find((v) => /Natural|Online/i.test(v.name) && /^en-(US|CA)/i.test(v.lang)) ||
+      voices.find((v) => /Google US English/i.test(v.name)) ||
+      voices.find((v) => /^en-(US|CA)/i.test(v.lang));
+    if (pref) u.voice = pref;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // Ignore restricted TTS
+  }
+}

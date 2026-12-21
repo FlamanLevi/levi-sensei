@@ -21,7 +21,11 @@ import { useAudio } from '@/context/AudioContext';
 import { soundEffects } from '@/services/soundEffects';
 import { generateTownLayout, PlacedBuilding } from './townGenerator';
 import { buildRaceRoundPlan } from './multiplayer/roundBuilder';
-import type { HostSecretRoundPlan, TownDifficulty } from './multiplayer/types';
+import type {
+  HostSecretRoundPlan,
+  TownCurriculumGrade,
+  TownDifficulty,
+} from './multiplayer/types';
 import { Town2DMap } from './Town2DMap';
 import { Town3DStage, GuideTravelerPose, TownViewMode } from './Town3DStage';
 import { getBuildingSpriteUrl } from './buildingSprites';
@@ -31,12 +35,17 @@ import {
   formatMextCommand,
   MextDirectionCommand,
 } from './roadMovement';
-import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer';
+import {
+  speakBriefPhrase,
+  speakDirectionSuite,
+  stopDirectionVoice,
+} from './directionVoicePlayer';
 import { DirectionTapPad } from './DirectionTapPad';
 import type { Point2D } from './navigationLogic';
 
 interface SoloGiveDirectionsProps {
   initialViewMode?: TownViewMode;
+  initialGrade?: TownCurriculumGrade;
   initialSeed?: number;
   onBackToHub: () => void;
 }
@@ -49,38 +58,30 @@ interface CommandLogEntry {
   isSuccess?: boolean;
 }
 
-function speakBriefPhrase(text: string, isMuted: boolean): void {
-  if (isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US';
-    u.rate = 0.92;
-    const voices = window.speechSynthesis.getVoices();
-    const pref =
-      voices.find((v) => /Natural|Online/i.test(v.name) && /^en-(US|CA)/i.test(v.lang)) ||
-      voices.find((v) => /Google US English/i.test(v.name)) ||
-      voices.find((v) => /^en-(US|CA)/i.test(v.lang));
-    if (pref) u.voice = pref;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // Ignore restricted TTS
-  }
-}
-
 export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   initialViewMode = '3D_ISO',
+  initialGrade,
   initialSeed,
   onBackToHub,
 }) => {
   const { language: lang } = useLanguage();
-  const { activeSchool } = useClassroom();
+  const { activeSchool, activeGrade, activeClassId } = useClassroom();
   const { isMuted } = useAudio();
+
+  const curriculumGrade: TownCurriculumGrade = useMemo(() => {
+    if (initialGrade === 5 || initialGrade === 6) return initialGrade;
+    if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
+      return 6;
+    }
+    return 5;
+  }, [initialGrade, activeGrade, activeClassId]);
 
   const [townSeed, setTownSeed] = useState<number>(
     () => initialSeed ?? Math.floor(Math.random() * 899999) + 100000
   );
   const [viewMode, setViewMode] = useState<TownViewMode>(initialViewMode);
+  const viewModeRef = useRef<TownViewMode>(viewMode);
+  viewModeRef.current = viewMode;
   const [overview3D, setOverview3D] = useState<boolean>(false);
   const [difficulty, setDifficulty] = useState<TownDifficulty>('MEDIUM');
   const [showHintRoute, setShowHintRoute] = useState<boolean>(false);
@@ -108,14 +109,15 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
       missionIndex,
       difficulty,
       usedTargetsRef.current,
-      townSeed
+      townSeed,
+      curriculumGrade
     );
     usedTargetsRef.current.add(plan.targetBuildingId);
     if (usedTargetsRef.current.size > 16) {
       usedTargetsRef.current.clear();
     }
     return plan;
-  }, [layout, missionIndex, difficulty, townSeed]);
+  }, [layout, missionIndex, difficulty, townSeed, curriculumGrade]);
 
   const targetBuilding = useMemo(
     () => layout.buildingsList.find((b) => b.id === mission.targetBuildingId) ?? null,
@@ -232,7 +234,9 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
             isMoving: false,
           };
           guidePoseRef.current = next;
-          setCpuPose(next);
+          if (viewModeRef.current === '2D') {
+            setCpuPose(next);
+          }
           if (t < 1) {
             animCancelRef.current = requestAnimationFrame(tickTurn);
           } else {
@@ -280,7 +284,9 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
           isMoving: t < 1,
         };
         guidePoseRef.current = next;
-        setCpuPose(next);
+        if (viewModeRef.current === '2D') {
+          setCpuPose(next);
+        }
         setTraveledPath((prev) => {
           const last = prev[prev.length - 1];
           if (!last || Math.hypot(curX - last.x, curZ - last.z) >= 2.5) {
@@ -606,6 +612,7 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
               <button
                 key={opt.id}
                 onClick={() => {
+                  if (opt.id === '2D') setCpuPose({ ...guidePoseRef.current });
                   setViewMode(opt.id);
                   if (opt.id !== '2D') setOverview3D(false);
                 }}

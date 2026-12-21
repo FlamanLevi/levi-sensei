@@ -1,11 +1,6 @@
-import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import type { Point2D } from './navigationLogic';
-import type {
-  Town2DBuildingBadge,
-  Town2DSketchOverlay,
-  Town2DStartFlag,
-} from './Town2DMap';
 import type {
   SketchBuildingCategory,
   SketchGridBuilding,
@@ -13,19 +8,83 @@ import type {
 } from './multiplayer/sketchGridGenerator';
 import {
   buildSmoothSvgPath,
+  decodeStrokePoints,
   encodeStrokePoints,
   getSubmissionEndpoint,
 } from './multiplayer/sketchUtils';
-import type { SketchMapTheme, TownSketchStroke } from './multiplayer/types';
+import {
+  advanceRoadTracePath,
+  computePolylineLength,
+  encodeRoadTracePoints,
+  snapPointToRoadGrid,
+  truncateRoadPathToPoint,
+} from './multiplayer/sketchRoadTrace';
+import {
+  REPLAY_TARGET_DURATION_MS,
+  sampleTimelineLength,
+} from './multiplayer/sketchReplay';
+import type { SketchDrawMode, SketchMapTheme, TownSketchStroke } from './multiplayer/types';
+
+export interface Town2DStartFlag {
+  x: number;
+  z: number;
+  /** Facing direction stepping out of the start building (radians: sin=X, cos=Z) */
+  heading: number;
+  showLeftRightCues?: boolean;
+}
+
+export interface Town2DSketchOverlay {
+  id: string;
+  label?: string;
+  color: string;
+  strokes: TownSketchStroke[];
+  opacity?: number;
+  strokeScale?: number;
+  isSpotlight?: boolean;
+  isDimmed?: boolean;
+  showEndBadge?: boolean;
+  useStrokeColors?: boolean;
+  drawTimeline?: number[];
+  fallbackStartMs?: number;
+  fallbackEndMs?: number;
+}
+
+export interface Town2DBuildingBadge {
+  count: number;
+  isCorrect?: boolean;
+  isSelectedFilter?: boolean;
+}
+
+export interface SketchReplayConfig {
+  active: boolean;
+  playing: boolean;
+  /** Normalized [0..1] start or scrub position */
+  progress: number;
+  /** Total real elapsed round span in ms */
+  spanMs: number;
+  /** Compressed playback duration in ms (default 5000) */
+  durationMs?: number;
+  /** Incremented to force restart from progress (e.g. clicking Replay) */
+  playToken?: number;
+  onProgressSync?: (progress: number) => void;
+  onComplete?: () => void;
+}
 
 export interface SketchTownDrawingConfig {
   enabled: boolean;
   toolMode: 'DRAW' | 'PICK';
+  drawMode: SketchDrawMode;
   penColor: string;
   penWidth: number;
   strokes: TownSketchStroke[];
+  maxInkLength: number;
+  usedInkLength: number;
+  maxStrokes: number;
   onStrokeComplete: (stroke: TownSketchStroke) => void;
+  onReplaceStrokes?: (strokes: TownSketchStroke[]) => void;
   onBuildingTap?: (building: SketchGridBuilding) => void;
+  onInkLimitReached?: (reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => void;
+  onDrawingSample?: (liveCumLength: number, force?: boolean) => void;
 }
 
 interface SketchTownMapProps {
@@ -40,6 +99,7 @@ interface SketchTownMapProps {
   sketchOverlays?: Town2DSketchOverlay[];
   buildingBadges?: Record<string, Town2DBuildingBadge>;
   drawingConfig?: SketchTownDrawingConfig;
+  replayConfig?: SketchReplayConfig;
   showJapanese?: boolean;
   onBuildingClick?: (building: SketchGridBuilding) => void;
   className?: string;
@@ -111,16 +171,29 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
   sketchOverlays,
   buildingBadges,
   drawingConfig,
+  replayConfig,
   showJapanese = true,
   onBuildingClick,
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const overlaysGroupRef = useRef<SVGGElement | null>(null);
+  const tipHandleRef = useRef<SVGGElement | null>(null);
+  const draftPathRef = useRef<SVGPathElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const pointerOriginRef = useRef<{ cx: number; cy: number; maxPx: number } | null>(null);
   const activePointsRef = useRef<Point2D[]>([]);
-  const [liveDraftPoints, setLiveDraftPoints] = useState<number[] | null>(null);
+  const activeModeRef = useRef<'NONE' | 'ROAD_TRACE' | 'FREEHAND' | 'TAP_ONLY'>('NONE');
+  const blockedReasonRef = useRef<'INK' | 'STROKES' | 'START_AT_FLAG' | null>(null);
+  const activeStrokeLenRef = useRef<number>(0);
+  const limitNotifiedRef = useRef<boolean>(false);
+  const replayProgressCbRef = useRef(replayConfig?.onProgressSync);
+  replayProgressCbRef.current = replayConfig?.onProgressSync;
+  const replayCompleteCbRef = useRef(replayConfig?.onComplete);
+  replayCompleteCbRef.current = replayConfig?.onComplete;
+  const replayOverlaysRef = useRef(sketchOverlays);
+  replayOverlaysRef.current = sketchOverlays;
 
   const isIllustrated = theme === 'ILLUSTRATED_MAP';
   const isHorizontalCard = layout.preset.cardLayout === 'HORIZONTAL';
@@ -164,16 +237,112 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
       }
       activePointerIdRef.current = e.pointerId;
       pointerOriginRef.current = { cx: e.clientX, cy: e.clientY, maxPx: 0 };
+      limitNotifiedRef.current = false;
+      blockedReasonRef.current = null;
+      activeStrokeLenRef.current = 0;
 
-      if (drawingConfig.toolMode === 'DRAW') {
-        activePointsRef.current = [worldPt];
-        setLiveDraftPoints([worldPt.x, worldPt.z]);
-      } else {
+      const draftEl = draftPathRef.current;
+      const prepareDraftStyle = () => {
+        if (draftEl) {
+          draftEl.setAttribute('stroke', drawingConfig.penColor);
+          draftEl.setAttribute('stroke-width', String(drawingConfig.penWidth));
+          draftEl.setAttribute('d', '');
+        }
+      };
+
+      if (drawingConfig.toolMode !== 'DRAW') {
+        activeModeRef.current = 'TAP_ONLY';
         activePointsRef.current = [];
-        setLiveDraftPoints(null);
+        if (draftEl) draftEl.setAttribute('d', '');
+        return;
       }
+
+      if (drawingConfig.drawMode === 'ROAD_TRACE') {
+        const flagAnchor = startFlag
+          ? snapPointToRoadGrid({ x: startFlag.x, z: startFlag.z }, layout)
+          : snapPointToRoadGrid(worldPt, layout);
+        const rawExisting =
+          drawingConfig.strokes.length > 0
+            ? decodeStrokePoints(drawingConfig.strokes[0]?.points)
+            : [];
+        const existingPts = rawExisting.map((p) => snapPointToRoadGrid(p, layout));
+
+        let startPts: Point2D[] | null = null;
+        if (existingPts.length < 2) {
+          if (Math.hypot(worldPt.x - flagAnchor.x, worldPt.z - flagAnchor.z) <= layout.streetW * 2.5) {
+            startPts = [flagAnchor];
+          }
+        } else {
+          const tip = existingPts[existingPts.length - 1];
+          if (Math.hypot(worldPt.x - tip.x, worldPt.z - tip.z) <= layout.streetW * 2.6) {
+            startPts = existingPts;
+          } else if (Math.hypot(worldPt.x - flagAnchor.x, worldPt.z - flagAnchor.z) <= layout.streetW * 1.9) {
+            startPts = [flagAnchor];
+          } else {
+            const truncated = truncateRoadPathToPoint(existingPts, worldPt, layout.streetW * 1.35);
+            if (truncated) startPts = truncated;
+          }
+        }
+
+        if (!startPts) {
+          activeModeRef.current = 'TAP_ONLY';
+          blockedReasonRef.current = 'START_AT_FLAG';
+          activePointsRef.current = [];
+          if (draftEl) draftEl.setAttribute('d', '');
+          return;
+        }
+
+        activeModeRef.current = 'ROAD_TRACE';
+        prepareDraftStyle();
+        if (overlaysGroupRef.current) overlaysGroupRef.current.setAttribute('opacity', '0');
+        drawingConfig.onDrawingSample?.(computePolylineLength(startPts), true);
+
+        const stepped = advanceRoadTracePath(
+          startPts,
+          worldPt,
+          layout,
+          drawingConfig.maxInkLength
+        );
+        activePointsRef.current = stepped.points;
+        if (draftEl && stepped.points.length >= 2) {
+          draftEl.setAttribute(
+            'd',
+            buildSmoothSvgPath(encodeRoadTracePoints(stepped.points, layout.bounds))
+          );
+        }
+        const tipPt = stepped.points[stepped.points.length - 1];
+        if (tipHandleRef.current && tipPt) {
+          tipHandleRef.current.setAttribute('transform', `translate(${tipPt.x}, ${tipPt.z})`);
+        }
+        if (stepped.hitLimit && !limitNotifiedRef.current) {
+          limitNotifiedRef.current = true;
+          drawingConfig.onInkLimitReached?.('INK');
+        }
+        return;
+      }
+
+      // FREEHAND_CAPPED mode
+      if (drawingConfig.strokes.length >= drawingConfig.maxStrokes) {
+        activeModeRef.current = 'TAP_ONLY';
+        blockedReasonRef.current = 'STROKES';
+        activePointsRef.current = [];
+        if (draftEl) draftEl.setAttribute('d', '');
+        return;
+      }
+      if (drawingConfig.usedInkLength >= drawingConfig.maxInkLength - 2) {
+        activeModeRef.current = 'TAP_ONLY';
+        blockedReasonRef.current = 'INK';
+        activePointsRef.current = [];
+        if (draftEl) draftEl.setAttribute('d', '');
+        return;
+      }
+
+      activeModeRef.current = 'FREEHAND';
+      activePointsRef.current = [worldPt];
+      prepareDraftStyle();
+      drawingConfig.onDrawingSample?.(drawingConfig.usedInkLength, true);
     },
-    [drawingConfig, clientToWorld]
+    [drawingConfig, clientToWorld, layout, startFlag]
   );
 
   const handlePointerMove = useCallback(
@@ -185,20 +354,84 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
         const moved = Math.hypot(e.clientX - origin.cx, e.clientY - origin.cy);
         if (moved > origin.maxPx) origin.maxPx = moved;
       }
-      if (drawingConfig.toolMode !== 'DRAW') return;
+
+      const mode = activeModeRef.current;
+      if (mode !== 'ROAD_TRACE' && mode !== 'FREEHAND') return;
 
       const worldPt = clientToWorld(e.clientX, e.clientY);
       if (!worldPt) return;
+
+      if (mode === 'ROAD_TRACE') {
+        const res = advanceRoadTracePath(
+          activePointsRef.current,
+          worldPt,
+          layout,
+          drawingConfig.maxInkLength
+        );
+        activePointsRef.current = res.points;
+        drawingConfig.onDrawingSample?.(computePolylineLength(res.points), false);
+        if (draftPathRef.current) {
+          draftPathRef.current.setAttribute(
+            'd',
+            res.points.length >= 2
+              ? buildSmoothSvgPath(encodeRoadTracePoints(res.points, layout.bounds))
+              : ''
+          );
+        }
+        const tipPt = res.points[res.points.length - 1];
+        if (tipHandleRef.current && tipPt) {
+          tipHandleRef.current.setAttribute('transform', `translate(${tipPt.x}, ${tipPt.z})`);
+        }
+        if (res.hitLimit && !limitNotifiedRef.current) {
+          limitNotifiedRef.current = true;
+          drawingConfig.onInkLimitReached?.('INK');
+        }
+        return;
+      }
+
+      // FREEHAND mode with ink budget cap
       const pts = activePointsRef.current;
       const last = pts[pts.length - 1];
-      if (!last || Math.hypot(worldPt.x - last.x, worldPt.z - last.z) >= 1.1) {
-        pts.push(worldPt);
+      if (!last) return;
+      const stepDist = Math.hypot(worldPt.x - last.x, worldPt.z - last.z);
+      if (stepDist >= 1.1) {
+        const rem =
+          drawingConfig.maxInkLength - drawingConfig.usedInkLength - activeStrokeLenRef.current;
+        if (rem <= 0.5) {
+          if (!limitNotifiedRef.current) {
+            limitNotifiedRef.current = true;
+            drawingConfig.onInkLimitReached?.('INK');
+          }
+          return;
+        }
+        let nextPt = worldPt;
+        if (stepDist > rem) {
+          const ratio = rem / stepDist;
+          nextPt = {
+            x: last.x + (worldPt.x - last.x) * ratio,
+            z: last.z + (worldPt.z - last.z) * ratio,
+          };
+          activeStrokeLenRef.current += rem;
+          if (!limitNotifiedRef.current) {
+            limitNotifiedRef.current = true;
+            drawingConfig.onInkLimitReached?.('INK');
+          }
+        } else {
+          activeStrokeLenRef.current += stepDist;
+        }
+        pts.push(nextPt);
+        drawingConfig.onDrawingSample?.(
+          drawingConfig.usedInkLength + activeStrokeLenRef.current,
+          false
+        );
         const flat: number[] = [];
         for (const p of pts) flat.push(p.x, p.z);
-        setLiveDraftPoints(flat);
+        if (draftPathRef.current && flat.length >= 4) {
+          draftPathRef.current.setAttribute('d', buildSmoothSvgPath(flat));
+        }
       }
     },
-    [drawingConfig, clientToWorld]
+    [drawingConfig, clientToWorld, layout]
   );
 
   const finalizePointer = useCallback(
@@ -217,7 +450,15 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
       pointerOriginRef.current = null;
       const rawPts = activePointsRef.current;
       activePointsRef.current = [];
-      setLiveDraftPoints(null);
+      const mode = activeModeRef.current;
+      activeModeRef.current = 'NONE';
+      const blockedReason = blockedReasonRef.current;
+      blockedReasonRef.current = null;
+      const finalFreehandLen = activeStrokeLenRef.current;
+      activeStrokeLenRef.current = 0;
+
+      draftPathRef.current?.setAttribute('d', '');
+      if (overlaysGroupRef.current) overlaysGroupRef.current.setAttribute('opacity', '1');
 
       if (cancelled || !drawingConfig?.enabled) return;
 
@@ -234,7 +475,40 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
         if (drawingConfig.toolMode === 'PICK') return;
       }
 
-      if (drawingConfig.toolMode === 'DRAW' && rawPts.length >= 2) {
+      if (mode === 'TAP_ONLY') {
+        if (!isTap && blockedReason) {
+          drawingConfig.onInkLimitReached?.(blockedReason);
+        }
+        return;
+      }
+
+      if (mode === 'ROAD_TRACE') {
+        const pathLen = computePolylineLength(rawPts);
+        if (rawPts.length >= 2 && pathLen >= 1.5) {
+          drawingConfig.onDrawingSample?.(pathLen, true);
+          const encoded = encodeRoadTracePoints(rawPts, layout.bounds);
+          if (encoded.length >= 4) {
+            const stroke: TownSketchStroke = {
+              color: drawingConfig.penColor,
+              width: drawingConfig.penWidth,
+              points: encoded,
+            };
+            if (drawingConfig.onReplaceStrokes) {
+              drawingConfig.onReplaceStrokes([stroke]);
+            } else {
+              drawingConfig.onStrokeComplete(stroke);
+            }
+          }
+        } else {
+          // User rewound all the way back to the start flag — clear route cleanly
+          drawingConfig.onDrawingSample?.(0, true);
+          drawingConfig.onReplaceStrokes?.([]);
+        }
+        return;
+      }
+
+      if (mode === 'FREEHAND' && rawPts.length >= 2) {
+        drawingConfig.onDrawingSample?.(drawingConfig.usedInkLength + finalFreehandLen, true);
         const encoded = encodeStrokePoints(rawPts, 120, layout.bounds);
         if (encoded.length >= 4) {
           drawingConfig.onStrokeComplete({
@@ -247,6 +521,190 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
     },
     [drawingConfig, clientToWorld, layout.buildings, layout.bounds]
   );
+
+  // 60 FPS DOM-driven synchronized SVG replay animator (zero React re-renders per frame)
+  const replayActive = Boolean(replayConfig?.active);
+  const replayPlaying = Boolean(replayConfig?.playing);
+  const replayProgress = replayConfig?.progress ?? 1;
+  const replaySpanMs = replayConfig?.spanMs ?? 5000;
+  const replayDurationMs = replayConfig?.durationMs ?? REPLAY_TARGET_DURATION_MS;
+  const replayPlayToken = replayConfig?.playToken ?? 0;
+
+  useEffect(() => {
+    const groupEl = overlaysGroupRef.current;
+    if (!groupEl) return;
+
+    const overlays = replayOverlaysRef.current ?? [];
+    if (!replayActive || overlays.length === 0) {
+      // Restore static full-route visibility and original endpoint badge transforms
+      const paths = groupEl.querySelectorAll<SVGPathElement>('path[data-stroke-role]');
+      paths.forEach((p) => {
+        p.style.strokeDasharray = '';
+        p.style.strokeDashoffset = '';
+        p.style.opacity = '';
+      });
+      const badges = groupEl.querySelectorAll<SVGGElement>('g[data-badge-for]');
+      badges.forEach((b) => {
+        const orig = b.getAttribute('data-static-transform');
+        if (orig) b.setAttribute('transform', orig);
+        b.style.opacity = '';
+      });
+      return;
+    }
+
+    interface CachedStroke {
+      main: SVGPathElement;
+      halo: SVGPathElement | null;
+      len: number;
+    }
+    interface CachedOverlay {
+      strokes: CachedStroke[];
+      totalSvgLen: number;
+      badge: SVGGElement | null;
+      drawTimeline?: number[];
+      fallbackStartMs: number;
+      fallbackEndMs: number;
+    }
+
+    const overlayById = new Map(overlays.map((o) => [o.id, o]));
+    const cached: CachedOverlay[] = [];
+    const ovGroups = groupEl.querySelectorAll<SVGGElement>('g[data-overlay-id]');
+    ovGroups.forEach((ovEl) => {
+      const id = ovEl.getAttribute('data-overlay-id');
+      if (!id) return;
+      const meta = overlayById.get(id);
+      if (!meta) return;
+
+      const mainPaths = ovEl.querySelectorAll<SVGPathElement>('path[data-stroke-role="main"]');
+      const strokes: CachedStroke[] = [];
+      let totalSvgLen = 0;
+      mainPaths.forEach((main) => {
+        const sIdx = main.getAttribute('data-stroke-idx');
+        const halo =
+          sIdx != null
+            ? ovEl.querySelector<SVGPathElement>(
+                `path[data-stroke-role="halo"][data-stroke-idx="${sIdx}"]`
+              )
+            : null;
+        let len = 0;
+        try {
+          len = main.getTotalLength();
+        } catch {
+          len = 0;
+        }
+        if (len > 0) {
+          const dash = `${len} ${len + 2}`;
+          main.style.strokeDasharray = dash;
+          if (halo) halo.style.strokeDasharray = dash;
+          strokes.push({ main, halo, len });
+          totalSvgLen += len;
+        }
+      });
+
+      const badge = ovEl.querySelector<SVGGElement>('g[data-badge-for]');
+      cached.push({
+        strokes,
+        totalSvgLen,
+        badge,
+        drawTimeline: meta.drawTimeline,
+        fallbackStartMs: meta.fallbackStartMs ?? 0,
+        fallbackEndMs: meta.fallbackEndMs ?? replaySpanMs,
+      });
+    });
+
+    const applyAt = (normProgress: number) => {
+      const p = Math.max(0, Math.min(1, normProgress));
+      const tMs = p * replaySpanMs;
+      for (const ov of cached) {
+        if (ov.totalSvgLen <= 0) continue;
+        const visibleTotal = sampleTimelineLength(
+          ov.drawTimeline,
+          tMs,
+          ov.totalSvgLen,
+          ov.fallbackStartMs,
+          ov.fallbackEndMs
+        );
+        let acc = 0;
+        let tipPt: DOMPoint | null = null;
+
+        for (const st of ov.strokes) {
+          const vis = Math.max(0, Math.min(st.len, visibleTotal - acc));
+          acc += st.len;
+          const offset = `${st.len - vis}`;
+          const visible = vis > 0.15;
+          st.main.style.strokeDashoffset = offset;
+          st.main.style.opacity = visible ? '' : '0';
+          if (st.halo) {
+            st.halo.style.strokeDashoffset = offset;
+            st.halo.style.opacity = visible ? '' : '0';
+          }
+          if (visible) {
+            try {
+              tipPt = st.main.getPointAtLength(vis);
+            } catch {
+              // Ignore SVG geometry errors on degenerate paths
+            }
+          }
+        }
+
+        if (ov.badge) {
+          if (tipPt && visibleTotal > 0.5) {
+            ov.badge.setAttribute('transform', `translate(${tipPt.x}, ${tipPt.y})`);
+            ov.badge.style.opacity = '1';
+          } else {
+            ov.badge.style.opacity = '0';
+          }
+        }
+      }
+    };
+
+    if (!replayPlaying) {
+      applyAt(replayProgress);
+      return;
+    }
+
+    const startProgress = replayProgress >= 0.995 ? 0 : Math.max(0, replayProgress);
+    const remainingDuration = Math.max(120, (1 - startProgress) * replayDurationMs);
+    const startedAt = performance.now();
+    let lastSyncAt = startedAt;
+    let rafId = 0;
+    let done = false;
+
+    applyAt(startProgress);
+
+    const tick = (now: number) => {
+      if (done) return;
+      const frac = Math.min(1, (now - startedAt) / remainingDuration);
+      const p = startProgress + (1 - startProgress) * frac;
+      applyAt(p);
+
+      if (now - lastSyncAt >= 90 || frac >= 1) {
+        lastSyncAt = now;
+        replayProgressCbRef.current?.(p);
+      }
+
+      if (frac < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        done = true;
+        replayCompleteCbRef.current?.();
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      done = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [
+    replayActive,
+    replayPlaying,
+    replayPlaying ? 0 : replayProgress,
+    replaySpanMs,
+    replayDurationMs,
+    replayPlayToken,
+    sketchOverlays,
+  ]);
 
   // Outer perimeter decorative trees/spots for ILLUSTRATED_MAP theme (strictly outside streets!)
   const perimeterScenery = useMemo(() => {
@@ -1041,7 +1499,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
 
       {/* LAYER 6: STUDENT OVERLAID SKETCH STROKES + END SEAT BADGES */}
       {sketchOverlays && sketchOverlays.length > 0 && (
-        <g pointerEvents="none">
+        <g ref={overlaysGroupRef} pointerEvents="none">
           {sketchOverlays.map((overlay) => {
             const baseOpacity = overlay.opacity ?? 0.85;
             const effectiveOpacity = overlay.isDimmed
@@ -1052,31 +1510,40 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
             const widthMul = overlay.isSpotlight
               ? 1.45
               : (overlay.strokeScale ?? 1) * (overlay.isDimmed ? 0.78 : 1);
-            const endPt = overlay.showEndBadge ? getSubmissionEndpoint(overlay.strokes) : null;
+            const endPt =
+              overlay.showEndBadge || replayConfig?.active
+                ? getSubmissionEndpoint(overlay.strokes)
+                : null;
+            const staticBadgeTransform = endPt ? `translate(${endPt.x}, ${endPt.z})` : '';
 
             return (
-              <g key={overlay.id} opacity={effectiveOpacity}>
+              <g key={overlay.id} data-overlay-id={overlay.id} opacity={effectiveOpacity}>
                 {overlay.strokes.map((st, sIdx) => {
                   const d = buildSmoothSvgPath(st.points);
                   if (!d) return null;
+                  const baseWidth = Math.min(2.2, Math.max(1.2, st.width || 2.0));
                   return (
                     <g key={sIdx}>
                       {overlay.isSpotlight && (
                         <path
+                          data-stroke-role="halo"
+                          data-stroke-idx={sIdx}
                           d={d}
                           fill="none"
                           stroke="#ffffff"
-                          strokeWidth={(st.width || 2.0) * widthMul + 1.8}
+                          strokeWidth={baseWidth * widthMul + 1.8}
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           opacity="0.7"
                         />
                       )}
                       <path
+                        data-stroke-role="main"
+                        data-stroke-idx={sIdx}
                         d={d}
                         fill="none"
                         stroke={overlay.useStrokeColors ? st.color || overlay.color : overlay.color}
-                        strokeWidth={(st.width || 2.0) * widthMul}
+                        strokeWidth={baseWidth * widthMul}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
@@ -1084,7 +1551,11 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                   );
                 })}
                 {endPt && overlay.label && (
-                  <g transform={`translate(${endPt.x}, ${endPt.z})`}>
+                  <g
+                    data-badge-for={overlay.id}
+                    data-static-transform={staticBadgeTransform}
+                    transform={staticBadgeTransform}
+                  >
                     <circle
                       r={overlay.isSpotlight ? 3.8 : 2.9}
                       fill={overlay.color}
@@ -1109,19 +1580,18 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
         </g>
       )}
 
-      {/* ACTIVE LIVE STUDENT DRAFT STROKE */}
-      {liveDraftPoints && liveDraftPoints.length >= 4 && drawingConfig && (
-        <path
-          d={buildSmoothSvgPath(liveDraftPoints)}
-          fill="none"
-          stroke={drawingConfig.penColor}
-          strokeWidth={drawingConfig.penWidth}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity="0.94"
-          pointerEvents="none"
-        />
-      )}
+      {/* ACTIVE LIVE STUDENT DRAFT STROKE (imperatively updated via draftPathRef) */}
+      <path
+        ref={draftPathRef}
+        d=""
+        fill="none"
+        stroke={drawingConfig?.penColor ?? '#ef4444'}
+        strokeWidth={drawingConfig?.penWidth ?? 2.3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.94"
+        pointerEvents="none"
+      />
 
       {/* LAYER 7: GREEN START FLAG ON STREET WITH L/R CUES */}
       {startFlag && (() => {
@@ -1178,6 +1648,44 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
           </g>
         );
       })()}
+
+      {/* LAYER 7.5: DRAGGABLE TIP HANDLE FOR ROAD-TRACE MODE */}
+      {drawingConfig?.enabled &&
+        drawingConfig.drawMode === 'ROAD_TRACE' &&
+        drawingConfig.toolMode === 'DRAW' &&
+        (() => {
+          const decodedTip =
+            drawingConfig.strokes.length > 0
+              ? decodeStrokePoints(drawingConfig.strokes[0]?.points)
+              : [];
+          const rawAnchor =
+            decodedTip.length >= 2
+              ? decodedTip[decodedTip.length - 1]
+              : startFlag
+              ? snapPointToRoadGrid({ x: startFlag.x, z: startFlag.z }, layout)
+              : null;
+          if (!rawAnchor) return null;
+          return (
+            <g
+              ref={tipHandleRef}
+              transform={`translate(${rawAnchor.x}, ${rawAnchor.z})`}
+              pointerEvents="none"
+            >
+              <circle
+                r="5.6"
+                fill={drawingConfig.penColor}
+                opacity="0.22"
+                className="animate-pulse"
+              />
+              <circle
+                r="2.9"
+                fill={drawingConfig.penColor}
+                stroke="#ffffff"
+                strokeWidth="1.0"
+              />
+            </g>
+          );
+        })()}
 
       {/* LAYER 8: CLEAN COMPASS BADGE IN TOP-RIGHT OUTER MARGIN */}
       <g transform={`translate(${layout.width - 7.5}, 7.2)`} pointerEvents="none">

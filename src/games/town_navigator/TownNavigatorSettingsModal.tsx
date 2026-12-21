@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Sliders, Compass, Eye, Monitor, Tablet, Headphones } from 'lucide-react';
+import { X, Sliders, Compass, Eye, Monitor, Tablet, Headphones, GraduationCap } from 'lucide-react';
 import type {
   TownGameSettings,
   TownDifficulty,
@@ -25,6 +25,7 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
   if (!isOpen) return null;
 
   const activePresentation: TownPresentationMode = settings.presentationMode ?? 'FULL';
+  const activeGrade: 5 | 6 = settings.curriculumGrade ?? 5;
   const normalizedStudentDefault =
     settings.defaultStudentMode === '3D' ? '3D_ISO' : settings.defaultStudentMode;
 
@@ -146,6 +147,41 @@ export const TownNavigatorSettingsModal: React.FC<TownNavigatorSettingsModalProp
                       : diff === 'MEDIUM'
                       ? lang === 'ja' ? 'ふつう' : 'Medium'
                       : lang === 'ja' ? 'むずかしい' : 'Hard'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2 flex items-center gap-1.5">
+                <GraduationCap className="w-3.5 h-3.5" />
+                {lang === 'ja' ? (
+                  <>
+                    <ruby>学年<rt>がくねん</rt></ruby>・<ruby>語彙<rt>ごい</rt></ruby>
+                  </>
+                ) : (
+                  'Curriculum Grade'
+                )}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {([5, 6] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => onChange({ curriculumGrade: g })}
+                    className={`py-2 px-2 rounded-xl font-black text-xs border transition-all ${
+                      activeGrade === g
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {g === 5
+                      ? lang === 'ja'
+                        ? '小5 (Here We Go 5)'
+                        : 'Grade 5 (Here We Go 5)'
+                      : lang === 'ja'
+                        ? '小6 (+中学校・デパート・プール)'
+                        : 'Grade 6 (+JH, Dept Store, Pool)'}
                   </button>
                 ))}
               </div>

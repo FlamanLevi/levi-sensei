@@ -1,100 +1,135 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Compass,
   Flag,
   Headphones,
-  Layers,
-  Map as MapIcon,
   MessageSquare,
+  Monitor,
   Pencil,
   Sparkles,
+  Tablet,
   Users,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
+import { useClassroom } from '@/context/ClassroomContext';
 import { getBuildingSpriteUrl } from './buildingSprites';
-import { SoloGetDirections } from './SoloGetDirections';
-import { SoloGiveDirections } from './SoloGiveDirections';
-import { PairCoopDirections } from './PairCoopDirections';
-import { TownNavigator } from './TownNavigator';
-import { TownNavigatorHostContainer } from './TownNavigatorHostContainer';
-import { TownMapSketchHost } from './TownMapSketchHost';
-import type { TownViewMode } from './Town3DStage';
+import type { TownCurriculumGrade } from './multiplayer/types';
+
+const SoloGetDirections = React.lazy(() =>
+  import('./SoloGetDirections').then((m) => ({ default: m.SoloGetDirections }))
+);
+const SoloGiveDirections = React.lazy(() =>
+  import('./SoloGiveDirections').then((m) => ({ default: m.SoloGiveDirections }))
+);
+const PairCoopDirections = React.lazy(() =>
+  import('./PairCoopDirections').then((m) => ({ default: m.PairCoopDirections }))
+);
+const TownNavigator = React.lazy(() =>
+  import('./TownNavigator').then((m) => ({ default: m.TownNavigator }))
+);
+const TownNavigatorHostContainer = React.lazy(() =>
+  import('./TownNavigatorHostContainer').then((m) => ({ default: m.TownNavigatorHostContainer }))
+);
+const TownMapSketchHost = React.lazy(() =>
+  import('./TownMapSketchHost').then((m) => ({ default: m.TownMapSketchHost }))
+);
 
 type ActiveTownMode =
   | 'HUB'
+  | 'MAP_SKETCH'
+  | 'CLASS_RACE'
   | 'SOLO_GET'
   | 'SOLO_GIVE'
   | 'PAIR_COOP'
-  | 'CLASS_RACE'
-  | 'MAP_SKETCH'
   | 'FREE_EXPLORE';
 
 interface TownNavigatorHubProps {
   onExit: () => void;
 }
 
-const VIEW_LABELS: Record<TownViewMode, string> = {
-  '2D': '2D Map',
-  '3D_ISO': '3D Iso',
-  '3D_STREET': '3D Street',
-};
+const ModeLoadingFallback: React.FC<{ lang: 'en' | 'ja' }> = ({ lang }) => (
+  <div className="h-[100dvh] w-full flex flex-col items-center justify-center bg-slate-950 text-white gap-3">
+    <Compass className="w-10 h-10 text-sky-400 animate-spin" />
+    <p className="text-sm sm:text-base font-black text-slate-200">
+      {lang === 'ja' ? 'モードを読み込み中…' : 'Loading Town Mode…'}
+    </p>
+  </div>
+);
 
 export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
   onExit,
 }) => {
   const { language: lang } = useLanguage();
+  const { activeGrade, activeClassId } = useClassroom();
   const [activeMode, setActiveMode] = useState<ActiveTownMode>('HUB');
-  const [preferredView, setPreferredView] = useState<TownViewMode>('3D_ISO');
+  const [curriculumGrade, setCurriculumGrade] = useState<TownCurriculumGrade>(() => {
+    if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
+      return 6;
+    }
+    return 5;
+  });
 
-  if (activeMode === 'SOLO_GET') {
-    return (
-      <SoloGetDirections
-        initialViewMode={preferredView}
-        onBackToHub={() => setActiveMode('HUB')}
-      />
-    );
-  }
-
-  if (activeMode === 'SOLO_GIVE') {
-    return (
-      <SoloGiveDirections
-        initialViewMode={preferredView}
-        onBackToHub={() => setActiveMode('HUB')}
-      />
-    );
-  }
-
-  if (activeMode === 'PAIR_COOP') {
-    return (
-      <PairCoopDirections
-        initialViewMode={preferredView}
-        onBackToHub={() => setActiveMode('HUB')}
-      />
-    );
-  }
-
-  if (activeMode === 'CLASS_RACE') {
-    return <TownNavigatorHostContainer onExit={() => setActiveMode('HUB')} />;
-  }
-
-  if (activeMode === 'MAP_SKETCH') {
-    return <TownMapSketchHost onExit={() => setActiveMode('HUB')} />;
-  }
-
-  if (activeMode === 'FREE_EXPLORE') {
-    return <TownNavigator onExit={() => setActiveMode('HUB')} />;
+  if (activeMode !== 'HUB') {
+    let activeView: React.ReactNode = null;
+    if (activeMode === 'MAP_SKETCH') {
+      activeView = (
+        <TownMapSketchHost
+          initialGrade={curriculumGrade}
+          onExit={() => setActiveMode('HUB')}
+        />
+      );
+    } else if (activeMode === 'CLASS_RACE') {
+      activeView = (
+        <TownNavigatorHostContainer
+          initialGrade={curriculumGrade}
+          onExit={() => setActiveMode('HUB')}
+        />
+      );
+    } else if (activeMode === 'SOLO_GET') {
+      activeView = (
+        <SoloGetDirections
+          initialViewMode="3D_ISO"
+          initialGrade={curriculumGrade}
+          onBackToHub={() => setActiveMode('HUB')}
+        />
+      );
+    } else if (activeMode === 'SOLO_GIVE') {
+      activeView = (
+        <SoloGiveDirections
+          initialViewMode="3D_ISO"
+          initialGrade={curriculumGrade}
+          onBackToHub={() => setActiveMode('HUB')}
+        />
+      );
+    } else if (activeMode === 'PAIR_COOP') {
+      activeView = (
+        <PairCoopDirections
+          initialViewMode="3D_ISO"
+          initialGrade={curriculumGrade}
+          onBackToHub={() => setActiveMode('HUB')}
+        />
+      );
+    } else if (activeMode === 'FREE_EXPLORE') {
+      activeView = (
+        <TownNavigator
+          initialGrade={curriculumGrade}
+          onExit={() => setActiveMode('HUB')}
+        />
+      );
+    }
+    return <Suspense fallback={<ModeLoadingFallback lang={lang} />}>{activeView}</Suspense>;
   }
 
   return (
     <div className="h-[100dvh] w-full bg-gradient-to-br from-slate-100 via-sky-50/50 to-emerald-50/40 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
       {/* Zero-Shift Bilingual Top Bar */}
-      <header className="px-4 sm:px-6 py-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      <header className="px-4 sm:px-5 py-2.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={onExit}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition shrink-0"
+            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition shrink-0 cursor-pointer"
             aria-label="Back to Portal"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -103,7 +138,7 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
             <Compass className="w-5 h-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="font-black text-base sm:text-xl truncate">
+            <h1 className="font-black text-base sm:text-lg lg:text-xl leading-tight truncate">
               {lang === 'ja' ? (
                 <>
                   <ruby>街<rt>まち</rt></ruby>マップ<ruby>道案内<rt>みちあんない</rt></ruby>スタジオ
@@ -112,391 +147,367 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
                 'Town Map Directions Studio'
               )}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-bold truncate">
+            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-bold truncate">
               {lang === 'ja'
-                ? 'Here We Go! 5年 — “Where is the ...?” / Go straight & Turn left/right'
-                : 'Grade 5 Directions — Giving, Getting, Co-Op & Class Race in 2D or 3D'}
+                ? curriculumGrade === 5
+                  ? 'Here We Go! 5年 — クラス全員で学ぶ・iPadで練習する道案内'
+                  : 'Here We Go! 6年 — 中学校・デパート・プールを含む発展タウン'
+                : curriculumGrade === 5
+                ? 'Grade 5 Unit Arc — Whole-Class TV + iPads → Solo & Pair Practice'
+                : 'Grade 6 Unit Arc — Full Facilities (Jr. High, Dept. Store & Pool)'}
             </p>
           </div>
         </div>
 
-        {/* Default 2D / 3D Iso / 3D Street Mode Switcher */}
+        {/* Right Utility Cluster: G5/G6 Curriculum Pill + 3D Town Explorer */}
         <div className="flex items-center gap-2 shrink-0 flex-nowrap">
-          <div className="grid grid-cols-3 rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
+          <div
+            className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700"
+            role="group"
+            aria-label="Curriculum Grade"
+          >
             <button
-              onClick={() => setPreferredView('2D')}
-              className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                preferredView === '2D'
+              onClick={() => setCurriculumGrade(5)}
+              className={`px-2.5 py-1.5 rounded-lg font-black text-xs transition whitespace-nowrap cursor-pointer ${
+                curriculumGrade === 5
                   ? 'bg-sky-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
+              title="Grade 5 vocabulary only (excludes Jr. High, Dept. Store, Pool)"
             >
-              <MapIcon className="w-3.5 h-3.5" />
-              <span>2D Map</span>
+              {lang === 'ja' ? '小5' : 'G5'}
             </button>
             <button
-              onClick={() => setPreferredView('3D_ISO')}
-              className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                preferredView === '3D_ISO'
+              onClick={() => setCurriculumGrade(6)}
+              className={`px-2.5 py-1.5 rounded-lg font-black text-xs transition whitespace-nowrap cursor-pointer ${
+                curriculumGrade === 6
                   ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
+              title="Grade 5 + Grade 6 facilities"
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span>3D Iso</span>
-            </button>
-            <button
-              onClick={() => setPreferredView('3D_STREET')}
-              className={`px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1 transition whitespace-nowrap ${
-                preferredView === '3D_STREET'
-                  ? 'bg-violet-600 text-white shadow'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>3D Street</span>
+              {lang === 'ja' ? '小6' : 'G6'}
             </button>
           </div>
+
+          <button
+            onClick={() => setActiveMode('FREE_EXPLORE')}
+            className="px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-xs flex items-center gap-1.5 shadow transition active:scale-95 whitespace-nowrap cursor-pointer"
+            title={
+              lang === 'ja'
+                ? '3Dの街を自由に探検・デモ表示'
+                : 'Open 3D Town Explorer sandbox / vocab demo'
+            }
+          >
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span>{lang === 'ja' ? '3D 探検' : '3D Explorer'}</span>
+          </button>
         </div>
       </header>
 
-      {/* Main Landscape 3×2 Mode Grid (zero scrolling on landscape iPads & TVs) */}
-      <main className="flex-1 min-h-0 p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-y-auto lg:overflow-hidden">
-        {/* 1. SOLO: GET DIRECTIONS */}
-        <button
-          onClick={() => setActiveMode('SOLO_GET')}
-          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-sky-200 dark:border-sky-900 hover:border-sky-500 dark:hover:border-sky-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-black text-[11px]">
-                <Headphones className="w-3.5 h-3.5" />
-                {lang === 'ja' ? 'ひとりプレイ • きく' : 'SOLO • LISTENING & READING'}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-black">
-                {lang === 'ja' ? (
-                  <>
-                    <ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>く
-                    <span className="block text-sm font-bold text-sky-600 dark:text-sky-400">
-                      Get Directions
-                    </span>
-                  </>
-                ) : (
-                  'Get Directions'
-                )}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
-                {lang === 'ja'
-                  ? '英語の道案内を聞いて、目的地まで歩いていこう！ガイド・標準・音声のみの3レベル。'
-                  : 'Ask where a place is, listen to the directions, and navigate there in 2D or 3D.'}
-              </p>
-            </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1">
-              <img
-                src={getBuildingSpriteUrl('LIBRARY')}
-                alt="Library"
-                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
-              />
-              <img
-                src={getBuildingSpriteUrl('POST_OFFICE')}
-                alt="Post Office"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
-              />
-            </div>
+      {/* Main 2-Row Landscape Classroom Workflow Stage (fits 100dvh cleanly with zero clipping) */}
+      <main className="flex-1 min-h-0 px-4 sm:px-5 py-3 flex flex-col gap-3 overflow-y-auto">
+        {/* SECTION 1: WHOLE-CLASS TEACHING (TV + iPADS) */}
+        <section className="flex flex-col gap-1.5 lg:flex-[1.08] min-h-0">
+          <div className="flex items-center justify-between gap-2 px-1 shrink-0">
+            <h2 className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <Monitor className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              {lang === 'ja' ? (
+                <>
+                  クラス<ruby>全員<rt>ぜんいん</rt></ruby>（<ruby>先生<rt>せんせい</rt></ruby>TV ＋ iPad）
+                </>
+              ) : (
+                'Whole-Class Teaching (TV + iPads)'
+              )}
+            </h2>
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {lang === 'ja' ? '導入〜実践ステップ' : 'Recommended Unit Flow: Days 1–6'}
+            </span>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Start in <span className="text-sky-600 dark:text-sky-400">{VIEW_LABELS[preferredView]}</span> (switch anytime)
-            </span>
-            <span className="px-3.5 py-1.5 rounded-xl bg-sky-600 group-hover:bg-sky-500 text-white font-black text-xs flex items-center gap-1 shadow">
-              {lang === 'ja' ? 'プレイ' : 'Play'}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </button>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 min-h-0">
+            {/* 1. MAP SKETCH & TRACE */}
+            <button
+              onClick={() => setActiveMode('MAP_SKETCH')}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-teal-200 dark:border-teal-900 hover:border-teal-500 dark:hover:border-teal-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[168px] cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-3 min-w-0">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 font-black text-[10px] whitespace-nowrap">
+                    <Pencil className="w-3 h-3 shrink-0" />
+                    {lang === 'ja' ? '前半 • お絵かき道案内' : 'WHOLE CLASS • DAYS 1–3'}
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-black leading-tight truncate">
+                    {lang === 'ja' ? (
+                      <>
+                        <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>
+                      </>
+                    ) : (
+                      'Map Sketch & Trace'
+                    )}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 font-semibold leading-snug line-clamp-2">
+                    {lang === 'ja'
+                      ? 'シンプルな長方形グリッド地図にiPadでルートを描画。全員の線をテレビに重ねて比較できます。'
+                      : 'Clean 2D textbook grids. Students trace routes from the green flag & stack drawings live on TV.'}
+                  </p>
+                </div>
+                <div className="flex items-center -space-x-4 shrink-0 pt-0.5">
+                  <img
+                    src={getBuildingSpriteUrl('BOOKSTORE')}
+                    alt="Bookstore"
+                    className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow group-hover:scale-105 transition-transform"
+                  />
+                  <img
+                    src={getBuildingSpriteUrl('FLOWER_SHOP')}
+                    alt="Flower Shop"
+                    className="w-12 h-12 sm:w-16 sm:h-16 object-contain drop-shadow translate-y-2 group-hover:scale-105 transition-transform"
+                  />
+                </div>
+              </div>
 
-        {/* 2. SOLO: GIVE DIRECTIONS */}
-        <button
-          onClick={() => setActiveMode('SOLO_GIVE')}
-          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-200 dark:border-emerald-900 hover:border-emerald-500 dark:hover:border-emerald-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black text-[11px]">
-                <MessageSquare className="w-3.5 h-3.5" />
-                {lang === 'ja' ? 'ひとりプレイ • つたえる' : 'SOLO • SPEAKING & GUIDING'}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-black">
-                {lang === 'ja' ? (
-                  <>
-                    <ruby>道案内<rt>みちあんない</rt></ruby>をする
-                    <span className="block text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                      Give Directions
-                    </span>
-                  </>
-                ) : (
-                  'Give Directions'
-                )}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
-                {lang === 'ja'
-                  ? '道に迷った人に英語で指示を出して案内しよう！あなたの英語のとおりに歩いてくれるよ。'
-                  : 'Guide a lost tourist step-by-step! Watch them obey your exact English directions live.'}
-              </p>
-            </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1">
-              <img
-                src={getBuildingSpriteUrl('STATION')}
-                alt="Station"
-                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
-              />
-              <img
-                src={getBuildingSpriteUrl('CONVENIENCE_STORE')}
-                alt="Convenience Store"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
-              />
-            </div>
-          </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                  {lang === 'ja'
+                    ? '2D教材グリッド • 自動 / 先生ライブ'
+                    : '2D Textbook Grids • Auto & Sensei Live'}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-teal-600 group-hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1 shadow shrink-0 whitespace-nowrap">
+                  {lang === 'ja' ? 'ホスト開始' : 'Host Sketch'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Start in <span className="text-emerald-600 dark:text-emerald-400">{VIEW_LABELS[preferredView]}</span> (switch anytime)
-            </span>
-            <span className="px-3.5 py-1.5 rounded-xl bg-emerald-600 group-hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1 shadow">
-              {lang === 'ja' ? 'プレイ' : 'Play'}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </button>
+            {/* 2. CLASS DIRECTIONS RACE */}
+            <button
+              onClick={() => setActiveMode('CLASS_RACE')}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-amber-200 dark:border-amber-900 hover:border-amber-500 dark:hover:border-amber-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[168px] cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-3 min-w-0">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-black text-[10px] whitespace-nowrap">
+                    <Flag className="w-3 h-3 shrink-0" />
+                    {lang === 'ja' ? '後半 • クラス対抗レース' : 'WHOLE CLASS • DAYS 4–6'}
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-black leading-tight truncate">
+                    {lang === 'ja' ? (
+                      <>
+                        クラス<ruby>対抗<rt>たいこう</rt></ruby>レース
+                      </>
+                    ) : (
+                      'Class Directions Race'
+                    )}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 font-semibold leading-snug line-clamp-2">
+                    {lang === 'ja'
+                      ? '英語の道案内を聞いて最大35人でゴールを競うライブ対戦＆リプレイ！'
+                      : 'Live multiplayer 2D/3D race for up to 35 students with 3-2-1-GO & instant replay.'}
+                  </p>
+                </div>
+                <div className="flex items-center -space-x-4 shrink-0 pt-0.5">
+                  <img
+                    src={getBuildingSpriteUrl('STADIUM')}
+                    alt="Stadium"
+                    className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow group-hover:scale-105 transition-transform"
+                  />
+                  <img
+                    src={getBuildingSpriteUrl('AMUSEMENT_PARK')}
+                    alt="Amusement Park"
+                    className="w-12 h-12 sm:w-16 sm:h-16 object-contain drop-shadow translate-y-2 group-hover:scale-105 transition-transform"
+                  />
+                </div>
+              </div>
 
-        {/* 3. 2-PLAYER CO-OP */}
-        <button
-          onClick={() => setActiveMode('PAIR_COOP')}
-          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-purple-200 dark:border-purple-900 hover:border-purple-500 dark:hover:border-purple-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-black text-[11px]">
-                <Users className="w-3.5 h-3.5" />
-                {lang === 'ja' ? '2人ペアモード • 協力プレイ' : '2-PLAYER CO-OP • LIVE'}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-black">
-                {lang === 'ja' ? (
-                  <>
-                    ペア<ruby>道案内<rt>みちあんない</rt></ruby>
-                    <span className="block text-sm font-bold text-purple-600 dark:text-purple-400">
-                      Pair Guide &amp; Traveler
-                    </span>
-                  </>
-                ) : (
-                  '2-Player Guide & Traveler'
-                )}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
-                {lang === 'ja'
-                  ? '2台のiPadでペアになって、案内役と旅行者役を交代しながらチャレンジ！(ラジオ送信 / 声で話す)'
-                  : 'Team up with a 4-digit Pair Code — one guides, one drives, then swap roles!'}
-              </p>
-            </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1">
-              <img
-                src={getBuildingSpriteUrl('HOSPITAL')}
-                alt="Hospital"
-                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
-              />
-              <img
-                src={getBuildingSpriteUrl('SCHOOL')}
-                alt="School"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
-              />
-            </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                  {lang === 'ja'
+                    ? '3D / 2D • リスニング & 先生ライブ'
+                    : '3D / 2D • Listening & Sensei Live'}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 shadow shrink-0 whitespace-nowrap">
+                  {lang === 'ja' ? 'ホスト開始' : 'Host Race'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
           </div>
+        </section>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Start in <span className="text-purple-600 dark:text-purple-400">{VIEW_LABELS[preferredView]}</span> • Radio or Speak
+        {/* SECTION 2: STUDENT PRACTICE & PAIR WORK (IPADS) */}
+        <section className="flex flex-col gap-1.5 lg:flex-1 min-h-0">
+          <div className="flex items-center justify-between gap-2 px-1 shrink-0">
+            <h2 className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <Tablet className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              {lang === 'ja' ? (
+                <>
+                  <ruby>児童<rt>じどう</rt></ruby>のiPad<ruby>練習<rt>れんしゅう</rt></ruby>・ペアワーク
+                </>
+              ) : (
+                'Student Practice & Pair Work (iPads)'
+              )}
+            </h2>
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {lang === 'ja' ? 'プレイ中に 2D ↔ 3D 切替OK' : '2D ↔ 3D Iso synced mid-round'}
             </span>
-            <span className="px-3.5 py-1.5 rounded-xl bg-purple-600 group-hover:bg-purple-500 text-white font-black text-xs flex items-center gap-1 shadow">
-              {lang === 'ja' ? 'プレイ' : 'Play'}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </button>
-
-        {/* 4. WHOLE-CLASS RACE */}
-        <button
-          onClick={() => setActiveMode('CLASS_RACE')}
-          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-amber-200 dark:border-amber-900 hover:border-amber-500 dark:hover:border-amber-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-black text-[11px]">
-                <Flag className="w-3.5 h-3.5" />
-                {lang === 'ja' ? 'クラス全員 • TV＋iPad' : 'WHOLE CLASS • TV + IPADS'}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-black">
-                {lang === 'ja' ? (
-                  <>
-                    クラス<ruby>対抗<rt>たいこう</rt></ruby>レース
-                    <span className="block text-sm font-bold text-amber-600 dark:text-amber-400">
-                      Directions Class Race
-                    </span>
-                  </>
-                ) : (
-                  'Class Directions Race'
-                )}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
-                {lang === 'ja'
-                  ? 'テレビの英語道案内を聞いて、クラス全員でゴールを競うマルチプレイレース＆全員リプレイ！'
-                  : 'Host a live multiplayer directions race for up to 35 students with instant replay!'}
-              </p>
-            </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1">
-              <img
-                src={getBuildingSpriteUrl('STADIUM')}
-                alt="Stadium"
-                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
-              />
-              <img
-                src={getBuildingSpriteUrl('AMUSEMENT_PARK')}
-                alt="Amusement Park"
-                className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
-              />
-            </div>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              3-2-1-GO • Listening &amp; Sensei Live • Instant Replay
-            </span>
-            <span className="px-3.5 py-1.5 rounded-xl bg-amber-500 group-hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 shadow">
-              {lang === 'ja' ? 'ホスト開始' : 'Host Race'}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </button>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 flex-1 min-h-0">
+            {/* 3. SOLO: GET DIRECTIONS */}
+            <button
+              onClick={() => setActiveMode('SOLO_GET')}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-sky-200 dark:border-sky-900 hover:border-sky-500 dark:hover:border-sky-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[164px] cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-black text-[10px] whitespace-nowrap">
+                    <Headphones className="w-3 h-3 shrink-0" />
+                    {lang === 'ja' ? 'ひとり • きく' : 'SOLO • LISTEN'}
+                  </span>
+                  <h3 className="text-lg font-black leading-tight truncate">
+                    {lang === 'ja' ? (
+                      <>
+                        <ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>く
+                      </>
+                    ) : (
+                      'Get Directions'
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold leading-snug line-clamp-2">
+                    {lang === 'ja'
+                      ? '英語の案内を聞いて目的地まで移動。ガイド・標準・音声のみの3段階。'
+                      : 'Listen to English directions and navigate to the goal in 2D or 3D Iso.'}
+                  </p>
+                </div>
+                <img
+                  src={getBuildingSpriteUrl('LIBRARY')}
+                  alt="Library"
+                  className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow shrink-0 group-hover:scale-105 transition-transform"
+                />
+              </div>
 
-        {/* 5. WHOLE-CLASS MAP SKETCH & TRACE */}
-        <button
-          onClick={() => setActiveMode('MAP_SKETCH')}
-          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-teal-200 dark:border-teal-900 hover:border-teal-500 dark:hover:border-teal-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 font-black text-[11px]">
-                <Pencil className="w-3.5 h-3.5" />
-                {lang === 'ja' ? 'クラス全員 • お絵かき道案内' : 'WHOLE CLASS • SKETCH & OVERLAY'}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-black">
-                {lang === 'ja' ? (
-                  <>
-                    <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>
-                    <span className="block text-sm font-bold text-teal-600 dark:text-teal-400">
-                      Map Sketch &amp; Trace
-                    </span>
-                  </>
-                ) : (
-                  'Map Sketch & Trace'
-                )}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
-                {lang === 'ja'
-                  ? '緑の旗からiPadでルートを描いてゴールをタップ！全員の描いた線をテレビに重ねて比較・フィルター表示。'
-                  : 'Students trace directions from the green flag on iPads & tap the goal—overlay, filter & spotlight all drawings on TV!'}
-              </p>
-            </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1">
-              <img
-                src={getBuildingSpriteUrl('BOOKSTORE')}
-                alt="Bookstore"
-                className="w-18 h-18 sm:w-20 sm:h-20 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
-              />
-              <img
-                src={getBuildingSpriteUrl('FLOWER_SHOP')}
-                alt="Flower Shop"
-                className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
-              />
-            </div>
-          </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                  {lang === 'ja' ? '3つのサポート段階' : '3 Scaffolds • 2D / 3D'}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-sky-600 group-hover:bg-sky-500 text-white font-black text-xs flex items-center gap-1 shadow shrink-0 whitespace-nowrap">
+                  {lang === 'ja' ? 'プレイ' : 'Play'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              Auto &amp; Sensei Live • Stacked TV Overlays
-            </span>
-            <span className="px-3.5 py-1.5 rounded-xl bg-teal-600 group-hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1 shadow">
-              {lang === 'ja' ? 'ホスト開始' : 'Host Sketch'}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </button>
+            {/* 4. SOLO: GIVE DIRECTIONS */}
+            <button
+              onClick={() => setActiveMode('SOLO_GIVE')}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-emerald-200 dark:border-emerald-900 hover:border-emerald-500 dark:hover:border-emerald-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[164px] cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black text-[10px] whitespace-nowrap">
+                    <MessageSquare className="w-3 h-3 shrink-0" />
+                    {lang === 'ja' ? 'ひとり • つたえる' : 'SOLO • GUIDE'}
+                  </span>
+                  <h3 className="text-lg font-black leading-tight truncate">
+                    {lang === 'ja' ? (
+                      <>
+                        <ruby>道案内<rt>みちあんない</rt></ruby>をする
+                      </>
+                    ) : (
+                      'Give Directions'
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold leading-snug line-clamp-2">
+                    {lang === 'ja'
+                      ? '迷子の旅行者に英語で指示を出そう！指示どおりに目の前を歩くよ。'
+                      : 'Guide a lost tourist step-by-step and watch them follow your directions live.'}
+                  </p>
+                </div>
+                <img
+                  src={getBuildingSpriteUrl('STATION')}
+                  alt="Station"
+                  className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow shrink-0 group-hover:scale-105 transition-transform"
+                />
+              </div>
 
-        {/* 6. 3D FREE EXPLORE SANDBOX */}
-        <button
-          onClick={() => setActiveMode('FREE_EXPLORE')}
-          className="group relative text-left rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-900 hover:border-indigo-500 dark:hover:border-indigo-400 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between overflow-hidden"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 font-black text-[11px]">
-                <Compass className="w-3.5 h-3.5" />
-                {lang === 'ja' ? '自由探検 • サンドボックス' : 'FREE ROAM • 3D SANDBOX'}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-black">
-                {lang === 'ja' ? (
-                  <>
-                    3D <ruby>自由探検<rt>じゆうたんけん</rt></ruby>モード
-                    <span className="block text-sm font-bold text-indigo-600 dark:text-indigo-400">
-                      3D Free Explore Sandbox
-                    </span>
-                  </>
-                ) : (
-                  '3D Free Explore Sandbox'
-                )}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold leading-snug">
-                {lang === 'ja'
-                  ? '日本の3Dタウンを自由に歩いたり運転したりして、建物や道案内の英語表現を観察しよう！'
-                  : 'Walk or cruise freely through the 3D Japanese town to explore buildings, signs, and weather.'}
-              </p>
-            </div>
-            <div className="flex items-center -space-x-5 shrink-0 pt-1">
-              <img
-                src={getBuildingSpriteUrl('CASTLE')}
-                alt="Castle"
-                className="w-18 h-18 sm:w-20 sm:h-20 object-contain drop-shadow-md group-hover:scale-105 transition-transform"
-              />
-              <img
-                src={getBuildingSpriteUrl('SHRINE')}
-                alt="Shrine"
-                className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-md translate-y-3 group-hover:scale-105 transition-transform"
-              />
-            </div>
-          </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                  {lang === 'ja' ? '1タップ / ルート作成' : 'Live Tap / Route Chain'}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-600 group-hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1 shadow shrink-0 whitespace-nowrap">
+                  {lang === 'ja' ? 'プレイ' : 'Play'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-black text-slate-500 dark:text-slate-400">
-              71 Japanese 3D Building Themes
-            </span>
-            <span className="px-3.5 py-1.5 rounded-xl bg-indigo-600 group-hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1 shadow">
-              {lang === 'ja' ? '探検する' : 'Explore'}
-              <ArrowRight className="w-3.5 h-3.5" />
-            </span>
+            {/* 5. 2-PLAYER CO-OP */}
+            <button
+              onClick={() => setActiveMode('PAIR_COOP')}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-purple-200 dark:border-purple-900 hover:border-purple-500 dark:hover:border-purple-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[164px] cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-black text-[10px] whitespace-nowrap">
+                    <Users className="w-3 h-3 shrink-0" />
+                    {lang === 'ja' ? '2人ペア • 協力' : '2-PLAYER CO-OP'}
+                  </span>
+                  <h3 className="text-lg font-black leading-tight truncate">
+                    {lang === 'ja' ? (
+                      <>
+                        ペア<ruby>道案内<rt>みちあんない</rt></ruby>
+                      </>
+                    ) : (
+                      'Guide & Traveler'
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold leading-snug line-clamp-2">
+                    {lang === 'ja'
+                      ? '4けたコードで2台のiPadを接続。案内役と旅行者役を交代して挑戦！'
+                      : '4-digit Pair Code — one guides, one drives, then swap roles.'}
+                  </p>
+                </div>
+                <img
+                  src={getBuildingSpriteUrl('HOSPITAL')}
+                  alt="Hospital"
+                  className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow shrink-0 group-hover:scale-105 transition-transform"
+                />
+              </div>
+
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                  {lang === 'ja' ? 'ラジオ送信 / 声で案内' : 'Speak Aloud or Radio'}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-purple-600 group-hover:bg-purple-500 text-white font-black text-xs flex items-center gap-1 shadow shrink-0 whitespace-nowrap">
+                  {lang === 'ja' ? 'プレイ' : 'Play'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
           </div>
-        </button>
+        </section>
       </main>
 
       {/* Compact Footer */}
-      <footer className="px-4 sm:px-6 py-2 bg-white/80 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400 min-w-0">
-          <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+      <footer className="px-4 sm:px-5 py-1.5 bg-white/85 dark:bg-slate-900/85 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 min-w-0">
+          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           <span className="truncate">
             {lang === 'ja'
-              ? 'イラスト2Dマップ＆71種類の日本タウン3Dバリエーション対応'
-              : 'Illustrated 2D Map + 71 Japanese 3D Building Themes'}
+              ? curriculumGrade === 5
+                ? '小5対応（Here We Go! 5）：中学校・デパート・プールを自動で除外中'
+                : '小6対応（Here We Go! 6）：すべての施設を表示中'
+              : curriculumGrade === 5
+              ? 'Grade 5 Filter Active — Grade 6 facilities excluded from assigned routes'
+              : 'Grade 6 Filter Active — All 3D & 2D facilities included'}
           </span>
         </div>
+        <button
+          onClick={() => setActiveMode('FREE_EXPLORE')}
+          className="text-[11px] font-black text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {lang === 'ja' ? '3Dタウンを自由に見る →' : 'Vocab Demo / Free Roam →'}
+        </button>
       </footer>
     </div>
   );

@@ -7,6 +7,7 @@ import {
 import type {
   HostSecretRoundPlan,
   SketchBlockSize,
+  TownCurriculumGrade,
   TownDifficulty,
   TownSketchStroke,
 } from './types';
@@ -18,6 +19,7 @@ export interface SketchBuildingCatalogItem {
   nameEn: string;
   nameJa: string;
   category: SketchBuildingCategory;
+  grade?: TownCurriculumGrade;
 }
 
 export interface SketchBlockPreset {
@@ -187,6 +189,7 @@ export const SKETCH_NAMED_BUILDINGS: SketchBuildingCatalogItem[] = [
     nameEn: NAME_OVERRIDES[b.id]?.nameEn ?? b.nameEn,
     nameJa: NAME_OVERRIDES[b.id]?.nameJa ?? b.nameJa,
     category: CATEGORY_MAP[b.id] ?? 'CIVIC',
+    grade: b.grade,
   }));
 
 export type AccessSide = 'N' | 'S' | 'E' | 'W';
@@ -228,6 +231,7 @@ export interface SketchGridBlock {
 export interface SketchGridLayout {
   seed: number;
   blockSize: SketchBlockSize;
+  curriculumGrade: TownCurriculumGrade;
   preset: SketchBlockPreset;
   width: number;
   height: number;
@@ -283,11 +287,16 @@ function sideToHeading(side: AccessSide): number {
 
 export function generateSketchGridLayout(
   seed: number,
-  blockSize: SketchBlockSize = '2x2'
+  blockSize: SketchBlockSize = '2x2',
+  curriculumGrade: TownCurriculumGrade = 6
 ): SketchGridLayout {
   const preset = SKETCH_BLOCK_PRESETS[blockSize] ?? SKETCH_BLOCK_PRESETS['2x2'];
   const rng = seededRandom(seed + blockSize.length * 131);
-  const shuffled = shuffleWithRng(SKETCH_NAMED_BUILDINGS, rng);
+  const pool =
+    curriculumGrade === 5
+      ? SKETCH_NAMED_BUILDINGS.filter((b) => b.grade !== 6)
+      : SKETCH_NAMED_BUILDINGS;
+  const shuffled = shuffleWithRng(pool, rng);
 
   const blockW =
     preset.slotsX * preset.cellW +
@@ -430,6 +439,7 @@ export function generateSketchGridLayout(
   return {
     seed,
     blockSize,
+    curriculumGrade,
     preset,
     width,
     height,

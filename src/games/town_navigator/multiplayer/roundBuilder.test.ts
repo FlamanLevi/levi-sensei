@@ -91,3 +91,32 @@ test('findNearestNamedBuilding ignores Tier 0 houses and finds closest named fac
   assert.ok(nearLib);
   assert.equal(nearLib.building.id, 'LIBRARY');
 });
+
+test('buildRaceRoundPlan excludes Grade 6 facilities when curriculumGrade is 5', async () => {
+  const { buildRaceRoundPlan } = await import('./roundBuilder');
+  const buildings: PlacedBuilding[] = [
+    mockBuilding({ id: 'STATION', nameEn: 'Station', grade: 5, worldPos: [-33, 0, -25], entrancePos: [-33, 0.18, -30], rotationY: Math.PI }),
+    mockBuilding({ id: 'LIBRARY', nameEn: 'Library', grade: 5, worldPos: [0, 0, 25], entrancePos: [0, 0.18, 30], rotationY: 0 }),
+    mockBuilding({ id: 'POST_OFFICE', nameEn: 'Post Office', grade: 5, worldPos: [33, 0, -25], entrancePos: [33, 0.18, -30], rotationY: Math.PI }),
+    mockBuilding({ id: 'JUNIOR_HIGH_SCHOOL', nameEn: 'Junior High School', grade: 6, worldPos: [33, 0, 25], entrancePos: [33, 0.18, 30], rotationY: 0 }),
+    mockBuilding({ id: 'DEPARTMENT_STORE', nameEn: 'Department Store', grade: 6, worldPos: [-33, 0, 25], entrancePos: [-33, 0.18, 30], rotationY: 0 }),
+    mockBuilding({ id: 'SWIMMING_POOL', nameEn: 'Swimming Pool', grade: 6, worldPos: [63, 0, 25], entrancePos: [63, 0.18, 30], rotationY: 0 }),
+  ];
+
+  const grade6Ids = new Set(['JUNIOR_HIGH_SCHOOL', 'DEPARTMENT_STORE', 'SWIMMING_POOL']);
+  for (let i = 0; i < 20; i++) {
+    const plan = buildRaceRoundPlan(buildings, i, 'MEDIUM', new Set(), 12345 + i * 31, 5);
+    assert.ok(!grade6Ids.has(plan.startBuildingId), `G5 leaked start: ${plan.startBuildingId}`);
+    assert.ok(!grade6Ids.has(plan.targetBuildingId), `G5 leaked target: ${plan.targetBuildingId}`);
+  }
+
+  let sawGrade6InG6Mode = false;
+  for (let i = 0; i < 20; i++) {
+    const plan = buildRaceRoundPlan(buildings, i, 'MEDIUM', new Set(), 12345 + i * 31, 6);
+    if (grade6Ids.has(plan.startBuildingId) || grade6Ids.has(plan.targetBuildingId)) {
+      sawGrade6InG6Mode = true;
+      break;
+    }
+  }
+  assert.ok(sawGrade6InG6Mode, 'Expected Grade 6 mode to include Grade 6 facilities');
+});

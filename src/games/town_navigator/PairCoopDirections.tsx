@@ -31,22 +31,23 @@ import { getBuildingSpriteUrl } from './buildingSprites';
 import { Town2DMap } from './Town2DMap';
 import { Town3DStage, type GuideTravelerPose, type TownViewMode } from './Town3DStage';
 import { findNearestNamedBuilding } from './multiplayer/roundBuilder';
-import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer';
-import type { TownDifficulty } from './multiplayer/types';
 import {
-  clampToWalkableCorridor,
-  executeDirectionCommand,
+  speakBriefPhrase,
+  speakDirectionSuite,
+  stopDirectionVoice,
+} from './directionVoicePlayer';
+import type { TownCurriculumGrade, TownDifficulty } from './multiplayer/types';
+import {
   formatMextCommand,
-  snapHeadingToCardinal,
-  turnHeadingLeft,
-  turnHeadingRight,
   type MextDirectionCommand,
 } from './roadMovement';
 import { DirectionTapPad } from './DirectionTapPad';
+import { useTown2DNavigation } from './useTown2DNavigation';
 import { usePairRoom, type PairCommMode, type PairRadioMessage } from './multiplayer/usePairRoom';
 
 interface PairCoopDirectionsProps {
   initialViewMode?: TownViewMode;
+  initialGrade?: TownCurriculumGrade;
   onBackToHub: () => void;
 }
 
@@ -63,25 +64,6 @@ function getDefaultNickname(): string {
     // ignore storage errors
   }
   return '';
-}
-
-function speakBriefPhrase(text: string, isMuted: boolean): void {
-  if (isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US';
-    u.rate = 0.92;
-    const voices = window.speechSynthesis.getVoices();
-    const pref =
-      voices.find((v) => /Natural|Online/i.test(v.name) && /^en-(US|CA)/i.test(v.lang)) ||
-      voices.find((v) => /Google US English/i.test(v.name)) ||
-      voices.find((v) => /^en-(US|CA)/i.test(v.lang));
-    if (pref) u.voice = pref;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // ignore restricted TTS
-  }
 }
 
 function shortestAngleDiff(a: number, b: number): number {
@@ -126,11 +108,20 @@ const SPEAK_PHRASE_CARDS = [
 
 export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
   initialViewMode = '3D_ISO',
+  initialGrade,
   onBackToHub,
 }) => {
   const { language: lang } = useLanguage();
-  const { activeSchool } = useClassroom();
+  const { activeSchool, activeGrade, activeClassId } = useClassroom();
   const { isMuted } = useAudio();
+
+  const curriculumGrade: TownCurriculumGrade = useMemo(() => {
+    if (initialGrade === 5 || initialGrade === 6) return initialGrade;
+    if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
+      return 6;
+    }
+    return 5;
+  }, [initialGrade, activeGrade, activeClassId]);
 
   const pair = usePairRoom(activeSchool || 'futakotamagawa');
   const {
@@ -172,12 +163,6 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
   const [nearbyBuildingId, setNearbyBuildingId] = useState<string | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
 
-  // Virtual joystick & keyboard refs for Traveler
-  const joystickRef = useRef({ x: 0, y: 0 });
-  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
-  const keysRef = useRef<Set<string>>(new Set());
-
   // Guide smooth interpolation of remote Traveler pose (for 60fps 3D & 2D tracking!)
   const guidePoseRef = useRef<GuideTravelerPose>({ x: 0, z: 33, yaw: 0, isMoving: false });
   const remoteTargetPoseRef = useRef<GuideTravelerPose>({ x: 0, z: 33, yaw: 0, isMoving: false });
@@ -187,6 +172,31 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
     yaw: 0,
     isMoving: false,
   });
+
+  const viewModeRef = useRef<TownViewMode>(viewMode);
+  viewModeRef.current = viewMode;
+  const [travelerStageSpawn, setTravelerStageSpawn] = useState<{
+    pos: [number, number];
+    heading: number;
+  }>({ pos: [0, 33], heading: 0 });
+  const traveledPathRef = useRef<Array<{ x: number; z: number }>>([]);
+  const lastProximityCheckRef = useRef<number>(0);
+
+  const handleSelectViewMode = useCallback((nextMode: TownViewMode) => {
+    const prevMode = viewModeRef.current;
+    if (nextMode === '2D') {
+      setLocalPose({ ...localPoseRef.current });
+      setGuideDisplayPose({ ...guidePoseRef.current });
+      setTraveledPath([...traveledPathRef.current]);
+    } else if (prevMode === '2D') {
+      setTravelerStageSpawn({
+        pos: [localPoseRef.current.x, localPoseRef.current.z],
+        heading: localPoseRef.current.yaw,
+      });
+    }
+    setViewMode(nextMode);
+    if (nextMode !== '2D') setOverview3D(false);
+  }, []);
 
   // Audio playback tracking
   const roundVoiceRef = useRef<string | undefined>(undefined);
@@ -212,10 +222,14 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
     const sh = cr.spawnHeading;
     localPoseRef.current = { x: sx, z: sz, yaw: sh };
     setLocalPose({ x: sx, z: sz, yaw: sh });
+    setTravelerStageSpawn({ pos: [sx, sz], heading: sh });
     guidePoseRef.current = { x: sx, z: sz, yaw: sh, isMoving: false };
     remoteTargetPoseRef.current = { x: sx, z: sz, yaw: sh, isMoving: false };
     setGuideDisplayPose({ x: sx, z: sz, yaw: sh, isMoving: false });
-    setTraveledPath([{ x: sx, z: sz }]);
+    const startPath = [{ x: sx, z: sz }];
+    traveledPathRef.current = startPath;
+    setTraveledPath(startPath);
+    lastProximityCheckRef.current = 0;
     setNearbyBuildingId(null);
     setShowHintRoute(false);
     setOverview3D(false);
@@ -234,13 +248,15 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
       yaw: tp.yaw,
       isMoving: tp.isMoving,
     };
-    setTraveledPath((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last || Math.hypot(tp.x - last.x, tp.z - last.z) >= 2.5) {
-        return [...prev.slice(-160), { x: tp.x, z: tp.z }];
+    const path = traveledPathRef.current;
+    const last = path[path.length - 1];
+    if (!last || Math.hypot(tp.x - last.x, tp.z - last.z) >= 2.5) {
+      const nextPath = [...path.slice(-160), { x: tp.x, z: tp.z }];
+      traveledPathRef.current = nextPath;
+      if (viewModeRef.current === '2D') {
+        setTraveledPath(nextPath);
       }
-      return prev;
-    });
+    }
   }, [room?.travelerPose, myRole]);
 
   // Smooth 60fps interpolation loop for Guide watching remote Traveler
@@ -266,8 +282,8 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
       const next: GuideTravelerPose = { x: nx, z: nz, yaw: nyaw, isMoving: moving };
       guidePoseRef.current = next;
 
-      // Throttle React state updates for 2D SVG to ~20fps while 3D reads ref at 60fps
-      if (now - uiTick >= 48) {
+      // Throttle React state updates for 2D SVG to ~20fps; skip completely in 3D mode (reads ref at 60fps)
+      if (viewModeRef.current === '2D' && now - uiTick >= 48) {
         uiTick = now;
         setGuideDisplayPose(next);
       }
@@ -317,35 +333,31 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
     }
   }, [room?.lastCheckIn]);
 
-  // Traveler keyboard support (WASD / Arrows)
-  useEffect(() => {
-    if (myRole !== 'TRAVELER' || !isPlaying) return;
-    const onDown = (e: KeyboardEvent) => keysRef.current.add(e.code);
-    const onUp = (e: KeyboardEvent) => keysRef.current.delete(e.code);
-    window.addEventListener('keydown', onDown);
-    window.addEventListener('keyup', onUp);
-    return () => {
-      window.removeEventListener('keydown', onDown);
-      window.removeEventListener('keyup', onUp);
-      keysRef.current.clear();
-    };
-  }, [myRole, isPlaying]);
-
   // Traveler pose update callback (used by both 2D driving loop & 3D stage)
   const updateTravelerPose = useCallback(
     (x: number, z: number, yaw: number, isMoving = true, forcePush = false) => {
       localPoseRef.current = { x, z, yaw };
-      setLocalPose({ x, z, yaw });
-      setTraveledPath((prev) => {
-        const last = prev[prev.length - 1];
-        if (!last || Math.hypot(x - last.x, z - last.z) >= 2.5) {
-          return [...prev.slice(-160), { x, z }];
+      const path = traveledPathRef.current;
+      const last = path[path.length - 1];
+      if (!last || Math.hypot(x - last.x, z - last.z) >= 2.5) {
+        const nextPath = [...path.slice(-160), { x, z }];
+        traveledPathRef.current = nextPath;
+        if (viewModeRef.current === '2D') {
+          setTraveledPath(nextPath);
         }
-        return prev;
-      });
+      }
+      if (viewModeRef.current === '2D') {
+        setLocalPose({ x, z, yaw });
+      }
       if (layout) {
-        const nearest = findNearestNamedBuilding(x, z, layout.buildingsList);
-        setNearbyBuildingId(nearest?.building.id ?? null);
+        const now = performance.now();
+        if (forcePush || now - lastProximityCheckRef.current >= 120) {
+          lastProximityCheckRef.current = now;
+          const nearest = findNearestNamedBuilding(x, z, layout.buildingsList);
+          setNearbyBuildingId((prev) =>
+            prev === (nearest?.building.id ?? null) ? prev : nearest?.building.id ?? null
+          );
+        }
       }
       if (isPlaying && myRole === 'TRAVELER') {
         pair.pushTravelerPose(x, z, yaw, isMoving, forcePush);
@@ -354,87 +366,41 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
     [layout, isPlaying, myRole, pair]
   );
 
-  // Traveler 2D driving loop (same road-corridor physics as 3D)
-  useEffect(() => {
-    if (myRole !== 'TRAVELER' || viewMode !== '2D' || !isPlaying) return;
-    let rafId = 0;
-    let last = performance.now();
-    let wasMoving = false;
+  const pairTargetBuilding = useMemo(
+    () => (cr && layout ? layout.buildingsList.find((b) => b.id === cr.targetBuildingId) ?? null : null),
+    [cr, layout]
+  );
 
-    const step = (now: number) => {
-      rafId = requestAnimationFrame(step);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-
-      let mx = joystickRef.current.x;
-      let my = joystickRef.current.y;
-      if (keysRef.current.has('KeyW') || keysRef.current.has('ArrowUp')) my += 1;
-      if (keysRef.current.has('KeyS') || keysRef.current.has('ArrowDown')) my -= 1;
-      if (keysRef.current.has('KeyD') || keysRef.current.has('ArrowRight')) mx += 1;
-      if (keysRef.current.has('KeyA') || keysRef.current.has('ArrowLeft')) mx -= 1;
-
-      const mag = Math.hypot(mx, my);
-      if (mag > 0.08) {
-        const nx = mx / Math.max(1, mag);
-        const ny = my / Math.max(1, mag);
-        const cur = localPoseRef.current;
-
-        let vx = nx;
-        let vz = -ny;
-        if (headingUp) {
-          const fx = Math.sin(cur.yaw);
-          const fz = Math.cos(cur.yaw);
-          const rx = -Math.cos(cur.yaw);
-          const rz = Math.sin(cur.yaw);
-          vx = fx * ny + rx * nx;
-          vz = fz * ny + rz * nx;
-        }
-
-        const nextYaw = Math.atan2(vx, vz);
-        const [cx, cz] = clampToWalkableCorridor(
-          cur.x + vx * 14.0 * dt,
-          cur.z + vz * 14.0 * dt
-        );
-        wasMoving = true;
-        updateTravelerPose(cx, cz, nextYaw, true, false);
-      } else if (wasMoving) {
-        wasMoving = false;
-        const cur = localPoseRef.current;
-        pair.pushTravelerPose(cur.x, cur.z, cur.yaw, false, true);
-      }
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [myRole, viewMode, isPlaying, headingUp, updateTravelerPose, pair]);
-
-  // Quick 2D 1-tap turns & 1-block advance for Traveler
-  const handleQuickTurn = (dir: 'LEFT' | 'RIGHT') => {
-    if (!isPlaying || myRole !== 'TRAVELER') return;
-    const cur = localPoseRef.current;
-    const nextYaw = dir === 'LEFT' ? turnHeadingLeft(cur.yaw) : turnHeadingRight(cur.yaw);
-    updateTravelerPose(cur.x, cur.z, nextYaw, false, true);
-  };
-
-  const handleQuickStepBlock = () => {
-    if (!isPlaying || myRole !== 'TRAVELER' || !layout || !cr) return;
-    const targetBuilding = layout.buildingsList.find((b) => b.id === cr.targetBuildingId);
-    if (!targetBuilding) return;
-    const cur = localPoseRef.current;
-    const res = executeDirectionCommand(
-      { x: cur.x, z: cur.z, heading: snapHeadingToCardinal(cur.yaw) },
-      { kind: 'GO_STRAIGHT', blocks: 1 },
-      layout.buildingsList,
-      targetBuilding
-    );
-    updateTravelerPose(res.endPose.x, res.endPose.z, res.endPose.heading, false, true);
-  };
+  const {
+    joystickRef,
+    joyKnob,
+    onJoyDown,
+    onJoyMove,
+    onJoyUp,
+    handleQuickTurn,
+    handleQuickStepBlock,
+  } = useTown2DNavigation({
+    enabled: myRole === 'TRAVELER' && viewMode === '2D' && isPlaying,
+    poseRef: localPoseRef,
+    onPoseChange: (x, z, yaw, isMoving) => updateTravelerPose(x, z, yaw, isMoving, !isMoving),
+    onStopMoving: (x, z, yaw) => pair.pushTravelerPose(x, z, yaw, false, true),
+    headingUp,
+    enableKeyboard: true,
+    speedMetersPerSec: 14.0,
+    maxRadiusPx: 42,
+    buildings: layout?.buildingsList,
+    targetBuilding: pairTargetBuilding,
+  });
 
   const handleBackToStart = () => {
     if (!cr || myRole !== 'TRAVELER') return;
     const [sx, sz] = cr.spawnPos;
     const sh = cr.spawnHeading;
-    setTraveledPath([{ x: sx, z: sz }]);
+    setTravelerStageSpawn({ pos: [sx, sz], heading: sh });
+    const startPath = [{ x: sx, z: sz }];
+    traveledPathRef.current = startPath;
+    setTraveledPath(startPath);
+    lastProximityCheckRef.current = 0;
     setRespawnTrigger((n) => n + 1);
     updateTravelerPose(sx, sz, sh, false, true);
   };
@@ -473,42 +439,18 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
   };
 
   const handleReplayRadioMsg = (msg: PairRadioMessage) => {
+    if (isMuted) return;
     if (msg.voiceStepsEn && msg.voiceStepsEn.length > 0) {
       speakDirectionSuite({
         stepsEn: msg.voiceStepsEn,
-        isMuted: false,
+        isMuted,
         voiceId: roundVoiceRef.current,
       }).then((v) => {
         if (v) roundVoiceRef.current = v;
       });
     } else {
-      speakBriefPhrase(msg.textEn, false);
+      speakBriefPhrase(msg.textEn, isMuted);
     }
-  };
-
-  // Virtual joystick pointer handlers
-  const onJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = e.currentTarget.getBoundingClientRect();
-    joyOriginRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  };
-  const onJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!joyOriginRef.current) return;
-    const dx = e.clientX - joyOriginRef.current.x;
-    const dy = e.clientY - joyOriginRef.current.y;
-    const maxR = 42;
-    const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(dist, maxR);
-    const angle = Math.atan2(dy, dx);
-    const nx = (Math.cos(angle) * clamped) / maxR;
-    const ny = -(Math.sin(angle) * clamped) / maxR;
-    joystickRef.current = { x: nx, y: ny };
-    setJoyKnob({ x: nx * maxR, y: -ny * maxR });
-  };
-  const onJoyUp = () => {
-    joyOriginRef.current = null;
-    joystickRef.current = { x: 0, y: 0 };
-    setJoyKnob({ x: 0, y: 0 });
   };
 
   // Derived building info for Guide & Traveler
@@ -701,6 +643,7 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
                 pair.createPairRoom({
                   nickname: nickname || 'Player 1',
                   difficulty: entryDifficulty,
+                  curriculumGrade,
                   commMode: entryCommMode,
                   schoolId: activeSchool || 'futakotamagawa',
                 })
@@ -1177,10 +1120,7 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
             ).map((opt) => (
               <button
                 key={opt.id}
-                onClick={() => {
-                  setViewMode(opt.id);
-                  if (opt.id !== '2D') setOverview3D(false);
-                }}
+                onClick={() => handleSelectViewMode(opt.id)}
                 className={`px-2 py-1 rounded-lg font-black text-[11px] transition whitespace-nowrap ${
                   viewMode === opt.id
                     ? opt.id === '2D'
@@ -1243,7 +1183,7 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
                   }
                   revealedTargetPos={cr.targetWorldPos}
                   showTargetBeacon
-                  onRequest2DFallback={() => setViewMode('2D')}
+                  onRequest2DFallback={() => handleSelectViewMode('2D')}
                 />
               )}
 
@@ -1485,8 +1425,8 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
                   townSeed={room.townSeed}
                   schoolId={room.schoolId || activeSchool || 'futakotamagawa'}
                   lowPower
-                  spawnPos={[localPoseRef.current.x, localPoseRef.current.z]}
-                  spawnHeading={localPoseRef.current.yaw}
+                  spawnPos={travelerStageSpawn.pos}
+                  spawnHeading={travelerStageSpawn.heading}
                   studentCameraStyle={viewMode === '3D_ISO' ? 'ISO' : 'STREET'}
                   controlsLocked={!isPlaying}
                   joystickRef={joystickRef}
@@ -1494,7 +1434,7 @@ export const PairCoopDirections: React.FC<PairCoopDirectionsProps> = ({
                   revealedTargetPos={cr.targetWorldPos}
                   showTargetBeacon={isRoundSuccess}
                   respawnTrigger={respawnTrigger}
-                  onRequest2DFallback={() => setViewMode('2D')}
+                  onRequest2DFallback={() => handleSelectViewMode('2D')}
                 />
               )}
 

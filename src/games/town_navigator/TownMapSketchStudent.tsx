@@ -1,29 +1,40 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Check,
   CheckCircle2,
   ChevronDown,
   Compass,
+  Droplets,
   Edit3,
   Headphones,
   LogOut,
   MapPin,
   Mic,
   Pencil,
+  Route,
   Send,
+  Timer,
   Trash2,
+  Tv,
   Undo2,
   XCircle,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
+import { getServerTime } from '@/services/rtdbSafe';
 import { soundEffects } from '@/services/soundEffects';
-import type { Town2DSketchOverlay } from './Town2DMap';
-import { SketchTownMap } from './SketchTownMap';
+import { SketchTownMap, type Town2DSketchOverlay } from './SketchTownMap';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import { useTownSketchRoom } from './multiplayer/useTownSketchRoom';
 import type { SketchGridBuilding } from './multiplayer/sketchGridGenerator';
-import type { SketchMapTheme, TownSketchStroke } from './multiplayer/types';
+import {
+  computeStrokesTotalLength,
+  getInkBudgetForLayout,
+  MAX_FREEHAND_STROKES,
+  ROUTE_PEN_WIDTH,
+} from './multiplayer/sketchRoadTrace';
+import { appendTimelineSample } from './multiplayer/sketchReplay';
+import type { SketchDrawMode, SketchMapTheme, TownSketchStroke } from './multiplayer/types';
 
 interface TownMapSketchStudentProps {
   roomCode: string;
@@ -38,12 +49,6 @@ const INK_COLORS = [
   { id: 'emerald', hex: '#059669', label: 'Green' },
   { id: 'purple', hex: '#9333ea', label: 'Purple' },
   { id: 'orange', hex: '#ea580c', label: 'Orange' },
-];
-
-const PEN_SIZES = [
-  { id: 'S', width: 1.5, label: 'S' },
-  { id: 'M', width: 2.3, label: 'M' },
-  { id: 'L', width: 3.3, label: 'L' },
 ];
 
 export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
@@ -68,37 +73,122 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   });
 
   const [strokes, setStrokes] = useState<TownSketchStroke[]>([]);
+  const [undoStack, setUndoStack] = useState<TownSketchStroke[][]>([]);
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
   const [toolMode, setToolMode] = useState<'DRAW' | 'PICK'>('DRAW');
   const [penColor, setPenColor] = useState<string>(INK_COLORS[0].hex);
-  const [penWidth, setPenWidth] = useState<number>(PEN_SIZES[1].width);
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [showLRCues, setShowLRCues] = useState<boolean>(true);
   const [isDockCollapsed, setIsDockCollapsed] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [nudgeReason, setNudgeReason] = useState<'INK' | 'STROKES' | 'START_AT_FLAG' | null>(null);
+  const [remainingSec, setRemainingSec] = useState<number | null>(null);
+
+  const nudgeTimerRef = useRef<number | null>(null);
+  const timelineRef = useRef<number[]>([]);
+  const strokesRef = useRef<TownSketchStroke[]>([]);
+  strokesRef.current = strokes;
+  const selectedBuildingIdRef = useRef<string | null>(null);
+  selectedBuildingIdRef.current = selectedBuildingId;
+  const autoSubmittedRoundRef = useRef<string>('');
 
   // Enforce quiet classroom mode on student iPads
   useEffect(() => {
     soundEffects.setQuietClassroomMode(true);
-    return () => soundEffects.setQuietClassroomMode(false);
+    return () => {
+      soundEffects.setQuietClassroomMode(false);
+      if (nudgeTimerRef.current !== null) window.clearTimeout(nudgeTimerRef.current);
+    };
   }, []);
 
   const round = townState?.sketchRound;
   const phase = townState?.sketchPhase ?? 'DRAWING';
+  const activeDrawMode: SketchDrawMode = townState?.sketchSettings?.drawMode ?? 'ROAD_TRACE';
   const mySubmission = submissions[playerId];
   const isSubmitted = Boolean(mySubmission && round && mySubmission.roundIndex === round.roundIndex);
+  const isReplay = phase === 'REPLAY';
   const isReveal = phase === 'REVEAL';
+  const isLocked = isSubmitted || isReplay || isReveal;
 
-  // Reset local canvas whenever a new round or new map starts
+  const isSubmittedRef = useRef<boolean>(false);
+  isSubmittedRef.current = isSubmitted;
+  const roundStartedAtRef = useRef<number>(0);
+  roundStartedAtRef.current = round?.startedAt ?? 0;
+
+  // Reset local canvas & replay timeline whenever a new round, map, or draw mode changes
   useEffect(() => {
     setStrokes([]);
+    setUndoStack([]);
     setSelectedBuildingId(null);
     setCheckedSteps(new Set());
     setToolMode('DRAW');
-  }, [round?.roundIndex, round?.startedAt, townState?.townSeed, townState?.sketchSettings?.blockSize]);
+    setNudgeReason(null);
+    timelineRef.current = [];
+    autoSubmittedRoundRef.current = '';
+  }, [
+    round?.roundIndex,
+    round?.startedAt,
+    townState?.townSeed,
+    townState?.sketchSettings?.blockSize,
+    activeDrawMode,
+  ]);
+
+  const recordTimelineSample = useCallback((liveCumLen: number, force = false) => {
+    const startedAt = roundStartedAtRef.current;
+    if (!startedAt) return;
+    const elapsed = Math.max(0, getServerTime() - startedAt);
+    timelineRef.current = appendTimelineSample(timelineRef.current, elapsed, liveCumLen, 140, force);
+  }, []);
+
+  // Countdown timer synced to server clock + auto-submit when time expires
+  useEffect(() => {
+    if (phase !== 'DRAWING' || !round) {
+      setRemainingSec(null);
+      return;
+    }
+    if (round.pausedRemainingMs != null) {
+      setRemainingSec(Math.ceil(round.pausedRemainingMs / 1000));
+      return;
+    }
+    if (round.endsAt == null) {
+      setRemainingSec(null);
+      return;
+    }
+
+    const roundKey = `${round.roundIndex}-${round.startedAt}`;
+    const tick = () => {
+      const remMs = round.endsAt! - getServerTime();
+      setRemainingSec(Math.max(0, Math.ceil(remMs / 1000)));
+      if (
+        remMs <= 0 &&
+        !isSubmittedRef.current &&
+        autoSubmittedRoundRef.current !== roundKey
+      ) {
+        autoSubmittedRoundRef.current = roundKey;
+        const curStrokes = strokesRef.current;
+        const curBuilding = selectedBuildingIdRef.current;
+        if (curStrokes.length > 0 || curBuilding) {
+          const finalLen = computeStrokesTotalLength(curStrokes);
+          const elapsed = Math.max(0, getServerTime() - round.startedAt);
+          const finalTimeline = appendTimelineSample(
+            timelineRef.current,
+            elapsed,
+            finalLen,
+            0,
+            true
+          );
+          timelineRef.current = finalTimeline;
+          submitSketch(curStrokes, curBuilding, finalTimeline).catch(() => {});
+        }
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [phase, round?.roundIndex, round?.startedAt, round?.endsAt, round?.pausedRemainingMs, submitSketch]);
 
   // Confetti celebration on Reveal if student picked the exact destination building!
-  const celebratedRoundRef = React.useRef<string>('');
+  const celebratedRoundRef = useRef<string>('');
   useEffect(() => {
     if (!isReveal || !round?.revealedTarget || !selectedBuildingId) return;
     const key = `${round.roundIndex}-${round.startedAt}-${round.revealedTarget.id}`;
@@ -114,38 +204,89 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
     [layout, selectedBuildingId]
   );
 
-  const handleStrokeComplete = useCallback((stroke: TownSketchStroke) => {
-    setStrokes((prev) => [...prev, stroke]);
+  const handleInkLimitReached = useCallback((reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => {
+    setNudgeReason(reason);
+    if (nudgeTimerRef.current !== null) window.clearTimeout(nudgeTimerRef.current);
+    nudgeTimerRef.current = window.setTimeout(() => {
+      setNudgeReason(null);
+      nudgeTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  const handleStrokeComplete = useCallback(
+    (stroke: TownSketchStroke) => {
+      const next = [...strokes, { ...stroke, color: penColor, width: ROUTE_PEN_WIDTH }];
+      setUndoStack((hist) => [...hist.slice(-19), strokes]);
+      setStrokes(next);
+      recordTimelineSample(computeStrokesTotalLength(next), true);
+    },
+    [strokes, penColor, recordTimelineSample]
+  );
+
+  const handleReplaceStrokes = useCallback(
+    (nextStrokes: TownSketchStroke[]) => {
+      const next = nextStrokes.map((s) => ({ ...s, color: penColor, width: ROUTE_PEN_WIDTH }));
+      setUndoStack((hist) => [...hist.slice(-19), strokes]);
+      setStrokes(next);
+      recordTimelineSample(computeStrokesTotalLength(next), true);
+    },
+    [strokes, penColor, recordTimelineSample]
+  );
+
+  const handleSelectColor = useCallback((hex: string) => {
+    setPenColor(hex);
+    setToolMode('DRAW');
+    // Whole-route single color: recolor existing strokes uniformly
+    setStrokes((prev) => prev.map((s) => ({ ...s, color: hex, width: ROUTE_PEN_WIDTH })));
   }, []);
 
   const handleBuildingTap = useCallback(
     (b: SketchGridBuilding) => {
-      if (isSubmitted || isReveal) return;
+      if (isLocked) return;
       setSelectedBuildingId((prev) => (prev === b.id ? null : b.id));
     },
-    [isSubmitted, isReveal]
+    [isLocked]
   );
 
   const handleUndo = () => {
-    setStrokes((prev) => prev.slice(0, -1));
+    if (undoStack.length > 0) {
+      const previous = undoStack[undoStack.length - 1];
+      setUndoStack(undoStack.slice(0, -1));
+      setStrokes(previous);
+      recordTimelineSample(computeStrokesTotalLength(previous), true);
+    } else {
+      const next = strokes.slice(0, -1);
+      setStrokes(next);
+      recordTimelineSample(computeStrokesTotalLength(next), true);
+    }
+    setNudgeReason(null);
   };
 
   const handleClear = () => {
+    if (strokes.length > 0) {
+      setUndoStack((hist) => [...hist.slice(-19), strokes]);
+    }
     setStrokes([]);
+    recordTimelineSample(0, true);
+    setNudgeReason(null);
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting || (!strokes.length && !selectedBuildingId)) return;
+    if (isSubmitting || isReplay || isReveal || (!strokes.length && !selectedBuildingId)) return;
     setIsSubmitting(true);
     try {
-      await submitSketch(strokes, selectedBuildingId);
+      const finalLen = computeStrokesTotalLength(strokes);
+      const elapsed = round?.startedAt ? Math.max(0, getServerTime() - round.startedAt) : 0;
+      const finalTimeline = appendTimelineSample(timelineRef.current, elapsed, finalLen, 0, true);
+      timelineRef.current = finalTimeline;
+      await submitSketch(strokes, selectedBuildingId, finalTimeline);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleEdit = async () => {
-    if (isReveal) return;
+    if (isReplay || isReveal) return;
     await unsubmitSketch();
   };
 
@@ -158,19 +299,26 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
     });
   };
 
-  // Render student's own strokes continuously while drawing, locked after submit, and on Reveal
+  const maxInkLength = useMemo(() => (layout ? getInkBudgetForLayout(layout) : 800), [layout]);
+  const usedInkLength = useMemo(() => computeStrokesTotalLength(strokes), [strokes]);
+  const remainingPct = Math.max(
+    0,
+    Math.min(100, Math.round(((maxInkLength - usedInkLength) / maxInkLength) * 100))
+  );
+
+  // Render student's own strokes continuously in one crisp uniform color
   const ownOverlays: Town2DSketchOverlay[] = useMemo(() => {
     const activeStrokes = isSubmitted && mySubmission ? mySubmission.strokes : strokes;
     if (!activeStrokes || activeStrokes.length === 0) return [];
     return [
       {
         id: playerId,
-        color: activeStrokes[0]?.color || penColor,
+        color: isSubmitted ? activeStrokes[0]?.color || penColor : penColor,
         strokes: activeStrokes,
         opacity: isSubmitted || isReveal ? 0.95 : 0.96,
         strokeScale: isSubmitted || isReveal ? 1.15 : 1.05,
         isSpotlight: isSubmitted || isReveal,
-        useStrokeColors: true,
+        useStrokeColors: false,
       },
     ];
   }, [isSubmitted, isReveal, mySubmission, strokes, playerId, penColor]);
@@ -238,6 +386,27 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          {phase === 'DRAWING' && remainingSec !== null && (
+            <span
+              className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums border flex items-center gap-1 whitespace-nowrap ${
+                round.pausedRemainingMs != null
+                  ? 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  : remainingSec <= 3
+                  ? 'bg-rose-600 border-rose-500 text-white animate-pulse shadow'
+                  : remainingSec <= 5
+                  ? 'bg-amber-400 border-amber-500 text-slate-950 shadow'
+                  : 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+              }`}
+              title="Round Timer"
+            >
+              <Timer className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {round.pausedRemainingMs != null
+                  ? `${remainingSec}s`
+                  : `0:${String(remainingSec).padStart(2, '0')}`}
+              </span>
+            </span>
+          )}
           <button
             onClick={() => setShowLRCues((v) => !v)}
             className={`px-2.5 py-1 rounded-xl text-xs font-black border transition whitespace-nowrap cursor-pointer ${
@@ -281,41 +450,79 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
             }}
             sketchOverlays={ownOverlays}
             drawingConfig={
-              !isSubmitted && !isReveal
+              !isLocked
                 ? {
                     enabled: true,
                     toolMode,
+                    drawMode: activeDrawMode,
                     penColor,
-                    penWidth,
+                    penWidth: ROUTE_PEN_WIDTH,
                     strokes,
+                    maxInkLength,
+                    usedInkLength,
+                    maxStrokes: MAX_FREEHAND_STROKES,
                     onStrokeComplete: handleStrokeComplete,
+                    onReplaceStrokes: handleReplaceStrokes,
                     onBuildingTap: handleBuildingTap,
+                    onInkLimitReached: handleInkLimitReached,
+                    onDrawingSample: recordTimelineSample,
                   }
                 : undefined
             }
             showJapanese={showJapanese}
           />
 
+          {/* Spoiler-free Instant Replay Banner during Beat 1 */}
+          {isReplay && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-indigo-600/95 text-white text-xs sm:text-sm font-black shadow-2xl border border-indigo-300/60 flex items-center gap-2 pointer-events-none whitespace-nowrap animate-pulse">
+              <Tv className="w-4 h-4 shrink-0" />
+              <span>
+                {lang === 'ja' ? (
+                  <>
+                    テレビを<ruby>見<rt>み</rt></ruby>てね！みんなのルートリプレイ<ruby>中<rt>ちゅう</rt></ruby>…
+                  </>
+                ) : (
+                  'Watch the Front TV! Class Instant Replay…'
+                )}
+              </span>
+            </div>
+          )}
+
           {/* Subtle top-left helper chip on map */}
-          {!isSubmitted && !isReveal && (
-            <div className="absolute top-2.5 left-2.5 z-10 px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-black shadow backdrop-blur pointer-events-none flex items-center gap-1.5">
+          {!isLocked && (
+            <div className="absolute top-2.5 left-2.5 z-10 px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-black shadow backdrop-blur pointer-events-none flex items-center gap-1.5 max-w-[calc(100%-56px)] truncate">
               {toolMode === 'DRAW' ? (
-                <>
-                  <Pencil className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>
-                    {lang === 'ja' ? (
-                      <>
-                        みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>線<rt>せん</rt></ruby>を<ruby>描<rt>か</rt></ruby>いて、ゴールをタップ！
-                      </>
-                    ) : (
-                      'Draw from the green flag, then tap the goal building!'
-                    )}
-                  </span>
-                </>
+                activeDrawMode === 'ROAD_TRACE' ? (
+                  <>
+                    <Route className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">
+                      {lang === 'ja' ? (
+                        <>
+                          みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>道路<rt>どうろ</rt></ruby>をなぞって、ゴールをタップ！
+                        </>
+                      ) : (
+                        'Trace along the roads from the green flag, then tap the goal!'
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">
+                      {lang === 'ja' ? (
+                        <>
+                          みどりの<ruby>旗<rt>はた</rt></ruby>から<ruby>線<rt>せん</rt></ruby>を<ruby>描<rt>か</rt></ruby>いて、ゴールをタップ！
+                        </>
+                      ) : (
+                        'Draw from the green flag, then tap the goal building!'
+                      )}
+                    </span>
+                  </>
+                )
               ) : (
                 <>
-                  <MapPin className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>
+                  <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="truncate">
                     {lang === 'ja' ? (
                       <>
                         ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてね！
@@ -329,8 +536,25 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
             </div>
           )}
 
+          {/* Brief Nudge Toast when student tries to scribble off-road or hits ink/stroke cap */}
+          {nudgeReason && !isSubmitted && !isReveal && (
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-500 text-slate-950 text-xs font-black shadow-xl pointer-events-none whitespace-nowrap">
+              {nudgeReason === 'START_AT_FLAG'
+                ? lang === 'ja'
+                  ? 'みどりの旗か線の先からなぞってね！'
+                  : 'Start from the green flag (or line tip)!'
+                : nudgeReason === 'STROKES'
+                ? lang === 'ja'
+                  ? `線は${MAX_FREEHAND_STROKES}本まで！戻すか消してね`
+                  : `Max ${MAX_FREEHAND_STROKES} lines! Tap Undo or Clear.`
+                : lang === 'ja'
+                ? 'インクがいっぱい！戻すか消してね'
+                : 'Ink full! Tap Undo or Clear.'}
+            </div>
+          )}
+
           {/* Floating Frosted-Glass Drawing Dock (Overlaid neatly at bottom-center of map!) */}
-          {!isReveal && (
+          {!isReplay && !isReveal && (
             <div
               className="absolute bottom-2.5 inset-x-0 mx-auto w-fit max-w-[96%] z-20 pointer-events-auto"
               onPointerDown={(e) => e.stopPropagation()}
@@ -341,7 +565,11 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                   onClick={() => setIsDockCollapsed(false)}
                   className="px-3.5 py-1.5 rounded-full bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-300/80 dark:border-slate-700 shadow-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-emerald-500" />
+                  {activeDrawMode === 'ROAD_TRACE' ? (
+                    <Route className="w-3.5 h-3.5 text-emerald-500" />
+                  ) : (
+                    <Pencil className="w-3.5 h-3.5 text-emerald-500" />
+                  )}
                   <span>{lang === 'ja' ? 'ペンツール' : 'Drawing Tools'}</span>
                 </button>
               ) : (
@@ -357,8 +585,20 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                           : 'text-slate-600 dark:text-slate-300'
                       } disabled:opacity-40`}
                     >
-                      <Pencil className="w-3 h-3" />
-                      <span>{lang === 'ja' ? '描く' : 'Draw'}</span>
+                      {activeDrawMode === 'ROAD_TRACE' ? (
+                        <Route className="w-3 h-3" />
+                      ) : (
+                        <Pencil className="w-3 h-3" />
+                      )}
+                      <span>
+                        {activeDrawMode === 'ROAD_TRACE'
+                          ? lang === 'ja'
+                            ? 'なぞる'
+                            : 'Trace'
+                          : lang === 'ja'
+                          ? '描く'
+                          : 'Draw'}
+                      </span>
                     </button>
                     <button
                       disabled={isSubmitted}
@@ -374,16 +614,13 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     </button>
                   </div>
 
-                  {/* Ink Colors */}
-                  <div className="flex items-center gap-1 shrink-0">
+                  {/* Single-Color Route Ink Dots (changing color tints the whole route) */}
+                  <div className="flex items-center gap-1 shrink-0" title="Route color (single color)">
                     {INK_COLORS.map((c) => (
                       <button
                         key={c.id}
                         disabled={isSubmitted}
-                        onClick={() => {
-                          setPenColor(c.hex);
-                          setToolMode('DRAW');
-                        }}
+                        onClick={() => handleSelectColor(c.hex)}
                         className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 transition-transform cursor-pointer ${
                           penColor === c.hex && toolMode === 'DRAW'
                             ? 'scale-110 border-slate-900 dark:border-white ring-2 ring-emerald-400'
@@ -395,33 +632,45 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     ))}
                   </div>
 
-                  {/* Pen Size */}
-                  <div className="hidden sm:flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 shrink-0">
-                    {PEN_SIZES.map((sz) => (
-                      <button
-                        key={sz.id}
-                        disabled={isSubmitted}
-                        onClick={() => {
-                          setPenWidth(sz.width);
-                          setToolMode('DRAW');
-                        }}
-                        className={`px-1.5 py-0.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
-                          penWidth === sz.width
-                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                            : 'text-slate-500 dark:text-slate-400'
-                        } disabled:opacity-40`}
-                      >
-                        {sz.label}
-                      </button>
-                    ))}
+                  {/* Compact Ink Gauge (replaces S/M/L brush size picker) */}
+                  <div
+                    className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+                    title={lang === 'ja' ? 'のこりインク' : 'Remaining ink'}
+                  >
+                    <Droplets
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        remainingPct === 0
+                          ? 'text-rose-500'
+                          : remainingPct < 30
+                          ? 'text-amber-500'
+                          : 'text-emerald-500'
+                      }`}
+                    />
+                    <div className="w-12 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          remainingPct === 0
+                            ? 'bg-rose-500'
+                            : remainingPct < 30
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${remainingPct}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-black tabular-nums text-slate-600 dark:text-slate-300">
+                      {activeDrawMode === 'FREEHAND_CAPPED'
+                        ? `${strokes.length}/${MAX_FREEHAND_STROKES}`
+                        : `${remainingPct}%`}
+                    </span>
                   </div>
 
                   {/* Undo / Clear */}
                   <button
-                    disabled={isSubmitted || strokes.length === 0}
+                    disabled={isSubmitted || (strokes.length === 0 && undoStack.length === 0)}
                     onClick={handleUndo}
                     className="px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
-                    title="Undo last stroke"
+                    title="Undo last change"
                   >
                     <Undo2 className="w-3.5 h-3.5" />
                     <span className="hidden xl:inline">{lang === 'ja' ? '戻す' : 'Undo'}</span>
@@ -430,7 +679,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     disabled={isSubmitted || strokes.length === 0}
                     onClick={handleClear}
                     className="px-2 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 text-xs font-black flex items-center gap-1 disabled:opacity-40 transition cursor-pointer shrink-0"
-                    title="Clear all strokes"
+                    title="Clear route"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span className="hidden xl:inline">{lang === 'ja' ? '消す' : 'Clear'}</span>
@@ -676,7 +925,20 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                   </div>
                 </div>
 
-                {isSubmitted ? (
+                {isReplay ? (
+                  <div className="px-3 py-2.5 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow">
+                    <Tv className="w-4 h-4 shrink-0" />
+                    <span>
+                      {lang === 'ja' ? (
+                        <>
+                          テレビを<ruby>見<rt>み</rt></ruby>てね！
+                        </>
+                      ) : (
+                        'Watch the Front TV!'
+                      )}
+                    </span>
+                  </div>
+                ) : isSubmitted ? (
                   <div className="flex items-center gap-1.5">
                     <div className="flex-1 px-2.5 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center gap-1 shadow">
                       <CheckCircle2 className="w-3.5 h-3.5" />

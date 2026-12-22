@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Headphones,
+  LayoutGrid,
   Map as MapIcon,
   Mic,
   Monitor,
@@ -105,6 +106,8 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
   const [stepPreviewIndex, setStepPreviewIndex] = useState<number | null>(null);
   const [activeSpokenStep, setActiveSpokenStep] = useState<number | null>(null);
   const [choralStepCursor, setChoralStepCursor] = useState<number>(-1);
+  const [displayStepIndex, setDisplayStepIndex] = useState<number>(0);
+  const [showAllSteps, setShowAllSteps] = useState<boolean>(false);
 
   const usedTargetsRef = useRef<Set<string>>(new Set());
   const roundVoiceRef = useRef<string | undefined>(undefined);
@@ -181,7 +184,10 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
         isMuted,
         voiceId: reuseVoice ? roundVoiceRef.current : undefined,
         playbackRate,
-        onStepChange: (idx) => setActiveSpokenStep(idx),
+        onStepChange: (idx) => {
+          setActiveSpokenStep(idx);
+          if (idx !== null) setDisplayStepIndex(idx);
+        },
       }).then((usedVoice) => {
         if (usedVoice) roundVoiceRef.current = usedVoice;
       });
@@ -193,6 +199,7 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
     (stepIdx: number) => {
       setActiveSpokenStep(stepIdx);
       setChoralStepCursor(stepIdx);
+      setDisplayStepIndex(stepIdx);
       if (isRevealed) {
         cancelWalkAnimation();
         setWalkRatio(1);
@@ -249,11 +256,13 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
         setWalkRatio(ratio);
         const legIdx = Math.min(stepCount - 1, Math.floor(ratio * stepCount));
         setActiveSpokenStep(legIdx);
+        setDisplayStepIndex(legIdx);
         if (ratio < 1) {
           walkRafRef.current = window.requestAnimationFrame(tick);
         } else {
           walkRafRef.current = null;
           setActiveSpokenStep(null);
+          setDisplayStepIndex(stepCount - 1);
           if (!celebrateImmediately) {
             showSuccessFx();
           }
@@ -357,6 +366,8 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
       setStepPreviewIndex(null);
       setActiveSpokenStep(null);
       setChoralStepCursor(-1);
+      setDisplayStepIndex(0);
+      setShowAllSteps(false);
     },
     [
       cancelWalkAnimation,
@@ -383,6 +394,8 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
     setStepPreviewIndex(null);
     setActiveSpokenStep(null);
     setChoralStepCursor(-1);
+    setDisplayStepIndex(0);
+    setShowAllSteps(false);
   }, [cancelWalkAnimation, clearSoftMissTimer, autoFourChoices]);
 
   // Auto-play directions once per new round in Listen & Guess mode
@@ -778,51 +791,156 @@ export const TownMapTVQuiz: React.FC<TownMapTVQuizProps> = ({
               </div>
             </div>
           ) : shouldShowStepsText ? (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
-              {plan.stepsEn.map((stepEn, idx) => {
-                const isActive = activeSpokenStep === idx;
-                const isPreviewed = isRevealed && stepPreviewIndex === idx;
+            !showAllSteps ? (
+              (() => {
+                const safeIdx =
+                  displayStepIndex >= plan.stepsEn.length
+                    ? plan.stepsEn.length - 1
+                    : displayStepIndex;
+                const isStartSpotlight = safeIdx === -1;
+                const spotlightEn = isStartSpotlight
+                  ? `Start at the ${plan.startNameEn}.`
+                  : plan.stepsEn[safeIdx] ?? '';
+                const spotlightJa = isStartSpotlight
+                  ? `${plan.startNameJa}からスタート！`
+                  : plan.stepsJa[safeIdx] ?? '';
+                const isCurrentlySpeaking =
+                  activeSpokenStep === safeIdx ||
+                  (isRevealed && stepPreviewIndex === safeIdx);
+
                 return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handlePlaySingleStep(idx)}
-                    className={`px-2 py-1 rounded-xl text-left border transition cursor-pointer min-w-0 ${
-                      isActive || isPreviewed
-                        ? 'bg-amber-100 dark:bg-amber-950/70 border-amber-500 ring-2 ring-amber-400/50 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                  <div
+                    className={`flex items-center gap-2.5 px-3 py-1.5 rounded-2xl border-2 transition ${
+                      isCurrentlySpeaking
+                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
                     }`}
-                    title={
-                      isRevealed
-                        ? 'Replay step & preview route leg'
-                        : 'Replay this sentence for choral repeat'
-                    }
                   >
-                    <div className="flex items-start gap-1.5">
-                      <span
-                        className={`w-4 h-4 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5 ${
-                          isActive || isPreviewed
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'bg-sky-600 text-white'
+                    {/* Clickable [S] [1] [2] [3] [4] pill strip */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handlePlaySingleStep(-1)}
+                        className={`w-6 h-6 rounded-full text-[11px] font-black transition cursor-pointer flex items-center justify-center ${
+                          safeIdx === -1
+                            ? 'bg-emerald-600 text-white shadow scale-105'
+                            : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200'
                         }`}
+                        title="Start building"
                       >
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] xl:text-xs font-black leading-tight text-slate-900 dark:text-white line-clamp-2">
-                          {stepEn}
-                        </div>
-                        {showJapanese && plan.stepsJa[idx] && (
-                          <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {plan.stepsJa[idx]}
-                          </div>
-                        )}
-                      </div>
+                        S
+                      </button>
+                      {plan.stepsEn.map((_, idx) => {
+                        const isSelected = safeIdx === idx;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => handlePlaySingleStep(idx)}
+                            className={`w-6 h-6 rounded-full text-[11px] font-black transition cursor-pointer flex items-center justify-center ${
+                              isSelected
+                                ? 'bg-amber-500 text-slate-950 shadow scale-105'
+                                : 'bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 hover:bg-sky-200'
+                            }`}
+                            title={`Jump to & play step ${idx + 1}`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
                     </div>
-                  </button>
+
+                    {/* Large untruncated active sentence */}
+                    <button
+                      type="button"
+                      onClick={() => handlePlaySingleStep(safeIdx)}
+                      className="flex-1 min-w-0 text-left cursor-pointer"
+                      title={
+                        isRevealed
+                          ? 'Replay step & preview route leg'
+                          : 'Replay this sentence for choral repeat'
+                      }
+                    >
+                      <div className="text-sm sm:text-base lg:text-lg font-black leading-snug text-slate-900 dark:text-white">
+                        {spotlightEn}
+                      </div>
+                      {showJapanese && spotlightJa && (
+                        <div className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                          {spotlightJa}
+                        </div>
+                      )}
+                    </button>
+
+                    {/* Optional All (2x2) toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSteps(true)}
+                      className="px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-sky-400 text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                      title="Show all steps in 2×2 view"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden sm:inline">{lang === 'ja' ? '一覧' : 'All'}</span>
+                    </button>
+                  </div>
                 );
-              })}
-            </div>
+              })()
+            ) : (
+              <div className="flex items-start gap-1.5">
+                <div className="flex-1 grid grid-cols-2 gap-1.5">
+                  {plan.stepsEn.map((stepEn, idx) => {
+                    const isActive = activeSpokenStep === idx;
+                    const isPreviewed = isRevealed && stepPreviewIndex === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handlePlaySingleStep(idx)}
+                        className={`px-2.5 py-1.5 rounded-xl text-left border transition cursor-pointer min-w-0 ${
+                          isActive || isPreviewed
+                            ? 'bg-amber-100 dark:bg-amber-950/70 border-amber-500 ring-2 ring-amber-400/50 shadow-sm'
+                            : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-sky-400'
+                        }`}
+                        title={
+                          isRevealed
+                            ? 'Replay step & preview route leg'
+                            : 'Replay this sentence for choral repeat'
+                        }
+                      >
+                        <div className="flex items-start gap-1.5">
+                          <span
+                            className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 mt-0.5 ${
+                              isActive || isPreviewed
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-sky-600 text-white'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs sm:text-sm font-black leading-snug text-slate-900 dark:text-white">
+                              {stepEn}
+                            </div>
+                            {showJapanese && plan.stepsJa[idx] && (
+                              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                                {plan.stepsJa[idx]}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllSteps(false)}
+                  className="px-2 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+                  title="Back to single-step spotlight"
+                >
+                  {lang === 'ja' ? '1文' : '1 Step'}
+                </button>
+              </div>
+            )
           ) : (
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800">
               <div className="flex items-center gap-2 min-w-0">

@@ -99,13 +99,13 @@ export function stopDirectionVoice(): void {
   }
 }
 
-function speakWithBrowserFallback(fullText: string): void {
+function speakWithBrowserFallback(fullText: string, playbackRate = 1.0): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(fullText);
     utter.lang = 'en-US';
-    utter.rate = 0.9;
+    utter.rate = Math.max(0.6, Math.min(1.25, 0.9 * playbackRate));
     const voices = window.speechSynthesis.getVoices();
     const preferred =
       voices.find((v) => /Natural|Online/i.test(v.name) && /^en-(US|CA)/i.test(v.lang)) ||
@@ -118,13 +118,14 @@ function speakWithBrowserFallback(fullText: string): void {
   }
 }
 
-function playSingleClip(url: string, token: number): Promise<boolean> {
+function playSingleClip(url: string, token: number, playbackRate = 1.0): Promise<boolean> {
   return new Promise((resolve) => {
     if (token !== playbackToken) {
       resolve(false);
       return;
     }
     const audio = new Audio(url);
+    audio.playbackRate = playbackRate;
     activeAudio = audio;
     audio.onended = () => resolve(true);
     audio.onerror = () => resolve(false);
@@ -143,6 +144,8 @@ export async function speakDirectionSuite(options: {
   isMuted?: boolean;
   /** Optional pinned voiceId (e.g., when re-playing the same round's directions) */
   voiceId?: string;
+  /** Optional playback speed multiplier (e.g., 0.85 for slow listening or 1.0 for normal) */
+  playbackRate?: number;
   /** Live step index callback for TV/iPad synced highlighting (-1 = start, 0..N-1 = step, null = done) */
   onStepChange?: (stepIndex: number | null) => void;
 }): Promise<string | null> {
@@ -152,6 +155,7 @@ export async function speakDirectionSuite(options: {
   }
   stopDirectionVoice();
   const token = playbackToken;
+  const rate = options.playbackRate ?? 1.0;
 
   const fallbackText = [
     options.startNameEn ? `Start at the ${options.startNameEn}.` : '',
@@ -167,7 +171,7 @@ export async function speakDirectionSuite(options: {
 
   if (!voice) {
     options.onStepChange?.(0);
-    speakWithBrowserFallback(fallbackText);
+    speakWithBrowserFallback(fallbackText, rate);
     return null;
   }
 
@@ -180,7 +184,7 @@ export async function speakDirectionSuite(options: {
     if (!key) {
       // Unknown custom phrase -> use browser fallback cleanly
       options.onStepChange?.(null);
-      speakWithBrowserFallback(fallbackText);
+      speakWithBrowserFallback(fallbackText, rate);
       return null;
     }
     queue.push({ key, stepIndex: i });
@@ -192,11 +196,11 @@ export async function speakDirectionSuite(options: {
       return voice;
     }
     options.onStepChange?.(item.stepIndex);
-    const ok = await playSingleClip(`${BASE_URL}/${voice}/${item.key}.mp3`, token);
+    const ok = await playSingleClip(`${BASE_URL}/${voice}/${item.key}.mp3`, token, rate);
     if (!ok) {
       options.onStepChange?.(null);
       if (token === playbackToken) {
-        speakWithBrowserFallback(fallbackText);
+        speakWithBrowserFallback(fallbackText, rate);
       }
       return null;
     }
@@ -204,6 +208,54 @@ export async function speakDirectionSuite(options: {
 
   if (token === playbackToken) {
     options.onStepChange?.(null);
+  }
+  return voice;
+}
+
+/**
+ * Speaks a single direction sentence (or the start building announcement) for
+ * step-by-step choral repetition in whole-class TV lessons.
+ */
+export async function speakDirectionStep(options: {
+  phraseEn?: string;
+  startBuildingId?: string;
+  startNameEn?: string;
+  isMuted?: boolean;
+  voiceId?: string;
+  playbackRate?: number;
+}): Promise<string | null> {
+  if (options.isMuted) {
+    return null;
+  }
+  stopDirectionVoice();
+  const token = playbackToken;
+  const rate = options.playbackRate ?? 1.0;
+
+  const fallbackText = options.startNameEn
+    ? `Start at the ${options.startNameEn}.`
+    : options.phraseEn ?? '';
+
+  await loadManifest();
+  const voice =
+    options.voiceId && cachedVoices.includes(options.voiceId)
+      ? options.voiceId
+      : pickNextVoice();
+
+  const clipKey = options.startBuildingId
+    ? `start_${options.startBuildingId}`
+    : options.phraseEn
+    ? PHRASE_TO_KEY[options.phraseEn.trim()]
+    : undefined;
+
+  if (!voice || !clipKey) {
+    if (fallbackText) speakWithBrowserFallback(fallbackText, rate);
+    return null;
+  }
+
+  const ok = await playSingleClip(`${BASE_URL}/${voice}/${clipKey}.mp3`, token, rate);
+  if (!ok && token === playbackToken && fallbackText) {
+    speakWithBrowserFallback(fallbackText, rate);
+    return null;
   }
   return voice;
 }

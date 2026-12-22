@@ -35,9 +35,13 @@ const TownNavigatorHostContainer = React.lazy(() =>
 const TownMapSketchHost = React.lazy(() =>
   import('./TownMapSketchHost').then((m) => ({ default: m.TownMapSketchHost }))
 );
+const TownMapTVQuiz = React.lazy(() =>
+  import('./TownMapTVQuiz').then((m) => ({ default: m.TownMapTVQuiz }))
+);
 
 type ActiveTownMode =
   | 'HUB'
+  | 'TV_CLASS_QUIZ'
   | 'MAP_SKETCH'
   | 'CLASS_RACE'
   | 'SOLO_GET'
@@ -73,7 +77,14 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 
   if (activeMode !== 'HUB') {
     let activeView: React.ReactNode = null;
-    if (activeMode === 'MAP_SKETCH') {
+    if (activeMode === 'TV_CLASS_QUIZ') {
+      activeView = (
+        <TownMapTVQuiz
+          initialGrade={curriculumGrade}
+          onExit={() => setActiveMode('HUB')}
+        />
+      );
+    } else if (activeMode === 'MAP_SKETCH') {
       activeView = (
         <TownMapSketchHost
           initialGrade={curriculumGrade}
@@ -207,17 +218,17 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
 
       {/* Main 2-Row Landscape Classroom Workflow Stage (fits 100dvh cleanly with zero clipping) */}
       <main className="flex-1 min-h-0 px-4 sm:px-5 py-3 flex flex-col gap-3 overflow-y-auto">
-        {/* SECTION 1: WHOLE-CLASS TEACHING (TV + iPADS) */}
+        {/* SECTION 1: WHOLE-CLASS TEACHING (TV ONLY & TV + iPADS) */}
         <section className="flex flex-col gap-1.5 lg:flex-[1.08] min-h-0">
           <div className="flex items-center justify-between gap-2 px-1 shrink-0">
             <h2 className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-              <Monitor className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <Monitor className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               {lang === 'ja' ? (
                 <>
-                  クラス<ruby>全員<rt>ぜんいん</rt></ruby>（<ruby>先生<rt>せんせい</rt></ruby>TV ＋ iPad）
+                  クラス<ruby>全員<rt>ぜんいん</rt></ruby>（テレビのみ ／ テレビ＋iPad）
                 </>
               ) : (
-                'Whole-Class Teaching (TV + iPads)'
+                'Whole-Class Teaching (TV Only & TV + iPads)'
               )}
             </h2>
             <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -225,8 +236,61 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 min-h-0">
-            {/* 1. MAP SKETCH & TRACE */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 flex-1 min-h-0">
+            {/* 1. TV CLASS QUIZ (NO iPADS / STREAM A) */}
+            <button
+              onClick={() => setActiveMode('TV_CLASS_QUIZ')}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-sky-300 dark:border-sky-800 hover:border-sky-500 dark:hover:border-sky-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[168px] cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2.5 min-w-0">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 font-black text-[10px] whitespace-nowrap">
+                    <Monitor className="w-3 h-3 shrink-0" />
+                    {lang === 'ja' ? 'iPadなし・すぐ開始' : 'TV ONLY • NO iPADS'}
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-black leading-tight truncate">
+                    {lang === 'ja' ? (
+                      <>
+                        テレビ<ruby>道案内<rt>みちあんない</rt></ruby>クイズ
+                      </>
+                    ) : (
+                      'TV Class Quiz'
+                    )}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 font-semibold leading-snug line-clamp-2">
+                    {lang === 'ja'
+                      ? '毎問ランダムな地図・1文ずつのコーラルリピート・4択ジェスチャー・タップ判定ですぐ授業！'
+                      : 'Randomized map each round, step-by-step choral repeat, 4-choice finger voting & tap-to-check.'}
+                  </p>
+                </div>
+                <div className="flex items-center -space-x-4 shrink-0 pt-0.5">
+                  <img
+                    src={getBuildingSpriteUrl('AQUARIUM')}
+                    alt="Aquarium"
+                    className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow group-hover:scale-105 transition-transform"
+                  />
+                  <img
+                    src={getBuildingSpriteUrl('LIBRARY')}
+                    alt="Library"
+                    className="w-11 h-11 sm:w-13 sm:h-13 object-contain drop-shadow translate-y-2 group-hover:scale-105 transition-transform"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                  {lang === 'ja'
+                    ? '聞く・話す • 準備0秒'
+                    : 'Listen & Speak • Zero Setup'}
+                </span>
+                <span className="px-3 py-1.5 rounded-xl bg-sky-600 group-hover:bg-sky-500 text-white font-black text-xs flex items-center gap-1 shadow shrink-0 whitespace-nowrap">
+                  {lang === 'ja' ? 'すぐ開始' : 'Launch TV Quiz'}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
+
+            {/* 2. MAP SKETCH & TRACE */}
             <button
               onClick={() => setActiveMode('MAP_SKETCH')}
               className="group text-left rounded-2xl bg-white dark:bg-slate-900 border-2 border-teal-200 dark:border-teal-900 hover:border-teal-500 dark:hover:border-teal-400 p-3.5 sm:p-4 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between min-h-[168px] cursor-pointer"

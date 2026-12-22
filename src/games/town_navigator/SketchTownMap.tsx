@@ -98,6 +98,12 @@ interface SketchTownMapProps {
   startFlag?: Town2DStartFlag | null;
   sketchOverlays?: Town2DSketchOverlay[];
   buildingBadges?: Record<string, Town2DBuildingBadge>;
+  eliminatedBuildingIds?: Set<string>;
+  choiceBadges?: Record<
+    string,
+    { label: string; shape?: string; color: string; isEliminated?: boolean }
+  >;
+  walkerPoint?: { x: number; z: number } | null;
   drawingConfig?: SketchTownDrawingConfig;
   replayConfig?: SketchReplayConfig;
   showJapanese?: boolean;
@@ -171,6 +177,9 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
   startFlag,
   sketchOverlays,
   buildingBadges,
+  eliminatedBuildingIds,
+  choiceBadges,
+  walkerPoint,
   drawingConfig,
   replayConfig,
   showJapanese = true,
@@ -1133,6 +1142,11 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
           const isTarget = revealedTargetId === b.id;
           const isFilterHighlight = highlightBuildingId === b.id;
           const badge = buildingBadges?.[b.id];
+          const isEliminated = Boolean(eliminatedBuildingIds?.has(b.id));
+          const choiceBadge = choiceBadges?.[b.id];
+          const showChoiceHighlight = Boolean(
+            choiceBadge && !isTarget && !isStart && !isEliminated
+          );
 
           const borderColor = isTarget
             ? '#f59e0b'
@@ -1140,10 +1154,15 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
             ? '#06b6d4'
             : isStart
             ? '#10b981'
+            : showChoiceHighlight && choiceBadge
+            ? choiceBadge.color
             : isFilterHighlight
             ? '#2563eb'
             : accent.strokeLight;
-          const borderWidth = isTarget || isSelected || isStart || isFilterHighlight ? 1.85 : 0.85;
+          const borderWidth =
+            isTarget || isSelected || isStart || showChoiceHighlight || isFilterHighlight
+              ? 1.85
+              : 0.85;
 
           const maxChars = isHorizontalCard ? 11 : b.w >= 39 ? 14 : 12;
           const lines = wrapBuildingName(b.nameEn, maxChars);
@@ -1179,6 +1198,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
           return (
             <g
               key={b.id}
+              opacity={isEliminated && !isTarget ? 0.34 : 1}
               onClick={
                 onBuildingClick && !drawingConfig?.enabled
                   ? (e) => {
@@ -1262,16 +1282,28 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                 </>
               )}
 
-              {/* Selection / Start / Target Outer Frame */}
-              {(isTarget || isSelected || isStart || isFilterHighlight) && (
+              {/* Selection / Start / Target / Choice Outer Frame */}
+              {(isTarget || isSelected || isStart || showChoiceHighlight || isFilterHighlight) && (
                 <rect
                   x={b.x - 1.0}
                   y={b.z - 1.0}
                   width={b.w + 2.0}
                   height={b.h + 2.0}
                   rx="3.8"
-                  fill={isTarget ? '#fef3c7' : isSelected ? '#cffafe' : isStart ? '#d1fae5' : '#dbeafe'}
-                  fillOpacity={isTarget ? 0.38 : 0.25}
+                  fill={
+                    isTarget
+                      ? '#fef3c7'
+                      : isSelected
+                      ? '#cffafe'
+                      : isStart
+                      ? '#d1fae5'
+                      : showChoiceHighlight && choiceBadge
+                      ? choiceBadge.color
+                      : '#dbeafe'
+                  }
+                  fillOpacity={
+                    isTarget ? 0.38 : showChoiceHighlight ? 0.14 : 0.25
+                  }
                   stroke={borderColor}
                   strokeWidth={borderWidth}
                 />
@@ -1426,8 +1458,52 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
                 </g>
               )}
 
+              {/* TV Quiz 1-4 Finger-Voting Choice Pill (Top-Left, or shifted if Start) */}
+              {choiceBadge && !isTarget && (
+                <g
+                  transform={`translate(${isStart ? b.x + 14.8 : b.x + 1.2}, ${b.z + 1.2})`}
+                  pointerEvents="none"
+                >
+                  <rect
+                    width="11.4"
+                    height="5.2"
+                    rx="2.6"
+                    fill={choiceBadge.isEliminated ? '#64748b' : choiceBadge.color}
+                    stroke="#ffffff"
+                    strokeWidth="0.7"
+                  />
+                  <text
+                    x="5.7"
+                    y="3.65"
+                    textAnchor="middle"
+                    fontSize="3.15"
+                    fontWeight="900"
+                    fill="#ffffff"
+                  >
+                    {choiceBadge.shape ? `${choiceBadge.label} ${choiceBadge.shape}` : choiceBadge.label}
+                  </text>
+                </g>
+              )}
+
+              {/* TV Quiz Soft-Eliminated Corner X Badge */}
+              {isEliminated && !isTarget && !badge && (
+                <g transform={`translate(${b.x + b.w - 3.6}, ${b.z + 3.2})`} pointerEvents="none">
+                  <circle r="3.0" fill="#475569" stroke="#ffffff" strokeWidth="0.85" />
+                  <text
+                    x="0"
+                    y="1.25"
+                    textAnchor="middle"
+                    fontSize="3.6"
+                    fontWeight="900"
+                    fill="#ffffff"
+                  >
+                    ×
+                  </text>
+                </g>
+              )}
+
               {/* Student Goal Tapped Checkmark (Top-Right Corner) */}
-              {isSelected && !isTarget && !badge && (
+              {isSelected && !isTarget && !badge && !isEliminated && (
                 <g transform={`translate(${b.x + b.w - 3.6}, ${b.z + 3.2})`}>
                   <circle r="3.2" fill="#0891b2" stroke="#ffffff" strokeWidth="0.9" />
                   <path
@@ -1508,6 +1584,26 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
             markerEnd={`url(#arrowGold-${uid})`}
+          />
+        </g>
+      )}
+      {walkerPoint && (
+        <g pointerEvents="none">
+          <circle
+            cx={walkerPoint.x}
+            cy={walkerPoint.z}
+            r="4.2"
+            fill="#f59e0b"
+            opacity="0.32"
+            className="animate-ping"
+          />
+          <circle
+            cx={walkerPoint.x}
+            cy={walkerPoint.z}
+            r="2.6"
+            fill="#f59e0b"
+            stroke="#ffffff"
+            strokeWidth="1.0"
           />
         </g>
       )}

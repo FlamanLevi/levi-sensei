@@ -25,6 +25,7 @@ class SpeechService {
   private activeUtterances: Set<SpeechSynthesisUtterance> = new Set();
   private safetyTimer: NodeJS.Timeout | null = null;
   private pendingSpeakTimer: NodeJS.Timeout | null = null;
+  private startWatchdogTimer: NodeJS.Timeout | null = null;
 
   constructor() {
     this.initVoices();
@@ -235,7 +236,8 @@ class SpeechService {
         }
 
         // Cancel any pending speech to avoid backlog or overlapping voices
-        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        const wasActive = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+        if (wasActive) {
           window.speechSynthesis.cancel();
         }
         if (window.speechSynthesis.paused) {
@@ -246,12 +248,21 @@ class SpeechService {
           clearTimeout(this.safetyTimer);
           this.safetyTimer = null;
         }
+        if (this.startWatchdogTimer) {
+          clearTimeout(this.startWatchdogTimer);
+          this.startWatchdogTimer = null;
+        }
 
-        // Small 15ms scheduling tick to let Chromium process internal cancellation before speak()
-        this.pendingSpeakTimer = setTimeout(() => {
-          this.pendingSpeakTimer = null;
+        if (wasActive) {
+          // Small 15ms scheduling tick to let Chromium process internal cancellation before speak()
+          this.pendingSpeakTimer = setTimeout(() => {
+            this.pendingSpeakTimer = null;
+            this.executeUtterance(cleanText, options, resolve, false);
+          }, 15);
+        } else {
+          // Run synchronously when idle so iOS Safari preserves the user-gesture activation token
           this.executeUtterance(cleanText, options, resolve, false);
-        }, 15);
+        }
       } catch (err) {
         console.warn('Speech synthesis error:', err);
         options?.onEnd?.();
@@ -298,9 +309,14 @@ class SpeechService {
       }
 
       let hasFinished = false;
+      let hasStarted = false;
       const cleanup = () => {
         if (hasFinished) return;
         hasFinished = true;
+        if (this.startWatchdogTimer) {
+          clearTimeout(this.startWatchdogTimer);
+          this.startWatchdogTimer = null;
+        }
         if (this.safetyTimer) {
           clearTimeout(this.safetyTimer);
           this.safetyTimer = null;
@@ -311,6 +327,11 @@ class SpeechService {
       };
 
       utterance.onstart = () => {
+        hasStarted = true;
+        if (this.startWatchdogTimer) {
+          clearTimeout(this.startWatchdogTimer);
+          this.startWatchdogTimer = null;
+        }
         options?.onStart?.();
       };
 
@@ -320,12 +341,37 @@ class SpeechService {
         // If an online voice failed due to network / firewall, retry once with default system voice
         if (!isRetryWithDefaultVoice && (err.error === 'network' || err.error === 'voice-unavailable' || err.error === 'synthesis-unavailable')) {
           console.warn('Speech online voice failed, falling back to local system voice:', err.error);
+          if (this.startWatchdogTimer) {
+            clearTimeout(this.startWatchdogTimer);
+            this.startWatchdogTimer = null;
+          }
+          if (this.safetyTimer) {
+            clearTimeout(this.safetyTimer);
+            this.safetyTimer = null;
+          }
           this.activeUtterances.delete(utterance);
           this.executeUtterance(cleanText, options, resolve, true);
           return;
         }
         cleanup();
       };
+
+      // Stall watchdog: if a voice never fires onstart within 1.2s, retry once with default system voice
+      if (!isRetryWithDefaultVoice) {
+        this.startWatchdogTimer = setTimeout(() => {
+          this.startWatchdogTimer = null;
+          if (hasStarted || hasFinished) return;
+          try {
+            window.speechSynthesis.cancel();
+          } catch {}
+          if (this.safetyTimer) {
+            clearTimeout(this.safetyTimer);
+            this.safetyTimer = null;
+          }
+          this.activeUtterances.delete(utterance);
+          this.executeUtterance(cleanText, options, resolve, true);
+        }, 1200);
+      }
 
       // Safety timeout for iOS Safari WebKit bug where onend sometimes fails to fire
       const estimatedDurationMs = Math.max(1800, (cleanText.length / 3) * 1000 + 1500);
@@ -358,6 +404,10 @@ class SpeechService {
     if (this.pendingSpeakTimer) {
       clearTimeout(this.pendingSpeakTimer);
       this.pendingSpeakTimer = null;
+    }
+    if (this.startWatchdogTimer) {
+      clearTimeout(this.startWatchdogTimer);
+      this.startWatchdogTimer = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {

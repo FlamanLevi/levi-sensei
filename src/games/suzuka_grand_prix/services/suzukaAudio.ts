@@ -88,7 +88,7 @@ class SuzukaAudioService {
 
   private getAudioContext(): AudioContext | null {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
@@ -253,7 +253,7 @@ class SuzukaAudioService {
     const ctx = this.getAudioContext();
     if (!ctx) return;
 
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
       await ctx.resume().catch(() => {});
     }
 
@@ -358,7 +358,7 @@ class SuzukaAudioService {
     const ctx = this.getAudioContext();
     if (!ctx || !this.masterGain) return;
 
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
       ctx.resume().catch(() => {});
     }
 

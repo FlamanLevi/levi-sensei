@@ -42,6 +42,7 @@ import {
   assignTeamsForNewRound,
   isTeamSelectionFull,
   roomHasAudioPrompts,
+  mergeRescuedRejoinPlayer,
   ThrottlerController
 } from './core/quizEngine';
 
@@ -414,10 +415,22 @@ export function useQuizRoom(
     if (is3DGrandPrix) {
       // In 3D Suzuka Grand Prix, student iPads render all classmates' karts on the 3D track (throttled to 5Hz / 200ms)
       const myId = options.playerId;
+      let hasFlushedInitial = false;
       unsubscribeStudentLivePlayers = safeSubscribe<Record<string, Partial<QuizPlayer>>>(
         `roomPlayers/${roomCode}`,
         (livePlayersData) => {
           livePlayersRef.current = livePlayersData ? { ...livePlayersData } : {};
+          if (!hasFlushedInitial) {
+            hasFlushedInitial = true;
+            setRoom(prev => {
+              if (!prev || prev.status === 'LOBBY' || prev.status === 'GAME_OVER') return prev;
+              return {
+                ...prev,
+                players: mergeLivePlayers(prev.players, livePlayersRef.current, myId)
+              };
+            });
+            return;
+          }
           if (!livePlayersThrottleTimer) {
             livePlayersThrottleTimer = setTimeout(() => {
               livePlayersThrottleTimer = null;
@@ -1864,12 +1877,13 @@ export function useQuizRoom(
 
       const existingPlayer = roomData.players?.[playerId];
       const playerPath = `rooms/${code}/players/${playerId}`;
+      const isMidGame = roomData.status !== 'LOBBY';
 
-      // Purge any stale ghost player from the exact same seat/iPad reconnecting under a new anonymous UID (in parallel)
+      // Match stale ghost records from the exact same seat/iPad reconnecting under a new anonymous UID
       const cleanNick = nickname.trim().toLowerCase();
       const hasAtt = attendanceNumber !== undefined && attendanceNumber !== null;
+      const matchedPriorEntries: Array<{ id: string; base: QuizPlayer }> = [];
       if (roomData.players) {
-        const cleanupPromises: Promise<any>[] = [];
         for (const [otherId, otherP] of Object.entries(roomData.players)) {
           if (otherId === playerId) continue;
 
@@ -1881,27 +1895,80 @@ export function useQuizRoom(
           const isDifferentSeat = hasAtt && otherHasAtt && otherP.attendanceNumber !== attendanceNumber;
 
           if (isSameSeat || (isSameNick && !isDifferentSeat)) {
-            cleanupPromises.push(safeRemove(`rooms/${code}/players/${otherId}`).catch(() => {}));
-            cleanupPromises.push(safeRemove(`roomPlayers/${code}/${otherId}`).catch(() => {}));
+            matchedPriorEntries.push({ id: otherId, base: otherP });
           }
         }
-        if (cleanupPromises.length > 0) {
-          await Promise.all(cleanupPromises);
+      }
+
+      // Fetch live `roomPlayers` records BEFORE removing stale UIDs so mid-race progress is rescued
+      const priorCandidates: Array<Partial<QuizPlayer> | null | undefined> = [];
+      if (existingPlayer) {
+        priorCandidates.push(existingPlayer);
+      }
+      const liveFetchTargets: string[] = [
+        ...(existingPlayer ? [playerId] : []),
+        ...matchedPriorEntries.map((m) => m.id),
+      ];
+      if (liveFetchTargets.length > 0) {
+        const fetchedLiveNodes = await Promise.all(
+          liveFetchTargets.map((id) =>
+            safeGet<Partial<QuizPlayer>>(`roomPlayers/${code}/${id}`).catch(() => null)
+          )
+        );
+        for (const liveNode of fetchedLiveNodes) {
+          if (liveNode) priorCandidates.push(liveNode);
         }
+      }
+      for (const m of matchedPriorEntries) {
+        priorCandidates.push(m.base);
+      }
+
+      // Now remove the stale ghost UID records in parallel
+      if (matchedPriorEntries.length > 0) {
+        const cleanupPromises: Promise<any>[] = [];
+        for (const { id: otherId } of matchedPriorEntries) {
+          cleanupPromises.push(safeRemove(`rooms/${code}/players/${otherId}`).catch(() => {}));
+          cleanupPromises.push(safeRemove(`roomPlayers/${code}/${otherId}`).catch(() => {}));
+        }
+        await Promise.all(cleanupPromises);
       }
 
       const serverNow = getServerTime();
 
+      const buildLiveRejoinPatch = (merged: QuizPlayer): Partial<QuizPlayer> | null => {
+        const hasProgress =
+          (merged.distanceMeters ?? 0) > 0 ||
+          (merged.correctCount ?? 0) > 0 ||
+          (merged.score ?? 0) > 0 ||
+          Boolean(merged.isFinished);
+        if (!isMidGame || !hasProgress) return null;
+        return {
+          score: merged.score || 0,
+          currentStreak: merged.currentStreak || 0,
+          maxStreak: merged.maxStreak || 0,
+          correctCount: merged.correctCount || 0,
+          totalAnswered: merged.totalAnswered || 0,
+          fastestTimeMs: merged.fastestTimeMs || 999999,
+          speedKmh: 0,
+          inPitStop: false,
+          ...(merged.distanceMeters !== undefined ? { distanceMeters: merged.distanceMeters } : {}),
+          ...(merged.sprintProgress !== undefined ? { sprintProgress: merged.sprintProgress } : {}),
+          ...(merged.isFinished ? { isFinished: true } : {}),
+          ...(merged.isDnf ? { isDnf: true } : {}),
+          ...(merged.finishTimeMs !== undefined ? { finishTimeMs: merged.finishTimeMs } : {}),
+          ...(merged.finishRank !== undefined ? { finishRank: merged.finishRank } : {}),
+        };
+      };
+
       if (existingPlayer) {
-        const liveExisting = await safeGet<Partial<QuizPlayer>>(`roomPlayers/${code}/${playerId}`).catch(() => null);
         const studentProfile = getSavedStudentProfile();
         const resolvedClassLabel =
           studentProfile?.classId && studentProfile.classId !== 'TEST' && studentProfile.classId !== 'GUEST'
             ? studentProfile.classId
             : existingPlayer.classLabel;
-        const reconnectedPlayer: QuizPlayer = {
+        const baseReconnect: QuizPlayer = {
           ...existingPlayer,
-          ...(liveExisting || {}),
+          id: playerId,
           nickname: Array.from((nickname || existingPlayer.nickname || '').trim()).slice(0, 10).join('').trim() || existingPlayer.nickname,
           avatar: studentProfile?.avatar || existingPlayer.avatar,
           frame: studentProfile?.equipped?.frame || existingPlayer.frame,
@@ -1911,7 +1978,16 @@ export function useQuizRoom(
           joinedAt: existingPlayer.joinedAt || serverNow,
           kartTheme: studentProfile?.equipped?.kartTheme || existingPlayer.kartTheme || getSavedKartTheme(),
         };
+        const reconnectedPlayer = mergeRescuedRejoinPlayer({
+          basePlayer: baseReconnect,
+          priorCandidates,
+          preserveLiveRaceProgress: isMidGame,
+        });
         await safeSet(playerPath, reconnectedPlayer);
+        const livePatch = buildLiveRejoinPatch(reconnectedPlayer);
+        if (livePatch) {
+          await safeUpdate(`roomPlayers/${code}/${playerId}`, livePatch).catch(() => {});
+        }
         safeConfigureOnDisconnectUpdate(`roomPlayers/${code}/${playerId}`, {
           speedKmh: 0,
           inPitStop: false,
@@ -1930,7 +2006,8 @@ export function useQuizRoom(
         return { success: true, playerId };
       }
 
-      let assignedTeam = teamId;
+      const rescuedTeamId = priorCandidates.find((c) => c?.teamId)?.teamId;
+      let assignedTeam = teamId || rescuedTeamId;
       if (roomData.mode === 'TEAM') {
         const isTug = roomData.gamePlayType === 'TUG_OF_WAR';
         const resolvedTamaireCfg = roomData.tamaireSettings || roomData.volleyballSettings;
@@ -1943,20 +2020,23 @@ export function useQuizRoom(
         const minCount = counts.length > 0 ? Math.min(...counts) : 0;
 
         if (assignedTeam && teams.includes(assignedTeam)) {
-          const chosenCount = currentPlayers.filter(p => p.teamId === assignedTeam).length;
-          const classSize = roomData.schoolId && roomData.classId && roomData.classId !== 'TEST'
-            ? getClassSize(roomData.schoolId, roomData.classId)
-            : 35;
-          const isFull = isTeamSelectionFull({
-            teamCountForTeam: chosenCount,
-            minCount,
-            totalPlayers: currentPlayers.length,
-            teamCount: teams.length,
-            classSize,
-          });
-          if (isFull) {
-            const minIndex = counts.indexOf(minCount);
-            assignedTeam = teams[minIndex];
+          // Keep rescued team assignment on mid-game reconnects without rebalancing away
+          if (!rescuedTeamId || assignedTeam !== rescuedTeamId) {
+            const chosenCount = currentPlayers.filter(p => p.teamId === assignedTeam).length;
+            const classSize = roomData.schoolId && roomData.classId && roomData.classId !== 'TEST'
+              ? getClassSize(roomData.schoolId, roomData.classId)
+              : 35;
+            const isFull = isTeamSelectionFull({
+              teamCountForTeam: chosenCount,
+              minCount,
+              totalPlayers: currentPlayers.length,
+              teamCount: teams.length,
+              classSize,
+            });
+            if (isFull) {
+              const minIndex = counts.indexOf(minCount);
+              assignedTeam = teams[minIndex];
+            }
           }
         } else {
           const minIndex = counts.indexOf(minCount);
@@ -1970,7 +2050,7 @@ export function useQuizRoom(
         studentProfile?.classId && studentProfile.classId !== 'TEST' && studentProfile.classId !== 'GUEST'
           ? studentProfile.classId
           : undefined;
-      const newPlayer: QuizPlayer = {
+      const baseNewPlayer: QuizPlayer = {
         id: playerId,
         nickname: safeNick,
         avatar: studentProfile?.avatar,
@@ -1989,8 +2069,17 @@ export function useQuizRoom(
         answers: {},
         kartTheme: studentProfile?.equipped?.kartTheme || getSavedKartTheme(),
       };
+      const newPlayer = mergeRescuedRejoinPlayer({
+        basePlayer: baseNewPlayer,
+        priorCandidates,
+        preserveLiveRaceProgress: isMidGame,
+      });
 
       await safeSet(playerPath, newPlayer);
+      const livePatch = buildLiveRejoinPatch(newPlayer);
+      if (livePatch) {
+        await safeUpdate(`roomPlayers/${code}/${playerId}`, livePatch).catch(() => {});
+      }
       safeConfigureOnDisconnectUpdate(`roomPlayers/${code}/${playerId}`, {
         speedKmh: 0,
         inPitStop: false,

@@ -40,6 +40,7 @@ import {
   computePitStopMashPenalty,
   computeGrandPrixThrottleBoost,
   computePitStopHeatVeil,
+  mergeRescuedRejoinPlayer,
   QuizQuestion,
   QuizPlayer,
 } from './quizEngine';
@@ -1018,6 +1019,155 @@ test('computePitStopHeatVeil starts at 0.20, adds +0.10 per tap up to 0.95, and 
     addTapBump: false,
   });
   assert.equal(cleared.opacity, 0.2);
+});
+
+test('mergeRescuedRejoinPlayer rescues mid-race track distance and quiz progress across a new UID', () => {
+  const basePlayer: QuizPlayer = {
+    id: 'uid_new_tab',
+    nickname: 'Haruto',
+    attendanceNumber: 12,
+    score: 0,
+    currentStreak: 0,
+    maxStreak: 0,
+    correctCount: 0,
+    totalAnswered: 0,
+    fastestTimeMs: 999999,
+    joinedAt: 5000,
+    answers: {},
+    kartTheme: 'crimson_f1',
+  };
+
+  const staleRoomsRecord: Partial<QuizPlayer> = {
+    id: 'uid_old_tab',
+    nickname: 'Haruto',
+    attendanceNumber: 12,
+    teamId: 'team_blue',
+    audioChecked: true,
+    joinedAt: 1000,
+    score: 400,
+    correctCount: 3,
+    totalAnswered: 4,
+    currentStreak: 1,
+    maxStreak: 2,
+    fastestTimeMs: 1850,
+    distanceMeters: 210.5,
+    sprintProgress: 3,
+    answers: {
+      0: { questionIndex: 0, optionId: 'opt_1', isCorrect: true, timeTakenMs: 1850, pointsEarned: 125 },
+    },
+  };
+
+  // Live roomPlayers record has newer telemetry than rooms/{code}/players
+  const liveRoomPlayersRecord: Partial<QuizPlayer> = {
+    score: 725,
+    correctCount: 5,
+    totalAnswered: 6,
+    currentStreak: 3,
+    maxStreak: 3,
+    fastestTimeMs: 1200,
+    distanceMeters: 482.3,
+    sprintProgress: 5,
+  };
+
+  const merged = mergeRescuedRejoinPlayer({
+    basePlayer,
+    priorCandidates: [staleRoomsRecord, liveRoomPlayersRecord],
+    preserveLiveRaceProgress: true,
+  });
+
+  // Identity & refreshed cosmetics come from basePlayer
+  assert.equal(merged.id, 'uid_new_tab');
+  assert.equal(merged.nickname, 'Haruto');
+  assert.equal(merged.kartTheme, 'crimson_f1');
+  // Lobby-safe metadata preserved
+  assert.equal(merged.teamId, 'team_blue');
+  assert.equal(merged.audioChecked, true);
+  assert.equal(merged.joinedAt, 1000);
+  // Highest live race progress rescued from roomPlayers
+  assert.equal(merged.distanceMeters, 482.3);
+  assert.equal(merged.score, 725);
+  assert.equal(merged.correctCount, 5);
+  assert.equal(merged.totalAnswered, 6);
+  assert.equal(merged.currentStreak, 3);
+  assert.equal(merged.maxStreak, 3);
+  assert.equal(merged.fastestTimeMs, 1200);
+  assert.equal(merged.sprintProgress, 5);
+  assert.ok(merged.answers?.['0']);
+});
+
+test('mergeRescuedRejoinPlayer preserves finish state when a finished student reloads', () => {
+  const basePlayer: QuizPlayer = {
+    id: 'uid_new',
+    nickname: 'Yui',
+    score: 0,
+    currentStreak: 0,
+    maxStreak: 0,
+    correctCount: 0,
+    totalAnswered: 0,
+    fastestTimeMs: 999999,
+    joinedAt: 9000,
+    answers: {},
+  };
+
+  const finishedRecord: Partial<QuizPlayer> = {
+    score: 1250,
+    correctCount: 8,
+    totalAnswered: 8,
+    distanceMeters: 920.4,
+    isFinished: true,
+    finishTimeMs: 41230,
+    finishRank: 2,
+  };
+
+  const merged = mergeRescuedRejoinPlayer({
+    basePlayer,
+    priorCandidates: [finishedRecord],
+    preserveLiveRaceProgress: true,
+  });
+
+  assert.equal(merged.isFinished, true);
+  assert.equal(merged.finishTimeMs, 41230);
+  assert.equal(merged.finishRank, 2);
+  assert.equal(merged.distanceMeters, 920.4);
+});
+
+test('mergeRescuedRejoinPlayer keeps LOBBY reconnects clean while preserving teamId and audioChecked', () => {
+  const basePlayer: QuizPlayer = {
+    id: 'uid_new',
+    nickname: 'Sota',
+    score: 0,
+    currentStreak: 0,
+    maxStreak: 0,
+    correctCount: 0,
+    totalAnswered: 0,
+    fastestTimeMs: 999999,
+    joinedAt: 5000,
+    answers: {},
+  };
+
+  const priorLobbyRecord: Partial<QuizPlayer> = {
+    teamId: 'team_red',
+    audioChecked: true,
+    joinedAt: 1200,
+    score: 999,
+    correctCount: 7,
+    distanceMeters: 500,
+    isFinished: true,
+  };
+
+  const merged = mergeRescuedRejoinPlayer({
+    basePlayer,
+    priorCandidates: [priorLobbyRecord],
+    preserveLiveRaceProgress: false,
+  });
+
+  assert.equal(merged.teamId, 'team_red');
+  assert.equal(merged.audioChecked, true);
+  assert.equal(merged.joinedAt, 1200);
+  assert.equal(merged.score, 0);
+  assert.equal(merged.correctCount, 0);
+  assert.equal(merged.distanceMeters, undefined);
+  assert.equal(merged.isFinished, undefined);
 });
 
 

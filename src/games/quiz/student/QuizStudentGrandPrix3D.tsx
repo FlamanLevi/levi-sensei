@@ -60,7 +60,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
   onLeave,
 }) => {
   const { t, language } = useLanguage();
-  const { playWordAudio, isMuted, setMuted, isPlayingWord } = useAudio();
+  const { playWordAudio, preloadWordAudio, isMuted, setMuted, isPlayingWord } = useAudio();
   const isAudioRace = hasAudioPrompt ?? questions.some((q) => q.promptType === 'AUDIO_ONLY');
 
   // Keep kart engine subtle in audio-prompt races and duck instantly whenever a voice prompt plays
@@ -131,8 +131,42 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
     ? AUTO_CYCLE_MODES[autoCamIndex]
     : victoryCamSelection;
 
-  const studentProgressRef = useRef<number>(0);
-  const studentDistanceRef = useRef<number>(player.distanceMeters || 0);
+  const initialResumedDist = Math.max(
+    player.distanceMeters || 0,
+    allPlayers[player.id]?.distanceMeters || 0
+  );
+  const [resumedDistanceMeters, setResumedDistanceMeters] = useState<number>(initialResumedDist);
+
+  // Preload upcoming AUDIO_ONLY MP3s into AudioBuffer cache for 0ms iPad playback
+  useEffect(() => {
+    if (!questions || questions.length === 0) return;
+    if (isLobby) {
+      const lobbySounds: (string | undefined)[] = [];
+      for (const q of questions) {
+        if (q.promptType === 'AUDIO_ONLY' && q.promptSound) {
+          lobbySounds.push(q.promptSound);
+          if (lobbySounds.length >= 4) break;
+        }
+      }
+      if (lobbySounds.length > 0) preloadWordAudio(lobbySounds);
+      return;
+    }
+
+    const upcomingSounds: (string | undefined)[] = [];
+    const seen = new Set<string>();
+    const count = Math.min(4, questions.length);
+    for (let offset = 0; offset < count; offset++) {
+      const q = questions[(questionIdx + offset) % questions.length];
+      if (q?.promptType === 'AUDIO_ONLY' && q.promptSound && !seen.has(q.promptSound)) {
+        seen.add(q.promptSound);
+        upcomingSounds.push(q.promptSound);
+      }
+    }
+    if (upcomingSounds.length > 0) preloadWordAudio(upcomingSounds);
+  }, [isLobby, questionIdx, questions, preloadWordAudio]);
+
+  const studentProgressRef = useRef<number>(initialResumedDist / SUZUKA_CIRCUIT_LENGTH_METERS);
+  const studentDistanceRef = useRef<number>(initialResumedDist);
   const studentDistanceAtMsRef = useRef<number>(0);
   const studentSpeedRef = useRef<number>(player.speedKmh || 0);
   const studentMomentumRef = useRef<number>(player.speedKmh || 0);
@@ -140,11 +174,16 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
   const lastSentTelemetryRef = useRef<TelemetrySyncSnapshot | null>(null);
   const lastSyncEvalAtMsRef = useRef<number>(0);
   const questionStartTimeRef = useRef<number>(Date.now());
-  const prevLapRef = useRef<number>(1);
+  const prevLapRef = useRef<number>(
+    Math.max(1, Math.floor(initialResumedDist / SUZUKA_CIRCUIT_LENGTH_METERS) + 1)
+  );
   const hasSubmittedFinishRef = useRef<boolean>(!!player.isFinished);
   const pitStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pitStopEndAtRef = useRef<number>(0);
   const prevRaceStartRef = useRef<number>(raceStartTime);
+  const mountedMidRaceAtMsRef = useRef<number>(
+    !isLobby && getServerTime() - raceStartTime >= 2400 ? Date.now() : 0
+  );
   // Track wrong attempts per question index so retries preserve mistake diagnostics
   const questionMissCountsRef = useRef<Record<number, number>>({});
 
@@ -170,6 +209,62 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
     };
   }, []);
 
+  // Ensure engine audio starts when mounting directly into an already-active race (mid-race rejoin)
+  useEffect(() => {
+    if (raceActive && !isLobby) {
+      suzukaAudio.startEngine();
+    }
+  }, [raceActive, isLobby]);
+
+  // Late-hydrate track position and quiz stats if roomPlayers arrives right after reload
+  const remoteMyLiveDist = allPlayers[player.id]?.distanceMeters || 0;
+  useEffect(() => {
+    if (isLobby) return;
+    const remoteDist = Math.max(player.distanceMeters || 0, remoteMyLiveDist);
+    if (remoteDist > studentDistanceRef.current + 5 && studentDistanceRef.current < 10) {
+      const nextProgress = remoteDist / SUZUKA_CIRCUIT_LENGTH_METERS;
+      studentDistanceRef.current = remoteDist;
+      studentProgressRef.current = nextProgress;
+      prevLapRef.current = Math.max(1, Math.floor(nextProgress) + 1);
+      setResumedDistanceMeters(remoteDist);
+    }
+
+    const remoteCorrect = player.correctCount || 0;
+    if (remoteCorrect > localCorrectCount && localTotalAnswered === 0) {
+      setLocalScore(player.score || 0);
+      setLocalCorrectCount(remoteCorrect);
+      setLocalTotalAnswered(player.totalAnswered || remoteCorrect);
+      setLocalStreak(player.currentStreak || 0);
+      setLocalMaxStreak(player.maxStreak || 0);
+      setLocalFastestTimeMs(player.fastestTimeMs || 999999);
+      setQuestionIdx(remoteCorrect % Math.max(1, questions.length));
+    }
+
+    if (player.isFinished && !localIsFinished) {
+      hasSubmittedFinishRef.current = true;
+      setLocalIsFinished(true);
+      if (player.finishTimeMs !== undefined) {
+        setLocalFinishTimeMs(player.finishTimeMs);
+      }
+    }
+  }, [
+    isLobby,
+    player.distanceMeters,
+    remoteMyLiveDist,
+    player.score,
+    player.correctCount,
+    player.totalAnswered,
+    player.maxStreak,
+    player.currentStreak,
+    player.fastestTimeMs,
+    player.isFinished,
+    player.finishTimeMs,
+    localCorrectCount,
+    localTotalAnswered,
+    localIsFinished,
+    questions.length,
+  ]);
+
   const prevLightsRef = useRef<number>(lightsCount);
   useEffect(() => {
     if (!isLobby && lightsCount > prevLightsRef.current) {
@@ -184,9 +279,9 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
     prevLightsRef.current = lightsCount;
   }, [lightsCount, isLobby]);
 
-  // Reset per-race refs/local state cleanly when a new raceStartTime arrives
+  // Reset per-race refs/local state cleanly only when a genuinely new raceStartTime arrives
   useEffect(() => {
-    if (raceStartTime !== prevRaceStartRef.current) {
+    if (prevRaceStartRef.current > 0 && raceStartTime !== prevRaceStartRef.current) {
       prevRaceStartRef.current = raceStartTime;
       if (!isLobby && !player.isFinished) {
         hasSubmittedFinishRef.current = false;
@@ -198,6 +293,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         studentSpeedRef.current = 0;
         studentMomentumRef.current = 0;
         studentInPitStopRef.current = false;
+        mountedMidRaceAtMsRef.current = 0;
         lastSentTelemetryRef.current = null;
         lastSyncEvalAtMsRef.current = 0;
         questionMissCountsRef.current = {};
@@ -205,12 +301,15 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
           clearTimeout(pitStopTimerRef.current);
           pitStopTimerRef.current = null;
         }
+        setResumedDistanceMeters(0);
         setLocalIsFinished(false);
         setLocalFinishTimeMs(undefined);
         setStudentInPitStop(false);
         setStudentBoosting(false);
         setStudentSpeed(0);
       }
+    } else if (prevRaceStartRef.current === 0 && raceStartTime > 0) {
+      prevRaceStartRef.current = raceStartTime;
     }
   }, [raceStartTime, isLobby, player.isFinished]);
 
@@ -349,6 +448,14 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
 
   const maybeSyncTelemetry = (distanceMeters: number, nowMs: number) => {
     if (!raceActiveRef.current) return;
+    if (
+      mountedMidRaceAtMsRef.current > 0 &&
+      nowMs - mountedMidRaceAtMsRef.current < 1500 &&
+      distanceMeters < 1 &&
+      studentSpeedRef.current === 0
+    ) {
+      return;
+    }
     lastSyncEvalAtMsRef.current = nowMs;
 
     const st = latestStateRef.current;
@@ -455,9 +562,10 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         laneOffset: idx % 2 === 0 ? LANE_DRIVING : LANE_PASSING,
         isBoosting: isMe ? studentBoosting : (speed >= 145 || streak >= 3),
         authoritativeDistanceMeters: isMe ? undefined : p.distanceMeters,
+        initialDistanceMeters: isMe && resumedDistanceMeters > 0 ? resumedDistanceMeters : undefined,
       };
     });
-  }, [allPlayers, player, raceStartTime, localStreak, studentSpeed, localIsFinished, studentInPitStop, studentBoosting]);
+  }, [allPlayers, player, raceStartTime, localStreak, studentSpeed, localIsFinished, studentInPitStop, studentBoosting, resumedDistanceMeters]);
 
   const handleTelemetryUpdate = (telemetry: RacerTelemetry[]) => {
     setLiveTelemetry(telemetry);

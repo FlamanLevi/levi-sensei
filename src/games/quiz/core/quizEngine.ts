@@ -157,6 +157,8 @@ export interface QuizPlayer {
   inPitStop?: boolean;
   audioChecked?: boolean;
   audioCheckedAt?: number;
+  classLabel?: string;
+  kartTheme?: string;
 }
 
 export interface TroubleWordEntry {
@@ -1867,8 +1869,154 @@ export function computePitStopHeatVeil(params: {
   return { opacity, decayedExtra, nextExtra };
 }
 
+/**
+ * Merges prior player records (same UID, live `roomPlayers` node, or matched same-seat / same-nickname
+ * record from before a browser tab reload) into the incoming rejoin player record.
+ * - Always preserves lobby-safe metadata (`teamId`, `audioChecked`, earliest `joinedAt`, fallback `kartTheme`).
+ * - When `preserveLiveRaceProgress` is true (active/non-LOBBY room), takes the highest live track/score
+ *   progress across all candidates so reloading mid-race never resets a student to 0m / last place.
+ */
+export function mergeRescuedRejoinPlayer(params: {
+  basePlayer: QuizPlayer;
+  priorCandidates: Array<Partial<QuizPlayer> | null | undefined>;
+  preserveLiveRaceProgress: boolean;
+}): QuizPlayer {
+  const { basePlayer, preserveLiveRaceProgress } = params;
+  const candidates = params.priorCandidates.filter(
+    (c): c is Partial<QuizPlayer> => Boolean(c && typeof c === 'object')
+  );
 
+  // Always preserve lobby-safe metadata across reconnects
+  let teamId = basePlayer.teamId;
+  let audioChecked = Boolean(basePlayer.audioChecked);
+  let joinedAt = basePlayer.joinedAt;
+  let kartTheme = basePlayer.kartTheme;
+  let attendanceNumber = basePlayer.attendanceNumber;
+  let classLabel = basePlayer.classLabel;
 
+  for (const c of candidates) {
+    if (!teamId && c.teamId) teamId = c.teamId;
+    if (c.audioChecked) audioChecked = true;
+    if (typeof c.joinedAt === 'number' && c.joinedAt > 0) {
+      if (!joinedAt || c.joinedAt < joinedAt) {
+        joinedAt = c.joinedAt;
+      }
+    }
+    if (!kartTheme && c.kartTheme) kartTheme = c.kartTheme;
+    if ((attendanceNumber === undefined || attendanceNumber === null) && c.attendanceNumber !== undefined && c.attendanceNumber !== null) {
+      attendanceNumber = c.attendanceNumber;
+    }
+    if (!classLabel && c.classLabel) classLabel = c.classLabel;
+  }
 
+  const baseResult: QuizPlayer = {
+    ...basePlayer,
+    ...(teamId ? { teamId } : {}),
+    ...(audioChecked ? { audioChecked: true } : {}),
+    ...(joinedAt ? { joinedAt } : {}),
+    ...(kartTheme ? { kartTheme } : {}),
+    ...(attendanceNumber !== undefined && attendanceNumber !== null ? { attendanceNumber } : {}),
+    ...(classLabel ? { classLabel } : {}),
+  };
 
+  if (!preserveLiveRaceProgress || candidates.length === 0) {
+    return baseResult;
+  }
 
+  const allSources: Partial<QuizPlayer>[] = [basePlayer, ...candidates];
+
+  let hasDistance = false;
+  let maxDistanceMeters = 0;
+  let hasSprintProgress = false;
+  let maxSprintProgress = 0;
+  let maxScore = 0;
+  let maxCorrectCount = 0;
+  let maxTotalAnswered = 0;
+  let maxStreak = 0;
+  let bestFastestTimeMs = 999999;
+  let mergedAnswers: Record<string, any> = {};
+  let isFinished = false;
+  let earliestFinishTimeMs: number | undefined;
+  let finishRank: number | undefined;
+  let isDnf = false;
+
+  // Choose currentStreak from the candidate representing the furthest progress
+  let streakSourceRank = -1;
+  let streakSourceDist = -1;
+  let bestCurrentStreak = basePlayer.currentStreak || 0;
+
+  for (const s of allSources) {
+    if (typeof s.distanceMeters === 'number' && Number.isFinite(s.distanceMeters)) {
+      if (!hasDistance || s.distanceMeters > maxDistanceMeters) {
+        hasDistance = true;
+        maxDistanceMeters = s.distanceMeters;
+      }
+    }
+    if (typeof s.sprintProgress === 'number' && Number.isFinite(s.sprintProgress)) {
+      if (!hasSprintProgress || s.sprintProgress > maxSprintProgress) {
+        hasSprintProgress = true;
+        maxSprintProgress = s.sprintProgress;
+      }
+    }
+    if (typeof s.score === 'number' && s.score > maxScore) maxScore = s.score;
+    if (typeof s.correctCount === 'number' && s.correctCount > maxCorrectCount) {
+      maxCorrectCount = s.correctCount;
+    }
+    if (typeof s.totalAnswered === 'number' && s.totalAnswered > maxTotalAnswered) {
+      maxTotalAnswered = s.totalAnswered;
+    }
+    if (typeof s.maxStreak === 'number' && s.maxStreak > maxStreak) maxStreak = s.maxStreak;
+    if (
+      typeof s.fastestTimeMs === 'number' &&
+      s.fastestTimeMs > 0 &&
+      s.fastestTimeMs < bestFastestTimeMs
+    ) {
+      bestFastestTimeMs = s.fastestTimeMs;
+    }
+    if (s.answers && typeof s.answers === 'object') {
+      mergedAnswers = { ...mergedAnswers, ...s.answers };
+    }
+    if (s.isFinished) {
+      isFinished = true;
+      if (s.isDnf) isDnf = true;
+    }
+    if (typeof s.finishTimeMs === 'number' && s.finishTimeMs > 0) {
+      if (earliestFinishTimeMs === undefined || s.finishTimeMs < earliestFinishTimeMs) {
+        earliestFinishTimeMs = s.finishTimeMs;
+      }
+    }
+    if (typeof s.finishRank === 'number' && s.finishRank > 0) {
+      if (finishRank === undefined || s.finishRank < finishRank) {
+        finishRank = s.finishRank;
+      }
+    }
+
+    const sRank = (s.totalAnswered || 0) * 10000 + (s.correctCount || 0) * 100;
+    const sDist = typeof s.distanceMeters === 'number' ? s.distanceMeters : 0;
+    if (
+      typeof s.currentStreak === 'number' &&
+      (sRank > streakSourceRank || (sRank === streakSourceRank && sDist > streakSourceDist))
+    ) {
+      streakSourceRank = sRank;
+      streakSourceDist = sDist;
+      bestCurrentStreak = s.currentStreak;
+    }
+  }
+
+  return {
+    ...baseResult,
+    score: maxScore,
+    correctCount: maxCorrectCount,
+    totalAnswered: maxTotalAnswered,
+    maxStreak,
+    currentStreak: bestCurrentStreak,
+    fastestTimeMs: bestFastestTimeMs,
+    answers: mergedAnswers,
+    ...(hasDistance ? { distanceMeters: maxDistanceMeters } : {}),
+    ...(hasSprintProgress ? { sprintProgress: maxSprintProgress } : {}),
+    ...(isFinished ? { isFinished: true } : {}),
+    ...(isFinished && isDnf ? { isDnf: true } : {}),
+    ...(earliestFinishTimeMs !== undefined ? { finishTimeMs: earliestFinishTimeMs } : {}),
+    ...(finishRank !== undefined ? { finishRank } : {}),
+  };
+}

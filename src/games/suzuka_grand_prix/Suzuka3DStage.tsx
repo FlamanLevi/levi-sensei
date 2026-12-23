@@ -66,6 +66,7 @@ export interface RacerState {
   laneOffset: number;
   isBoosting?: boolean;
   authoritativeDistanceMeters?: number;
+  initialDistanceMeters?: number;
 }
 
 export interface RacerTelemetry {
@@ -846,6 +847,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       smoothedSteerInput: number;
       boxedInCapKmh: number;
       lastAuthoritativeDist?: number;
+      lastAppliedInitialDist?: number;
       catchUpSpeedMs: number;
     }
     const kartMap = new Map<string, KartInstance>();
@@ -878,9 +880,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         chassisYawRad: 0,
         chassisRollRad: 0,
         distanceMeters:
-          racer.authoritativeDistanceMeters !== undefined
-            ? racer.authoritativeDistanceMeters
-            : 0,
+          racer.authoritativeDistanceMeters ?? racer.initialDistanceMeters ?? 0,
         visualGridOffset: visualOffset,
         speedKmh: 0,
         laneOffset: gridLane,
@@ -891,6 +891,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         smoothedSteerInput: 0,
         boxedInCapKmh: 999,
         lastAuthoritativeDist: racer.authoritativeDistanceMeters,
+        lastAppliedInitialDist: racer.initialDistanceMeters,
         catchUpSpeedMs: 0,
       };
     };
@@ -915,6 +916,17 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           inst.suitHex = racer.suitHex ?? 0xf0f4fa;
           inst.helmetHex = racer.helmetHex ?? 0xffffff;
           inst.visorHex = racer.visorHex ?? 0x1e6bff;
+          if (
+            racer.authoritativeDistanceMeters === undefined &&
+            racer.initialDistanceMeters !== undefined &&
+            racer.initialDistanceMeters > 0 &&
+            inst.lastAppliedInitialDist !== racer.initialDistanceMeters
+          ) {
+            inst.lastAppliedInitialDist = racer.initialDistanceMeters;
+            if (racer.initialDistanceMeters > inst.distanceMeters + 5) {
+              inst.distanceMeters = racer.initialDistanceMeters;
+            }
+          }
         }
       }
       for (const id of kartMap.keys()) {
@@ -1378,7 +1390,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           const gridOffset = computeVisualGridStartOffsetMeters(gridSlot);
           const gridLane = GRID_LANES_3WIDE[gridSlot % GRID_LANES_3WIDE.length];
           instance.visualGridOffset = gridOffset;
-          instance.distanceMeters = 0;
+          instance.distanceMeters = racer.initialDistanceMeters ?? 0;
           instance.targetLane = gridLane;
           instance.laneOffset = gridLane;
           instance.speedKmh = 0;

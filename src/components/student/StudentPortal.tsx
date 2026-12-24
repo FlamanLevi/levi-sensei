@@ -1549,7 +1549,40 @@ export const StudentPortal: React.FC = () => {
               </div>
             )}
             {/* 2-Player Pair Directions Co-Op (4-Digit Pair Code) */}
-            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  try {
+                    sessionStorage.setItem('typingRaceInitialTab', 'MULTIPLAYER');
+                  } catch {}
+                  setIsGroupModalOpen(false);
+                  launchGame('typing_race');
+                }}
+                className="w-full p-3.5 rounded-2xl border-2 border-amber-300/80 dark:border-amber-700/70 bg-gradient-to-r from-amber-50 to-sky-50 dark:from-amber-950/35 dark:to-sky-950/35 hover:border-amber-500 hover:shadow-md transition-all flex items-center justify-between gap-3 text-left cursor-pointer group active:scale-98"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-600 to-amber-500 text-white flex items-center justify-center text-2xl shrink-0 shadow group-hover:scale-105 transition-transform">
+                    ⌨️
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-black text-sm text-slate-900 dark:text-white truncate">
+                        {t("Typing Race (2–4 Players)", <>タイピング<ruby>対戦<rt>たいせん</rt></ruby>（2〜4人）</>)}
+                      </h4>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-200 whitespace-nowrap shrink-0">
+                        NEW
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                      {t("Race friends with a 4-digit code in English or Japan Romaji!", "4けたの番号で、英語もローマ字も友だちとスピード勝負！")}
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -1644,6 +1677,34 @@ export const StudentPortal: React.FC = () => {
                   </div>
                   <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
                     {t("Fly over the 3D town through vocabulary & landmark sky-rings!", "3Dの街の上空を飛行機で飛んで、英語のリングをくぐり抜けよう！")}
+                  </p>
+                </div>
+              </button>
+
+              {/* Eigo Typing Race (Solo & 2-4P) */}
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsSoloModalOpen(false);
+                  launchGame('typing_race');
+                }}
+                className="p-4 rounded-2xl border-2 border-amber-300/80 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/25 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
+              >
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-600 to-amber-500 text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform text-2xl">
+                  ⌨️
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors whitespace-nowrap truncate">
+                      {t("Eigo Typing Race", <><ruby>英語<rt>えいご</rt></ruby>タイピングレース</>)}
+                    </h4>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 whitespace-nowrap shrink-0">
+                      NEW
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                    {t("Race solo or 2–4P in English vocab & Japan Romaji with Score Calendar!", "英語単語＆日本ローマ字でスピード勝負！スコア帳＆ランキング付き！")}
                   </p>
                 </div>
               </button>

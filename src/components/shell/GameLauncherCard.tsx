@@ -45,7 +45,8 @@ import {
   Eye,
   Star,
   Building,
-  Plane
+  Plane,
+  Keyboard
 } from 'lucide-react';
 import { useClassroom } from '../../context/ClassroomContext';
 import { useVocabulary } from '../../context/VocabularyContext';
@@ -95,6 +96,7 @@ export const GameLauncherCard: React.FC<GameLauncherCardProps> = ({ game }) => {
       case 'Radio': return <Radio size={28} className="text-white" />;
       case 'Compass': return <Compass size={28} className="text-white" />;
       case 'Plane': return <Plane size={28} className="text-white" />;
+      case 'Keyboard': return <Keyboard size={28} className="text-white" />;
       case 'Palette': return <Palette size={28} className="text-white" />;
       case 'Flag': return <Flag size={28} className="text-white" />;
       case 'Utensils': return <Utensils size={28} className="text-white" />;

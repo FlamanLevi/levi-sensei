@@ -1404,6 +1404,20 @@ export const GAME_REGISTRY: GameDefinition[] = [
     color: 'from-sky-500 via-indigo-600 to-amber-500',
     minPlayers: 'Solo / Whole Class (iPads)',
     status: 'ready'
+  },
+  {
+    id: 'typing_race',
+    title: 'Eigo Typing Race',
+    jaTitle: '英語タイピングレース',
+    description: 'Fast 5- or 10-word typing sprints across Textbook Vocab (with art & audio), Alphabet & Phonics, and Japan/Tokyo Romaji! Race solo against your PB Ghost or 2–4 friends via a 4-digit room code, with a Score Calendar and Class Monthly Ranking.',
+    jaDescription: 'きょうかしょ単語（イラスト＆音声つき）・フォニックス基礎・日本／東京ローマ字の3コース！5問・10問のスピードレースでひとり特訓や2〜4人の友だち対戦、スコア帳・月間ランキングが楽しめます。',
+    stream: 'STREAM_B',
+    targetGrades: ['ES_G3', 'ES_G4', 'ES_G5', 'ES_G6'],
+    skills: ['Phonics & Spelling', 'Speed Recall', 'Vocabulary', 'Independent Study'],
+    icon: 'Keyboard',
+    color: 'from-sky-500 via-indigo-600 to-amber-500',
+    minPlayers: 'Solo / 2–4 Players (iPads)',
+    status: 'ready'
   }
 ];
 

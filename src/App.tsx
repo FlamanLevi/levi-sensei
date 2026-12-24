@@ -111,6 +111,9 @@ const TownNavigatorHub = React.lazy(() =>
 const SkyRallyHub = React.lazy(() =>
   import('./games/sky_rally/SkyRallyHub').then((m) => ({ default: m.SkyRallyHub }))
 );
+const TypingRaceHub = React.lazy(() =>
+  import('./games/typing_race').then((m) => ({ default: m.TypingRaceHub }))
+);
 const SoloGetDirections = React.lazy(() =>
   import('./games/town_navigator/SoloGetDirections').then((m) => ({ default: m.SoloGetDirections }))
 );
@@ -536,6 +539,10 @@ export const App: React.FC = () => {
 
       if (activeGameId === 'sky_rally') {
         return <SkyRallyHub onExit={exitToHub} />;
+      }
+
+      if (activeGameId === 'typing_race') {
+        return <TypingRaceHub onExit={exitToHub} />;
       }
 
       if (activeGameId === 'town_get_directions') {

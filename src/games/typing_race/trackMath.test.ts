@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   OVAL_INNER_RADIUS,
   OVAL_LANE_WIDTH,
+  computeGhostProgress,
   createRunnerPhysicsState,
   getOvalHurdleProgresses,
   getStraightHurdlePositions,
@@ -125,4 +126,36 @@ test('stepRunnerPhysics accelerates on fast typing, slows to idle when paused, j
     mistakeTriggered: true,
   });
   assert.ok(state.stumbleTimer > 0 && state.stumbleTimer < 1, 'Expected stumble wobble on mistype');
+});
+
+test('computeGhostProgress replays real PB wordSplitsMs and eases legacy PBs smoothly off the line', () => {
+  const splits = [2000, 3500, 6000, 8000, 10000];
+
+  // Zero / edge cases
+  assert.equal(computeGhostProgress(0, 10000, 5, splits), 0);
+  assert.equal(computeGhostProgress(-100, 10000, 5, splits), 0);
+  assert.equal(computeGhostProgress(5000, 0, 5, splits), 0);
+
+  // Exact split boundaries hit i / totalWords
+  for (let i = 0; i < splits.length; i++) {
+    const p = computeGhostProgress(splits[i], 10000, 5, splits);
+    assert.ok(Math.abs(p - (i + 1) / 5) < 1e-6, `Expected ${(i + 1) / 5} at split ${i}, got ${p}`);
+  }
+  assert.equal(computeGhostProgress(12000, 10000, 5, splits), 1);
+
+  // Mid-word ease-in keeps ghost slightly behind linear right after starting word 1
+  const midFirstLinear = 1000 / 2000 / 5;
+  const midFirstGhost = computeGhostProgress(1000, 10000, 5, splits);
+  assert.ok(midFirstGhost > 0 && midFirstGhost < midFirstLinear);
+
+  // Legacy PB (no splits): eases smoothly off line over first 18%, then matches linear and hits 1.0
+  const earlyLinear = 900 / 10000;
+  const earlyGhost = computeGhostProgress(900, 10000, 5, null);
+  assert.ok(earlyGhost > 0 && earlyGhost < earlyLinear, 'Legacy PB should ease gently at race start');
+  assert.ok(Math.abs(computeGhostProgress(5000, 10000, 5, null) - 0.5) < 1e-6);
+  assert.equal(computeGhostProgress(10000, 10000, 5, null), 1);
+  assert.equal(computeGhostProgress(15000, 10000, 5, null), 1);
+
+  // Invalid / mismatched splits safely fall back to legacy curve
+  assert.ok(Math.abs(computeGhostProgress(5000, 10000, 5, [1000, 2000]) - 0.5) < 1e-6);
 });

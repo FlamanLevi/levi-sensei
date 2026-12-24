@@ -163,7 +163,7 @@ export function stepRunnerPhysics(
 
   // Smooth exponential follow toward logical typing progress (zero teleporting)
   const gap = target - state.visualProgress;
-  const followRate = Math.abs(gap) > 0.18 ? 10 : 7.5;
+  const followRate = Math.abs(gap) > 0.12 ? 16 : 13.5;
   const alpha = 1 - Math.exp(-followRate * dt);
   let visualProgress = state.visualProgress + gap * alpha;
   if (Math.abs(target - visualProgress) < 0.0005) {
@@ -230,4 +230,53 @@ export function stepRunnerPhysics(
     stumbleTimer,
     lastCompletedWords,
   };
+}
+
+/**
+ * Computes normalized 0..1 progress for the PB Ghost.
+ * When saved per-word completion splits (`wordSplitsMs`) match `totalWords`,
+ * replays the player's actual PB cadence with subtle start-of-word ease-in.
+ * For legacy PBs without splits, eases smoothly off the starting line over
+ * the first 18% of the race instead of jumping out at full cruise speed at t=0.
+ */
+export function computeGhostProgress(
+  elapsedMs: number,
+  pbBestTimeMs: number,
+  totalWords: number,
+  wordSplitsMs?: number[] | null
+): number {
+  if (elapsedMs <= 0 || pbBestTimeMs <= 0 || totalWords <= 0) {
+    return 0;
+  }
+
+  const hasValidSplits =
+    Array.isArray(wordSplitsMs) &&
+    wordSplitsMs.length === totalWords &&
+    wordSplitsMs[totalWords - 1] > 0 &&
+    wordSplitsMs.every(
+      (t, idx) =>
+        typeof t === 'number' &&
+        Number.isFinite(t) &&
+        t > 0 &&
+        (idx === 0 || t >= wordSplitsMs[idx - 1])
+    );
+
+  if (hasValidSplits && wordSplitsMs) {
+    const finalSplit = wordSplitsMs[totalWords - 1];
+    if (elapsedMs >= finalSplit) return 1;
+
+    for (let i = 0; i < totalWords; i++) {
+      const nextT = wordSplitsMs[i];
+      if (elapsedMs <= nextT) {
+        const prevT = i === 0 ? 0 : wordSplitsMs[i - 1];
+        const localFrac = nextT > prevT ? Math.max(0, Math.min(1, (elapsedMs - prevT) / (nextT - prevT))) : 1;
+        const eased = i === 0 ? Math.pow(localFrac, 1.25) : Math.pow(localFrac, 1.12);
+        return (i + eased) / totalWords;
+      }
+    }
+    return 1;
+  }
+
+  const u = Math.min(1, elapsedMs / pbBestTimeMs);
+  return u < 0.18 ? 0.18 * Math.pow(u / 0.18, 1.45) : u;
 }

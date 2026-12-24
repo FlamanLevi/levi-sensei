@@ -362,6 +362,7 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
         myAppearance={appearance}
         schoolShortName={schoolShortName}
         pbBestTimeMs={currentBest?.bestTimeMs ?? null}
+        pbWordSplitsMs={currentBest?.wordSplitsMs ?? null}
         onFinish={handleRaceFinish}
         onExit={() => setView('HUB')}
       />

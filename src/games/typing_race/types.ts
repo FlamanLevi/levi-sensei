@@ -176,6 +176,7 @@ export interface TypingRaceRunResult {
   mode: 'SOLO' | 'MULTIPLAYER';
   rank?: number;
   playerCount?: number;
+  wordSplitsMs?: number[];
 }
 
 export interface TypingBucketBest {
@@ -183,6 +184,7 @@ export interface TypingBucketBest {
   bestAccuracy: number;
   bestWpm: number;
   achievedAt: number;
+  wordSplitsMs?: number[];
 }
 
 export interface TypingStudentStats {

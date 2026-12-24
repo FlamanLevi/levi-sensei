@@ -15,6 +15,7 @@ import { getServerTime } from '@/services/rtdbSafe';
 import { Classroom3DErrorBoundary } from '@/components/common/Classroom3DErrorBoundary';
 import { TypingKeyboard } from './TypingKeyboard';
 import { TypingRace3DStage, type Typing3DRunnerInput } from './TypingRace3DStage';
+import { computeGhostProgress } from './trackMath';
 import {
   computeRaceMetrics,
   createPromptTypingState,
@@ -102,6 +103,7 @@ export interface TypingRaceStageProps {
   players?: Record<string, TypingRacePlayer>;
   raceStartTime?: number; // Server timestamp when GO fires (0 -> start local 3s countdown)
   pbBestTimeMs?: number | null;
+  pbWordSplitsMs?: number[] | null;
   onProgress?: (payload: TypingProgressPayload, forceFlush?: boolean) => void;
   onFinish: (result: TypingRaceRunResult) => void;
   onExit: () => void;
@@ -123,6 +125,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
   players,
   raceStartTime = 0,
   pbBestTimeMs = null,
+  pbWordSplitsMs = null,
   onProgress,
   onFinish,
   onExit,
@@ -166,9 +169,12 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
   const [countdownLabel, setCountdownLabel] = useState<string | null>('3');
   const [raceStarted, setRaceStarted] = useState(false);
+  const [clockStarted, setClockStarted] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
 
   const raceStartPerfRef = useRef<number>(0);
+  const clockStartedRef = useRef(false);
+  const wordSplitsRef = useRef<number[]>([]);
   const lastBeepRef = useRef<number | null>(null);
   const finishSentRef = useRef(false);
   const keyFlashTimerRef = useRef<number | null>(null);
@@ -185,6 +191,10 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
     setMistakes(0);
     setFinished(false);
     setFinalElapsedMs(null);
+    setClockStarted(false);
+    setElapsedMs(0);
+    clockStartedRef.current = false;
+    wordSplitsRef.current = [];
     finishSentRef.current = false;
   }, [prompts]);
 
@@ -218,12 +228,16 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
         if (remainingMs <= 0) {
           setCountdownLabel('GO!');
           setRaceStarted(true);
-          raceStartPerfRef.current = performance.now();
+          if (mode === 'MULTIPLAYER') {
+            clockStartedRef.current = true;
+            setClockStarted(true);
+            raceStartPerfRef.current = performance.now();
+          }
           if (!isMuted && lastBeepRef.current !== 0) {
             lastBeepRef.current = 0;
             soundEffects.playRaceCountdownBeep(true);
           }
-          window.setTimeout(() => setCountdownLabel(null), 550);
+          window.setTimeout(() => setCountdownLabel(null), 380);
           return;
         }
         const sec = Math.min(3, Math.max(1, Math.ceil(remainingMs / 1000)));
@@ -232,7 +246,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
           lastBeepRef.current = sec;
           soundEffects.playRaceCountdownBeep(false);
         }
-      } else if (!finished) {
+      } else if (clockStartedRef.current && !finished) {
         setElapsedMs(Math.max(0, performance.now() - raceStartPerfRef.current));
       }
       rafId = window.requestAnimationFrame(tick);
@@ -240,7 +254,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [raceStarted, finished, isMuted]);
+  }, [raceStarted, finished, isMuted, mode]);
 
   const playCurrentPromptAudio = useCallback(() => {
     if (!currentPrompt || currentPrompt.isRomaji) return;
@@ -286,6 +300,12 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
       const lower = rawKey.toLowerCase();
       if (!/^[a-z0-9 '-]$/.test(lower)) return;
+
+      if (!clockStartedRef.current) {
+        clockStartedRef.current = true;
+        setClockStarted(true);
+        raceStartPerfRef.current = performance.now();
+      }
 
       const res = processKeyInput(typingState, lower);
       triggerKeyFeedback(lower, res.matched);
@@ -334,6 +354,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
           // FINISHED!
           if (!finishSentRef.current) {
             finishSentRef.current = true;
+            wordSplitsRef.current.push(nowElapsed);
             setTypingState(res.nextState);
             setFinished(true);
             setFinalElapsedMs(nowElapsed);
@@ -366,9 +387,11 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
               kps: metrics.kps,
               accuracy: metrics.accuracy,
               mode,
+              wordSplitsMs: [...wordSplitsRef.current],
             });
           }
         } else {
+          wordSplitsRef.current.push(nowElapsed);
           if (!isMuted) {
             soundEffects.playCorrect();
           }
@@ -496,9 +519,10 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
     ];
 
     if (pbBestTimeMs && pbBestTimeMs > 0) {
-      const ghostPct = raceStarted
-        ? Math.min(100, (elapsedMs / pbBestTimeMs) * 100)
+      const ghostProg = clockStarted
+        ? computeGhostProgress(elapsedMs, pbBestTimeMs, totalQ, pbWordSplitsMs)
         : 0;
+      const ghostPct = ghostProg * 100;
       lanes.push({
         id: 'ghost_pb',
         name: isJa ? 'ベスト記録' : 'PB Ghost',
@@ -531,7 +555,8 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
     finished,
     finalElapsedMs,
     pbBestTimeMs,
-    raceStarted,
+    pbWordSplitsMs,
+    clockStarted,
     elapsedMs,
     isJa,
   ]);
@@ -570,7 +595,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
       finished,
       finishTimeMs: finalElapsedMs,
       isMe: true,
-      laneIndex: 0,
+      laneIndex: activeTrackMode === 'HURDLES_STRAIGHT' ? 1 : 0,
     };
 
     if (activeTrackMode === 'SCHOOLYARD_OVAL') {
@@ -583,7 +608,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
             : totalQ * 4800;
       const cpuRunners: Typing3DRunnerInput[] = CPU_OPPONENTS.map((cpu, idx) => {
         const cpuFinishMs = Math.round(baseMs / cpu.speedFactor);
-        const cpuTotalProg = raceStarted ? Math.min(1, elapsedMs / cpuFinishMs) : 0;
+        const cpuTotalProg = clockStarted ? Math.min(1, elapsedMs / cpuFinishMs) : 0;
         const scaled = cpuTotalProg * totalQ;
         const comp = Math.floor(scaled);
         return {
@@ -604,7 +629,9 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
     const out: Typing3DRunnerInput[] = [meRunner];
     if (pbBestTimeMs && pbBestTimeMs > 0) {
-      const ghostProg = raceStarted ? Math.min(1, elapsedMs / pbBestTimeMs) : 0;
+      const ghostProg = clockStarted
+        ? computeGhostProgress(elapsedMs, pbBestTimeMs, totalQ, pbWordSplitsMs)
+        : 0;
       const scaled = ghostProg * totalQ;
       const comp = Math.floor(scaled);
       out.push({
@@ -617,7 +644,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
         finishTimeMs: pbBestTimeMs,
         isMe: false,
         isGhost: true,
-        laneIndex: 1,
+        laneIndex: 0,
       });
     }
     return out;
@@ -635,8 +662,9 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
     finalElapsedMs,
     activeTrackMode,
     pbBestTimeMs,
+    pbWordSplitsMs,
     difficulty,
-    raceStarted,
+    clockStarted,
     elapsedMs,
   ]);
 
@@ -652,12 +680,16 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
   return (
     <div className="h-[100dvh] w-full bg-gradient-to-br from-sky-50 via-indigo-50/40 to-amber-50/40 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none relative">
-      {/* Synchronized 3-2-1-GO Overlay */}
+      {/* Synchronized 3-2-1-GO Overlay (non-blurring so word #1 stays crisp & readable) */}
       {countdownLabel && (
-        <div className="absolute inset-0 z-40 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center pointer-events-none">
+        <div
+          className={`absolute inset-0 z-40 flex items-center justify-center pointer-events-none transition-colors duration-150 ${
+            countdownLabel === 'GO!' ? 'bg-transparent' : 'bg-slate-950/15'
+          }`}
+        >
           <div className="text-center animate-in zoom-in-75 duration-150">
             <div
-              className={`font-black tracking-tight drop-shadow-2xl ${
+              className={`font-black tracking-tight drop-shadow-[0_4px_16px_rgba(15,23,42,0.65)] ${
                 countdownLabel === 'GO!'
                   ? 'text-7xl sm:text-9xl text-emerald-400'
                   : 'text-8xl sm:text-[10rem] text-amber-300'
@@ -665,7 +697,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
             >
               {countdownLabel}
             </div>
-            <p className="mt-2 text-sm sm:text-lg font-black text-white/90">
+            <p className="mt-2 text-sm sm:text-lg font-black text-white drop-shadow-[0_2px_8px_rgba(15,23,42,0.85)]">
               {countdownLabel === 'GO!'
                 ? isJa ? 'スタート！' : 'TYPE!'
                 : isJa ? 'ホームポジションに指をおこう！' : 'Hands on F & J!'}
@@ -693,6 +725,11 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
         {/* Center Live Stopwatch & Accuracy */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {mode === 'SOLO' && raceStarted && !clockStarted && !finished && (
+            <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700 font-black text-[11px] whitespace-nowrap">
+              {isJa ? 'キー入力で開始' : 'Type to start'}
+            </span>
+          )}
           <div className="px-3 py-1 rounded-xl bg-slate-900 dark:bg-slate-800 text-amber-300 font-mono font-black text-base sm:text-xl tracking-wider shadow-inner min-w-[92px] text-center">
             {formatRaceTime(finalElapsedMs ?? elapsedMs)}
             <span className="text-[11px] ml-0.5 text-amber-200/80">s</span>

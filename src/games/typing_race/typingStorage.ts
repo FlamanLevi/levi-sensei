@@ -115,11 +115,15 @@ export async function saveTypingRunResult(
 
   const nextBests: Record<string, TypingBucketBest> = { ...current.bests };
   if (isCompletedFull) {
+    const resolvedSplits = isNewAllTimeBest
+      ? result.wordSplitsMs
+      : prevBest?.wordSplitsMs;
     nextBests[bucketKey] = {
       bestTimeMs: isNewAllTimeBest ? result.elapsedMs : (prevBest?.bestTimeMs ?? result.elapsedMs),
       bestAccuracy: Math.max(prevBest?.bestAccuracy ?? 0, result.accuracy),
       bestWpm: Math.max(prevBest?.bestWpm ?? 0, result.wpm),
       achievedAt: isNewAllTimeBest ? now : (prevBest?.achievedAt ?? now),
+      ...(resolvedSplits && resolvedSplits.length > 0 ? { wordSplitsMs: resolvedSplits } : {}),
     };
   }
 

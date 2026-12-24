@@ -795,8 +795,8 @@ export const TypingRace3DStage: React.FC<TypingRace3DStageProps> = ({
         }
       } else {
         // Side-3/4 follow camera so jump arc over hurdles is unmistakably clear!
-        camPosTarget.set(myPose.x + 2.4, 2.35, 7.6);
-        camLookTarget.set(myPose.x + 2.9, 0.85, 0);
+        camPosTarget.set(myPose.x + 2.2, 2.30, 7.8);
+        camLookTarget.set(myPose.x + 2.6, 0.85, 0.15);
       }
 
       if (!camInitialized) {

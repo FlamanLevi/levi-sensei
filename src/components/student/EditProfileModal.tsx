@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StudentProfile } from '@/types/roster';
+import { getStarterAvatarsForSeat } from '@/services/rewardCatalog';
 import { updateStudentProfileInfo } from '@/services/studentProfile';
 import { soundEffects } from '@/services/soundEffects';
 import confetti from 'canvas-confetti';
@@ -21,6 +22,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   onResetSeat,
 }) => {
   const [saving, setSaving] = useState(false);
+
+  const ownedAvatarSet = useMemo(() => {
+    const set = new Set<string>(getStarterAvatarsForSeat(profile.attendanceNumber));
+    if (profile.avatar) set.add(profile.avatar);
+    for (const av of profile.inventory?.unlockedAvatars || []) {
+      set.add(av);
+    }
+    return set;
+  }, [profile.attendanceNumber, profile.avatar, profile.inventory?.unlockedAvatars]);
 
   const handleSubmit = async (result: ProfileWizardResult) => {
     setSaving(true);
@@ -65,6 +75,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       initialCallsign={profile.callsign}
       frameId={profile.equipped?.frame}
       unlockedRareAvatars={profile.inventory?.unlockedAvatars || []}
+      lockUnownedAvatars={profile.attendanceNumber !== 0 || Boolean(profile.isGuest)}
+      ownedAvatarSet={ownedAvatarSet}
       submitting={saving}
       onClose={onClose}
       onResetSeat={onResetSeat}

@@ -46,6 +46,8 @@ interface ProfileSetupWizardModalProps {
   initialCallsign?: string;
   frameId?: string;
   unlockedRareAvatars?: string[];
+  lockUnownedAvatars?: boolean;
+  ownedAvatarSet?: Set<string>;
   quickJoinMode?: boolean;
   submitting?: boolean;
   errorMessage?: string | null;
@@ -66,6 +68,8 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
   initialCallsign,
   frameId,
   unlockedRareAvatars = [],
+  lockUnownedAvatars = false,
+  ownedAvatarSet,
   quickJoinMode = false,
   submitting = false,
   errorMessage = null,
@@ -75,7 +79,7 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
   onSubmit,
 }) => {
   const { t, language } = useLanguage();
-  const isTeacherSeat = seatNumber === 0;
+  const isTeacherSeat = seatNumber === 0 && !lockUnownedAvatars;
   const defaultSeatNick = isTeacherSeat
     ? (language === 'ja' ? '先生' : 'Teacher')
     : (language === 'ja' ? `${seatNumber}番` : `#${seatNumber}`);
@@ -93,6 +97,7 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
   const [activeFlagRegion, setActiveFlagRegion] = useState<string>('asia');
   const [isPeekingSecret, setIsPeekingSecret] = useState<boolean>(false);
   const [showConfirmReset, setShowConfirmReset] = useState<boolean>(false);
+  const [lockedAvatarHint, setLockedAvatarHint] = useState<string | null>(null);
 
   // Sync state when modal opens for a new seat/profile
   useEffect(() => {
@@ -105,6 +110,7 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
     setActiveFlagRegion('asia');
     setIsPeekingSecret(false);
     setShowConfirmReset(false);
+    setLockedAvatarHint(null);
   }, [isOpen, seatNumber, mode, initialNickname, initialAvatar, initialSecretCharm]);
 
   const allCategories = useMemo(() => {
@@ -123,6 +129,12 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
 
   if (!isOpen) return null;
 
+  const isEmojiLocked = (emoji: string): boolean => {
+    if (!lockUnownedAvatars || isTeacherSeat || !ownedAvatarSet) return false;
+    if (emoji === avatar || emoji === initialAvatar) return false;
+    return !ownedAvatarSet.has(emoji);
+  };
+
   const flagMeta = getFlagMetadata(avatar);
   const finalNickname = nickname.trim() || defaultSeatNick;
   const resolvedCallsign =
@@ -132,6 +144,17 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
   const secretCharmDef = SECRET_CHARMS.find((c) => c.emoji === secretCharm);
 
   const handlePickAvatar = (emoji: string) => {
+    if (isEmojiLocked(emoji)) {
+      soundEffects.playIncorrect();
+      setLockedAvatarHint(
+        language === 'ja'
+          ? '🔒 ガチャポン横丁でゲットしよう！'
+          : '🔒 Win this in the Gachapon Hall!'
+      );
+      setTimeout(() => setLockedAvatarHint(null), 2200);
+      return;
+    }
+    setLockedAvatarHint(null);
     soundEffects.playTick();
     setAvatar(emoji);
     if (secretCharm && emoji === secretCharm) {
@@ -142,7 +165,16 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
 
   const handleRollRandomAvatar = () => {
     soundEffects.playDiceRattle();
-    const next = pickCompletelyRandomAvatar(avatar);
+    let next: string;
+    if (lockUnownedAvatars && !isTeacherSeat && ownedAvatarSet && ownedAvatarSet.size > 0) {
+      const candidates = Array.from(ownedAvatarSet).filter((e) => e !== avatar);
+      next =
+        candidates.length > 0
+          ? candidates[Math.floor(Math.random() * candidates.length)]
+          : avatar;
+    } else {
+      next = pickCompletelyRandomAvatar(avatar);
+    }
     setAvatar(next);
     if (secretCharm && next === secretCharm) {
       const alt = ALL_SECRET_CHARM_EMOJIS.find((c) => c !== next) || '🔑';
@@ -452,45 +484,72 @@ export const ProfileSetupWizardModal: React.FC<ProfileSetupWizardModalProps> = (
                   </div>
                 )}
 
+                {/* Locked hint toast */}
+                {lockedAvatarHint && (
+                  <div className="px-3 py-1.5 rounded-xl bg-purple-100 dark:bg-purple-950/70 border border-purple-300 dark:border-purple-700 text-purple-800 dark:text-purple-200 text-xs font-black text-center shrink-0">
+                    {lockedAvatarHint}
+                  </div>
+                )}
+
                 {/* Emoji / Flag Grid */}
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border-2 border-slate-200 dark:border-slate-700">
                   {activeAvatarTab === 'flags' ? (
                     <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
-                      {activeRegionObj.countries.map((c) => (
-                        <button
-                          key={c.code}
-                          type="button"
-                          onClick={() => handlePickAvatar(c.emoji)}
-                          title={`${c.name} / ${c.jaName}`}
-                          className={`py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                            avatar === c.emoji
-                              ? 'bg-emerald-100 dark:bg-emerald-950/80 ring-2.5 ring-emerald-500 scale-105 shadow-xs'
-                              : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95'
-                          }`}
-                        >
-                          <AvatarDisplay avatar={c.emoji} sizeClassName="w-8 h-6" />
-                          <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate w-full text-center leading-tight">
-                            {language === 'ja' ? c.jaName : c.name}
-                          </span>
-                        </button>
-                      ))}
+                      {activeRegionObj.countries.map((c) => {
+                        const locked = isEmojiLocked(c.emoji);
+                        return (
+                          <button
+                            key={c.code}
+                            type="button"
+                            onClick={() => handlePickAvatar(c.emoji)}
+                            title={`${c.name} / ${c.jaName}`}
+                            className={`relative py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                              avatar === c.emoji
+                                ? 'bg-emerald-100 dark:bg-emerald-950/80 ring-2.5 ring-emerald-500 scale-105 shadow-xs'
+                                : locked
+                                ? 'bg-slate-100 dark:bg-slate-900/60 opacity-45 grayscale'
+                                : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95'
+                            }`}
+                          >
+                            <AvatarDisplay avatar={c.emoji} sizeClassName="w-8 h-6" />
+                            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate w-full text-center leading-tight">
+                              {language === 'ja' ? c.jaName : c.name}
+                            </span>
+                            {locked && (
+                              <span className="absolute top-1 right-1 p-0.5 rounded-full bg-slate-900/80 text-white">
+                                <Lock size={9} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="grid grid-cols-8 gap-1.5 sm:gap-2">
-                      {activeCategoryObj.emojis.map((av, idx) => (
-                        <button
-                          key={`${av}-${idx}`}
-                          type="button"
-                          onClick={() => handlePickAvatar(av)}
-                          className={`h-11 sm:h-12 rounded-xl text-2xl flex items-center justify-center transition-all cursor-pointer ${
-                            avatar === av
-                              ? 'bg-emerald-100 dark:bg-emerald-950/80 ring-2.5 ring-emerald-500 scale-105 shadow-xs'
-                              : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95'
-                          }`}
-                        >
-                          <AvatarDisplay avatar={av} sizeClassName="w-7 h-7" />
-                        </button>
-                      ))}
+                      {activeCategoryObj.emojis.map((av, idx) => {
+                        const locked = isEmojiLocked(av);
+                        return (
+                          <button
+                            key={`${av}-${idx}`}
+                            type="button"
+                            onClick={() => handlePickAvatar(av)}
+                            className={`relative h-11 sm:h-12 rounded-xl text-2xl flex items-center justify-center transition-all cursor-pointer ${
+                              avatar === av
+                                ? 'bg-emerald-100 dark:bg-emerald-950/80 ring-2.5 ring-emerald-500 scale-105 shadow-xs'
+                                : locked
+                                ? 'bg-slate-100 dark:bg-slate-900/60 opacity-45 grayscale'
+                                : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95'
+                            }`}
+                          >
+                            <AvatarDisplay avatar={av} sizeClassName="w-7 h-7" />
+                            {locked && (
+                              <span className="absolute bottom-0.5 right-0.5 p-0.5 rounded-full bg-slate-900/80 text-white">
+                                <Lock size={9} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

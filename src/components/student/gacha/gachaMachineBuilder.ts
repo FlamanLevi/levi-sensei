@@ -73,13 +73,23 @@ export interface GachaChuteAnchors {
   revealCenter: THREE.Vector3;
 }
 
+export type GachaCapsuleVisualStyle = 'standard' | 'chrome_silver' | 'gold_foil' | 'rainbow_pearl';
+
+export interface GachaMachineBranding {
+  titleEn?: string;
+  titleJa?: string;
+  costGold?: number;
+  accentHex?: number;
+}
+
 export interface GachaDispensedCapsule {
   root: THREE.Group;
   topHalf: THREE.Group;
   bottomHalf: THREE.Group;
   innerGlow: THREE.Mesh;
   hitMesh: THREE.Mesh;
-  setCategory: (category: GachaCapsuleCategory) => void;
+  setCategory: (category: GachaCapsuleCategory, capsuleStyle?: GachaCapsuleVisualStyle) => void;
+  updateVisualPulse: (elapsedSec: number) => void;
 }
 
 export interface GachaSparkleBurst {
@@ -145,7 +155,19 @@ function makeCanvasTexture(
   return tex;
 }
 
-function createModernMarqueeTexture(): THREE.CanvasTexture | null {
+function hexToCss(hex?: number, fallback = '#e11d48'): string {
+  if (typeof hex !== 'number') return fallback;
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
+function createModernMarqueeTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
+  const titleEn = (branding?.titleEn || 'LEVI-SENSEI GACHA').toUpperCase().slice(0, 18);
+  const cost = branding?.costGold ?? 100;
+  const subLabel = branding?.titleJa
+    ? `${branding.titleJa.slice(0, 9)} • ${cost}G`
+    : `ガチャポン • ${cost}G`;
+  const accentCss = hexToCss(branding?.accentHex, '#e11d48');
+
   return makeCanvasTexture(512, 256, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, w, h);
     grad.addColorStop(0, '#ffffff');
@@ -154,12 +176,8 @@ function createModernMarqueeTexture(): THREE.CanvasTexture | null {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Bold crimson header banner
-    const hdr = ctx.createLinearGradient(0, 0, w, 0);
-    hdr.addColorStop(0, '#be123c');
-    hdr.addColorStop(0.5, '#e11d48');
-    hdr.addColorStop(1, '#be123c');
-    ctx.fillStyle = hdr;
+    // Bold themed header banner
+    ctx.fillStyle = accentCss;
     ctx.fillRect(10, 10, w - 20, 88);
 
     ctx.strokeStyle = '#fde047';
@@ -169,16 +187,16 @@ function createModernMarqueeTexture(): THREE.CanvasTexture | null {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 42px sans-serif';
-    ctx.fillText('LEVI-SENSEI GACHA', w / 2, 55);
+    ctx.font = titleEn.length > 14 ? '900 34px sans-serif' : '900 42px sans-serif';
+    ctx.fillText(titleEn, w / 2, 55);
 
     // Solid deep-navy pill behind Japanese subtitle for razor-sharp readability
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
     if (ctx.roundRect) {
-      ctx.roundRect(48, 112, w - 96, 56, 28);
+      ctx.roundRect(38, 112, w - 76, 56, 28);
     } else {
-      ctx.rect(48, 112, w - 96, 56);
+      ctx.rect(38, 112, w - 76, 56);
     }
     ctx.fill();
     ctx.strokeStyle = '#fbbf24';
@@ -186,8 +204,8 @@ function createModernMarqueeTexture(): THREE.CanvasTexture | null {
     ctx.stroke();
 
     ctx.fillStyle = '#fef08a';
-    ctx.font = '900 32px sans-serif';
-    ctx.fillText('ガチャポン • 100G', w / 2, 141);
+    ctx.font = '900 30px sans-serif';
+    ctx.fillText(subLabel, w / 2, 141);
 
     // Colorful miniature capsule dots
     const dotColors = ['#f59e0b', '#ec4899', '#ef4444', '#7c3aed', '#10b981'];
@@ -211,13 +229,11 @@ function createModernMarqueeTexture(): THREE.CanvasTexture | null {
   });
 }
 
-function createModernCrestTexture(): THREE.CanvasTexture | null {
+function createModernCrestTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
+  const cost = branding?.costGold ?? 100;
+  const accentCss = hexToCss(branding?.accentHex, '#e11d48');
   return makeCanvasTexture(512, 96, (ctx, w, h) => {
-    const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, '#881337');
-    grad.addColorStop(0.5, '#e11d48');
-    grad.addColorStop(1, '#881337');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = accentCss;
     ctx.fillRect(0, 0, w, h);
 
     ctx.strokeStyle = '#fde047';
@@ -228,11 +244,18 @@ function createModernCrestTexture(): THREE.CanvasTexture | null {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '900 42px sans-serif';
-    ctx.fillText('★ GACHAPON • 100G ★', w / 2, h / 2 + 2);
+    ctx.fillText(`★ GACHAPON • ${cost}G ★`, w / 2, h / 2 + 2);
   });
 }
 
-function createRetroPlaqueTexture(): THREE.CanvasTexture | null {
+function createRetroPlaqueTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
+  const titleEn = (branding?.titleEn || 'LUCKY GACHA').toUpperCase().slice(0, 14);
+  const cost = branding?.costGold ?? 100;
+  const subLabel = branding?.titleJa
+    ? `${branding.titleJa.slice(0, 9)} • ${cost}G`
+    : `レトロガチャ • ${cost}G`;
+  const accentCss = hexToCss(branding?.accentHex, '#991b1b');
+
   return makeCanvasTexture(512, 192, (ctx, w, h) => {
     // Rich warm cream vintage enamel base
     ctx.fillStyle = '#fffbeb';
@@ -249,15 +272,15 @@ function createRetroPlaqueTexture(): THREE.CanvasTexture | null {
     ctx.fillStyle = '#7f1d1d';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 54px sans-serif';
-    ctx.fillText('LUCKY GACHA', w / 2, 74);
+    ctx.font = titleEn.length > 11 ? '900 40px sans-serif' : '900 54px sans-serif';
+    ctx.fillText(titleEn, w / 2, 74);
 
     // Deep-crimson ribbon for crisp Japanese subtitle
-    ctx.fillStyle = '#991b1b';
-    ctx.fillRect(76, 108, w - 152, 48);
+    ctx.fillStyle = accentCss;
+    ctx.fillRect(58, 108, w - 116, 48);
     ctx.fillStyle = '#fef08a';
-    ctx.font = '900 32px sans-serif';
-    ctx.fillText('レトロガチャ • 100G', w / 2, 133);
+    ctx.font = '900 28px sans-serif';
+    ctx.fillText(subLabel, w / 2, 133);
   });
 }
 
@@ -346,7 +369,7 @@ function createCoinFaceTexture(): THREE.CanvasTexture | null {
   });
 }
 
-function createPriceBadgeTexture(): THREE.CanvasTexture | null {
+function createPriceBadgeTexture(costGold = 100): THREE.CanvasTexture | null {
   return makeCanvasTexture(128, 64, (ctx, w, h) => {
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(0, 0, w, h);
@@ -356,8 +379,8 @@ function createPriceBadgeTexture(): THREE.CanvasTexture | null {
     ctx.fillStyle = '#78350f';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 34px sans-serif';
-    ctx.fillText('100G', w / 2, h / 2 + 2);
+    ctx.font = costGold >= 100 ? '900 30px sans-serif' : '900 34px sans-serif';
+    ctx.fillText(`${costGold}G`, w / 2, h / 2 + 2);
   });
 }
 
@@ -618,15 +641,65 @@ function buildDispensedCapsule(): GachaDispensedCapsule {
 
   root.add(bottomHalf, topHalf, innerGlow, hitMesh);
 
-  const setCategory = (category: GachaCapsuleCategory) => {
+  let activeStyle: GachaCapsuleVisualStyle = 'standard';
+
+  const setCategory = (category: GachaCapsuleCategory, capsuleStyle: GachaCapsuleVisualStyle = 'standard') => {
+    activeStyle = capsuleStyle;
     const palette = GACHA_CAPSULE_PALETTES[category] ?? GACHA_CAPSULE_PALETTES.aura;
-    bottomMat.color.setHex(palette.bottomHex);
-    topMat.color.setHex(palette.topHex);
-    seamMat.color.setHex(palette.seamHex);
-    innerGlowMat.color.setHex(palette.bottomHex);
+    if (capsuleStyle === 'chrome_silver') {
+      bottomMat.color.setHex(0xcbd5e1);
+      bottomMat.metalness = 0.92;
+      bottomMat.roughness = 0.14;
+      topMat.color.setHex(0xf1f5f9);
+      topMat.metalness = 0.78;
+      topMat.roughness = 0.1;
+      topMat.opacity = 0.88;
+      seamMat.color.setHex(0x94a3b8);
+      innerGlowMat.color.setHex(0xe2e8f0);
+    } else if (capsuleStyle === 'gold_foil') {
+      bottomMat.color.setHex(0xf59e0b);
+      bottomMat.metalness = 0.94;
+      bottomMat.roughness = 0.13;
+      topMat.color.setHex(0xfef08a);
+      topMat.metalness = 0.82;
+      topMat.roughness = 0.1;
+      topMat.opacity = 0.9;
+      seamMat.color.setHex(0xfde047);
+      innerGlowMat.color.setHex(0xfbbf24);
+    } else if (capsuleStyle === 'rainbow_pearl') {
+      bottomMat.color.setHex(0xec4899);
+      bottomMat.metalness = 0.65;
+      bottomMat.roughness = 0.12;
+      topMat.color.setHex(0xe0f2fe);
+      topMat.metalness = 0.55;
+      topMat.roughness = 0.08;
+      topMat.opacity = 0.9;
+      seamMat.color.setHex(0xfbbf24);
+      innerGlowMat.color.setHex(0xc084fc);
+    } else {
+      bottomMat.color.setHex(palette.bottomHex);
+      bottomMat.metalness = 0.08;
+      bottomMat.roughness = 0.18;
+      topMat.color.setHex(palette.topHex);
+      topMat.metalness = 0.05;
+      topMat.roughness = 0.12;
+      topMat.opacity = 0.82;
+      seamMat.color.setHex(palette.seamHex);
+      innerGlowMat.color.setHex(palette.bottomHex);
+    }
   };
 
-  return { root, topHalf, bottomHalf, innerGlow, hitMesh, setCategory };
+  const updateVisualPulse = (elapsedSec: number) => {
+    if (activeStyle === 'rainbow_pearl') {
+      const h1 = (elapsedSec * 0.28) % 1;
+      const h2 = (h1 + 0.35) % 1;
+      bottomMat.color.setHSL(h1, 0.78, 0.58);
+      topMat.color.setHSL(h2, 0.65, 0.84);
+      seamMat.color.setHSL((h1 + 0.18) % 1, 0.85, 0.65);
+    }
+  };
+
+  return { root, topHalf, bottomHalf, innerGlow, hitMesh, setCategory, updateVisualPulse };
 }
 
 function buildSparkleBurst(): GachaSparkleBurst {
@@ -688,7 +761,10 @@ function buildSparkleBurst(): GachaSparkleBurst {
   return { instancedMesh, update };
 }
 
-function buildModernCabinet(root: THREE.Group): {
+function buildModernCabinet(
+  root: THREE.Group,
+  branding?: GachaMachineBranding
+): {
   crankPivot: THREE.Group;
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
@@ -696,8 +772,9 @@ function buildModernCabinet(root: THREE.Group): {
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
 } {
+  const accentColor = branding?.accentHex ?? 0xe11d48;
   const whiteAbs = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.26, metalness: 0.05 });
-  const redTrim = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.22, metalness: 0.14 });
+  const redTrim = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.22, metalness: 0.14 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
   const darkCavity = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.1 });
   const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9, metalness: 0.05 });
@@ -839,7 +916,7 @@ function buildModernCabinet(root: THREE.Group): {
   coinSlit.position.set(coinX, coinY - 0.008, coinZ + 0.006);
   root.add(coinSlit);
 
-  const priceTex = createPriceBadgeTexture();
+  const priceTex = createPriceBadgeTexture(branding?.costGold ?? 100);
   const priceBadge = new THREE.Mesh(
     new THREE.PlaneGeometry(0.046, 0.022),
     new THREE.MeshBasicMaterial({ map: priceTex ?? undefined, color: 0xffffff })
@@ -883,7 +960,7 @@ function buildModernCabinet(root: THREE.Group): {
   }
 
   // Front Display Marquee Card (DP paper inside upper front window)
-  const marqueeTex = createModernMarqueeTexture();
+  const marqueeTex = createModernMarqueeTexture(branding);
   const marqueeCard = new THREE.Mesh(
     new THREE.PlaneGeometry(0.268, 0.118),
     new THREE.MeshStandardMaterial({
@@ -928,7 +1005,7 @@ function buildModernCabinet(root: THREE.Group): {
   root.add(keyLock);
 
   // Front top crest plate (total height ~0.76m)
-  const crestTex = createModernCrestTexture();
+  const crestTex = createModernCrestTexture(branding);
   const crestPlate = new THREE.Mesh(
     new THREE.BoxGeometry(0.284, 0.044, 0.012),
     [
@@ -962,7 +1039,10 @@ function buildModernCabinet(root: THREE.Group): {
   };
 }
 
-function buildRetroDomeCabinet(root: THREE.Group): {
+function buildRetroDomeCabinet(
+  root: THREE.Group,
+  branding?: GachaMachineBranding
+): {
   crankPivot: THREE.Group;
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
@@ -970,8 +1050,10 @@ function buildRetroDomeCabinet(root: THREE.Group): {
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
 } {
-  const cherryRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.2, metalness: 0.35 });
-  const darkRed = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.26, metalness: 0.3 });
+  const accentColor = branding?.accentHex ?? 0xb91c1c;
+  const darkAccent = new THREE.Color(accentColor).multiplyScalar(0.66).getHex();
+  const cherryRed = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.2, metalness: 0.35 });
+  const darkRed = new THREE.MeshStandardMaterial({ color: darkAccent, roughness: 0.26, metalness: 0.3 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.9 });
   const darkCavity = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.12 });
   const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.92, metalness: 0.04 });
@@ -1060,7 +1142,7 @@ function buildRetroDomeCabinet(root: THREE.Group): {
   coinSlit.position.set(coinX, coinY, coinZ);
   root.add(coinSlit);
 
-  const priceTex = createPriceBadgeTexture();
+  const priceTex = createPriceBadgeTexture(branding?.costGold ?? 100);
   const priceBadge = new THREE.Mesh(
     new THREE.PlaneGeometry(0.042, 0.02),
     new THREE.MeshBasicMaterial({ map: priceTex ?? undefined, color: 0xffffff })
@@ -1163,7 +1245,7 @@ function buildRetroDomeCabinet(root: THREE.Group): {
   root.add(finialStem, finialTop);
 
   // Vintage enamel crown plaque mounted on front of domed lid
-  const plaqueTex = createRetroPlaqueTexture();
+  const plaqueTex = createRetroPlaqueTexture(branding);
   const plaque = new THREE.Mesh(
     new THREE.BoxGeometry(0.184, 0.068, 0.009),
     [
@@ -1201,7 +1283,10 @@ function buildRetroDomeCabinet(root: THREE.Group): {
 /**
  * Builds a complete, true-metric-scale (1 unit = 1m, ~0.76m tall) dual-style 3D Gachapon machine rig.
  */
-export function buildGachaMachineRig(style: GachaMachineStyle): GachaMachineRig {
+export function buildGachaMachineRig(
+  style: GachaMachineStyle,
+  branding?: GachaMachineBranding
+): GachaMachineRig {
   const group = new THREE.Group();
   group.name = `gacha_machine_${style}`;
   group.scale.set(1, 1, 1);
@@ -1215,7 +1300,10 @@ export function buildGachaMachineRig(style: GachaMachineStyle): GachaMachineRig 
   shadow.position.y = 0.002;
   group.add(shadow);
 
-  const built = style === 'modern' ? buildModernCabinet(group) : buildRetroDomeCabinet(group);
+  const built =
+    style === 'modern'
+      ? buildModernCabinet(group, branding)
+      : buildRetroDomeCabinet(group, branding);
 
   const internalCapsules = buildInternalCapsules(style);
   group.add(internalCapsules.group);

@@ -2,6 +2,7 @@ import { safeGet, safeSet, safeRemove, safeUpdate, safeSubscribe } from '@/servi
 import { 
   SchoolId, 
   StudentProfile, 
+  PaintFinishId,
   calculateLevel, 
   getRandomAvatarEmoji, 
   getDefaultSecretCharm,
@@ -9,7 +10,18 @@ import {
 } from '@/types/roster';
 import { ensureAnonymousAuth } from '@/services/firebase';
 import { applyAwardsToBadges, BadgeLevelUpEvent } from '@/services/badgeEngine';
-import { getShopItemById, SHOP_ITEMS, ShopItem } from '@/services/shopCatalog';
+import { getShopItemById, ShopItem } from '@/services/shopCatalog';
+import {
+  getMachineById,
+  getMachinePoolStats,
+  pickWeightedUnownedReward,
+  STARTER_KART_BODY,
+  STARTER_KART_FINISH,
+  STARTER_KART_PAINT_ID,
+  STARTER_KART_PLATE,
+  STARTER_KART_RIM,
+  type RewardItem,
+} from '@/services/rewardCatalog';
 
 const LOCAL_STORAGE_KEY = 'levi_sensei_student_profile';
 
@@ -1111,11 +1123,35 @@ export async function purchaseShopItem(
 /**
  * Equip or unequip an inventory item
  */
+export type EquipProfileSlot =
+  | 'frame'
+  | 'title'
+  | 'kartTheme'
+  | 'avatar'
+  | 'kartBody'
+  | 'kartPaint'
+  | 'kartPlate'
+  | 'kartRim';
+
+function getNormalizedLoadout(existing: StudentProfile) {
+  const prev = existing.equipped?.kartLoadout;
+  return {
+    bodyId: prev?.bodyId || STARTER_KART_BODY,
+    paintId: prev?.paintId || existing.equipped?.kartTheme || STARTER_KART_PAINT_ID,
+    finish: (prev?.finish || STARTER_KART_FINISH) as PaintFinishId,
+    plateId: prev?.plateId || STARTER_KART_PLATE,
+    rimId: prev?.rimId || STARTER_KART_RIM,
+  };
+}
+
+/**
+ * Equip or unequip an inventory item (including Choro-Q vehicle loadout slots)
+ */
 export async function equipProfileItem(
   schoolId: SchoolId,
   classId: string,
   attendanceNumber: number,
-  slot: 'frame' | 'title' | 'kartTheme' | 'avatar',
+  slot: EquipProfileSlot,
   itemId: string | null
 ): Promise<{ success: boolean; profile?: StudentProfile }> {
   try {
@@ -1141,6 +1177,47 @@ export async function equipProfileItem(
     let nextAvatar = existing.avatar;
     if (slot === 'avatar') {
       if (itemId) nextAvatar = itemId;
+    } else if (slot === 'kartBody') {
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        bodyId: itemId || STARTER_KART_BODY,
+      };
+    } else if (slot === 'kartPaint') {
+      const [paintId, rawFinish] = (itemId || `${STARTER_KART_PAINT_ID}:${STARTER_KART_FINISH}`).split(':');
+      const finish: PaintFinishId =
+        rawFinish === 'metallic' || rawFinish === 'pearlescent' ? rawFinish : 'gloss';
+      updatedEquipped.kartTheme = paintId || STARTER_KART_PAINT_ID;
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        paintId: paintId || STARTER_KART_PAINT_ID,
+        finish,
+      };
+    } else if (slot === 'kartPlate') {
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        plateId: itemId || STARTER_KART_PLATE,
+      };
+    } else if (slot === 'kartRim') {
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        rimId: itemId || STARTER_KART_RIM,
+      };
+    } else if (slot === 'kartTheme') {
+      if (!itemId) {
+        delete updatedEquipped.kartTheme;
+        updatedEquipped.kartLoadout = {
+          ...getNormalizedLoadout(existing),
+          paintId: STARTER_KART_PAINT_ID,
+          finish: STARTER_KART_FINISH,
+        };
+      } else {
+        updatedEquipped.kartTheme = itemId;
+        updatedEquipped.kartLoadout = {
+          ...getNormalizedLoadout(existing),
+          paintId: itemId,
+          finish: 'gloss',
+        };
+      }
     } else if (!itemId) {
       delete updatedEquipped[slot];
     } else {
@@ -1166,16 +1243,26 @@ export async function equipProfileItem(
   }
 }
 
+export interface SpinMachineGachaResult {
+  success: boolean;
+  wonReward?: RewardItem;
+  bonusXp?: number;
+  machineCompleted?: boolean;
+  profile?: StudentProfile;
+  error?: string;
+}
+
 /**
- * Spin the 100-Gold Lucky Gacha Capsule Machine
+ * Spin any themed Gachapon Hall machine with strict zero-duplicate protection
  */
-export async function spinLuckyGacha(
+export async function spinMachineGacha(
   schoolId: SchoolId,
   classId: string,
-  attendanceNumber: number
-): Promise<{ success: boolean; wonItem?: ShopItem; bonusXp?: number; profile?: StudentProfile; error?: string }> {
+  attendanceNumber: number,
+  machineId: string
+): Promise<SpinMachineGachaResult> {
   try {
-    const GACHA_COST = 100;
+    const machine = getMachineById(machineId);
     await ensureAnonymousAuth();
     const studentPath = `schools/${schoolId}/classes/${classId}/students/${attendanceNumber}`;
     const localExisting = getSavedStudentProfile();
@@ -1194,51 +1281,81 @@ export async function spinLuckyGacha(
 
     if (!existing) return { success: false, error: 'Student profile not found' };
 
-    if ((existing.gold || 0) < GACHA_COST) {
+    if ((existing.gold || 0) < machine.costGold) {
       return { success: false, error: 'Not enough Gold' };
     }
 
-    const inventory = existing.inventory || {};
-    const ownedFrames = new Set(inventory.frames || []);
-    const ownedAvatars = new Set(inventory.unlockedAvatars || []);
-    const ownedKarts = new Set(inventory.kartThemes || []);
-    const ownedTitles = new Set(inventory.titles || []);
-
-    // Filter unowned items
-    const availablePool = SHOP_ITEMS.filter((item) => {
-      if (item.category === 'aura') return !ownedFrames.has(item.id);
-      if (item.category === 'avatar') return !ownedAvatars.has(item.extraPayload || item.icon);
-      if (item.category === 'kart') return !ownedKarts.has(item.extraPayload || item.id);
-      if (item.category === 'title') return !ownedTitles.has(item.extraPayload || item.jaName);
-      return false;
-    });
-
-    let updatedInventory = { ...inventory };
-    let updatedEquipped = { ...(existing.equipped || {}) };
-    let wonItem: ShopItem | undefined;
+    const stats = getMachinePoolStats(existing, machine.id);
+    const updatedInventory = { ...(existing.inventory || {}) };
+    const updatedEquipped = { ...(existing.equipped || {}) };
+    let wonReward: RewardItem | undefined;
     let bonusXp: number | undefined;
+    let machineCompleted = false;
     let newXp = existing.xp || 0;
 
-    if (availablePool.length > 0) {
-      // Pick random unowned item
-      wonItem = availablePool[Math.floor(Math.random() * availablePool.length)];
-      if (wonItem.category === 'aura') {
-        updatedInventory.frames = [...(updatedInventory.frames || []), wonItem.id];
-        updatedEquipped.frame = wonItem.id;
-      } else if (wonItem.category === 'avatar') {
-        const av = wonItem.extraPayload || wonItem.icon;
-        updatedInventory.unlockedAvatars = [...(updatedInventory.unlockedAvatars || []), av];
-      } else if (wonItem.category === 'kart') {
-        const kt = wonItem.extraPayload || wonItem.id;
-        updatedInventory.kartThemes = [...(updatedInventory.kartThemes || []), kt];
-        updatedEquipped.kartTheme = kt;
-      } else if (wonItem.category === 'title') {
-        const tt = wonItem.extraPayload || wonItem.jaName;
-        updatedInventory.titles = [...(updatedInventory.titles || []), tt];
-        updatedEquipped.title = tt;
+    if (stats.remaining.length > 0) {
+      wonReward = pickWeightedUnownedReward(stats.remaining);
+
+      if (wonReward.type === 'aura') {
+        updatedInventory.frames = Array.from(new Set([...(updatedInventory.frames || []), wonReward.payload]));
+        updatedEquipped.frame = wonReward.payload;
+      } else if (wonReward.type === 'title') {
+        updatedInventory.titles = Array.from(new Set([...(updatedInventory.titles || []), wonReward.payload]));
+        updatedEquipped.title = wonReward.payload;
+      } else if (wonReward.type === 'avatar' || wonReward.type === 'flag') {
+        updatedInventory.unlockedAvatars = Array.from(
+          new Set([...(updatedInventory.unlockedAvatars || []), wonReward.payload])
+        );
+      } else if (wonReward.type === 'kart_body') {
+        updatedInventory.kartBodies = Array.from(
+          new Set([...(updatedInventory.kartBodies || []), wonReward.payload])
+        );
+        updatedEquipped.kartLoadout = {
+          ...getNormalizedLoadout(existing),
+          bodyId: wonReward.payload,
+        };
+      } else if (wonReward.type === 'kart_paint') {
+        const [paintId, rawFinish] = wonReward.payload.split(':');
+        const finish: PaintFinishId =
+          rawFinish === 'metallic' || rawFinish === 'pearlescent' ? rawFinish : 'gloss';
+        updatedInventory.paintFinishes = Array.from(
+          new Set([...(updatedInventory.paintFinishes || []), wonReward.payload])
+        );
+        if (paintId) {
+          updatedInventory.kartThemes = Array.from(new Set([...(updatedInventory.kartThemes || []), paintId]));
+          updatedEquipped.kartTheme = paintId;
+        }
+        updatedEquipped.kartLoadout = {
+          ...getNormalizedLoadout(existing),
+          paintId: paintId || STARTER_KART_PAINT_ID,
+          finish,
+        };
+      } else if (wonReward.type === 'kart_plate') {
+        updatedInventory.kartPlates = Array.from(
+          new Set([...(updatedInventory.kartPlates || []), wonReward.payload])
+        );
+        updatedEquipped.kartLoadout = {
+          ...getNormalizedLoadout(existing),
+          plateId: wonReward.payload,
+        };
+      } else if (wonReward.type === 'kart_rim') {
+        updatedInventory.kartRims = Array.from(
+          new Set([...(updatedInventory.kartRims || []), wonReward.payload])
+        );
+        updatedEquipped.kartLoadout = {
+          ...getNormalizedLoadout(existing),
+          rimId: wonReward.payload,
+        };
+      }
+
+      if (stats.remaining.length === 1) {
+        machineCompleted = true;
+        updatedInventory.completedMachines = Array.from(
+          new Set([...(updatedInventory.completedMachines || []), machine.id])
+        );
       }
     } else {
-      // Everything is already owned! Award 300 Master XP
+      // Machine already 100% cleared! Award 300 Master XP
       bonusXp = 300;
       newXp += bonusXp;
     }
@@ -1246,12 +1363,12 @@ export async function spinLuckyGacha(
     const { level } = calculateLevel(newXp);
     const updatedProfile: StudentProfile = {
       ...existing,
-      gold: existing.gold - GACHA_COST,
+      gold: (existing.gold || 0) - machine.costGold,
       xp: newXp,
       level,
       inventory: updatedInventory,
       equipped: updatedEquipped,
-      lastPlayedAt: Date.now()
+      lastPlayedAt: Date.now(),
     };
 
     if (attendanceNumber > 0 && !existing.isGuest) {
@@ -1259,11 +1376,35 @@ export async function spinLuckyGacha(
     }
     setLocalStudentProfile(updatedProfile);
 
-    return { success: true, wonItem, bonusXp, profile: updatedProfile };
+    return {
+      success: true,
+      wonReward,
+      bonusXp,
+      machineCompleted,
+      profile: updatedProfile,
+    };
   } catch (err: any) {
-    console.error('Error spinning lucky gacha:', err);
+    console.error('Error spinning machine gacha:', err);
     return { success: false, error: err.message || 'Gacha failed' };
   }
+}
+
+/**
+ * Legacy wrapper delegating to the Retro Mystery Dome machine
+ */
+export async function spinLuckyGacha(
+  schoolId: SchoolId,
+  classId: string,
+  attendanceNumber: number
+): Promise<{ success: boolean; wonItem?: ShopItem; bonusXp?: number; profile?: StudentProfile; error?: string }> {
+  const res = await spinMachineGacha(schoolId, classId, attendanceNumber, 'vip_retro_mystery');
+  return {
+    success: res.success,
+    wonItem: res.wonReward ? getShopItemById(res.wonReward.id) : undefined,
+    bonusXp: res.bonusXp,
+    profile: res.profile,
+    error: res.error,
+  };
 }
 
 export interface SeatUnlockRequest {

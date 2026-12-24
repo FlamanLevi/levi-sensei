@@ -367,10 +367,21 @@ export interface StudentProfileStats {
   troubleWords?: Record<string, TroubleWordRecord>;
 }
 
+export type PaintFinishId = 'gloss' | 'metallic' | 'pearlescent';
+
+export interface StudentKartLoadout {
+  bodyId?: string;      // e.g. 'formula_kart', 'jdm_gtr', 'work_kei_truck'
+  paintId?: string;     // e.g. 'RED_COMET', 'EMERALD_DRAGON'
+  finish?: PaintFinishId;
+  plateId?: string;     // e.g. 'racing_white', 'kei_yellow'
+  rimId?: string;       // e.g. 'classic_5spoke', 'deep_dish_gold'
+}
+
 export interface StudentEquippedItems {
   frame?: string;       // e.g. 'aura_gold'
   title?: string;       // e.g. 'title_speed_demon'
-  kartTheme?: string;   // e.g. 'GOLD_CHAMPION'
+  kartTheme?: string;   // legacy e.g. 'GOLD_CHAMPION' (kept synced with kartLoadout.paintId)
+  kartLoadout?: StudentKartLoadout;
 }
 
 export interface StudentInventory {
@@ -378,6 +389,11 @@ export interface StudentInventory {
   titles?: string[];
   kartThemes?: string[];
   unlockedAvatars?: string[];
+  kartBodies?: string[];
+  paintFinishes?: string[];     // format: '<PAINT_ID>:<finish>', e.g. 'CYBER_NEON:pearlescent'
+  kartPlates?: string[];
+  kartRims?: string[];
+  completedMachines?: string[]; // machine IDs that reached 100% completion
 }
 
 export interface StudentProfile {

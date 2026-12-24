@@ -158,6 +158,60 @@ export const SHOP_ITEMS: ShopItem[] = [
       badgeStyle: 'bg-gradient-to-r from-amber-300 to-yellow-400 text-amber-950 font-black'
     }
   },
+  {
+    id: 'aura_emerald',
+    category: 'aura',
+    name: 'Emerald Breeze',
+    jaName: 'エメラルドの風',
+    icon: '🍀',
+    price: 350,
+    requiredLevel: 1,
+    description: 'Fresh lucky-clover emerald ring radiating calm confidence.',
+    jaDescription: '幸運をよぶさわやかなエメラルドグリーンの輝き！',
+    color: 'from-emerald-400 via-teal-400 to-green-500',
+    auraStyles: {
+      ringClass: 'ring-3 ring-emerald-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-900',
+      shadowClass: 'shadow-[0_0_16px_rgba(52,211,153,0.85)]',
+      particleEmoji: '🍀',
+      badgeStyle: 'bg-emerald-400 text-emerald-950'
+    }
+  },
+  {
+    id: 'aura_galaxy',
+    category: 'aura',
+    name: 'Galactic Halo',
+    jaName: 'ギャラクシーオーラ',
+    icon: '🌌',
+    price: 750,
+    requiredLevel: 4,
+    description: 'Deep cosmic nebula ring twinkling with distant stars.',
+    jaDescription: '宇宙の星雲がきらめくミステリアスな銀河リング！',
+    color: 'from-indigo-600 via-purple-600 to-fuchsia-600',
+    auraStyles: {
+      ringClass: 'ring-3 ring-indigo-400 ring-offset-2 ring-offset-slate-950',
+      shadowClass: 'shadow-[0_0_22px_rgba(129,140,248,0.95)] animate-pulse',
+      particleEmoji: '🌌',
+      badgeStyle: 'bg-indigo-600 text-white'
+    }
+  },
+  {
+    id: 'aura_starlight',
+    category: 'aura',
+    name: 'Starlight Comet',
+    jaName: 'ながれ星オーラ',
+    icon: '🌠',
+    price: 500,
+    requiredLevel: 3,
+    description: 'Trailing golden shooting-star glow sweeping across the night sky.',
+    jaDescription: '夜空をかける流れ星の光をまとったキラめくフレーム！',
+    color: 'from-sky-400 via-indigo-400 to-amber-300',
+    auraStyles: {
+      ringClass: 'ring-3 ring-sky-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-900',
+      shadowClass: 'shadow-[0_0_18px_rgba(56,189,248,0.9)] animate-pulse',
+      particleEmoji: '🌠',
+      badgeStyle: 'bg-sky-400 text-slate-950'
+    }
+  },
 
   // ==========================================
   // 2. RARE & MYTHICAL AVATARS

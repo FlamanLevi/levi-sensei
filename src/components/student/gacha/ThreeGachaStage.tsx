@@ -12,10 +12,13 @@ import {
   buildPrizeMedallionMesh,
   type GachaCapsuleCategory,
   type GachaMachineRig,
+  type GachaCapsuleVisualStyle,
+  type GachaMachineBranding,
   type GachaMachineStyle,
 } from './gachaMachineBuilder';
 import { createSingleSuzukaKart, type SingleSuzukaKartHandle } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
+import { GARAGE_PAINT_SWATCHES, type RewardItem } from '@/services/rewardCatalog';
 import type { ShopItem } from '@/services/shopCatalog';
 import { soundEffects } from '@/services/soundEffects';
 
@@ -30,9 +33,13 @@ export type GachaPhase =
 
 export interface ThreeGachaStageProps {
   machineStyle: GachaMachineStyle;
+  machineKey?: string;
+  machineBranding?: GachaMachineBranding;
   phase: GachaPhase;
   wonCategory: GachaCapsuleCategory;
+  wonCapsuleStyle?: GachaCapsuleVisualStyle;
   wonItem?: ShopItem;
+  wonReward?: RewardItem;
   bonusXp?: number;
   canAfford: boolean;
   autoCrankSignal: number;
@@ -63,9 +70,13 @@ function easeOutBack(t: number): number {
 
 export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   machineStyle,
+  machineKey = 'default',
+  machineBranding,
   phase,
   wonCategory,
+  wonCapsuleStyle = 'standard',
   wonItem,
+  wonReward,
   bonusXp,
   canAfford,
   autoCrankSignal,
@@ -83,9 +94,13 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   // Latest props & callbacks in refs so the rAF loop stays allocation-free and uninterrupted
   const propsRef = useRef({
     machineStyle,
+    machineKey,
+    machineBranding,
     phase,
     wonCategory,
+    wonCapsuleStyle,
     wonItem,
+    wonReward,
     bonusXp,
     canAfford,
     onCoinSlotTap,
@@ -98,9 +113,13 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   });
   propsRef.current = {
     machineStyle,
+    machineKey,
+    machineBranding,
     phase,
     wonCategory,
+    wonCapsuleStyle,
     wonItem,
+    wonReward,
     bonusXp,
     canAfford,
     onCoinSlotTap,
@@ -120,7 +139,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     rig: GachaMachineRig | null;
     prizeRoot: THREE.Group | null;
     kartHandle: SingleSuzukaKartHandle | null;
-    mountedStyle: GachaMachineStyle | null;
+    mountedKey: string | null;
   }>({
     ctx: null,
     env: null,
@@ -128,7 +147,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     rig: null,
     prizeRoot: null,
     kartHandle: null,
-    mountedStyle: null,
+    mountedKey: null,
   });
 
   // Live animation & interaction state
@@ -176,8 +195,8 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   };
 
   const ensurePrizeObject = (rig: GachaMachineRig) => {
-    const { wonItem: item, wonCategory: cat, bonusXp: xp } = propsRef.current;
-    const key = item ? `item:${item.id}` : `master:${xp ?? 300}`;
+    const { wonItem: item, wonReward: reward, wonCategory: cat, bonusXp: xp } = propsRef.current;
+    const key = reward ? `reward:${reward.id}` : item ? `item:${item.id}` : `master:${xp ?? 300}`;
     if (animRef.current.prizeBuiltKey === key && engineRef.current.prizeRoot) return;
 
     clearPrizeObject();
@@ -187,13 +206,21 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     const root = new THREE.Group();
     root.name = 'gacha_prize_reveal_root';
 
-    if (item && item.category === 'kart') {
-      const themeId = (item.extraPayload || item.id) as KartThemeId;
+    const isKartPaint = reward?.type === 'kart_paint';
+    const isLegacyKart = Boolean(item && item.category === 'kart');
+
+    if (isKartPaint || isLegacyKart) {
+      const themeId = (isKartPaint ? reward?.paintId : item?.extraPayload || item?.id) as KartThemeId;
+      const swatch = themeId ? GARAGE_PAINT_SWATCHES[themeId] : undefined;
       const theme = KART_THEMES[themeId] ?? KART_THEMES.RED_COMET;
+      const colorHex = swatch ? parseInt(swatch.bodyHex.replace('#', ''), 16) : theme.colorHex;
+      const stripeHex = swatch ? parseInt(swatch.stripeHex.replace('#', ''), 16) : theme.stripeHex;
+      const rimHex = swatch ? parseInt(swatch.rimHex.replace('#', ''), 16) : theme.rimHex;
+
       const kart = createSingleSuzukaKart({
-        colorHex: theme.colorHex,
-        stripeHex: theme.stripeHex,
-        rimHex: theme.rimHex,
+        colorHex,
+        stripeHex,
+        rimHex,
         suitHex: theme.suitHex,
         helmetHex: theme.helmetHex,
         visorHex: theme.visorHex,
@@ -201,14 +228,21 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
         number: 1,
       });
       eng.kartHandle = kart;
-      // Slightly angled 3/4 showcase tilt
       kart.kartRoot.rotation.set(0.16, -0.55, 0);
       root.add(kart.kartRoot);
     } else {
+      const icon = reward?.icon ?? item?.icon ?? '⭐️';
+      const label = reward
+        ? reward.type === 'flag'
+          ? reward.nameEn
+          : undefined
+        : item
+        ? undefined
+        : `+${xp ?? 300} XP`;
       const medallion = buildPrizeMedallionMesh({
-        icon: item?.icon ?? '⭐️',
+        icon,
         category: cat,
-        label: item ? undefined : `+${xp ?? 300} XP`,
+        label,
       });
       root.add(medallion);
     }
@@ -221,9 +255,10 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     animRef.current.prizeBuiltKey = key;
   };
 
-  const mountRigForStyle = (style: GachaMachineStyle) => {
+  const mountRigForStyle = (style: GachaMachineStyle, key: string, branding?: GachaMachineBranding) => {
     const eng = engineRef.current;
-    if (!eng.scene || eng.mountedStyle === style) return;
+    const compositeKey = `${style}:${key}`;
+    if (!eng.scene || eng.mountedKey === compositeKey) return;
 
     if (eng.rig) {
       eng.scene.remove(eng.rig.group);
@@ -231,10 +266,10 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       eng.rig = null;
     }
 
-    const rig = buildGachaMachineRig(style);
-    rig.dispensedCapsule.setCategory(propsRef.current.wonCategory);
+    const rig = buildGachaMachineRig(style, branding);
+    rig.dispensedCapsule.setCategory(propsRef.current.wonCategory, propsRef.current.wonCapsuleStyle);
     eng.rig = rig;
-    eng.mountedStyle = style;
+    eng.mountedKey = compositeKey;
     eng.scene.add(rig.group);
   };
 
@@ -254,17 +289,17 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     anim.targetOrbitYaw = 0;
   }, [autoCrankSignal]);
 
-  // Swap machine style cleanly without recreating WebGL context
+  // Swap machine style/branding cleanly without recreating WebGL context
   useEffect(() => {
     if (engineRef.current.scene) {
-      mountRigForStyle(machineStyle);
+      mountRigForStyle(machineStyle, machineKey, machineBranding);
     }
-  }, [machineStyle]);
+  }, [machineStyle, machineKey, machineBranding]);
 
-  // Keep dispensed capsule palette synced to wonCategory
+  // Keep dispensed capsule palette & rarity finish synced
   useEffect(() => {
-    engineRef.current.rig?.dispensedCapsule.setCategory(wonCategory);
-  }, [wonCategory]);
+    engineRef.current.rig?.dispensedCapsule.setCategory(wonCategory, wonCapsuleStyle);
+  }, [wonCategory, wonCapsuleStyle]);
 
   // Main Three.js scene lifecycle
   useEffect(() => {
@@ -303,7 +338,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     engineRef.current.env = env;
     engineRef.current.scene = scene;
 
-    mountRigForStyle(propsRef.current.machineStyle);
+    mountRigForStyle(propsRef.current.machineStyle, propsRef.current.machineKey, propsRef.current.machineBranding);
 
     // Pointer helpers (raycasting & screen-space crank center projection)
     const raycaster = new THREE.Raycaster();
@@ -512,7 +547,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
           rig.coinMesh.visible = false;
           anim.targetOrbitYaw = 0;
         } else if (curPhase === 'dropping') {
-          rig.dispensedCapsule.setCategory(propsRef.current.wonCategory);
+          rig.dispensedCapsule.setCategory(propsRef.current.wonCategory, propsRef.current.wonCapsuleStyle);
           rig.dispensedCapsule.root.visible = true;
           rig.dispensedCapsule.topHalf.position.set(0, 0, 0);
           rig.dispensedCapsule.topHalf.rotation.set(0, 0, 0);
@@ -707,6 +742,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       rig.crankPivot.rotation.z = -anim.crankAngle;
       rig.flapPivot.rotation.x = anim.flapAngle;
       rig.updateCapsules(elapsedSec, anim.tumbleIntensity, anim.crankAngle);
+      rig.dispensedCapsule.updateVisualPulse(elapsedSec);
 
       // Update live spinning miniature kart wheels if present
       if (engineRef.current.kartHandle) {
@@ -750,7 +786,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
         engineRef.current.rig.dispose();
         engineRef.current.rig = null;
       }
-      engineRef.current.mountedStyle = null;
+      engineRef.current.mountedKey = null;
       engineRef.current.scene = null;
       engineRef.current.ctx = null;
       env.dispose();

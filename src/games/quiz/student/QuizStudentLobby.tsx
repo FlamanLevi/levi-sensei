@@ -12,6 +12,7 @@ import { EditProfileModal } from '@/components/student/EditProfileModal';
 import { EigoShopModal } from '@/components/student/EigoShopModal';
 import { StudentStatsModal } from '@/components/student/StudentStatsModal';
 import { getSavedStudentProfile } from '@/services/studentProfile';
+import { isKartPaintOwned } from '@/services/rewardCatalog';
 import { StudentProfile } from '@/types/roster';
 import { MapSketchHowToPlayGuide } from '@/games/town_navigator/MapSketchHowToPlayGuide';
 import {
@@ -143,7 +144,20 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
   });
   const activeTheme = getKartTheme(selectedKartTheme);
 
+  const [lockedKartHint, setLockedKartHint] = useState<string | null>(null);
+
   const handleSelectKartTheme = (themeId: KartThemeId) => {
+    if (!isKartPaintOwned(savedProfile, themeId, 'gloss')) {
+      soundEffects.playIncorrect();
+      setLockedKartHint(
+        language === 'ja'
+          ? '🔒 ガチャポン横丁でゲットしよう！'
+          : '🔒 Win this livery in the Gachapon Hall!'
+      );
+      setTimeout(() => setLockedKartHint(null), 2200);
+      return;
+    }
+    setLockedKartHint(null);
     setSelectedKartTheme(themeId);
     saveSavedKartTheme(themeId);
     soundEffects.playReveal();
@@ -442,6 +456,7 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
             <div className="grid grid-cols-3 gap-1.5 my-2.5">
               {KART_THEME_LIST.map((theme) => {
                 const isSelected = selectedKartTheme === theme.id;
+                const isUnlocked = isKartPaintOwned(savedProfile, theme.id, 'gloss');
                 return (
                   <button
                     key={theme.id}
@@ -450,6 +465,8 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
                     className={`relative py-2 px-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer select-none active:scale-95 ${
                       isSelected
                         ? `bg-gradient-to-tr ${theme.accentBg} text-white shadow-lg ring-2 ring-white scale-[1.02]`
+                        : !isUnlocked
+                        ? 'bg-slate-900/70 text-slate-500 border border-slate-800/80 opacity-55 grayscale'
                         : 'bg-slate-900/95 hover:bg-slate-800 text-slate-300 border border-slate-800 hover:border-slate-600'
                     }`}
                   >
@@ -476,22 +493,33 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
                         ✓
                       </span>
                     )}
+                    {!isSelected && !isUnlocked && (
+                      <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-slate-800 border border-slate-600 text-slate-200 text-[9px] font-black flex items-center justify-center shadow-xs">
+                        🔒
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <p className="text-[10px] font-bold text-amber-300/90 text-center">
-              {player.teamId && TEAM_PRESETS[player.teamId]
-                ? t(
-                    '🏎️ Team car & suit active — tap to pick your personal Helmet & Visor!',
-                    '🏎️ 車体とスーツはチーム仕様！ヘルメットの色を選ぼう！'
-                  )
-                : t(
-                    '👉 Watch your 3D kart in the center change colors live!',
-                    '👉 まんなかの3Dマシンがリアルタイムで色チェンジするよ！'
-                  )}
-            </p>
+            {lockedKartHint ? (
+              <p className="text-[10px] font-black text-purple-200 bg-purple-900/60 border border-purple-500/40 rounded-lg py-1 px-2 text-center">
+                {lockedKartHint}
+              </p>
+            ) : (
+              <p className="text-[10px] font-bold text-amber-300/90 text-center">
+                {player.teamId && TEAM_PRESETS[player.teamId]
+                  ? t(
+                      '🏎️ Team car & suit active — tap to pick your personal Helmet & Visor!',
+                      '🏎️ 車体とスーツはチーム仕様！ヘルメットの色を選ぼう！'
+                    )
+                  : t(
+                      '👉 Watch your 3D kart in the center change colors live!',
+                      '👉 まんなかの3Dマシンがリアルタイムで色チェンジするよ！'
+                    )}
+              </p>
+            )}
           </div>
 
           {/* CENTER SHOWROOM WINDOW: Pit Crew Sound Check + Unobstructed 3D Orbiting Kart + Bottom Nameplate Pill */}

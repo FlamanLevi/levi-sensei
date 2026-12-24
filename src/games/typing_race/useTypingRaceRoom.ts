@@ -17,6 +17,7 @@ import type {
   TypingRaceRoom,
   TypingRaceRoomConfig,
   TypingRacerVehicleId,
+  TypingRunnerAppearance,
 } from './types';
 
 export const TYPING_MAX_PLAYERS = 4;
@@ -51,6 +52,7 @@ export interface UseTypingRaceRoomResult {
     nickname: string;
     avatar: string;
     vehicle: TypingRacerVehicleId;
+    appearance?: TypingRunnerAppearance;
     schoolId?: SchoolId;
     classId?: string;
   }) => Promise<string | null>;
@@ -59,8 +61,10 @@ export interface UseTypingRaceRoomResult {
     nickname: string;
     avatar: string;
     vehicle: TypingRacerVehicleId;
+    appearance?: TypingRunnerAppearance;
   }) => Promise<boolean>;
   updateMyVehicle: (vehicle: TypingRacerVehicleId) => Promise<void>;
+  updateMyAppearance: (appearance: TypingRunnerAppearance) => Promise<void>;
   startRace: () => Promise<void>;
   rematchRace: (newPrompts: TypingPrompt[], config?: TypingRaceRoomConfig) => Promise<void>;
   pushProgress: (payload: TypingProgressPayload, forceFlush?: boolean) => void;
@@ -155,6 +159,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
       nickname: string;
       avatar: string;
       vehicle: TypingRacerVehicleId;
+      appearance?: TypingRunnerAppearance;
       schoolId?: SchoolId;
       classId?: string;
     }): Promise<string | null> => {
@@ -186,6 +191,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
           score: 0,
           avatar: params.avatar || '🐼',
           vehicle: params.vehicle,
+          ...(params.appearance ? { appearance: params.appearance } : {}),
           completedWords: 0,
           currentCharRatio: 0,
           mistakes: 0,
@@ -253,6 +259,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
       nickname: string;
       avatar: string;
       vehicle: TypingRacerVehicleId;
+      appearance?: TypingRunnerAppearance;
     }): Promise<boolean> => {
       const cleanCode = params.code.replace(/\D/g, '').slice(0, 4);
       if (cleanCode.length !== 4) {
@@ -297,6 +304,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
           score: 0,
           avatar: params.avatar || '🐼',
           vehicle: params.vehicle,
+          ...(params.appearance ? { appearance: params.appearance } : {}),
           completedWords: 0,
           currentCharRatio: 0,
           mistakes: 0,
@@ -326,6 +334,13 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
     const uid = myUidRef.current;
     if (!code || !uid) return;
     await safeUpdate(`rooms/${code}/players/${uid}`, { vehicle }).catch(() => {});
+  }, []);
+
+  const updateMyAppearance = useCallback(async (appearance: TypingRunnerAppearance) => {
+    const code = roomCodeRef.current;
+    const uid = myUidRef.current;
+    if (!code || !uid) return;
+    await safeUpdate(`rooms/${code}/players/${uid}`, { appearance }).catch(() => {});
   }, []);
 
   const startRace = useCallback(async () => {
@@ -475,6 +490,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
     createRoom,
     joinRoom,
     updateMyVehicle,
+    updateMyAppearance,
     startRace,
     rematchRace,
     pushProgress,

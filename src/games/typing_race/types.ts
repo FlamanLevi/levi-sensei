@@ -45,6 +45,57 @@ export interface TypingPrompt {
   isRomaji?: boolean;
 }
 
+export type TypingSoloTrackMode = 'HURDLES_STRAIGHT' | 'SCHOOLYARD_OVAL';
+
+export type TypingRunnerHeadgear = 'CAP' | 'HEADBAND' | 'NONE';
+
+export type TypingRunnerOutfit = 'TRACK' | 'SCHOOL';
+
+export interface TypingRunnerAppearance {
+  hairColor: string;
+  shirtColor: string;
+  shortsColor: string;
+  shoeColor: string;
+  capColor: string;
+  randoColor: string;
+  headgear: TypingRunnerHeadgear;
+  outfit: TypingRunnerOutfit;
+}
+
+export const HAIR_SWATCHES = ['#1e1b2e', '#4a3121', '#7c4d25', '#b45309', '#d97706', '#1e3a8a', '#be123c', '#7c3aed'];
+export const SHIRT_SWATCHES = ['#ef4444', '#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f8fafc'];
+export const SHORTS_SWATCHES = ['#1e293b', '#1d4ed8', '#be123c', '#047857', '#7c2d12', '#4c1d95', '#334155', '#0f766e'];
+export const SHOE_SWATCHES = ['#e11d48', '#2563eb', '#10b981', '#f59e0b', '#334155', '#f8fafc', '#8b5cf6', '#ea580c'];
+export const ACCENT_SWATCHES = ['#facc15', '#e11d48', '#2563eb', '#10b981', '#f8fafc', '#7c3aed', '#f97316', '#0ea5e9'];
+
+export const DEFAULT_RUNNER_APPEARANCE: TypingRunnerAppearance = {
+  hairColor: '#1e1b2e',
+  shirtColor: '#2563eb',
+  shortsColor: '#1e293b',
+  shoeColor: '#e11d48',
+  capColor: '#facc15',
+  randoColor: '#e11d48',
+  headgear: 'HEADBAND',
+  outfit: 'TRACK',
+};
+
+function pickSwatch<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+export function randomizeRunnerAppearance(): TypingRunnerAppearance {
+  return {
+    hairColor: pickSwatch(HAIR_SWATCHES),
+    shirtColor: pickSwatch(SHIRT_SWATCHES),
+    shortsColor: pickSwatch(SHORTS_SWATCHES),
+    shoeColor: pickSwatch(SHOE_SWATCHES),
+    capColor: pickSwatch(ACCENT_SWATCHES),
+    randoColor: pickSwatch(ACCENT_SWATCHES),
+    headgear: pickSwatch(['CAP', 'HEADBAND', 'NONE'] as const),
+    outfit: pickSwatch(['TRACK', 'SCHOOL'] as const),
+  };
+}
+
 export interface TypingSettings {
   course: TypingCourse;
   difficulty: TypingDifficulty;
@@ -53,6 +104,8 @@ export interface TypingSettings {
   showFingerColors: boolean;
   showTouchKeyboard: boolean;
   autoPlayAudio: boolean;
+  soloTrackMode: TypingSoloTrackMode;
+  use3DStage: boolean;
 }
 
 export const DEFAULT_TYPING_SETTINGS: TypingSettings = {
@@ -63,6 +116,8 @@ export const DEFAULT_TYPING_SETTINGS: TypingSettings = {
   showFingerColors: true,
   showTouchKeyboard: true,
   autoPlayAudio: true,
+  soloTrackMode: 'HURDLES_STRAIGHT',
+  use3DStage: true,
 };
 
 export interface TypingRacePlayer {
@@ -71,6 +126,7 @@ export interface TypingRacePlayer {
   score: number;              // Required by database.rules.json validation
   avatar: string;
   vehicle: TypingRacerVehicleId;
+  appearance?: TypingRunnerAppearance;
   completedWords: number;
   currentCharRatio: number;   // 0..1 progress within current word
   mistakes: number;

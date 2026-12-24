@@ -2,7 +2,16 @@ import * as THREE from 'three';
 import { createContactShadowMesh } from '@/utils/classroom3d';
 import { batchStaticMeshes } from '../staticBatcher';
 
-export type PlayerPostureMode = 'WALK' | 'RUN' | 'BIKE' | 'KART';
+export type PlayerPostureMode = 'WALK' | 'RUN' | 'BIKE' | 'KART' | 'HURDLE_JUMP';
+
+export type PlayerHeadgearStyle = 'CAP' | 'HEADBAND' | 'NONE';
+
+export interface PlayerAnimationFx {
+  /** 0..1 normalized hurdle jump arc progress (0 = grounded) */
+  jumpProgress?: number;
+  /** 0..1 normalized mistype stumble progress (0 = none) */
+  stumble?: number;
+}
 
 export interface PlayerAvatar {
   group: THREE.Group;
@@ -15,17 +24,23 @@ export interface PlayerAvatar {
     isMoving: boolean,
     delta: number,
     speedRatio?: number,
-    mode?: PlayerPostureMode
+    mode?: PlayerPostureMode,
+    fx?: PlayerAnimationFx
   ) => void;
   resetAnimation: () => void;
 }
 
 export interface PlayerAvatarColors {
   shirtColor?: string | number;
+  shortsColor?: string | number;
+  shoeColor?: string | number;
+  skinColor?: string | number;
   capColor?: string | number;
   randoColor?: string | number;
   hairColor?: string | number;
-  outfit?: 'SCHOOL' | 'UNDOKAI_RED' | 'UNDOKAI_WHITE';
+  headgear?: PlayerHeadgearStyle;
+  showRandoseru?: boolean;
+  outfit?: 'SCHOOL' | 'UNDOKAI_RED' | 'UNDOKAI_WHITE' | 'TRACK';
 }
 
 function colorToCss(c: string | number | undefined, fallback: string): string {
@@ -42,7 +57,7 @@ function colorToCss(c: string | number | undefined, fallback: string): string {
  *   u = 0.25 -> +Z (dead-center front face), u increases left -> right across the face
  *   v = 0.50 -> equator (canvas y = H * 0.50)
  */
-function createStudentFaceTexture(hairCss: string): THREE.CanvasTexture {
+function createStudentFaceTexture(hairCss: string, skinCss = '#ffdfc4'): THREE.CanvasTexture {
   const W = 512;
   const H = 256;
   const canvas = document.createElement('canvas');
@@ -52,13 +67,13 @@ function createStudentFaceTexture(hairCss: string): THREE.CanvasTexture {
 
   if (ctx) {
     // Warm skin base
-    ctx.fillStyle = '#ffdfc4';
+    ctx.fillStyle = skinCss;
     ctx.fillRect(0, 0, W, H);
 
     // Subtle warm chin / lower-cheek shading
     const cheekShade = ctx.createLinearGradient(0, H * 0.45, 0, H);
-    cheekShade.addColorStop(0, 'rgba(244, 178, 138, 0)');
-    cheekShade.addColorStop(1, 'rgba(229, 152, 114, 0.22)');
+    cheekShade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    cheekShade.addColorStop(1, 'rgba(130, 62, 32, 0.16)');
     ctx.fillStyle = cheekShade;
     ctx.fillRect(0, H * 0.45, W, H * 0.55);
 
@@ -181,15 +196,22 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   group.name = 'Player_Student';
 
   const hairCss = colorToCss(colors?.hairColor, '#272038');
-  const faceTex = createStudentFaceTexture(hairCss);
+  const skinCss = colorToCss(colors?.skinColor, '#ffdfc4');
+  const faceTex = createStudentFaceTexture(hairCss, skinCss);
 
   const isUndokai = colors?.outfit === 'UNDOKAI_RED' || colors?.outfit === 'UNDOKAI_WHITE';
+  const isTrack = colors?.outfit === 'TRACK';
   const isUndokaiRed = colors?.outfit === 'UNDOKAI_RED';
+  const headgear: PlayerHeadgearStyle = colors?.headgear ?? 'CAP';
+  const showRandoseru = colors?.showRandoseru ?? (!isUndokai && !isTrack);
   const effectiveCapColor =
     colors?.capColor ?? (isUndokai ? (isUndokaiRed ? 0xe11d48 : 0xf8fafc) : 0xfacc15);
   const effectiveShirtColor = colors?.shirtColor ?? (isUndokai ? 0xf8fafc : 0x2563eb);
+  const effectiveShortsColor = colors?.shortsColor ?? 0x1e293b;
+  const effectiveShoeColor =
+    colors?.shoeColor ?? (isUndokai ? (isUndokaiRed ? 0xe11d48 : 0x3b82f6) : 0x334155);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdfc4, roughness: 0.68, metalness: 0.0 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: colors?.skinColor ?? 0xffdfc4, roughness: 0.68, metalness: 0.0 });
   const headMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62, metalness: 0.0 });
   const hairMat = new THREE.MeshStandardMaterial({ color: colors?.hairColor ?? 0x272038, roughness: 0.72, metalness: 0.0 });
   const capMat = new THREE.MeshStandardMaterial({ color: effectiveCapColor, roughness: 0.58, metalness: 0.0 });
@@ -199,13 +221,13 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
     roughness: 0.65,
     metalness: 0.0,
   });
-  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.0 });
+  const shortsMat = new THREE.MeshStandardMaterial({ color: effectiveShortsColor, roughness: 0.72, metalness: 0.0 });
   const randoMat = new THREE.MeshStandardMaterial({ color: colors?.randoColor ?? 0xb91c1c, roughness: 0.34, metalness: 0.10 });
   const randoBackPadMat = new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.70, metalness: 0.0 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.85 });
   const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.70, metalness: 0.0 });
   const shoeMat = new THREE.MeshStandardMaterial({
-    color: isUndokai ? (isUndokaiRed ? 0xe11d48 : 0x3b82f6) : 0x334155,
+    color: effectiveShoeColor,
     roughness: 0.65,
     metalness: 0.0,
   });
@@ -215,7 +237,7 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   const body = new THREE.Group();
   body.name = 'Player_Body';
 
-  // 1. Contoured Rounded Torso (Polo Shirt + Collar + Placket + Name Badge, or Undokai Gym Shirt + Team Bib)
+  // 1. Contoured Rounded Torso (Polo Shirt + Collar + Placket + Name Badge, or Undokai/Track Gym Shirt)
   const torsoMain = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.36, 14), shirtMat);
   torsoMain.scale.set(1.06, 1.0, 0.74);
   torsoMain.position.y = 0.64;
@@ -236,6 +258,16 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
     const bibInner = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.132, 0.018), sockMat);
     bibInner.position.set(0, 0.66, 0.114);
     body.add(bibFrame, bibInner);
+  } else if (isTrack) {
+    // Sporty athletic chest & back racing stripe + front/back bib squares
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.154, 0.055, 14), collarWhiteMat);
+    stripe.scale.set(1.065, 1.0, 0.745);
+    stripe.position.y = 0.67;
+    const bibFront = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.115, 0.016), sockMat);
+    bibFront.position.set(0, 0.66, 0.112);
+    const bibBack = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.115, 0.016), sockMat);
+    bibBack.position.set(0, 0.66, -0.112);
+    body.add(stripe, bibFront, bibBack);
   } else {
     const placket = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.11, 0.016), collarWhiteMat);
     placket.position.set(0, 0.77, 0.106);
@@ -250,7 +282,7 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   shorts.position.y = 0.43;
   body.add(shorts);
 
-  if (!isUndokai) {
+  if (showRandoseru) {
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.156, 0.032, 14), hairMat);
     belt.scale.set(1.05, 1.0, 0.76);
     belt.position.y = 0.485;
@@ -338,29 +370,71 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   backHair.position.set(0, 0.008, -0.014);
   headGroup.add(backHair);
 
-  // Snugly-fitted Yellow Elementary Cap (*Tsūgaku-bō*) sitting cleanly over the hair crown
-  const capGroup = new THREE.Group();
-  capGroup.position.set(0, 0.052, -0.004);
-  capGroup.rotation.x = -0.10; // Slight natural jaunty tilt so eyes & bangs read cleanly
+  if (headgear === 'CAP') {
+    // Snugly-fitted Elementary Cap (*Tsūgaku-bō*) sitting cleanly over the hair crown
+    const capGroup = new THREE.Group();
+    capGroup.position.set(0, 0.052, -0.004);
+    capGroup.rotation.x = -0.10; // Slight natural jaunty tilt so eyes & bangs read cleanly
 
-  const capDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.184, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
-    capMat
-  );
-  capDome.scale.set(1.01, 0.88, 0.99);
-  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.187, 0.024, 18), collarWhiteMat);
-  capBand.position.set(0, 0.014, 0);
-  const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), brassMat);
-  capButton.position.set(0, 0.164, 0);
+    const capDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.184, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      capMat
+    );
+    capDome.scale.set(1.01, 0.88, 0.99);
+    const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.187, 0.024, 18), collarWhiteMat);
+    capBand.position.set(0, 0.014, 0);
+    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), brassMat);
+    capButton.position.set(0, 0.164, 0);
 
-  // Curved baseball-style front visor protruding smoothly from the cap band
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.168, 0.016, 16), capMat);
-  visor.scale.set(0.95, 1.0, 0.75);
-  visor.position.set(0, 0.005, 0.108);
-  visor.rotation.x = 0.16;
+    // Curved baseball-style front visor protruding smoothly from the cap band
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.168, 0.016, 16), capMat);
+    visor.scale.set(0.95, 1.0, 0.75);
+    visor.position.set(0, 0.005, 0.108);
+    visor.rotation.x = 0.16;
 
-  capGroup.add(capDome, capBand, capButton, visor);
-  headGroup.add(capGroup);
+    capGroup.add(capDome, capBand, capButton, visor);
+    headGroup.add(capGroup);
+  } else {
+    // Full smooth hair crown dome so HEADBAND and NONE styles look complete from all angles
+    const crownHair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.176, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      hairMat
+    );
+    crownHair.scale.set(1.01, 0.94, 0.98);
+    crownHair.position.set(0, 0.016, -0.004);
+    headGroup.add(crownHair);
+
+    // Extra side bangs framing the face nicely
+    [-0.118, 0.118].forEach((bx) => {
+      const sideTuft = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), hairMat);
+      sideTuft.scale.set(0.65, 1.15, 0.55);
+      sideTuft.position.set(bx, 0.025, 0.095);
+      headGroup.add(sideTuft);
+    });
+
+    if (headgear === 'HEADBAND') {
+      // Sporty Japanese Undokai hachimaki headband with twin fluttering back ribbon tails
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.166, 0.022, 8, 22),
+        capMat
+      );
+      band.rotation.x = Math.PI / 2 - 0.12;
+      band.scale.set(1.0, 0.96, 1.0);
+      band.position.set(0, 0.056, 0.0);
+
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), capMat);
+      knot.position.set(0, 0.046, -0.168);
+
+      [-1, 1].forEach((side) => {
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.15, 0.012), capMat);
+        tail.position.set(side * 0.035, -0.015, -0.186);
+        tail.rotation.set(0.28, 0, side * 0.34);
+        headGroup.add(tail);
+      });
+
+      headGroup.add(band, knot);
+    }
+  }
 
   body.add(headGroup);
 
@@ -442,12 +516,15 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
   group.add(shadowMesh);
 
   let walkPhase = 0;
+  const shadowMat = shadowMesh.material as THREE.MeshBasicMaterial;
+  const BASE_SHADOW_OPACITY = 0.52;
 
   function updateAnimation(
     isMoving: boolean,
     delta: number,
     speedRatio: number = 1.0,
-    mode: PlayerPostureMode = 'WALK'
+    mode: PlayerPostureMode = 'WALK',
+    fx?: PlayerAnimationFx
   ) {
     if (mode === 'KART') {
       body.visible = false;
@@ -466,6 +543,8 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
       if (isMoving) {
         walkPhase += delta * 10.0 * speedRatio;
       }
+      shadowMesh.scale.setScalar(1);
+      if (shadowMat && 'opacity' in shadowMat) shadowMat.opacity = BASE_SHADOW_OPACITY;
       body.position.set(0, 0.24, -0.14);
       body.rotation.set(0.18, 0, 0);
       leftArm.rotation.x = -1.05;
@@ -478,32 +557,72 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
       return;
     }
 
+    const jumpT = fx?.jumpProgress ?? 0;
+    if (jumpT > 0 && jumpT < 1) {
+      const arc = Math.sin(Math.PI * jumpT);
+      const jumpY = 4 * 0.78 * jumpT * (1 - jumpT); // peaks at 0.78m to clear 0.58m hurdles
+
+      body.position.set(0, jumpY, 0);
+      body.rotation.set(0.28 * arc, 0, 0);
+
+      leftLeg.position.set(-0.088, HIP_Y + jumpY, 0);
+      rightLeg.position.set(0.088, HIP_Y + jumpY, 0);
+      // Lead leg kicks forward cleanly, trail leg tucks back over the bar
+      rightLeg.rotation.x = -1.25 * arc;
+      leftLeg.rotation.x = 0.90 * arc;
+      leftArm.rotation.x = -0.95 * arc;
+      rightArm.rotation.x = 0.75 * arc;
+
+      // Ground contact shadow stays pinned at y=0.008 and shrinks/fades with height
+      shadowMesh.position.y = 0.008;
+      shadowMesh.scale.setScalar(1 - 0.35 * arc);
+      if (shadowMat && 'opacity' in shadowMat) {
+        shadowMat.opacity = BASE_SHADOW_OPACITY * (1 - 0.45 * arc);
+      }
+      return;
+    }
+
+    shadowMesh.position.y = 0.008;
+    shadowMesh.scale.setScalar(1);
+    if (shadowMat && 'opacity' in shadowMat) shadowMat.opacity = BASE_SHADOW_OPACITY;
+
     leftLeg.position.set(-0.088, HIP_Y, 0);
     rightLeg.position.set(0.088, HIP_Y, 0);
 
-    if (isMoving) {
+    const stumbleT = fx?.stumble ?? 0;
+    const hasStumble = stumbleT > 0 && stumbleT < 1;
+    const stumbleHop = hasStumble ? 0.06 * Math.sin(stumbleT * Math.PI) : 0;
+    const stumbleWobble = hasStumble ? Math.sin(stumbleT * Math.PI * 3) * 0.14 : 0;
+
+    if (isMoving && speedRatio > 0.04) {
+      const clampedAmp = Math.min(1.0, Math.max(0.18, speedRatio));
       walkPhase += delta * 11.0 * speedRatio;
 
-      const legAngle = Math.sin(walkPhase) * 0.62;
+      const legAngle = Math.sin(walkPhase) * 0.68 * clampedAmp;
       leftLeg.rotation.x = legAngle;
       rightLeg.rotation.x = -legAngle;
 
-      const armAngle = Math.sin(walkPhase) * 0.52;
+      const armAngle = Math.sin(walkPhase) * 0.58 * clampedAmp;
       leftArm.rotation.x = -armAngle;
       rightArm.rotation.x = armAngle;
 
-      body.position.set(0, Math.abs(Math.sin(walkPhase * 2)) * 0.035, 0);
-      body.rotation.set(mode === 'RUN' ? 0.09 : 0.02, 0, Math.sin(walkPhase) * 0.028);
+      const leanForward = mode === 'RUN' ? 0.09 + 0.11 * Math.min(1.0, speedRatio / 1.4) : 0.02;
+      body.position.set(0, Math.abs(Math.sin(walkPhase * 2)) * 0.04 * clampedAmp + stumbleHop, 0);
+      body.rotation.set(leanForward, 0, Math.sin(walkPhase) * 0.032 * clampedAmp + stumbleWobble);
     } else {
       const alpha = 1 - Math.exp(-12 * delta);
+      walkPhase += delta * 2.2;
+      const idleBreath = Math.sin(walkPhase) * 0.008;
       leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0, alpha);
       rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0, alpha);
       leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, 0, alpha);
       rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, 0, alpha);
-      body.position.y = THREE.MathUtils.lerp(body.position.y, 0, alpha);
+      body.position.y = THREE.MathUtils.lerp(body.position.y, idleBreath + stumbleHop, alpha);
       body.position.z = THREE.MathUtils.lerp(body.position.z, 0, alpha);
       body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, 0, alpha);
-      body.rotation.z = THREE.MathUtils.lerp(body.rotation.z, 0, alpha);
+      body.rotation.z = hasStumble
+        ? stumbleWobble
+        : THREE.MathUtils.lerp(body.rotation.z, 0, alpha);
     }
   }
 
@@ -513,6 +632,9 @@ export function buildPlayerAvatar(colors?: PlayerAvatarColors): PlayerAvatar {
     leftLeg.visible = true;
     rightLeg.visible = true;
     shadowMesh.visible = true;
+    shadowMesh.position.y = 0.008;
+    shadowMesh.scale.setScalar(1);
+    if (shadowMat && 'opacity' in shadowMat) shadowMat.opacity = BASE_SHADOW_OPACITY;
     leftLeg.position.set(-0.088, HIP_Y, 0);
     rightLeg.position.set(0.088, HIP_Y, 0);
     leftLeg.rotation.x = 0;

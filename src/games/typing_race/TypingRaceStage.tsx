@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Box,
   Flag,
   Keyboard,
   Palette,
@@ -11,7 +12,9 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAudio } from '@/context/AudioContext';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
+import { Classroom3DErrorBoundary } from '@/components/common/Classroom3DErrorBoundary';
 import { TypingKeyboard } from './TypingKeyboard';
+import { TypingRace3DStage, type Typing3DRunnerInput } from './TypingRace3DStage';
 import {
   computeRaceMetrics,
   createPromptTypingState,
@@ -21,6 +24,7 @@ import {
   type PromptTypingState,
 } from './typingEngine';
 import {
+  DEFAULT_RUNNER_APPEARANCE,
   getVehicleById,
   type TypingCourse,
   type TypingDifficulty,
@@ -29,9 +33,58 @@ import {
   type TypingRacePlayer,
   type TypingRaceRunResult,
   type TypingRacerVehicleId,
+  type TypingRunnerAppearance,
   type TypingSettings,
 } from './types';
 import type { TypingProgressPayload } from './useTypingRaceRoom';
+
+const CPU_OPPONENTS: Array<{ id: string; nickname: string; speedFactor: number; appearance: TypingRunnerAppearance }> = [
+  {
+    id: 'cpu_hana',
+    nickname: 'Hana',
+    speedFactor: 0.86,
+    appearance: {
+      hairColor: '#4a3121',
+      shirtColor: '#ec4899',
+      shortsColor: '#1e293b',
+      shoeColor: '#f59e0b',
+      capColor: '#f8fafc',
+      randoColor: '#ec4899',
+      headgear: 'HEADBAND',
+      outfit: 'TRACK',
+    },
+  },
+  {
+    id: 'cpu_ren',
+    nickname: 'Ren',
+    speedFactor: 1.0,
+    appearance: {
+      hairColor: '#1e1b2e',
+      shirtColor: '#10b981',
+      shortsColor: '#1e293b',
+      shoeColor: '#2563eb',
+      capColor: '#facc15',
+      randoColor: '#10b981',
+      headgear: 'CAP',
+      outfit: 'TRACK',
+    },
+  },
+  {
+    id: 'cpu_sora',
+    nickname: 'Sora',
+    speedFactor: 1.14,
+    appearance: {
+      hairColor: '#7c4d25',
+      shirtColor: '#f59e0b',
+      shortsColor: '#1d4ed8',
+      shoeColor: '#e11d48',
+      capColor: '#e11d48',
+      randoColor: '#2563eb',
+      headgear: 'HEADBAND',
+      outfit: 'TRACK',
+    },
+  },
+];
 
 export interface TypingRaceStageProps {
   mode: 'SOLO' | 'MULTIPLAYER';
@@ -43,6 +96,8 @@ export interface TypingRaceStageProps {
   myNickname: string;
   myAvatar: string;
   myVehicle: TypingRacerVehicleId;
+  myAppearance?: TypingRunnerAppearance;
+  schoolShortName?: string;
   myUid?: string | null;
   players?: Record<string, TypingRacePlayer>;
   raceStartTime?: number; // Server timestamp when GO fires (0 -> start local 3s countdown)
@@ -62,6 +117,8 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
   myNickname,
   myAvatar,
   myVehicle,
+  myAppearance = DEFAULT_RUNNER_APPEARANCE,
+  schoolShortName = '二子玉川小',
   myUid,
   players,
   raceStartTime = 0,
@@ -77,6 +134,10 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
   const [showKeyboard, setShowKeyboard] = useState(settings.showTouchKeyboard);
   const [showFingerColors, setShowFingerColors] = useState(settings.showFingerColors);
   const [showNextKeyHint, setShowNextKeyHint] = useState(settings.showNextKeyHint);
+  const [use3D, setUse3D] = useState(settings.use3DStage ?? true);
+  const [lastKeystrokeAtPerf, setLastKeystrokeAtPerf] = useState(0);
+  const [recentKps, setRecentKps] = useState(0);
+  const keyTimesRef = useRef<number[]>([]);
 
   const [wordIndex, setWordIndex] = useState(0);
   const [typingState, setTypingState] = useState<PromptTypingState>(() =>
@@ -252,6 +313,14 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
         });
         return;
       }
+
+      const nowPerf = performance.now();
+      const windowStart = nowPerf - 1500;
+      const pruned = keyTimesRef.current.filter((t) => t >= windowStart);
+      pruned.push(nowPerf);
+      keyTimesRef.current = pruned;
+      setLastKeystrokeAtPerf(nowPerf);
+      setRecentKps(pruned.length / 1.5);
 
       const nextCorrect = correctKeys + 1;
       setCorrectKeys(nextCorrect);
@@ -468,6 +537,109 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
   ]);
 
   const liveMetrics = computeRaceMetrics(finalElapsedMs ?? elapsedMs, correctKeys, mistakes);
+  const activeTrackMode: 'HURDLES_STRAIGHT' | 'SCHOOLYARD_OVAL' =
+    mode === 'MULTIPLAYER' ? 'SCHOOLYARD_OVAL' : (settings.soloTrackMode ?? 'HURDLES_STRAIGHT');
+
+  const runners3D: Typing3DRunnerInput[] = useMemo(() => {
+    if (mode === 'MULTIPLAYER' && players && Object.keys(players).length > 0) {
+      return Object.values(players)
+        .sort((a, b) => a.joinedAt - b.joinedAt)
+        .slice(0, 4)
+        .map((p, idx) => {
+          const isMe = p.id === myUid;
+          return {
+            id: p.id,
+            nickname: p.nickname,
+            appearance: isMe ? myAppearance : (p.appearance || CPU_OPPONENTS[idx % CPU_OPPONENTS.length].appearance),
+            completedWords: isMe ? (finished ? totalQ : wordIndex) : p.completedWords,
+            currentCharRatio: isMe ? (finished ? 0 : displayParts.progressRatio) : p.currentCharRatio,
+            finished: isMe ? finished : p.finished,
+            finishTimeMs: isMe ? finalElapsedMs : p.finishTimeMs,
+            isMe,
+            laneIndex: idx,
+          };
+        });
+    }
+
+    const meRunner: Typing3DRunnerInput = {
+      id: 'me',
+      nickname: myNickname || (isJa ? 'あなた' : 'You'),
+      appearance: myAppearance,
+      completedWords: finished ? totalQ : wordIndex,
+      currentCharRatio: finished ? 0 : displayParts.progressRatio,
+      finished,
+      finishTimeMs: finalElapsedMs,
+      isMe: true,
+      laneIndex: 0,
+    };
+
+    if (activeTrackMode === 'SCHOOLYARD_OVAL') {
+      const baseMs = pbBestTimeMs && pbBestTimeMs > 4000
+        ? pbBestTimeMs
+        : difficulty === 'EASY'
+          ? totalQ * 2600
+          : difficulty === 'NORMAL'
+            ? totalQ * 3500
+            : totalQ * 4800;
+      const cpuRunners: Typing3DRunnerInput[] = CPU_OPPONENTS.map((cpu, idx) => {
+        const cpuFinishMs = Math.round(baseMs / cpu.speedFactor);
+        const cpuTotalProg = raceStarted ? Math.min(1, elapsedMs / cpuFinishMs) : 0;
+        const scaled = cpuTotalProg * totalQ;
+        const comp = Math.floor(scaled);
+        return {
+          id: cpu.id,
+          nickname: cpu.nickname,
+          appearance: cpu.appearance,
+          completedWords: comp,
+          currentCharRatio: comp >= totalQ ? 0 : scaled - comp,
+          finished: cpuTotalProg >= 1,
+          finishTimeMs: cpuTotalProg >= 1 ? cpuFinishMs : null,
+          isMe: false,
+          isCpu: true,
+          laneIndex: idx + 1,
+        };
+      });
+      return [meRunner, ...cpuRunners];
+    }
+
+    const out: Typing3DRunnerInput[] = [meRunner];
+    if (pbBestTimeMs && pbBestTimeMs > 0) {
+      const ghostProg = raceStarted ? Math.min(1, elapsedMs / pbBestTimeMs) : 0;
+      const scaled = ghostProg * totalQ;
+      const comp = Math.floor(scaled);
+      out.push({
+        id: 'ghost_pb',
+        nickname: isJa ? 'ベスト記録' : 'PB Ghost',
+        appearance: myAppearance,
+        completedWords: comp,
+        currentCharRatio: comp >= totalQ ? 0 : scaled - comp,
+        finished: ghostProg >= 1,
+        finishTimeMs: pbBestTimeMs,
+        isMe: false,
+        isGhost: true,
+        laneIndex: 1,
+      });
+    }
+    return out;
+  }, [
+    mode,
+    players,
+    myUid,
+    myAppearance,
+    myNickname,
+    isJa,
+    finished,
+    totalQ,
+    wordIndex,
+    displayParts.progressRatio,
+    finalElapsedMs,
+    activeTrackMode,
+    pbBestTimeMs,
+    difficulty,
+    raceStarted,
+    elapsedMs,
+  ]);
+
   const diffLabel =
     difficulty === 'EASY'
       ? isJa ? 'やさしい' : 'Easy'
@@ -568,6 +740,19 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setUse3D((v) => !v)}
+            className={`h-9 px-2 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer border transition ${
+              use3D
+                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+            }`}
+            title={isJa ? '3D / 2D 切り替え' : 'Toggle 3D / 2D track'}
+          >
+            <Box className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{use3D ? '3D' : '2D'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowKeyboard((v) => !v)}
             className={`h-9 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer border transition ${
               showKeyboard
@@ -583,64 +768,93 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
       {/* Main Content Area: Track + Prompt + Keyboard fitted to 100dvh */}
       <main className="flex-1 min-h-0 flex flex-col justify-between gap-2 p-2.5 sm:p-3.5 max-w-6xl w-full mx-auto overflow-hidden">
-        {/* Race Track Lanes */}
-        <section className="rounded-2xl bg-slate-800 dark:bg-slate-900 border-2 border-slate-700 px-3 py-2 shadow-lg shrink-0 space-y-1.5">
-          {raceLanes.map((lane) => (
-            <div key={lane.id} className="flex items-center gap-2">
-              <div className="w-24 sm:w-32 flex items-center gap-1.5 min-w-0 shrink-0">
-                <span className="text-sm sm:text-base leading-none shrink-0">{lane.avatar}</span>
-                <span
-                  className={`text-[11px] sm:text-xs font-black truncate ${
-                    lane.isMe
-                      ? 'text-amber-300'
-                      : lane.isGhost
-                        ? 'text-slate-400'
-                        : 'text-white'
-                  }`}
-                >
-                  {lane.name}
-                </span>
-              </div>
+        {/* 3D Track Stage (with seamless 2D lane fallback) */}
+        {(() => {
+          const fallback2DTrack = (
+            <section className="rounded-2xl bg-slate-800 dark:bg-slate-900 border-2 border-slate-700 px-3 py-2 shadow-lg shrink-0 space-y-1.5">
+              {raceLanes.map((lane) => (
+                <div key={lane.id} className="flex items-center gap-2">
+                  <div className="w-24 sm:w-32 flex items-center gap-1.5 min-w-0 shrink-0">
+                    <span className="text-sm sm:text-base leading-none shrink-0">{lane.avatar}</span>
+                    <span
+                      className={`text-[11px] sm:text-xs font-black truncate ${
+                        lane.isMe
+                          ? 'text-amber-300'
+                          : lane.isGhost
+                            ? 'text-slate-400'
+                            : 'text-white'
+                      }`}
+                    >
+                      {lane.name}
+                    </span>
+                  </div>
 
-              <div
-                className={`relative flex-1 rounded-full overflow-hidden border border-dashed border-slate-600 ${
-                  isCompactTrack ? 'h-5' : 'h-7'
-                } ${lane.isGhost ? 'bg-slate-700/40' : 'bg-slate-700/80'}`}
-              >
-                <div
-                  className={`h-full transition-all duration-150 ${
-                    lane.isGhost
-                      ? 'bg-slate-400/40'
-                      : `bg-gradient-to-r ${lane.vehicle.color} opacity-85`
-                  }`}
-                  style={{ width: `${Math.max(4, lane.pct)}%` }}
-                />
-                <div
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 transition-all duration-150 text-base sm:text-xl leading-none drop-shadow pointer-events-none"
-                  style={{
-                    left: `clamp(14px, ${lane.pct}%, calc(100% - 14px))`,
-                    transform: 'translate(-50%, -50%) scaleX(-1)',
-                  }}
-                >
-                  {lane.vehicle.emoji}
+                  <div
+                    className={`relative flex-1 rounded-full overflow-hidden border border-dashed border-slate-600 ${
+                      isCompactTrack ? 'h-5' : 'h-7'
+                    } ${lane.isGhost ? 'bg-slate-700/40' : 'bg-slate-700/80'}`}
+                  >
+                    <div
+                      className={`h-full transition-all duration-150 ${
+                        lane.isGhost
+                          ? 'bg-slate-400/40'
+                          : `bg-gradient-to-r ${lane.vehicle.color} opacity-85`
+                      }`}
+                      style={{ width: `${Math.max(4, lane.pct)}%` }}
+                    />
+                    <div
+                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 transition-all duration-150 text-base sm:text-xl leading-none drop-shadow pointer-events-none"
+                      style={{
+                        left: `clamp(14px, ${lane.pct}%, calc(100% - 14px))`,
+                        transform: 'translate(-50%, -50%) scaleX(-1)',
+                      }}
+                    >
+                      {lane.vehicle.emoji}
+                    </div>
+                  </div>
+
+                  <div className="w-14 text-right shrink-0 flex items-center justify-end gap-1">
+                    {lane.finished ? (
+                      <span className="text-[10px] sm:text-[11px] font-mono font-black text-emerald-300 flex items-center gap-0.5">
+                        <Flag className="w-3 h-3" />
+                        {formatRaceTime(lane.finishTimeMs)}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] sm:text-[11px] font-mono font-bold text-slate-300">
+                        {Math.round(lane.pct)}%
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ))}
+            </section>
+          );
 
-              <div className="w-14 text-right shrink-0 flex items-center justify-end gap-1">
-                {lane.finished ? (
-                  <span className="text-[10px] sm:text-[11px] font-mono font-black text-emerald-300 flex items-center gap-0.5">
-                    <Flag className="w-3 h-3" />
-                    {formatRaceTime(lane.finishTimeMs)}
-                  </span>
-                ) : (
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold text-slate-300">
-                    {Math.round(lane.pct)}%
-                  </span>
-                )}
-              </div>
+          if (!use3D) return fallback2DTrack;
+
+          return (
+            <div className="shrink-0">
+              <Classroom3DErrorBoundary fallback={fallback2DTrack}>
+                <TypingRace3DStage
+                  trackMode={activeTrackMode}
+                  totalWords={totalQ}
+                  myId={mode === 'MULTIPLAYER' ? (myUid || 'me') : 'me'}
+                  runners={runners3D}
+                  lastKeystrokeAtPerf={lastKeystrokeAtPerf}
+                  recentKps={recentKps}
+                  mistakeCounter={mistakes}
+                  raceStarted={raceStarted}
+                  schoolShortName={schoolShortName}
+                  className={
+                    showKeyboard
+                      ? 'h-[150px] sm:h-[180px] md:h-[205px]'
+                      : 'h-[230px] sm:h-[290px]'
+                  }
+                />
+              </Classroom3DErrorBoundary>
             </div>
-          ))}
-        </section>
+          );
+        })()}
 
         {/* Central Prompt Card (Landscape 2-Column) */}
         <section

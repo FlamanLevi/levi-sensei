@@ -5,6 +5,7 @@ import {
   BookOpen,
   Calendar,
   Crown,
+  Dices,
   HelpCircle,
   Keyboard,
   Play,
@@ -21,6 +22,8 @@ import { useAudio } from '@/context/AudioContext';
 import { resolveCardImage } from '@/utils/cardUtils';
 import { getSavedStudentProfile } from '@/services/studentProfile';
 import { soundEffects } from '@/services/soundEffects';
+import { SCHOOL_CONFIGS } from '@/types/roster';
+import { AvatarPreview3D } from './AvatarPreview3D';
 import { TypingRaceStage } from './TypingRaceStage';
 import { TypingScorebookModal, type ScorebookTab } from './TypingScorebookModal';
 import { TypingRaceInstructionsModal } from './TypingRaceInstructionsModal';
@@ -32,8 +35,11 @@ import {
 import {
   getBucketBest,
   getTodayBucketBest,
+  loadLocalRunnerAppearance,
   loadLocalTypingStats,
+  saveRunnerAppearance,
   saveTypingRunResult,
+  syncRunnerAppearanceWithCloud,
   syncTypingStatsWithCloud,
   type SaveTypingResultResponse,
 } from './typingStorage';
@@ -42,21 +48,29 @@ import {
   useTypingRaceRoom,
 } from './useTypingRaceRoom';
 import {
+  ACCENT_SWATCHES,
   DEFAULT_TYPING_SETTINGS,
+  HAIR_SWATCHES,
+  SHIRT_SWATCHES,
+  SHOE_SWATCHES,
+  SHORTS_SWATCHES,
   TYPING_COURSES,
   TYPING_VEHICLES,
   getVehicleById,
+  randomizeRunnerAppearance,
   type TypingCourse,
   type TypingDifficulty,
   type TypingPrompt,
   type TypingQuestionCount,
   type TypingRaceRunResult,
   type TypingRacerVehicleId,
+  type TypingRunnerAppearance,
   type TypingSettings,
   type TypingStudentStats,
 } from './types';
 
 type HubView = 'HUB' | 'MULTI_SELECT' | 'LOBBY' | 'RACING_SOLO' | 'RACING_MULTI' | 'RESULTS';
+type CustomizerPart = 'HAIR' | 'SHIRT' | 'SHORTS' | 'SHOES' | 'GEAR';
 
 const SETTINGS_STORAGE_KEY = 'levi_typing_race_settings_v1';
 const VEHICLE_STORAGE_KEY = 'levi_typing_race_vehicle_v1';
@@ -103,6 +117,8 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
     } catch {}
     return 'KART';
   });
+  const [appearance, setAppearance] = useState<TypingRunnerAppearance>(() => loadLocalRunnerAppearance());
+  const [customizerPart, setCustomizerPart] = useState<CustomizerPart>('SHIRT');
 
   const [guestNickname, setGuestNickname] = useState<string>(() => {
     if (profile?.nickname) return profile.nickname;
@@ -128,17 +144,38 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
 
   const myNickname = (guestNickname.trim() || profile?.nickname || (isJa ? 'レーサー' : 'Racer')).slice(0, 12);
   const myAvatar = profile?.avatar || '🐼';
+  const schoolShortName = useMemo(() => {
+    const sId = (profile && !profile.isGuest ? profile.schoolId : activeSchool) || 'futakotamagawa';
+    return `${SCHOOL_CONFIGS[sId]?.shortKanji || '二子玉'}小`;
+  }, [profile, activeSchool]);
 
-  // Sync typing stats from RTDB on mount (real student seats only)
+  // Sync typing stats & 3D runner appearance from RTDB on mount (real student seats only)
   useEffect(() => {
     let active = true;
     syncTypingStatsWithCloud(profile).then((merged) => {
       if (active) setStats(merged);
     });
+    syncRunnerAppearanceWithCloud(profile).then((cloudApp) => {
+      if (active) setAppearance(cloudApp);
+    });
     return () => {
       active = false;
     };
   }, [profile]);
+
+  const handleUpdateAppearance = useCallback(
+    (patch: Partial<TypingRunnerAppearance>) => {
+      setAppearance((prev) => {
+        const next = { ...prev, ...patch };
+        saveRunnerAppearance(next, profile).catch(() => {});
+        if (mpRoom.roomCode) {
+          mpRoom.updateMyAppearance(next).catch(() => {});
+        }
+        return next;
+      });
+    },
+    [profile, mpRoom]
+  );
 
   // Persist settings & vehicle preferences
   useEffect(() => {
@@ -322,6 +359,8 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
         myNickname={myNickname}
         myAvatar={myAvatar}
         myVehicle={vehicle}
+        myAppearance={appearance}
+        schoolShortName={schoolShortName}
         pbBestTimeMs={currentBest?.bestTimeMs ?? null}
         onFinish={handleRaceFinish}
         onExit={() => setView('HUB')}
@@ -342,6 +381,8 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
         myNickname={myNickname}
         myAvatar={myAvatar}
         myVehicle={vehicle}
+        myAppearance={appearance}
+        schoolShortName={schoolShortName}
         myUid={mpRoom.myUid}
         players={mpRoom.room.players}
         raceStartTime={mpRoom.room.raceStartTime}
@@ -825,8 +866,11 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
+                      <span
+                        className="w-5 h-5 rounded-full border-2 border-white shadow shrink-0"
+                        style={{ backgroundColor: p.appearance?.shirtColor || '#2563eb' }}
+                      />
                       <span className="text-2xl">{p.avatar}</span>
-                      <span className="text-3xl">{v.emoji}</span>
                     </div>
                     <div className="font-black text-sm truncate max-w-full">{p.nickname}</div>
                     {p.id === mpRoom.room?.hostId && (
@@ -865,82 +909,206 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
       {header}
 
       <main className="flex-1 min-h-0 p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto items-stretch max-w-[1440px] w-full mx-auto">
-        {/* LEFT WING (4 cols): Racer Garage & PB */}
-        <section className="lg:col-span-4 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xl flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-r from-indigo-50 to-sky-50 dark:from-slate-800 dark:to-slate-800 border border-indigo-200/70 dark:border-slate-700">
-              <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-3xl shadow-sm shrink-0">
-                {activeVehicle.emoji}
+        {/* LEFT WING (4 cols): Live 3D Runner Customizer & PB */}
+        <section className="lg:col-span-4 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 shadow-xl flex flex-col justify-between gap-2.5">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                <span className="font-black text-xs sm:text-sm truncate">
+                  {isJa ? '3Dランナーをカスタム' : 'Customize 3D Runner'}
+                </span>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base">{myAvatar}</span>
-                  <span className="font-black text-sm truncate">{myNickname}</span>
-                </div>
-                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  {isJa ? activeVehicle.ja : activeVehicle.en}
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  const next = randomizeRunnerAppearance();
+                  setAppearance(next);
+                  saveRunnerAppearance(next, profile).catch(() => {});
+                  if (mpRoom.roomCode) mpRoom.updateMyAppearance(next).catch(() => {});
+                }}
+                className="h-8 px-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 font-black text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                title={isJa ? 'ランダム配色' : 'Randomize colors'}
+              >
+                <Dices className="w-3.5 h-3.5" />
+                <span>{isJa ? 'おまかせ' : 'Random'}</span>
+              </button>
             </div>
 
-            <div>
-              <h2 className="font-black text-xs text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>{isJa ? 'のりもの・キャラをえらぶ' : 'Choose Your Racer'}</span>
-              </h2>
-              <div className="grid grid-cols-3 gap-2">
-                {TYPING_VEHICLES.map((v) => {
-                  const selected = v.id === vehicle;
-                  return (
+            {/* Live rotating 3D preview (unmounts before race stage mounts -> 1 WebGL context max) */}
+            <AvatarPreview3D appearance={appearance} className="w-full h-[142px] sm:h-[160px]" />
+
+            {/* Part Tabs */}
+            <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              {([
+                ['HAIR', isJa ? 'かみ' : 'Hair'],
+                ['SHIRT', isJa ? 'シャツ' : 'Shirt'],
+                ['SHORTS', isJa ? 'ズボン' : 'Shorts'],
+                ['SHOES', isJa ? 'くつ' : 'Shoes'],
+                ['GEAR', isJa ? 'そうび' : 'Gear'],
+              ] as Array<[CustomizerPart, string]>).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setCustomizerPart(id);
+                  }}
+                  className={`h-8 rounded-lg font-black text-[10px] sm:text-[11px] transition cursor-pointer truncate ${
+                    customizerPart === id
+                      ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-amber-300 shadow'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Active Part Swatches or Gear Controls */}
+            {customizerPart === 'GEAR' ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([
+                    ['TRACK', isJa ? '🏃 たいいく服' : '🏃 Track PE'],
+                    ['SCHOOL', isJa ? '🎒 ランドセル' : '🎒 School'],
+                  ] as const).map(([outfitId, label]) => (
                     <button
-                      key={v.id}
+                      key={outfitId}
                       type="button"
-                      onClick={() => handleSelectVehicle(v.id)}
-                      className={`p-2.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
-                        selected
-                          ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 shadow-md scale-[1.03]'
-                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-indigo-300'
+                      onClick={() => {
+                        playPop();
+                        handleUpdateAppearance({ outfit: outfitId });
+                      }}
+                      className={`h-9 rounded-xl font-black text-[11px] border-2 cursor-pointer transition ${
+                        appearance.outfit === outfitId
+                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      <span className="text-2xl sm:text-3xl leading-none">{v.emoji}</span>
-                      <span className="text-[10px] font-black truncate max-w-full">
-                        {isJa ? v.ja : v.en.split(' ')[0]}
-                      </span>
+                      {label}
                     </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    ['HEADBAND', isJa ? 'ハチマキ' : 'Headband'],
+                    ['CAP', isJa ? 'ぼうし' : 'Cap'],
+                    ['NONE', isJa ? 'なし' : 'None'],
+                  ] as const).map(([hg, label]) => (
+                    <button
+                      key={hg}
+                      type="button"
+                      onClick={() => {
+                        playPop();
+                        handleUpdateAppearance({ headgear: hg });
+                      }}
+                      className={`h-8 rounded-xl font-black text-[10px] border-2 cursor-pointer transition ${
+                        appearance.headgear === hg
+                          ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  {ACCENT_SWATCHES.map((hex) => {
+                    const targetKey = appearance.outfit === 'SCHOOL' ? 'randoColor' : 'capColor';
+                    const isSelected = appearance[targetKey] === hex;
+                    return (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => {
+                          playPop();
+                          handleUpdateAppearance(
+                            appearance.outfit === 'SCHOOL'
+                              ? { randoColor: hex, capColor: hex }
+                              : { capColor: hex }
+                          );
+                        }}
+                        className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
+                          isSelected ? 'border-slate-900 dark:border-white scale-115 shadow' : 'border-slate-300 dark:border-slate-600'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                        aria-label={hex}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-8 gap-1.5 py-1">
+                {(customizerPart === 'HAIR'
+                  ? HAIR_SWATCHES
+                  : customizerPart === 'SHIRT'
+                    ? SHIRT_SWATCHES
+                    : customizerPart === 'SHORTS'
+                      ? SHORTS_SWATCHES
+                      : SHOE_SWATCHES
+                ).map((hex) => {
+                  const key =
+                    customizerPart === 'HAIR'
+                      ? 'hairColor'
+                      : customizerPart === 'SHIRT'
+                        ? 'shirtColor'
+                        : customizerPart === 'SHORTS'
+                          ? 'shortsColor'
+                          : 'shoeColor';
+                  const isSelected = appearance[key] === hex;
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => {
+                        playPop();
+                        handleUpdateAppearance({ [key]: hex });
+                      }}
+                      className={`h-8 w-full rounded-xl border-2 cursor-pointer transition ${
+                        isSelected
+                          ? 'border-slate-900 dark:border-white scale-110 shadow-md ring-2 ring-amber-400/70'
+                          : 'border-slate-300/80 dark:border-slate-600 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                      aria-label={`${customizerPart} ${hex}`}
+                    />
                   );
                 })}
               </div>
-            </div>
+            )}
           </div>
 
           {/* Personal Best Readout */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-3 text-center">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2.5 text-center">
               <div className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
                 {isJa ? '今日のベスト' : "Today's Best"}
               </div>
-              <div className="font-mono font-black text-xl text-emerald-900 dark:text-emerald-100">
+              <div className="font-mono font-black text-lg text-emerald-900 dark:text-emerald-100">
                 {todayBestMs !== null ? `${formatRaceTime(todayBestMs)}s` : '---.--'}
               </div>
             </div>
-            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 p-3 text-center">
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 p-2.5 text-center">
               <div className="text-[10px] font-black text-amber-700 dark:text-amber-300">
                 {isJa ? '歴代ベスト' : 'All-Time PB'}
               </div>
-              <div className="font-mono font-black text-xl text-amber-900 dark:text-amber-100">
+              <div className="font-mono font-black text-lg text-amber-900 dark:text-amber-100">
                 {currentBest ? `${formatRaceTime(currentBest.bestTimeMs)}s` : '---.--'}
               </div>
             </div>
           </div>
         </section>
 
-        {/* CENTER WING (5 cols): Course, Difficulty, Length & Toggles */}
-        <section className="lg:col-span-5 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xl flex flex-col justify-between gap-4">
+        {/* CENTER WING (5 cols): Course, Difficulty, Length, Track Mode & Toggles */}
+        <section className="lg:col-span-5 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xl flex flex-col justify-between gap-3">
           <div className="space-y-2">
             <h2 className="font-black text-xs text-slate-500 dark:text-slate-400">
               {isJa ? '① コースをえらぶ' : '1. Choose Course'}
             </h2>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {TYPING_COURSES.map((c) => {
                 const active = settings.course === c.id;
                 return (
@@ -951,13 +1119,13 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
                       playPop();
                       setSettings((s) => ({ ...s, course: c.id }));
                     }}
-                    className={`w-full p-3 rounded-2xl border-2 flex items-center gap-3 text-left cursor-pointer transition ${
+                    className={`w-full p-2.5 rounded-2xl border-2 flex items-center gap-3 text-left cursor-pointer transition ${
                       active
                         ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 shadow-md'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-indigo-300'
                     }`}
                   >
-                    <span className="text-2xl sm:text-3xl shrink-0">{c.emoji}</span>
+                    <span className="text-2xl shrink-0">{c.emoji}</span>
                     <div className="min-w-0 flex-1">
                       <div className="font-black text-sm truncate">
                         {isJa ? c.titleJa : c.titleEn}
@@ -972,10 +1140,47 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
             </div>
           </div>
 
+          {/* Solo 3D Track Style Selector (Versus always uses Schoolyard Oval Chase-Cam!) */}
+          <div>
+            <h2 className="font-black text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+              {isJa ? '② 3Dトラック（ひとりで遊ぶ時）' : '2. Solo 3D Track'}
+            </h2>
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setSettings((s) => ({ ...s, soloTrackMode: 'HURDLES_STRAIGHT' }));
+                }}
+                className={`h-9 rounded-xl font-black text-[11px] transition cursor-pointer ${
+                  settings.soloTrackMode !== 'SCHOOLYARD_OVAL'
+                    ? 'bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-300 shadow'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                🏃 {isJa ? '直線ハードル' : 'Straight Hurdles'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setSettings((s) => ({ ...s, soloTrackMode: 'SCHOOLYARD_OVAL' }));
+                }}
+                className={`h-9 rounded-xl font-black text-[11px] transition cursor-pointer ${
+                  settings.soloTrackMode === 'SCHOOLYARD_OVAL'
+                    ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                🏫 {isJa ? '校庭トラック(CPU戦)' : 'Schoolyard Oval'}
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr] gap-3">
             <div>
               <h2 className="font-black text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-                {isJa ? '② なんいど' : '2. Difficulty'}
+                {isJa ? '③ なんいど' : '3. Difficulty'}
               </h2>
               <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
                 {(['EASY', 'NORMAL', 'HARD'] as TypingDifficulty[]).map((d) => (
@@ -1000,7 +1205,7 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
 
             <div>
               <h2 className="font-black text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-                {isJa ? '③ 問題数' : '3. Sprint'}
+                {isJa ? '④ 問題数' : '4. Sprint'}
               </h2>
               <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
                 {([5, 10] as TypingQuestionCount[]).map((cnt) => (

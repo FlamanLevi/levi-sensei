@@ -4,14 +4,17 @@ import { addRewardsToProfile } from '@/services/studentProfile';
 import type { SchoolId, StudentProfile } from '@/types/roster';
 import { getRandomAvatarEmoji, generateDefaultCallsign } from '@/types/roster';
 import { makeBucketKey } from './typingEngine';
-import type {
-  TypingBucketBest,
-  TypingLeaderboardEntry,
-  TypingRaceRunResult,
-  TypingStudentStats,
+import {
+  DEFAULT_RUNNER_APPEARANCE,
+  type TypingBucketBest,
+  type TypingLeaderboardEntry,
+  type TypingRaceRunResult,
+  type TypingRunnerAppearance,
+  type TypingStudentStats,
 } from './types';
 
 const LOCAL_STORAGE_KEY = 'levi_typing_race_stats_v1';
+const APPEARANCE_STORAGE_KEY = 'levi_typing_race_appearance_v1';
 
 export function formatLocalDateKey(timestampMs: number): string {
   const d = new Date(timestampMs);
@@ -333,3 +336,99 @@ export async function fetchClassMonthlyLeaderboard(
     return [];
   }
 }
+
+function sanitizeRunnerAppearance(raw: unknown): TypingRunnerAppearance {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_RUNNER_APPEARANCE };
+  const obj = raw as Partial<TypingRunnerAppearance>;
+  const str = (v: unknown, fb: string) =>
+    typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb;
+  return {
+    hairColor: str(obj.hairColor, DEFAULT_RUNNER_APPEARANCE.hairColor),
+    shirtColor: str(obj.shirtColor, DEFAULT_RUNNER_APPEARANCE.shirtColor),
+    shortsColor: str(obj.shortsColor, DEFAULT_RUNNER_APPEARANCE.shortsColor),
+    shoeColor: str(obj.shoeColor, DEFAULT_RUNNER_APPEARANCE.shoeColor),
+    capColor: str(obj.capColor, DEFAULT_RUNNER_APPEARANCE.capColor),
+    randoColor: str(obj.randoColor, DEFAULT_RUNNER_APPEARANCE.randoColor),
+    headgear: obj.headgear === 'CAP' || obj.headgear === 'HEADBAND' || obj.headgear === 'NONE'
+      ? obj.headgear
+      : DEFAULT_RUNNER_APPEARANCE.headgear,
+    outfit: obj.outfit === 'TRACK' || obj.outfit === 'SCHOOL'
+      ? obj.outfit
+      : DEFAULT_RUNNER_APPEARANCE.outfit,
+  };
+}
+
+export function loadLocalRunnerAppearance(): TypingRunnerAppearance {
+  try {
+    const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_RUNNER_APPEARANCE };
+    return sanitizeRunnerAppearance(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_RUNNER_APPEARANCE };
+  }
+}
+
+export async function saveRunnerAppearance(
+  appearance: TypingRunnerAppearance,
+  profile: StudentProfile | null
+): Promise<void> {
+  const clean = sanitizeRunnerAppearance(appearance);
+  try {
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore quota errors
+  }
+
+  // Strict Seat 00 & Guest isolation
+  if (
+    !profile ||
+    profile.isGuest ||
+    profile.attendanceNumber <= 0 ||
+    !profile.schoolId ||
+    !profile.classId ||
+    profile.classId === 'GUEST' ||
+    profile.classId === 'TEST'
+  ) {
+    return;
+  }
+
+  try {
+    await ensureAnonymousAuth();
+    await safeUpdate(
+      `schools/${profile.schoolId}/classes/${profile.classId}/students/${profile.attendanceNumber}/typingStats`,
+      { appearance: clean, updatedAt: getServerTime() }
+    );
+  } catch (err) {
+    console.warn('[typingStorage] Failed to sync appearance to RTDB:', err);
+  }
+}
+
+export async function syncRunnerAppearanceWithCloud(
+  profile: StudentProfile | null
+): Promise<TypingRunnerAppearance> {
+  const local = loadLocalRunnerAppearance();
+  if (
+    !profile ||
+    profile.isGuest ||
+    profile.attendanceNumber <= 0 ||
+    profile.classId === 'GUEST' ||
+    profile.classId === 'TEST'
+  ) {
+    return local;
+  }
+
+  try {
+    const cloud = await safeGet<Partial<TypingRunnerAppearance>>(
+      `schools/${profile.schoolId}/classes/${profile.classId}/students/${profile.attendanceNumber}/typingStats/appearance`
+    );
+    if (!cloud) return local;
+    const clean = sanitizeRunnerAppearance(cloud);
+    try {
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(clean));
+    } catch {}
+    return clean;
+  } catch {
+    return local;
+  }
+}
+

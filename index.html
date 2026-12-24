@@ -16,7 +16,20 @@
     <meta name="application-name" content="リヴァイ先生" />
     <meta name="theme-color" content="#2563eb" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link id="app-manifest" rel="manifest" href="/manifest.json" />
+    <script>
+      (function () {
+        try {
+          var p = window.location.pathname.toLowerCase();
+          if (p.indexOf('/teacher') !== -1 || p.indexOf('/admin') !== -1) {
+            var m = document.getElementById('app-manifest');
+            if (m) m.setAttribute('href', '/manifest-teacher.json');
+            var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (t) t.setAttribute('content', '先生用英語');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <!-- MEXT UD & Friendly Japanese Elementary Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

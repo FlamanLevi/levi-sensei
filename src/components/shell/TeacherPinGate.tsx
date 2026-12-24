@@ -5,18 +5,21 @@ import { soundEffects } from '@/services/soundEffects';
 import { ShieldAlert, ArrowRight, Lock, Check, Sparkles } from 'lucide-react';
 
 export const TeacherPinGate: React.FC = () => {
-  const { unlockTeacher, setUserRole } = useClassroom();
+  const { unlockTeacher, setUserRole, canRememberTeacherDevice } = useClassroom();
   const { t } = useLanguage();
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState<boolean>(canRememberTeacherDevice);
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (pinInput.length !== 6) return;
 
     setIsSubmitting(true);
-    const success = unlockTeacher(pinInput);
+    const success = unlockTeacher(pinInput, {
+      rememberDevice: canRememberTeacherDevice && rememberDevice,
+    });
     if (success) {
       soundEffects.playFanfare();
       setPinError(false);
@@ -102,6 +105,23 @@ export const TeacherPinGate: React.FC = () => {
                   </p>
                 )}
               </div>
+
+              {canRememberTeacherDevice && (
+                <label className="flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none py-1">
+                  <input
+                    type="checkbox"
+                    checked={rememberDevice}
+                    onChange={e => setRememberDevice(e.target.checked)}
+                    className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
+                  />
+                  <span>
+                    {t(
+                      'Remember this teacher device (stay unlocked)',
+                      'この先生用端末を記憶する（次回から暗証番号を省略）'
+                    )}
+                  </span>
+                </label>
+              )}
 
               <button
                 type="submit"

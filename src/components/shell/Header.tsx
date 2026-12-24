@@ -31,6 +31,7 @@ export const Header: React.FC = () => {
     unlockTeacher,
     lockTeacher,
     isTeacherUnlocked,
+    canRememberTeacherDevice,
     activeView,
     activeGameId,
     activeGrade,
@@ -57,6 +58,7 @@ export const Header: React.FC = () => {
   const [activeRoomCount, setActiveRoomCount] = useState<number>(0);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(false);
   const printButtonRef = useRef<HTMLButtonElement>(null);
   const printPopoverRef = useRef<HTMLDivElement>(null);
 
@@ -171,6 +173,7 @@ export const Header: React.FC = () => {
       // Prompt for PIN to prevent children on iPads from switching to teacher mode
       setPinInput('');
       setPinError(false);
+      setRememberDevice(false);
       setIsPinModalOpen(true);
     } else {
       setUserRole('TEACHER');
@@ -179,12 +182,15 @@ export const Header: React.FC = () => {
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const success = unlockTeacher(pinInput);
+    const success = unlockTeacher(pinInput, {
+      rememberDevice: canRememberTeacherDevice && rememberDevice,
+    });
     if (success) {
       playPop();
       setIsPinModalOpen(false);
       setPinInput('');
       setPinError(false);
+      setRememberDevice(false);
     } else {
       setPinError(true);
       setPinInput('');
@@ -555,6 +561,23 @@ export const Header: React.FC = () => {
                   </p>
                 )}
               </div>
+
+              {canRememberTeacherDevice && (
+                <label className="flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none py-1">
+                  <input
+                    type="checkbox"
+                    checked={rememberDevice}
+                    onChange={e => setRememberDevice(e.target.checked)}
+                    className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
+                  />
+                  <span>
+                    {t(
+                      'Remember this teacher device (stay unlocked)',
+                      'この先生用端末を記憶する（次回から暗証番号を省略）'
+                    )}
+                  </span>
+                </label>
+              )}
 
               <button
                 type="submit"

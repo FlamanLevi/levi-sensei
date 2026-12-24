@@ -10,6 +10,18 @@ export type UserRole = 'TEACHER' | 'STUDENT';
 export type ThemeMode = 'light' | 'dark';
 
 export const TEACHER_PIN = '051683';
+const TRUSTED_TEACHER_DEVICE_KEY = 'levi_sensei_trusted_teacher_device';
+
+function hasEnrolledStudentProfile(): boolean {
+  try {
+    const raw = localStorage.getItem('levi_sensei_student_profile');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed && typeof parsed.attendanceNumber === 'number' && parsed.attendanceNumber > 0);
+  } catch {
+    return false;
+  }
+}
 
 export const verifyTeacherPin = (pin: string): boolean => {
   return pin.trim() === TEACHER_PIN;
@@ -21,9 +33,10 @@ interface ClassroomContextType {
   userRole: UserRole;
   setUserRole: (role: UserRole) => void;
   verifyTeacherPin: (pin: string) => boolean;
-  unlockTeacher: (pin: string) => boolean;
+  unlockTeacher: (pin: string, options?: { rememberDevice?: boolean }) => boolean;
   lockTeacher: () => void;
   isTeacherUnlocked: boolean;
+  canRememberTeacherDevice: boolean;
   activeGrade: GradeLevel;
   setActiveGrade: (g: GradeLevel) => void;
   activeCategory: CategoryKey | 'ALL';
@@ -86,6 +99,10 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (parsed && typeof parsed.attendanceNumber === 'number' && parsed.attendanceNumber === 0) {
           return true;
         }
+      }
+      if (!hasEnrolledStudentProfile() && localStorage.getItem(TRUSTED_TEACHER_DEVICE_KEY) === 'true') {
+        sessionStorage.setItem('levi_sensei_teacher_unlocked', 'true');
+        return true;
       }
       return false;
     } catch {
@@ -527,11 +544,16 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const unlockTeacher = (pin: string): boolean => {
+  const unlockTeacher = (pin: string, options?: { rememberDevice?: boolean }): boolean => {
     // 6-digit PIN 051683 (only valid unlock code)
     if (verifyTeacherPin(pin)) {
       try {
         sessionStorage.setItem('levi_sensei_teacher_unlocked', 'true');
+        if (options?.rememberDevice && !hasEnrolledStudentProfile()) {
+          localStorage.setItem(TRUSTED_TEACHER_DEVICE_KEY, 'true');
+        } else if (options?.rememberDevice === false) {
+          localStorage.removeItem(TRUSTED_TEACHER_DEVICE_KEY);
+        }
         localStorage.setItem('levi_sensei_role', 'TEACHER');
         if (window.location.pathname === '/' || window.location.pathname.includes('/student') || window.location.pathname === '/s') {
           window.history.replaceState(null, '', '/teacher');
@@ -548,6 +570,7 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const lockTeacher = () => {
     try {
       sessionStorage.removeItem('levi_sensei_teacher_unlocked');
+      localStorage.removeItem(TRUSTED_TEACHER_DEVICE_KEY);
       localStorage.setItem('levi_sensei_role', 'STUDENT');
       if (window.location.pathname.includes('/teacher') || window.location.pathname.includes('/admin')) {
         window.history.replaceState(null, '', '/');
@@ -557,6 +580,26 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setUserRoleState('STUDENT');
     setStreamMode('STREAM_C');
   };
+
+  // Keep PWA manifest & iOS Home Screen title synced to active role so "Add to Home Screen" pins the right portal
+  useEffect(() => {
+    try {
+      const manifestEl = document.getElementById('app-manifest');
+      if (manifestEl) {
+        manifestEl.setAttribute(
+          'href',
+          userRole === 'TEACHER' ? '/manifest-teacher.json' : '/manifest.json'
+        );
+      }
+      const titleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+      if (titleMeta) {
+        titleMeta.setAttribute(
+          'content',
+          userRole === 'TEACHER' ? '先生用英語' : 'リヴァイ先生'
+        );
+      }
+    } catch {}
+  }, [userRole]);
 
   const launchGame = (gameId: string) => {
     setActiveGameId(gameId);
@@ -668,6 +711,7 @@ export const ClassroomProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       unlockTeacher,
       lockTeacher,
       isTeacherUnlocked,
+      canRememberTeacherDevice: !hasEnrolledStudentProfile(),
       activeGrade,
       setActiveGrade,
       activeCategory,

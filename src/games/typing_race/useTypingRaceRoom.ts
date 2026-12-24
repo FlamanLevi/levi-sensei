@@ -213,6 +213,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
           ...(p.audioUrl ? { audioUrl: p.audioUrl } : {}),
           ...(p.emoji ? { emoji: p.emoji } : {}),
           ...(p.isRomaji ? { isRomaji: true } : {}),
+        ...(p.isMath ? { isMath: true } : {}),
         }));
 
         const roomData: TypingRaceRoom = {
@@ -386,6 +387,7 @@ export function useTypingRaceRoom(): UseTypingRaceRoomResult {
         ...(p.audioUrl ? { audioUrl: p.audioUrl } : {}),
         ...(p.emoji ? { emoji: p.emoji } : {}),
         ...(p.isRomaji ? { isRomaji: true } : {}),
+        ...(p.isMath ? { isMath: true } : {}),
       }));
 
       await safeUpdate(`rooms/${code}`, {

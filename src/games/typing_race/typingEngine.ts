@@ -459,10 +459,137 @@ function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
 // Deck Builder
 // ============================================================================
 
+export function numberToEnglish(n: number): string {
+  const num = Math.max(0, Math.min(100, Math.round(n)));
+  if (num === 100) return 'one hundred';
+  const ones = [
+    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
+  ];
+  if (num < 20) return ones[num];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const t = Math.floor(num / 10);
+  const o = num % 10;
+  return o === 0 ? tens[t] : `${tens[t]}-${ones[o]}`;
+}
+
+export function generateEigoMathPrompts(
+  difficulty: TypingDifficulty,
+  count: number,
+  rng: () => number = Math.random
+): TypingPrompt[] {
+  const targetCount = Math.max(1, count);
+  const prompts: TypingPrompt[] = [];
+  let prevDisplay = '';
+
+  const randInt = (min: number, max: number) => min + Math.floor(rng() * (max - min + 1));
+
+  for (let i = 0; i < targetCount; i++) {
+    let prompt: TypingPrompt | null = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      let displayText = '';
+      let japanese = '';
+      let answer = 0;
+      let emoji = '➕';
+
+      if (difficulty === 'EASY') {
+        const isAdd = rng() < 0.65;
+        if (isAdd) {
+          const a = randInt(1, 12);
+          const b = randInt(1, Math.min(12, 20 - a));
+          answer = a + b;
+          displayText = `${numberToEnglish(a)} + ${numberToEnglish(b)} = ?`;
+          japanese = `${a} + ${b}`;
+          emoji = '➕';
+        } else {
+          const a = randInt(4, 20);
+          const b = randInt(1, a - 2);
+          answer = a - b;
+          displayText = `${numberToEnglish(a)} - ${numberToEnglish(b)} = ?`;
+          japanese = `${a} - ${b}`;
+          emoji = '➖';
+        }
+      } else if (difficulty === 'NORMAL') {
+        const roll = rng();
+        if (roll < 0.6) {
+          const a = randInt(2, 9);
+          const b = randInt(2, 9);
+          answer = a * b;
+          displayText = `${numberToEnglish(a)} × ${numberToEnglish(b)} = ?`;
+          japanese = '九九 (かけ算)';
+          emoji = '✖️';
+        } else if (roll < 0.8) {
+          const a = randInt(10, 45);
+          const b = randInt(5, 35);
+          answer = a + b;
+          displayText = `${numberToEnglish(a)} + ${numberToEnglish(b)} = ?`;
+          japanese = '英語のたし算';
+          emoji = '➕';
+        } else {
+          const a = randInt(20, 60);
+          const b = randInt(5, Math.min(28, a - 3));
+          answer = a - b;
+          displayText = `${numberToEnglish(a)} - ${numberToEnglish(b)} = ?`;
+          japanese = '英語のひき算';
+          emoji = '➖';
+        }
+      } else {
+        const roll = rng();
+        if (roll < 0.4) {
+          const a = randInt(1, 9) * 50 + randInt(0, 1) * 10;
+          const b = randInt(1, 6) * 50 + randInt(0, 1) * 20;
+          answer = a + b;
+          displayText = `¥${a} + ¥${b} = ?`;
+          japanese = 'おかいもの暗算';
+          emoji = '💴';
+        } else if (roll < 0.72) {
+          const a = randInt(3, 9) * 100;
+          const b = randInt(1, Math.floor((a - 50) / 50)) * 50 - (rng() < 0.5 ? 20 : 0);
+          answer = a - b;
+          displayText = `¥${a} - ¥${b} = ?`;
+          japanese = 'おつり計算';
+          emoji = '💴';
+        } else if (roll < 0.86) {
+          const qty = randInt(2, 5);
+          const unit = randInt(2, 6) * 50 + (rng() < 0.4 ? 20 : 0);
+          answer = qty * unit;
+          displayText = `${numberToEnglish(qty)} × ¥${unit} = ?`;
+          japanese = 'おかいもの暗算';
+          emoji = '🛒';
+        } else {
+          const a = randInt(22, 68);
+          const b = randInt(13, 31);
+          answer = a + b;
+          displayText = `${numberToEnglish(a)} + ${numberToEnglish(b)} = ?`;
+          japanese = 'チャレンジ暗算';
+          emoji = '🧠';
+        }
+      }
+
+      if (displayText !== prevDisplay || attempt === 11) {
+        prevDisplay = displayText;
+        prompt = {
+          id: `math_${difficulty.toLowerCase()}_${i}_${answer}`,
+          displayText,
+          japanese,
+          canonicalTarget: String(answer),
+          emoji,
+          isRomaji: false,
+          isMath: true,
+        };
+        break;
+      }
+    }
+    if (prompt) prompts.push(prompt);
+  }
+
+  return prompts;
+}
+
 export interface BuildTypingDeckOptions {
   course: TypingCourse;
   difficulty: TypingDifficulty;
-  count: TypingQuestionCount;
+  count: TypingQuestionCount | number;
   vocabItems?: VocabularyItem[];
   grade?: GradeLevel;
   resolveImage?: (w: VocabularyItem) => string | null;
@@ -480,6 +607,10 @@ export function buildTypingDeck(options: BuildTypingDeckOptions): TypingPrompt[]
   } = options;
 
   const rng = typeof seed === 'number' ? mulberry32(seed) : Math.random;
+
+  if (course === 'EIGO_MATH') {
+    return generateEigoMathPrompts(difficulty, count, rng);
+  }
 
   if (course === 'JAPAN_ROMAJI') {
     const primary = JAPAN_ROMAJI_PROMPTS.filter((p) => p.difficulty === difficulty);

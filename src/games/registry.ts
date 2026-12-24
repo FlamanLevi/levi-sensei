@@ -1407,16 +1407,16 @@ export const GAME_REGISTRY: GameDefinition[] = [
   },
   {
     id: 'typing_race',
-    title: 'Eigo Typing Race',
-    jaTitle: '英語タイピングレース',
-    description: 'Fast 5- or 10-word typing sprints across Textbook Vocab (with art & audio), Alphabet & Phonics, and Japan/Tokyo Romaji! Race solo against your PB Ghost or 2–4 friends via a 4-digit room code, with a Score Calendar and Class Monthly Ranking.',
-    jaDescription: 'きょうかしょ単語（イラスト＆音声つき）・フォニックス基礎・日本／東京ローマ字の3コース！5問・10問のスピードレースでひとり特訓や2〜4人の友だち対戦、スコア帳・月間ランキングが楽しめます。',
+    title: 'Eigo Typing Studio',
+    jaTitle: '英語タイピングスタジオ',
+    description: 'Unified 3D typing studio! Race your customizable 3D runner in Sprint Hurdles & Schoolyard Oval (Solo / 2–4P), survive 3D Typing Bomb hot-potato battles (Solo vs CPUs / 2–5P), and master spelling with fading hints in Spell Quest across Textbook Vocab, Phonics, Romaji & Eigo Math.',
+    jaDescription: '3Dランナーをカスタムして遊ぶ総合タイピングスタジオ！直線ハードル＆校庭トラックレース（1〜4人）、3Dタイピング爆弾（CPU戦＆2〜5人）、ヒント減少型の暗記モード「スペルクエスト」、きょうかしょ単語・フォニックス・ローマ字・英語さんすう（九九＆暗算）を収録！',
     stream: 'STREAM_B',
     targetGrades: ['ES_G3', 'ES_G4', 'ES_G5', 'ES_G6'],
     skills: ['Phonics & Spelling', 'Speed Recall', 'Vocabulary', 'Independent Study'],
     icon: 'Keyboard',
-    color: 'from-sky-500 via-indigo-600 to-amber-500',
-    minPlayers: 'Solo / 2–4 Players (iPads)',
+    color: 'from-sky-500 via-indigo-600 to-rose-500',
+    minPlayers: 'Solo / 2–5 Players (iPads)',
     status: 'ready'
   }
 ];

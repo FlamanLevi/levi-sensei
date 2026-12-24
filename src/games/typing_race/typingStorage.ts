@@ -6,6 +6,8 @@ import { getRandomAvatarEmoji, generateDefaultCallsign } from '@/types/roster';
 import { makeBucketKey } from './typingEngine';
 import {
   DEFAULT_RUNNER_APPEARANCE,
+  type SpellLeaderboardEntry,
+  type SpellWordMastery,
   type TypingBucketBest,
   type TypingLeaderboardEntry,
   type TypingRaceRunResult,
@@ -37,12 +39,44 @@ function createEmptyStats(): TypingStudentStats {
     totalWordsTyped: 0,
     bests: {},
     daily: {},
+    bombBestDefuses: 0,
+    bombWins: 0,
+    spellStage: 1,
+    spellMasteredCount: 0,
+    spellWordMastery: {},
   };
+}
+
+function sanitizeMasteryMap(raw: unknown): Record<string, SpellWordMastery> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, SpellWordMastery> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object') continue;
+    const rec = v as Partial<SpellWordMastery>;
+    const lvl = typeof rec.level === 'number' && Number.isFinite(rec.level) ? Math.max(0, Math.min(3, Math.floor(rec.level))) : 0;
+    out[k] = {
+      level: lvl as 0 | 1 | 2 | 3,
+      streak: typeof rec.streak === 'number' && Number.isFinite(rec.streak) ? Math.max(0, Math.floor(rec.streak)) : 0,
+      attempts: typeof rec.attempts === 'number' && Number.isFinite(rec.attempts) ? Math.max(0, Math.floor(rec.attempts)) : 0,
+      noHintClears: typeof rec.noHintClears === 'number' && Number.isFinite(rec.noHintClears) ? Math.max(0, Math.floor(rec.noHintClears)) : 0,
+      lastPracticedAt: typeof rec.lastPracticedAt === 'number' && Number.isFinite(rec.lastPracticedAt) ? rec.lastPracticedAt : 0,
+    };
+  }
+  return out;
+}
+
+function countMastered(map: Record<string, SpellWordMastery>): number {
+  let c = 0;
+  for (const rec of Object.values(map)) {
+    if (rec.noHintClears > 0) c++;
+  }
+  return c;
 }
 
 function sanitizeStats(raw: unknown): TypingStudentStats {
   if (!raw || typeof raw !== 'object') return createEmptyStats();
   const obj = raw as Partial<TypingStudentStats>;
+  const masteryMap = sanitizeMasteryMap(obj.spellWordMastery);
   return {
     totalRaces: typeof obj.totalRaces === 'number' && Number.isFinite(obj.totalRaces) ? obj.totalRaces : 0,
     totalWordsTyped:
@@ -51,6 +85,25 @@ function sanitizeStats(raw: unknown): TypingStudentStats {
         : 0,
     bests: obj.bests && typeof obj.bests === 'object' ? { ...obj.bests } : {},
     daily: obj.daily && typeof obj.daily === 'object' ? { ...obj.daily } : {},
+    bombBestDefuses:
+      typeof obj.bombBestDefuses === 'number' && Number.isFinite(obj.bombBestDefuses)
+        ? obj.bombBestDefuses
+        : 0,
+    bombWins:
+      typeof obj.bombWins === 'number' && Number.isFinite(obj.bombWins)
+        ? obj.bombWins
+        : 0,
+    spellStage:
+      typeof obj.spellStage === 'number' && Number.isFinite(obj.spellStage) && obj.spellStage >= 1
+        ? Math.floor(obj.spellStage)
+        : 1,
+    spellMasteredCount: Math.max(
+      countMastered(masteryMap),
+      typeof obj.spellMasteredCount === 'number' && Number.isFinite(obj.spellMasteredCount)
+        ? Math.floor(obj.spellMasteredCount)
+        : 0
+    ),
+    spellWordMastery: masteryMap,
   };
 }
 
@@ -255,11 +308,32 @@ export async function syncTypingStatsWithCloud(profile: StudentProfile | null): 
       mergedDaily[dateKey] = mergedDay;
     }
 
+    const mergedMastery: Record<string, SpellWordMastery> = { ...(local.spellWordMastery || {}) };
+    for (const [k, cRec] of Object.entries(cloud.spellWordMastery || {})) {
+      const lRec = mergedMastery[k];
+      if (!lRec) {
+        mergedMastery[k] = cRec;
+      } else {
+        mergedMastery[k] = {
+          level: Math.max(lRec.level, cRec.level) as 0 | 1 | 2 | 3,
+          streak: Math.max(lRec.streak, cRec.streak),
+          attempts: Math.max(lRec.attempts, cRec.attempts),
+          noHintClears: Math.max(lRec.noHintClears, cRec.noHintClears),
+          lastPracticedAt: Math.max(lRec.lastPracticedAt, cRec.lastPracticedAt),
+        };
+      }
+    }
+
     const merged: TypingStudentStats = {
       totalRaces: Math.max(local.totalRaces, cloud.totalRaces),
       totalWordsTyped: Math.max(local.totalWordsTyped, cloud.totalWordsTyped),
       bests: mergedBests,
       daily: mergedDaily,
+      bombBestDefuses: Math.max(local.bombBestDefuses ?? 0, cloud.bombBestDefuses ?? 0),
+      bombWins: Math.max(local.bombWins ?? 0, cloud.bombWins ?? 0),
+      spellStage: Math.max(local.spellStage ?? 1, cloud.spellStage ?? 1),
+      spellMasteredCount: countMastered(mergedMastery),
+      spellWordMastery: mergedMastery,
     };
 
     saveLocalTypingStats(merged);
@@ -267,6 +341,256 @@ export async function syncTypingStatsWithCloud(profile: StudentProfile | null): 
   } catch {
     return local;
   }
+}
+
+export interface SaveSpellQuestResultInput {
+  masteryUpdates: Record<string, SpellWordMastery>;
+  stageCleared: boolean;
+  wordsCompleted: number;
+  noHintSolves: number;
+  accuracy: number;
+}
+
+export interface SaveSpellQuestResultResponse {
+  updatedStats: TypingStudentStats;
+  newStage: number;
+  xpEarned: number;
+  goldEarned: number;
+}
+
+export async function saveSpellQuestStageResult(
+  input: SaveSpellQuestResultInput,
+  profile: StudentProfile | null
+): Promise<SaveSpellQuestResultResponse> {
+  const now = getServerTime();
+  const current = loadLocalTypingStats();
+  const mergedMastery: Record<string, SpellWordMastery> = {
+    ...(current.spellWordMastery || {}),
+    ...input.masteryUpdates,
+  };
+
+  // Prune oldest entries beyond 250 keys to keep RTDB compact
+  const keys = Object.keys(mergedMastery);
+  if (keys.length > 250) {
+    keys.sort((a, b) => (mergedMastery[a].lastPracticedAt || 0) - (mergedMastery[b].lastPracticedAt || 0));
+    for (const oldKey of keys.slice(0, keys.length - 250)) {
+      delete mergedMastery[oldKey];
+    }
+  }
+
+  const nextStage = (current.spellStage ?? 1) + (input.stageCleared ? 1 : 0);
+  const masteredCount = countMastered(mergedMastery);
+
+  const updatedStats: TypingStudentStats = {
+    ...current,
+    totalRaces: current.totalRaces + 1,
+    totalWordsTyped: current.totalWordsTyped + input.wordsCompleted,
+    spellStage: nextStage,
+    spellMasteredCount: masteredCount,
+    spellWordMastery: mergedMastery,
+  };
+
+  saveLocalTypingStats(updatedStats);
+
+  const xpEarned =
+    20 +
+    input.wordsCompleted * 4 +
+    input.noHintSolves * 6 +
+    (input.accuracy >= 95 ? 10 : 0);
+  const goldEarned =
+    12 +
+    input.wordsCompleted * 2 +
+    input.noHintSolves * 4;
+
+  const isRealStudent =
+    Boolean(profile) &&
+    !profile!.isGuest &&
+    profile!.attendanceNumber > 0 &&
+    Boolean(profile!.schoolId) &&
+    Boolean(profile!.classId) &&
+    profile!.classId !== 'GUEST' &&
+    profile!.classId !== 'TEST';
+
+  if (isRealStudent && profile) {
+    try {
+      await ensureAnonymousAuth();
+      const studentPath = `schools/${profile.schoolId}/classes/${profile.classId}/students/${profile.attendanceNumber}/typingStats`;
+      await safeUpdate(studentPath, {
+        totalRaces: updatedStats.totalRaces,
+        totalWordsTyped: updatedStats.totalWordsTyped,
+        spellStage: nextStage,
+        spellMasteredCount: masteredCount,
+        spellWordMastery: mergedMastery,
+        updatedAt: now,
+      });
+    } catch (err) {
+      console.warn('[typingStorage] Failed to sync spell mastery to RTDB:', err);
+    }
+
+    try {
+      await addRewardsToProfile(
+        profile.schoolId,
+        profile.classId,
+        profile.attendanceNumber,
+        xpEarned,
+        goldEarned,
+        input.wordsCompleted,
+        Math.max(1, input.wordsCompleted)
+      );
+    } catch (err) {
+      console.warn('[typingStorage] Failed to credit spell XP/Gold:', err);
+    }
+  }
+
+  return {
+    updatedStats,
+    newStage: nextStage,
+    xpEarned,
+    goldEarned,
+  };
+}
+
+export async function fetchClassSpellLeaderboard(
+  schoolId: SchoolId,
+  classId: string
+): Promise<SpellLeaderboardEntry[]> {
+  if (!schoolId || !classId || classId === 'GUEST' || classId === 'TEST') return [];
+
+  try {
+    const studentsMap = await safeGet<Record<string, RawClassStudentNode>>(
+      `schools/${schoolId}/classes/${classId}/students`
+    );
+    if (!studentsMap || typeof studentsMap !== 'object') return [];
+
+    const rows: Array<Omit<SpellLeaderboardEntry, 'rank'>> = [];
+    for (const [key, node] of Object.entries(studentsMap)) {
+      if (!node || typeof node !== 'object') continue;
+      const num = typeof node.attendanceNumber === 'number' ? node.attendanceNumber : Number(key);
+      if (!Number.isFinite(num) || num <= 0) continue; // Exclude teacher seat 00
+
+      const stage =
+        typeof node.typingStats?.spellStage === 'number' && Number.isFinite(node.typingStats.spellStage)
+          ? Math.floor(node.typingStats.spellStage)
+          : 1;
+      const masteredCount =
+        typeof node.typingStats?.spellMasteredCount === 'number' && Number.isFinite(node.typingStats.spellMasteredCount)
+          ? Math.floor(node.typingStats.spellMasteredCount)
+          : 0;
+      if (stage <= 1 && masteredCount <= 0) continue;
+
+      const nickname = node.nickname || `${num}番`;
+      rows.push({
+        stage,
+        masteredCount,
+        attendanceNumber: num,
+        callsign: node.callsign || generateDefaultCallsign(nickname, num, classId),
+        nickname,
+        avatar: node.avatar || getRandomAvatarEmoji(num),
+      });
+    }
+
+    rows.sort((a, b) => {
+      if (b.stage !== a.stage) return b.stage - a.stage;
+      return b.masteredCount - a.masteredCount;
+    });
+
+    return rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
+  } catch {
+    return [];
+  }
+}
+
+export interface SaveTypingBombResultInput {
+  defuses: number;
+  powerThrows: number;
+  won: boolean;
+  accuracy: number;
+  correctKeys: number;
+  mode: 'SOLO' | 'MULTIPLAYER';
+  playerCount: number;
+}
+
+export interface SaveTypingBombResultResponse {
+  updatedStats: TypingStudentStats;
+  isNewBestDefuses: boolean;
+  xpEarned: number;
+  goldEarned: number;
+}
+
+export async function saveTypingBombResult(
+  result: SaveTypingBombResultInput,
+  profile: StudentProfile | null
+): Promise<SaveTypingBombResultResponse> {
+  const now = getServerTime();
+  const current = loadLocalTypingStats();
+  const prevBest = current.bombBestDefuses ?? 0;
+  const isNewBestDefuses = result.defuses > prevBest;
+
+  const updatedStats: TypingStudentStats = {
+    ...current,
+    totalRaces: current.totalRaces + 1,
+    totalWordsTyped: current.totalWordsTyped + result.defuses,
+    bombBestDefuses: Math.max(prevBest, result.defuses),
+    bombWins: (current.bombWins ?? 0) + (result.won ? 1 : 0),
+  };
+
+  saveLocalTypingStats(updatedStats);
+
+  const xpEarned =
+    15 +
+    result.defuses * 4 +
+    (result.won ? 20 : 0) +
+    (result.accuracy >= 95 ? 10 : 0);
+  const goldEarned =
+    10 +
+    result.defuses * 3 +
+    (result.won ? 15 : 0);
+
+  const isRealStudent =
+    Boolean(profile) &&
+    !profile!.isGuest &&
+    profile!.attendanceNumber > 0 &&
+    Boolean(profile!.schoolId) &&
+    Boolean(profile!.classId) &&
+    profile!.classId !== 'GUEST' &&
+    profile!.classId !== 'TEST';
+
+  if (isRealStudent && profile) {
+    try {
+      await ensureAnonymousAuth();
+      const studentPath = `schools/${profile.schoolId}/classes/${profile.classId}/students/${profile.attendanceNumber}/typingStats`;
+      await safeUpdate(studentPath, {
+        totalRaces: updatedStats.totalRaces,
+        totalWordsTyped: updatedStats.totalWordsTyped,
+        bombBestDefuses: updatedStats.bombBestDefuses ?? 0,
+        bombWins: updatedStats.bombWins ?? 0,
+        updatedAt: now,
+      });
+    } catch (err) {
+      console.warn('[typingStorage] Failed to sync bomb typingStats to RTDB:', err);
+    }
+
+    try {
+      await addRewardsToProfile(
+        profile.schoolId,
+        profile.classId,
+        profile.attendanceNumber,
+        xpEarned,
+        goldEarned,
+        result.defuses,
+        Math.max(1, result.defuses)
+      );
+    } catch (err) {
+      console.warn('[typingStorage] Failed to credit bomb XP/Gold:', err);
+    }
+  }
+
+  return {
+    updatedStats,
+    isNewBestDefuses,
+    xpEarned,
+    goldEarned,
+  };
 }
 
 interface RawClassStudentNode {

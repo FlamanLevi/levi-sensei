@@ -1,4 +1,4 @@
-export type TypingCourse = 'VOCAB_UNIT' | 'ALPHABET_PHONICS' | 'JAPAN_ROMAJI';
+export type TypingCourse = 'VOCAB_UNIT' | 'ALPHABET_PHONICS' | 'JAPAN_ROMAJI' | 'EIGO_MATH';
 
 export type TypingDifficulty = 'EASY' | 'NORMAL' | 'HARD';
 
@@ -41,8 +41,9 @@ export interface TypingPrompt {
   canonicalTarget: string;  // Default lowercase typing target e.g. "apple" or "shinkansen"
   imageUrl?: string | null; // Textbook illustration for VOCAB_UNIT
   audioUrl?: string | null; // Word audio path for VOCAB_UNIT
-  emoji?: string;           // Fallback visual for JAPAN_ROMAJI / ALPHABET_PHONICS
+  emoji?: string;           // Fallback visual for JAPAN_ROMAJI / ALPHABET_PHONICS / EIGO_MATH
   isRomaji?: boolean;
+  isMath?: boolean;
 }
 
 export type TypingSoloTrackMode = 'HURDLES_STRAIGHT' | 'SCHOOLYARD_OVAL';
@@ -187,11 +188,36 @@ export interface TypingBucketBest {
   wordSplitsMs?: number[];
 }
 
+export type WordMasteryLevel = 0 | 1 | 2 | 3;
+
+export interface SpellWordMastery {
+  level: WordMasteryLevel; // 0=Full, 1=Blanks, 2=First Letter, 3=No Hint
+  streak: number;
+  attempts: number;
+  noHintClears: number;
+  lastPracticedAt: number;
+}
+
+export interface SpellLeaderboardEntry {
+  rank: number;
+  stage: number;
+  masteredCount: number;
+  callsign: string;
+  nickname: string;
+  avatar: string;
+  attendanceNumber: number;
+}
+
 export interface TypingStudentStats {
   totalRaces: number;
   totalWordsTyped: number;
   bests: Record<string, TypingBucketBest>; // key = bucketKey
   daily: Record<string, Record<string, number>>; // YYYY-MM-DD -> bucketKey -> bestTimeMs
+  bombBestDefuses?: number;
+  bombWins?: number;
+  spellStage?: number;
+  spellMasteredCount?: number;
+  spellWordMastery?: Record<string, SpellWordMastery>;
 }
 
 export interface TypingLeaderboardEntry {
@@ -241,5 +267,14 @@ export const TYPING_COURSES: TypingCourseMeta[] = [
     descEn: 'Tokyo landmarks in Romaji',
     descJa: '東京や全国の名物をローマ字で',
     badgeColor: 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200',
+  },
+  {
+    id: 'EIGO_MATH',
+    emoji: '🔢',
+    titleEn: 'Eigo Math & Numbers',
+    titleJa: '英語さんすう・九九',
+    descEn: 'Mental math & times tables in English',
+    descJa: '英語の数・九九・お買いもの暗算！',
+    badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200',
   },
 ];

@@ -108,7 +108,7 @@ test('Romaji accepts sokuon variants (matcha, maccha, mattya, kitte) and long vo
 });
 
 test('buildTypingDeck returns exact count for all courses & difficulties even with empty vocabItems', () => {
-  const courses = ['VOCAB_UNIT', 'ALPHABET_PHONICS', 'JAPAN_ROMAJI'] as const;
+  const courses = ['VOCAB_UNIT', 'ALPHABET_PHONICS', 'JAPAN_ROMAJI', 'EIGO_MATH'] as const;
   const diffs = ['EASY', 'NORMAL', 'HARD'] as const;
   const counts = [5, 10] as const;
 
@@ -117,9 +117,19 @@ test('buildTypingDeck returns exact count for all courses & difficulties even wi
       for (const count of counts) {
         const deck = buildTypingDeck({ course, difficulty, count, vocabItems: [], seed: 42 });
         assert.equal(deck.length, count, `${course}/${difficulty}/${count}`);
+        if (course === 'EIGO_MATH') {
+          for (const item of deck) {
+            assert.equal(item.isMath, true, `Expected isMath on ${item.id}`);
+            assert.match(item.canonicalTarget, /^\d+$/, `Expected pure digit answer on ${item.id}`);
+            assert.equal(typeString(item, item.canonicalTarget).completed, true);
+          }
+        }
       }
     }
   }
+
+  // Also verify 30-prompt Bomb deck generation
+  assert.equal(buildTypingDeck({ course: 'EIGO_MATH', difficulty: 'NORMAL', count: 30, seed: 7 }).length, 30);
 
   // Deterministic ordering with same seed
   const a = buildTypingDeck({ course: 'JAPAN_ROMAJI', difficulty: 'EASY', count: 5, seed: 123 });

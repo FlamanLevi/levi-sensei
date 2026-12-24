@@ -257,7 +257,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
   }, [raceStarted, finished, isMuted, mode]);
 
   const playCurrentPromptAudio = useCallback(() => {
-    if (!currentPrompt || currentPrompt.isRomaji) return;
+    if (!currentPrompt || currentPrompt.isRomaji || currentPrompt.isMath) return;
     if (isMuted) return;
     playWordAudio(currentPrompt.audioUrl || undefined, currentPrompt.canonicalTarget).catch(() => {});
   }, [currentPrompt, isMuted, playWordAudio]);
@@ -265,7 +265,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
   // Auto-play audio when a new English word appears after race starts
   useEffect(() => {
     if (!raceStarted || finished || !settings.autoPlayAudio) return;
-    if (!currentPrompt || currentPrompt.isRomaji) return;
+    if (!currentPrompt || currentPrompt.isRomaji || currentPrompt.isMath) return;
     const t = window.setTimeout(() => {
       playCurrentPromptAudio();
     }, 60);
@@ -954,10 +954,15 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
 
               {/* Right Target Typing Display */}
               <div className="flex flex-col items-center md:items-start justify-center min-w-0 gap-2 sm:gap-3 text-center md:text-left">
-                {/* Main word prompt (for Romaji show big hiragana above romaji guide) */}
+                {/* Main word prompt (for Romaji show big hiragana; for Math show big equation) */}
                 {currentPrompt.isRomaji && currentPrompt.hiragana && (
                   <div className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-wide text-slate-900 dark:text-white leading-tight break-all">
                     {currentPrompt.hiragana}
+                  </div>
+                )}
+                {currentPrompt.isMath && (
+                  <div className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-wide text-slate-900 dark:text-white leading-tight">
+                    {currentPrompt.displayText}
                   </div>
                 )}
 
@@ -974,11 +979,13 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
                   </span>
                   {displayParts.nextKey && (
                     <span className="inline-block px-1 mx-0.5 rounded-xl bg-amber-300 dark:bg-amber-400 text-slate-950 border-b-4 border-amber-600 shadow-sm">
-                      {displayParts.nextKey === ' ' ? '␣' : displayParts.nextKey}
+                      {currentPrompt.isMath ? '?' : displayParts.nextKey === ' ' ? '␣' : displayParts.nextKey}
                     </span>
                   )}
                   <span className="text-slate-300 dark:text-slate-600">
-                    {displayParts.remainingAfterNext.replace(/ /g, '␣')}
+                    {currentPrompt.isMath
+                      ? displayParts.remainingAfterNext.replace(/./g, '?')
+                      : displayParts.remainingAfterNext.replace(/ /g, '␣')}
                   </span>
                 </div>
 
@@ -1010,7 +1017,7 @@ export const TypingRaceStage: React.FC<TypingRaceStageProps> = ({
           <section className="shrink-0">
             <TypingKeyboard
               activeKey={displayParts.nextKey}
-              showNextKeyHint={showNextKeyHint}
+              showNextKeyHint={showNextKeyHint && !currentPrompt?.isMath}
               showFingerColors={showFingerColors}
               showHyphenKey={needsHyphen}
               showApostropheKey={needsApostrophe}

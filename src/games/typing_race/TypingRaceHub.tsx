@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -27,6 +27,14 @@ import { AvatarPreview3D } from './AvatarPreview3D';
 import { TypingRaceStage } from './TypingRaceStage';
 import { TypingScorebookModal, type ScorebookTab } from './TypingScorebookModal';
 import { TypingRaceInstructionsModal } from './TypingRaceInstructionsModal';
+
+const TypingBombContainer = React.lazy(() =>
+  import('./bomb/TypingBombContainer').then((m) => ({ default: m.TypingBombContainer }))
+);
+const SpellQuestContainer = React.lazy(() =>
+  import('./spell_quest/SpellQuestContainer').then((m) => ({ default: m.SpellQuestContainer }))
+);
+import { formatStageLabel } from './spell_quest/spellQuestEngine';
 import {
   buildTypingDeck,
   formatRaceTime,
@@ -69,7 +77,16 @@ import {
   type TypingStudentStats,
 } from './types';
 
-type HubView = 'HUB' | 'MULTI_SELECT' | 'LOBBY' | 'RACING_SOLO' | 'RACING_MULTI' | 'RESULTS';
+type HubView =
+  | 'HUB'
+  | 'MULTI_SELECT'
+  | 'LOBBY'
+  | 'RACING_SOLO'
+  | 'RACING_MULTI'
+  | 'RESULTS'
+  | 'BOMB_SOLO'
+  | 'BOMB_MULTI'
+  | 'SPELL_QUEST';
 type CustomizerPart = 'HAIR' | 'SHIRT' | 'SHORTS' | 'SHOES' | 'GEAR';
 
 const SETTINGS_STORAGE_KEY = 'levi_typing_race_settings_v1';
@@ -345,6 +362,73 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
   };
 
   // =========================================================================
+  // Spell Quest (Adaptive Fading-Hint Mastery, Lazy-loaded)
+  // =========================================================================
+  if (view === 'SPELL_QUEST') {
+    const vocabPool = filteredWords.length >= 3 ? filteredWords : gradeWords;
+    return (
+      <Suspense
+        fallback={
+          <div className="h-[100dvh] w-full bg-emerald-950 text-white flex flex-col items-center justify-center gap-3">
+            <span className="text-5xl animate-bounce">🎓</span>
+            <p className="font-black text-sm text-emerald-100">
+              {isJa ? 'スペルクエストを読み込み中…' : 'Loading Spell Quest…'}
+            </p>
+          </div>
+        }
+      >
+        <SpellQuestContainer
+          vocabItems={vocabPool}
+          activeGrade={activeGrade}
+          resolveImage={(w) => resolveCardImage(w, 'picture_only', activeGrade)}
+          appearance={appearance}
+          settings={settings}
+          stats={stats}
+          profile={profile}
+          onStatsUpdated={setStats}
+          onBackToHub={() => setView('HUB')}
+        />
+      </Suspense>
+    );
+  }
+
+  // =========================================================================
+  // 3D Typing Bomb Mode (Lazy-loaded, unmounts Hub AvatarPreview3D first!)
+  // =========================================================================
+  if (view === 'BOMB_SOLO' || view === 'BOMB_MULTI') {
+    const vocabPool = filteredWords.length >= 3 ? filteredWords : gradeWords;
+    return (
+      <Suspense
+        fallback={
+          <div className="h-[100dvh] w-full bg-slate-950 text-white flex flex-col items-center justify-center gap-3">
+            <span className="text-5xl animate-bounce">💣</span>
+            <p className="font-black text-sm text-slate-200">
+              {isJa ? 'タイピング爆弾を読み込み中…' : 'Loading 3D Typing Bomb…'}
+            </p>
+          </div>
+        }
+      >
+        <TypingBombContainer
+          initialMode={view === 'BOMB_MULTI' ? 'MULTI' : 'SOLO'}
+          course={settings.course}
+          difficulty={settings.difficulty}
+          settings={settings}
+          vocabItems={vocabPool}
+          activeGrade={activeGrade}
+          resolveImage={(w) => resolveCardImage(w, 'picture_only', activeGrade)}
+          myNickname={myNickname}
+          myAvatar={myAvatar}
+          myAppearance={appearance}
+          schoolShortName={schoolShortName}
+          profile={profile}
+          onStatsUpdated={setStats}
+          onBackToHub={() => setView('HUB')}
+        />
+      </Suspense>
+    );
+  }
+
+  // =========================================================================
   // Active Race Stage (Solo or Multiplayer)
   // =========================================================================
   if (view === 'RACING_SOLO') {
@@ -420,16 +504,16 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
           <h1 className="font-black text-base sm:text-xl truncate">
             {isJa ? (
               <>
-                <ruby>英語<rt>えいご</rt></ruby>タイピングレース
+                <ruby>英語<rt>えいご</rt></ruby>タイピングスタジオ
               </>
             ) : (
-              'Eigo Typing Race'
+              'Eigo Typing Studio'
             )}
           </h1>
           <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
             {isJa
-              ? `${activeGrade || 'ES'}・${activeUnit || '全単元'} — 英語もローマ字もスピード勝負！`
-              : `${activeGrade || 'All Grades'} · ${activeUnit || 'Active Deck'} — Solo & 4-Player Sprint`}
+              ? `${activeGrade || 'ES'}・${activeUnit || '全単元'} — 3Dレース・爆弾バトル・英語さんすう`
+              : `${activeGrade || 'All Grades'} · ${activeUnit || 'Active Deck'} — 3D Race · Typing Bomb · Math`}
           </p>
         </div>
       </div>
@@ -1082,22 +1166,30 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
             )}
           </div>
 
-          {/* Personal Best Readout */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2.5 text-center">
-              <div className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                {isJa ? '今日のベスト' : "Today's Best"}
+          {/* Studio Mastery Summary Strip (Sprint PB · Bomb Best · Spell Mastered) */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 p-2 text-center">
+              <div className="text-[10px] font-black text-amber-700 dark:text-amber-300 truncate">
+                {isJa ? '🏁 歴代PB' : '🏁 Best PB'}
               </div>
-              <div className="font-mono font-black text-lg text-emerald-900 dark:text-emerald-100">
-                {todayBestMs !== null ? `${formatRaceTime(todayBestMs)}s` : '---.--'}
+              <div className="font-mono font-black text-sm sm:text-base text-amber-900 dark:text-amber-100">
+                {currentBest ? `${formatRaceTime(currentBest.bestTimeMs)}s` : '--.--'}
               </div>
             </div>
-            <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 p-2.5 text-center">
-              <div className="text-[10px] font-black text-amber-700 dark:text-amber-300">
-                {isJa ? '歴代ベスト' : 'All-Time PB'}
+            <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 p-2 text-center">
+              <div className="text-[10px] font-black text-rose-700 dark:text-rose-300 truncate">
+                {isJa ? '💣 解除' : '💣 Best'}
               </div>
-              <div className="font-mono font-black text-lg text-amber-900 dark:text-amber-100">
-                {currentBest ? `${formatRaceTime(currentBest.bestTimeMs)}s` : '---.--'}
+              <div className="font-mono font-black text-sm sm:text-base text-rose-900 dark:text-rose-100">
+                {stats.bombBestDefuses ?? 0}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2 text-center">
+              <div className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 truncate">
+                {isJa ? '🎓 暗記' : '🎓 Mastered'}
+              </div>
+              <div className="font-mono font-black text-sm sm:text-base text-emerald-900 dark:text-emerald-100">
+                {stats.spellMasteredCount ?? 0}
               </div>
             </div>
           </div>
@@ -1109,7 +1201,7 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
             <h2 className="font-black text-xs text-slate-500 dark:text-slate-400">
               {isJa ? '① コースをえらぶ' : '1. Choose Course'}
             </h2>
-            <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {TYPING_COURSES.map((c) => {
                 const active = settings.course === c.id;
                 return (
@@ -1120,20 +1212,20 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
                       playPop();
                       setSettings((s) => ({ ...s, course: c.id }));
                     }}
-                    className={`w-full p-2.5 rounded-2xl border-2 flex items-center gap-3 text-left cursor-pointer transition ${
+                    className={`w-full p-2.5 rounded-2xl border-2 flex flex-col items-start gap-1 text-left cursor-pointer transition min-w-0 ${
                       active
                         ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 shadow-md'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-indigo-300'
                     }`}
                   >
-                    <span className="text-2xl shrink-0">{c.emoji}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-black text-sm truncate">
+                    <div className="flex items-center gap-1.5 w-full min-w-0">
+                      <span className="text-xl shrink-0">{c.emoji}</span>
+                      <span className="font-black text-xs sm:text-sm truncate">
                         {isJa ? c.titleJa : c.titleEn}
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                        {isJa ? c.descJa : c.descEn}
-                      </div>
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 line-clamp-1 w-full">
+                      {isJa ? c.descJa : c.descEn}
                     </div>
                   </button>
                 );
@@ -1268,65 +1360,140 @@ export const TypingRaceHub: React.FC<TypingRaceHubProps> = ({ onExit }) => {
           </div>
         </section>
 
-        {/* RIGHT WING (3 cols): Launch CTAs & Shortcuts */}
-        <section className="lg:col-span-3 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xl flex flex-col justify-between gap-3">
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={handleStartSolo}
-              className="w-full py-5 px-4 rounded-2xl bg-gradient-to-br from-sky-500 via-indigo-600 to-purple-600 hover:brightness-105 active:scale-98 text-white shadow-xl cursor-pointer transition flex flex-col items-center justify-center gap-1"
-            >
-              <Play className="w-8 h-8" />
-              <span className="font-black text-lg">
-                {isJa ? 'ひとりで遊ぶ' : 'Play Solo'}
-              </span>
-              <span className="text-[11px] font-bold text-sky-100">
-                {isJa ? 'ベスト記録に挑戦！' : 'Beat your PB Ghost!'}
-              </span>
-            </button>
+        {/* RIGHT WING (3 cols): Unified Studio Mode Launchers & Shortcuts */}
+        <section className="lg:col-span-3 rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 shadow-xl flex flex-col justify-between gap-2.5">
+          <div className="space-y-2.5">
+            {/* Mode 1: 3D Sprint Race */}
+            <div className="rounded-2xl bg-gradient-to-br from-sky-500 via-indigo-600 to-purple-600 p-3 text-white shadow-lg space-y-2">
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-xl shrink-0">🏃</span>
+                  <div className="min-w-0">
+                    <div className="font-black text-sm leading-tight truncate">
+                      {isJa ? '3Dスプリント' : '3D Sprint Race'}
+                    </div>
+                    <div className="text-[10px] font-bold text-sky-100 truncate">
+                      {isJa ? 'ハードル＆校庭トラック' : 'Hurdles & Oval Track'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleStartSolo}
+                  className="h-10 rounded-xl bg-white/95 hover:bg-white text-indigo-700 font-black text-xs cursor-pointer shadow flex items-center justify-center gap-1 transition"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{isJa ? 'ひとり' : 'Solo'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    mpRoom.clearError();
+                    setView('MULTI_SELECT');
+                  }}
+                  className="h-10 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs cursor-pointer shadow flex items-center justify-center gap-1 transition"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{isJa ? '2〜4人' : '2–4P'}</span>
+                </button>
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                playPop();
-                mpRoom.clearError();
-                setView('MULTI_SELECT');
-              }}
-              className="w-full py-5 px-4 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 hover:brightness-105 active:scale-98 text-white shadow-xl cursor-pointer transition flex flex-col items-center justify-center gap-1"
-            >
-              <Users className="w-8 h-8" />
-              <span className="font-black text-lg">
-                {isJa ? 'みんなで遊ぶ' : 'Race Friends'}
+            {/* Mode 2: 3D Typing Bomb (PicTyping Hot-Potato) */}
+            <div className="rounded-2xl bg-gradient-to-br from-rose-500 via-orange-500 to-amber-500 p-3 text-white shadow-lg space-y-2 relative overflow-hidden">
+              <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-white/90 text-rose-600 font-black text-[9px] tracking-wider">
+                NEW
               </span>
-              <span className="text-[11px] font-bold text-emerald-100">
-                {isJa ? '2〜4人・部屋コード' : '2–4P · 4-Digit Code'}
-              </span>
-            </button>
+              <div className="flex items-center gap-1.5 min-w-0 pr-10">
+                <span className="text-xl shrink-0">💣</span>
+                <div className="min-w-0">
+                  <div className="font-black text-sm leading-tight truncate">
+                    {isJa ? '3Dタイピング爆弾' : '3D Typing Bomb'}
+                  </div>
+                  <div className="text-[10px] font-bold text-amber-100 truncate">
+                    {isJa ? '校庭ホットポテト対戦！' : 'Hot-Potato Battle!'}
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setView('BOMB_SOLO');
+                  }}
+                  className="h-10 rounded-xl bg-white/95 hover:bg-white text-rose-600 font-black text-xs cursor-pointer shadow flex items-center justify-center gap-1 transition"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{isJa ? 'CPU戦' : 'Solo vs CPU'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setView('BOMB_MULTI');
+                  }}
+                  className="h-10 rounded-xl bg-slate-900/90 hover:bg-slate-900 text-amber-300 font-black text-xs cursor-pointer shadow flex items-center justify-center gap-1 transition"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{isJa ? '2〜5人' : '2–5P Room'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mode 3: Spell Quest (Adaptive Fading-Hint Mastery) */}
+            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 p-3 text-white shadow-lg flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xl shrink-0">🎓</span>
+                <div className="min-w-0">
+                  <div className="font-black text-sm leading-tight truncate">
+                    {isJa ? 'スペルクエスト' : 'Spell Quest'}
+                  </div>
+                  <div className="text-[10px] font-bold text-emerald-100 truncate">
+                    {formatStageLabel(stats.spellStage ?? 1)} · 🏆 {stats.spellMasteredCount ?? 0}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setView('SPELL_QUEST');
+                }}
+                className="h-9 px-3 rounded-xl bg-white/95 hover:bg-white text-emerald-700 font-black text-xs cursor-pointer shadow shrink-0 flex items-center gap-1 transition"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>{isJa ? '開始' : 'Start'}</span>
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={() => openScorebook('CALENDAR')}
-              className="w-full h-11 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 font-black text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-9 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 font-black text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Calendar className="w-4 h-4" />
+              <Calendar className="w-3.5 h-3.5" />
               <span>{isJa ? 'スコア帳カレンダー' : 'Score Calendar'}</span>
             </button>
             <button
               type="button"
               onClick={() => openScorebook('RANKING')}
-              className="w-full h-11 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 border border-amber-200 dark:border-amber-800 font-black text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-9 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 border border-amber-200 dark:border-amber-800 font-black text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Trophy className="w-4 h-4" />
+              <Trophy className="w-3.5 h-3.5" />
               <span>{isJa ? '月間クラスランキング' : 'Class Monthly Rank'}</span>
             </button>
             <button
               type="button"
               onClick={() => openScorebook('GUIDE')}
-              className="w-full h-11 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 font-black text-xs text-indigo-800 dark:text-indigo-200 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-9 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 font-black text-xs text-indigo-800 dark:text-indigo-200 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <BookOpen className="w-4 h-4" />
+              <BookOpen className="w-3.5 h-3.5" />
               <span>{isJa ? 'コツ & ローマ字表' : 'Tips & Romaji Chart'}</span>
             </button>
           </div>

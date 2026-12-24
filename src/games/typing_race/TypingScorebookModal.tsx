@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, BookOpen, Trophy, X } from 'lucide-react';
+import { Calendar, BookOpen, GraduationCap, Trophy, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import type { StudentProfile } from '@/types/roster';
 import { HIRAGANA_ROMAJI_TABLE } from './romajiData';
 import { TypingKeyboard } from './TypingKeyboard';
 import { formatRaceTime, makeBucketKey } from './typingEngine';
+import { formatStageLabel } from './spell_quest/spellQuestEngine';
 import {
   fetchClassMonthlyLeaderboard,
+  fetchClassSpellLeaderboard,
   formatMonthKey,
 } from './typingStorage';
 import {
   TYPING_COURSES,
+  type SpellLeaderboardEntry,
   type TypingCourse,
   type TypingDifficulty,
   type TypingLeaderboardEntry,
@@ -19,7 +22,7 @@ import {
   type TypingStudentStats,
 } from './types';
 
-export type ScorebookTab = 'CALENDAR' | 'RANKING' | 'GUIDE';
+export type ScorebookTab = 'CALENDAR' | 'RANKING' | 'MASTERY' | 'GUIDE';
 
 export interface TypingScorebookModalProps {
   isOpen: boolean;
@@ -57,6 +60,8 @@ export const TypingScorebookModal: React.FC<TypingScorebookModalProps> = ({
 
   const [leaderboard, setLeaderboard] = useState<TypingLeaderboardEntry[]>([]);
   const [loadingBoard, setLoadingBoard] = useState(false);
+  const [spellBoard, setSpellBoard] = useState<SpellLeaderboardEntry[]>([]);
+  const [loadingSpellBoard, setLoadingSpellBoard] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -114,6 +119,26 @@ export const TypingScorebookModal: React.FC<TypingScorebookModalProps> = ({
       cancelled = true;
     };
   }, [isOpen, tab, effectiveSchool, effectiveClass, monthKey, bucketKey]);
+
+  useEffect(() => {
+    if (!isOpen || tab !== 'MASTERY') return;
+    if (!effectiveSchool || !effectiveClass || effectiveClass === 'TEST' || effectiveClass === 'GUEST') {
+      setSpellBoard([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSpellBoard(true);
+    fetchClassSpellLeaderboard(effectiveSchool, effectiveClass)
+      .then((rows) => {
+        if (!cancelled) setSpellBoard(rows);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSpellBoard(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, tab, effectiveSchool, effectiveClass]);
 
   const calendarGrid = useMemo(() => {
     const [yStr, mStr] = monthKey.split('-');
@@ -212,7 +237,7 @@ export const TypingScorebookModal: React.FC<TypingScorebookModalProps> = ({
         <div className="px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 flex-nowrap">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <span className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-400 to-orange-500 text-white flex items-center justify-center text-lg shadow shrink-0">
-              {tab === 'CALENDAR' ? '📅' : tab === 'RANKING' ? '🏆' : '⌨️'}
+              {tab === 'CALENDAR' ? '📅' : tab === 'RANKING' ? '🏆' : tab === 'MASTERY' ? '🎓' : '⌨️'}
             </span>
             <h2 className="font-black text-base sm:text-xl truncate">
               {isJa ? (
@@ -232,44 +257,56 @@ export const TypingScorebookModal: React.FC<TypingScorebookModalProps> = ({
           </button>
         </div>
 
-        {/* Equal-width 3-tab Bar */}
+        {/* Equal-width 4-tab Bar */}
         <div className="px-4 sm:px-6 pt-3 shrink-0">
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => setTab('CALENDAR')}
-              className={`h-10 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
+              className={`h-10 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap ${
                 tab === 'CALENDAR'
                   ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Calendar className="w-4 h-4 shrink-0" />
-              <span>{isJa ? 'スコア帳' : 'Score Calendar'}</span>
+              <Calendar className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{isJa ? 'スコア帳' : 'Calendar'}</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('RANKING')}
-              className={`h-10 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
+              className={`h-10 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap ${
                 tab === 'RANKING'
                   ? 'bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300 shadow'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Trophy className="w-4 h-4 shrink-0" />
-              <span>{isJa ? '月間ランキング' : 'Monthly Rank'}</span>
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{isJa ? 'ランキング' : 'Rank'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('MASTERY')}
+              className={`h-10 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                tab === 'MASTERY'
+                  ? 'bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow'
+                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{isJa ? 'スペル達成' : 'Mastery'}</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('GUIDE')}
-              className={`h-10 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
+              className={`h-10 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap ${
                 tab === 'GUIDE'
                   ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <BookOpen className="w-4 h-4 shrink-0" />
-              <span>{isJa ? 'タイピングのコツ' : 'Typing Guide'}</span>
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{isJa ? 'コツ & 表' : 'Guide'}</span>
             </button>
           </div>
         </div>
@@ -436,6 +473,129 @@ export const TypingScorebookModal: React.FC<TypingScorebookModalProps> = ({
               )}
             </div>
           )}
+
+          {tab === 'MASTERY' && (() => {
+            const masteryEntries = Object.entries(stats.spellWordMastery || {}).sort((a, b) => {
+              const aM = a[1].noHintClears > 0 ? 1 : 0;
+              const bM = b[1].noHintClears > 0 ? 1 : 0;
+              if (bM !== aM) return bM - aM;
+              if (b[1].level !== a[1].level) return b[1].level - a[1].level;
+              return (b[1].lastPracticedAt || 0) - (a[1].lastPracticedAt || 0);
+            });
+            const masteredCount = masteryEntries.filter(([, rec]) => rec.noHintClears > 0).length;
+            const inProgressCount = masteryEntries.length - masteredCount;
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Left: Personal Word Mastery Tracker */}
+                <div className="space-y-3 flex flex-col min-h-0">
+                  <div className="grid grid-cols-3 gap-2 shrink-0">
+                    <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 p-2.5 text-center">
+                      <div className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                        {isJa ? '現在ステージ' : 'Stage'}
+                      </div>
+                      <div className="font-mono font-black text-sm sm:text-base text-emerald-900 dark:text-emerald-100">
+                        {formatStageLabel(stats.spellStage ?? 1)}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 p-2.5 text-center">
+                      <div className="text-[10px] font-black text-amber-700 dark:text-amber-300">
+                        {isJa ? '★4 暗記' : 'Mastered'}
+                      </div>
+                      <div className="font-mono font-black text-lg text-amber-900 dark:text-amber-100">
+                        {masteredCount}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70 p-2.5 text-center">
+                      <div className="text-[10px] font-black text-indigo-700 dark:text-indigo-300">
+                        {isJa ? '練習中' : 'Learning'}
+                      </div>
+                      <div className="font-mono font-black text-lg text-indigo-900 dark:text-indigo-100">
+                        {inProgressCount}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 flex-1 max-h-[300px] overflow-y-auto">
+                    {masteryEntries.length === 0 ? (
+                      <div className="text-center py-8 text-xs font-bold text-slate-400">
+                        {isJa
+                          ? 'まだスペルクエストの記録がないよ！プレイして単語をマスターしよう！'
+                          : 'No words practiced yet! Launch Spell Quest to start mastering!'}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {masteryEntries.map(([wordKey, rec]) => {
+                          const isMastered = rec.noHintClears > 0;
+                          return (
+                            <div
+                              key={wordKey}
+                              className={`px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 min-w-0 ${
+                                isMastered
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
+                                  : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              <span className="font-mono font-black text-xs truncate">
+                                {wordKey.replace(/_/g, ' ')}
+                              </span>
+                              <span className="text-[10px] font-black shrink-0 text-amber-500">
+                                {isMastered ? '🏆' : '★'.repeat(rec.level + 1)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Class Spell Quest Stage Board */}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[390px]">
+                  <div className="px-3.5 py-2.5 bg-teal-50 dark:bg-teal-950/40 border-b border-teal-200 dark:border-teal-800 font-black text-xs text-teal-900 dark:text-teal-200 flex items-center gap-2 shrink-0">
+                    <GraduationCap className="w-4 h-4" />
+                    <span>{isJa ? 'クラス・スペルステージ順位' : 'Class Spell Quest Stage Board'}</span>
+                  </div>
+                  <div className="p-3 overflow-y-auto space-y-2 flex-1">
+                    {loadingSpellBoard ? (
+                      <div className="text-center py-8 text-xs font-bold text-slate-400">
+                        {isJa ? 'よみこみ中…' : 'Loading…'}
+                      </div>
+                    ) : spellBoard.length === 0 ? (
+                      <div className="text-center py-8 text-xs font-bold text-slate-400">
+                        {isJa
+                          ? 'クラスメンバーの記録はまだありません。一番乗りをめざそう！'
+                          : 'No class records yet. Be the first to climb the stages!'}
+                      </div>
+                    ) : (
+                      spellBoard.map((row) => (
+                        <div
+                          key={row.attendanceNumber}
+                          className={`p-2.5 rounded-xl border flex items-center gap-2.5 ${
+                            row.rank === 1
+                              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700'
+                              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <span className="font-mono font-black text-sm w-6 text-center">
+                            {row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : row.rank}
+                          </span>
+                          <span className="text-lg">{row.avatar}</span>
+                          <span className="font-black text-xs truncate flex-1">{row.nickname}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-mono font-black text-[10px]">
+                            {formatStageLabel(row.stage)}
+                          </span>
+                          <span className="font-mono font-black text-xs text-amber-600 dark:text-amber-400">
+                            🏆{row.masteredCount}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {tab === 'GUIDE' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

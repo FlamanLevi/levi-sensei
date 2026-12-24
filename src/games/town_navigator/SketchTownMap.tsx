@@ -83,6 +83,7 @@ export interface SketchTownDrawingConfig {
   onStrokeComplete: (stroke: TownSketchStroke) => void;
   onReplaceStrokes?: (strokes: TownSketchStroke[]) => void;
   onBuildingTap?: (building: SketchGridBuilding) => void;
+  onAutoPickBuilding?: (building: SketchGridBuilding) => void;
   onInkLimitReached?: (reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => void;
   onDrawingSample?: (liveCumLength: number, force?: boolean) => void;
 }
@@ -193,7 +194,12 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
   const tipHandleRef = useRef<SVGGElement | null>(null);
   const draftPathRef = useRef<SVGPathElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
-  const pointerOriginRef = useRef<{ cx: number; cy: number; maxPx: number } | null>(null);
+  const pointerOriginRef = useRef<{
+    cx: number;
+    cy: number;
+    maxPx: number;
+    startedInsideBuildingId: string | null;
+  } | null>(null);
   const activePointsRef = useRef<Point2D[]>([]);
   const activeModeRef = useRef<'NONE' | 'ROAD_TRACE' | 'FREEHAND' | 'TAP_ONLY'>('NONE');
   const blockedReasonRef = useRef<'INK' | 'STROKES' | 'START_AT_FLAG' | null>(null);
@@ -246,8 +252,14 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
       } catch {
         // Ignore capture failures
       }
+      const hitStart = hitTestGridBuilding(worldPt.x, worldPt.z, layout.buildings);
       activePointerIdRef.current = e.pointerId;
-      pointerOriginRef.current = { cx: e.clientX, cy: e.clientY, maxPx: 0 };
+      pointerOriginRef.current = {
+        cx: e.clientX,
+        cy: e.clientY,
+        maxPx: 0,
+        startedInsideBuildingId: hitStart?.id ?? null,
+      };
       limitNotifiedRef.current = false;
       blockedReasonRef.current = null;
       activeStrokeLenRef.current = 0;
@@ -473,15 +485,17 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
 
       if (cancelled || !drawingConfig?.enabled) return;
 
-      const isTap = (origin?.maxPx ?? 0) <= 9;
+      const tapLimitPx = origin?.startedInsideBuildingId ? 18 : 10;
+      const isTap = (origin?.maxPx ?? 0) <= tapLimitPx;
       if (isTap || drawingConfig.toolMode === 'PICK') {
         const tapWorld = clientToWorld(e.clientX, e.clientY);
-        if (tapWorld) {
-          const hit = hitTestGridBuilding(tapWorld.x, tapWorld.z, layout.buildings);
-          if (hit) {
-            drawingConfig.onBuildingTap?.(hit);
-            return;
-          }
+        let hit = tapWorld ? hitTestGridBuilding(tapWorld.x, tapWorld.z, layout.buildings) : null;
+        if (!hit && origin?.startedInsideBuildingId) {
+          hit = layout.buildings.find((b) => b.id === origin.startedInsideBuildingId) ?? null;
+        }
+        if (hit) {
+          drawingConfig.onBuildingTap?.(hit);
+          return;
         }
         if (drawingConfig.toolMode === 'PICK') return;
       }
@@ -510,6 +524,32 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
               drawingConfig.onStrokeComplete(stroke);
             }
           }
+
+          // Auto-pick when a student finishes tracing onto a non-start building card
+          if (pathLen >= layout.streetW * 1.6) {
+            const liftWorld = clientToWorld(e.clientX, e.clientY);
+            const lastRoadPt = rawPts[rawPts.length - 1];
+            if (liftWorld && lastRoadPt) {
+              const autoHit = layout.buildings.find((b) => {
+                if (b.id === startBuildingId) return false;
+                const insetX = b.w * 0.12;
+                const insetZ = b.h * 0.12;
+                const insideInset =
+                  liftWorld.x >= b.x + insetX &&
+                  liftWorld.x <= b.x + b.w - insetX &&
+                  liftWorld.z >= b.z + insetZ &&
+                  liftWorld.z <= b.z + b.h - insetZ;
+                if (!insideInset) return false;
+                return (
+                  Math.hypot(lastRoadPt.x - b.cx, lastRoadPt.z - b.cz) <=
+                  Math.max(b.w, b.h) * 1.45
+                );
+              });
+              if (autoHit) {
+                (drawingConfig.onAutoPickBuilding ?? drawingConfig.onBuildingTap)?.(autoHit);
+              }
+            }
+          }
         } else {
           // User rewound all the way back to the start flag — clear route cleanly
           drawingConfig.onDrawingSample?.(0, true);
@@ -530,7 +570,7 @@ export const SketchTownMap: React.FC<SketchTownMapProps> = ({
         }
       }
     },
-    [drawingConfig, clientToWorld, layout.buildings, layout.bounds]
+    [drawingConfig, clientToWorld, layout.buildings, layout.bounds, layout.streetW, startBuildingId]
   );
 
   // 60 FPS DOM-driven synchronized SVG replay animator (zero React re-renders per frame)

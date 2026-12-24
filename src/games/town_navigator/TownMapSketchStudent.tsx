@@ -79,7 +79,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [showLRCues, setShowLRCues] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [nudgeReason, setNudgeReason] = useState<'INK' | 'STROKES' | 'START_AT_FLAG' | null>(null);
+  const [nudgeReason, setNudgeReason] = useState<'INK' | 'STROKES' | 'START_AT_FLAG' | 'PICK_BUILDING' | null>(null);
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
 
   const nudgeTimerRef = useRef<number | null>(null);
@@ -202,7 +202,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
     [layout, selectedBuildingId]
   );
 
-  const handleInkLimitReached = useCallback((reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => {
+  const showNudge = useCallback((reason: 'INK' | 'STROKES' | 'START_AT_FLAG' | 'PICK_BUILDING') => {
     setNudgeReason(reason);
     if (nudgeTimerRef.current !== null) window.clearTimeout(nudgeTimerRef.current);
     nudgeTimerRef.current = window.setTimeout(() => {
@@ -210,6 +210,13 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
       nudgeTimerRef.current = null;
     }, 2400);
   }, []);
+
+  const handleInkLimitReached = useCallback(
+    (reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => {
+      showNudge(reason);
+    },
+    [showNudge]
+  );
 
   const handleStrokeComplete = useCallback(
     (stroke: TownSketchStroke) => {
@@ -238,13 +245,18 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
     setStrokes((prev) => prev.map((s) => ({ ...s, color: hex, width: ROUTE_PEN_WIDTH })));
   }, []);
 
-  const handleBuildingTap = useCallback(
+  const selectGoalBuilding = useCallback(
     (b: SketchGridBuilding) => {
-      if (isLocked) return;
-      setSelectedBuildingId((prev) => (prev === b.id ? null : b.id));
+      if (isLocked || b.id === round?.startBuildingId) return;
+      setSelectedBuildingId(b.id);
+      setNudgeReason((prev) => (prev === 'PICK_BUILDING' ? null : prev));
+      soundEffects.playTick();
     },
-    [isLocked]
+    [isLocked, round?.startBuildingId]
   );
+
+  const handleBuildingTap = selectGoalBuilding;
+  const handleAutoPickBuilding = selectGoalBuilding;
 
   const handleUndo = () => {
     if (undoStack.length > 0) {
@@ -270,7 +282,11 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting || isReplay || isReveal || (!strokes.length && !selectedBuildingId)) return;
+    if (isSubmitting || isReplay || isReveal) return;
+    if (!selectedBuildingId) {
+      showNudge('PICK_BUILDING');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const finalLen = computeStrokesTotalLength(strokes);
@@ -563,6 +579,7 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                     onStrokeComplete: handleStrokeComplete,
                     onReplaceStrokes: handleReplaceStrokes,
                     onBuildingTap: handleBuildingTap,
+                    onAutoPickBuilding: handleAutoPickBuilding,
                     onInkLimitReached: handleInkLimitReached,
                     onDrawingSample: recordTimelineSample,
                   }
@@ -572,20 +589,38 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
             showBuildingNames={showBuildingNames}
           />
 
-          {/* Brief Nudge Toast when student tries to scribble off-road or hits ink/stroke cap */}
+          {/* Brief Nudge Toast when student tries to scribble off-road, hits ink/stroke cap, or forgets to pick a goal */}
           {nudgeReason && !isLocked && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-500 text-slate-950 text-xs font-black shadow-xl pointer-events-none whitespace-nowrap">
-              {nudgeReason === 'START_AT_FLAG'
-                ? lang === 'ja'
-                  ? 'みどりの旗か線の先からなぞってね！'
-                  : 'Start from the green flag (or line tip)!'
-                : nudgeReason === 'STROKES'
-                ? lang === 'ja'
-                  ? `線は${MAX_FREEHAND_STROKES}本まで！戻すか消してね`
-                  : `Max ${MAX_FREEHAND_STROKES} lines! Tap Undo or Clear.`
-                : lang === 'ja'
-                ? 'インクがいっぱい！戻すか消してね'
-                : 'Ink full! Tap Undo or Clear.'}
+            <div
+              className={`absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-slate-950 text-xs sm:text-sm font-black shadow-xl pointer-events-none whitespace-nowrap ${
+                nudgeReason === 'PICK_BUILDING' ? 'bg-cyan-400 ring-2 ring-white' : 'bg-amber-500'
+              }`}
+            >
+              {nudgeReason === 'PICK_BUILDING' ? (
+                lang === 'ja' ? (
+                  <>
+                    ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてえらんでね！
+                  </>
+                ) : (
+                  'Tap the goal building first!'
+                )
+              ) : nudgeReason === 'START_AT_FLAG' ? (
+                lang === 'ja' ? (
+                  'みどりの旗か線の先からなぞってね！'
+                ) : (
+                  'Start from the green flag (or line tip)!'
+                )
+              ) : nudgeReason === 'STROKES' ? (
+                lang === 'ja' ? (
+                  `線は${MAX_FREEHAND_STROKES}本まで！戻すか消してね`
+                ) : (
+                  `Max ${MAX_FREEHAND_STROKES} lines! Tap Undo or Clear.`
+                )
+              ) : lang === 'ja' ? (
+                'インクがいっぱい！戻すか消してね'
+              ) : (
+                'Ink full! Tap Undo or Clear.'
+              )}
             </div>
           )}
 
@@ -797,9 +832,11 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
             {/* Right Cluster: Selected Goal Chip + Submit / Edit */}
             <div className="flex items-center gap-2 shrink-0">
               <div
-                className={`px-2.5 py-1 rounded-xl border-2 flex items-center gap-1.5 max-w-[180px] sm:max-w-[220px] ${
+                className={`px-2.5 py-1 rounded-xl border-2 flex items-center gap-1.5 max-w-[180px] sm:max-w-[220px] transition ${
                   selectedBuilding
                     ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-400 dark:border-cyan-700'
+                    : strokes.length > 0
+                    ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-500 ring-2 ring-cyan-400/70 animate-pulse'
                     : 'bg-slate-50 dark:bg-slate-800/70 border-dashed border-slate-300 dark:border-slate-700'
                 }`}
               >
@@ -839,11 +876,29 @@ export const TownMapSketchStudent: React.FC<TownMapSketchStudentProps> = ({
                 <button
                   disabled={!canSubmit || isSubmitting}
                   onClick={handleSubmit}
-                  className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-400 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white disabled:text-slate-500 font-black text-xs sm:text-sm shadow-lg active:scale-[0.99] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className={`px-4 py-1.5 rounded-xl font-black text-xs sm:text-sm shadow-lg active:scale-[0.99] transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                    selectedBuildingId
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white'
+                      : strokes.length > 0
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 ring-2 ring-amber-200 dark:ring-amber-600'
+                      : 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+                  } disabled:opacity-70`}
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  {selectedBuildingId || strokes.length === 0 ? (
+                    <Send className="w-3.5 h-3.5" />
+                  ) : (
+                    <MapPin className="w-3.5 h-3.5" />
+                  )}
                   <span>
-                    {lang === 'ja' ? (
+                    {strokes.length > 0 && !selectedBuildingId ? (
+                      lang === 'ja' ? (
+                        <>
+                          <ruby>建物<rt>たてもの</rt></ruby>をえらんでね
+                        </>
+                      ) : (
+                        'Pick Goal First'
+                      )
+                    ) : lang === 'ja' ? (
                       <>
                         できた！<ruby>送信<rt>そうしん</rt></ruby>
                       </>

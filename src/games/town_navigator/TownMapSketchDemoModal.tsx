@@ -79,7 +79,7 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
   const [isChecked, setIsChecked] = useState<boolean>(false);
   const [activeSpokenStep, setActiveSpokenStep] = useState<number | null>(null);
-  const [nudgeReason, setNudgeReason] = useState<'INK' | 'STROKES' | 'START_AT_FLAG' | null>(null);
+  const [nudgeReason, setNudgeReason] = useState<'INK' | 'STROKES' | 'START_AT_FLAG' | 'PICK_BUILDING' | null>(null);
 
   const nudgeTimerRef = useRef<number | null>(null);
   const roundVoiceRef = useRef<string | undefined>(undefined);
@@ -152,8 +152,8 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
     [layout, plan.targetBuildingId]
   );
 
-  const handleInkLimitReached = useCallback(
-    (reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => {
+  const showNudge = useCallback(
+    (reason: 'INK' | 'STROKES' | 'START_AT_FLAG' | 'PICK_BUILDING') => {
       setNudgeReason(reason);
       clearNudgeTimer();
       nudgeTimerRef.current = window.setTimeout(() => {
@@ -162,6 +162,13 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
       }, 2400);
     },
     [clearNudgeTimer]
+  );
+
+  const handleInkLimitReached = useCallback(
+    (reason: 'INK' | 'STROKES' | 'START_AT_FLAG') => {
+      showNudge(reason);
+    },
+    [showNudge]
   );
 
   const handleStrokeComplete = useCallback(
@@ -204,8 +211,10 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
       if (isChecked) return;
       if (b.id === plan.startBuildingId) return;
       setSelectedBuildingId(b.id);
+      setNudgeReason((prev) => (prev === 'PICK_BUILDING' ? null : prev));
+      if (!isMuted) soundEffects.playTick();
     },
-    [isChecked, plan.startBuildingId]
+    [isChecked, plan.startBuildingId, isMuted]
   );
 
   const handlePlayAll = () => {
@@ -244,6 +253,10 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
   };
 
   const handleSubmitDemo = () => {
+    if (!selectedBuildingId) {
+      showNudge('PICK_BUILDING');
+      return;
+    }
     stopDirectionVoice();
     setIsChecked(true);
     if (selectedBuildingId === plan.targetBuildingId) {
@@ -467,24 +480,45 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
               onStrokeComplete: handleStrokeComplete,
               onReplaceStrokes: handleReplaceStrokes,
               onBuildingTap: handleBuildingTap,
+              onAutoPickBuilding: handleBuildingTap,
               onInkLimitReached: handleInkLimitReached,
             }}
             className="w-full h-full"
           />
 
           {nudgeReason && (
-            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-2xl bg-slate-900/90 text-white text-xs sm:text-sm font-black shadow-xl border border-amber-400/70">
-              {nudgeReason === 'START_AT_FLAG'
-                ? lang === 'ja'
-                  ? '緑の旗（スタート）からなぞり始めよう！'
-                  : 'Start tracing from the green flag!'
-                : nudgeReason === 'STROKES'
-                ? lang === 'ja'
-                  ? `線は${MAX_FREEHAND_STROKES}本まで！不要な線は戻そう`
-                  : `Max ${MAX_FREEHAND_STROKES} lines! Undo to draw more.`
-                : lang === 'ja'
-                ? 'インクがいっぱい！逆にもどすと減らせるよ'
-                : 'Ink limit reached! Drag back or undo.'}
+            <div
+              className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-2xl text-xs sm:text-sm font-black shadow-xl ${
+                nudgeReason === 'PICK_BUILDING'
+                  ? 'bg-cyan-400 text-slate-950 ring-2 ring-white'
+                  : 'bg-slate-900/90 text-white border border-amber-400/70'
+              }`}
+            >
+              {nudgeReason === 'PICK_BUILDING' ? (
+                lang === 'ja' ? (
+                  <>
+                    ゴールの<ruby>建物<rt>たてもの</rt></ruby>をタップしてえらんでね！
+                  </>
+                ) : (
+                  'Tap the goal building first!'
+                )
+              ) : nudgeReason === 'START_AT_FLAG' ? (
+                lang === 'ja' ? (
+                  '緑の旗（スタート）からなぞり始めよう！'
+                ) : (
+                  'Start tracing from the green flag!'
+                )
+              ) : nudgeReason === 'STROKES' ? (
+                lang === 'ja' ? (
+                  `線は${MAX_FREEHAND_STROKES}本まで！不要な線は戻そう`
+                ) : (
+                  `Max ${MAX_FREEHAND_STROKES} lines! Undo to draw more.`
+                )
+              ) : lang === 'ja' ? (
+                'インクがいっぱい！逆にもどすと減らせるよ'
+              ) : (
+                'Ink limit reached! Drag back or undo.'
+              )}
             </div>
           )}
         </main>
@@ -579,24 +613,56 @@ export const TownMapSketchDemoModal: React.FC<TownMapSketchDemoModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {selectedBuilding && (
-                  <div className="hidden sm:flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-400">
-                    {selectedSprite && (
-                      <img src={selectedSprite} alt={selectedBuilding.nameEn} className="w-6 h-6 object-contain" />
-                    )}
-                    <span className="text-xs font-black text-cyan-900 dark:text-cyan-200 whitespace-nowrap">
-                      {selectedBuilding.nameEn}
-                    </span>
-                  </div>
-                )}
+                <div
+                  className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 max-w-[200px] transition ${
+                    selectedBuilding
+                      ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-400'
+                      : strokes.length > 0
+                      ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-500 ring-2 ring-cyan-400/70 animate-pulse'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-dashed border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  {selectedSprite ? (
+                    <img src={selectedSprite} alt={selectedBuilding?.nameEn} className="w-6 h-6 object-contain shrink-0" />
+                  ) : (
+                    <MapPin className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                  )}
+                  <span className="text-xs font-black text-cyan-900 dark:text-cyan-200 whitespace-nowrap truncate">
+                    {selectedBuilding
+                      ? selectedBuilding.nameEn
+                      : lang === 'ja'
+                      ? '建物をタップ'
+                      : 'Tap a building'}
+                  </span>
+                </div>
 
                 <button
                   type="button"
                   onClick={handleSubmitDemo}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 shadow cursor-pointer whitespace-nowrap"
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 shadow cursor-pointer whitespace-nowrap transition ${
+                    selectedBuildingId
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white'
+                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950 ring-2 ring-amber-200 dark:ring-amber-600'
+                  }`}
                 >
-                  <Send className="w-3.5 h-3.5 shrink-0" />
-                  <span>{lang === 'ja' ? 'デモ提出・答え確認' : 'Submit Demo'}</span>
+                  {selectedBuildingId ? (
+                    <Send className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {selectedBuildingId
+                      ? lang === 'ja'
+                        ? 'デモ提出・答え確認'
+                        : 'Submit Demo'
+                      : lang === 'ja'
+                      ? (
+                        <>
+                          <ruby>建物<rt>たてもの</rt></ruby>をえらんでね
+                        </>
+                      )
+                      : 'Pick Goal First'}
+                  </span>
                 </button>
               </div>
             </>

@@ -981,6 +981,175 @@ class SoundEffectsService {
     osc2.start(now);
     osc2.stop(now + 0.32);
   }
+
+  /**
+   * Bright two-stage metallic coin clink into a Gachapon coin slot
+   */
+  public playCoinInsert() {
+    if (this.muted) return;
+    const ctx = this.initContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+
+    // Stage 1: crisp high metallic ping (2400Hz -> 3100Hz)
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(2400, now);
+    osc1.frequency.exponentialRampToValueAtTime(3100, now + 0.09);
+    gain1.gain.setValueAtTime(0.001, now);
+    gain1.gain.linearRampToValueAtTime(0.18, now + 0.006);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc1.connect(gain1);
+    gain1.connect(out);
+    osc1.start(now);
+    osc1.stop(now + 0.15);
+
+    // Stage 2: shorter lower metallic chink at +65ms
+    const t2 = now + 0.065;
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(1450, t2);
+    osc2.frequency.exponentialRampToValueAtTime(1820, t2 + 0.055);
+    gain2.gain.setValueAtTime(0.14, t2);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.09);
+    osc2.connect(gain2);
+    gain2.connect(out);
+    osc2.start(t2);
+    osc2.stop(t2 + 0.1);
+  }
+
+  /**
+   * Spring-loaded plastic/metal ratchet click as the Gachapon crank rotates
+   */
+  public playGachaCrankClick(progress01: number = 0.5) {
+    if (this.muted) return;
+    const ctx = this.initContext();
+    if (!ctx) return;
+
+    const p = Math.max(0, Math.min(1, progress01));
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+
+    // Rising ratchet pawl transient (540Hz -> 940Hz)
+    const freq = 540 + p * 400;
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc1.frequency.exponentialRampToValueAtTime(freq * 0.42, now + 0.028);
+    gain1.gain.setValueAtTime(0.15, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+    osc1.connect(gain1);
+    gain1.connect(out);
+    osc1.start(now);
+    osc1.stop(now + 0.035);
+
+    // Brief hollow plastic body thump
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(190 + p * 35, now);
+    osc2.frequency.exponentialRampToValueAtTime(95, now + 0.032);
+    gain2.gain.setValueAtTime(0.11, now);
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc2.connect(gain2);
+    gain2.connect(out);
+    osc2.start(now);
+    osc2.stop(now + 0.04);
+  }
+
+  /**
+   * Hollow chute rattle, flap thwack, and 3 decaying plastic capsule bounces
+   */
+  public playCapsuleDrop() {
+    if (this.muted) return;
+    const ctx = this.initContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+
+    // Hinged flap thwack at start
+    const flapOsc = ctx.createOscillator();
+    const flapGain = ctx.createGain();
+    flapOsc.type = 'triangle';
+    flapOsc.frequency.setValueAtTime(280, now);
+    flapOsc.frequency.exponentialRampToValueAtTime(110, now + 0.055);
+    flapGain.gain.setValueAtTime(0.16, now);
+    flapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    flapOsc.connect(flapGain);
+    flapGain.connect(out);
+    flapOsc.start(now);
+    flapOsc.stop(now + 0.065);
+
+    // 3 decaying hollow plastic bounces (0ms, 130ms, 230ms)
+    const bounces = [
+      { offset: 0.0, freq: 520, amp: 0.19 },
+      { offset: 0.13, freq: 610, amp: 0.12 },
+      { offset: 0.23, freq: 690, amp: 0.075 },
+    ];
+    bounces.forEach(({ offset, freq, amp }) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.055);
+      gain.gain.setValueAtTime(amp, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.065);
+    });
+  }
+
+  /**
+   * Crisp plastic capsule seam snap followed by a bright rising sparkle arpeggio
+   */
+  public playCapsulePop() {
+    if (this.muted) return;
+    const ctx = this.initContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+
+    // Plastic seam pop transient
+    const popOsc = ctx.createOscillator();
+    const popGain = ctx.createGain();
+    popOsc.type = 'triangle';
+    popOsc.frequency.setValueAtTime(420, now);
+    popOsc.frequency.exponentialRampToValueAtTime(1180, now + 0.032);
+    popOsc.frequency.exponentialRampToValueAtTime(240, now + 0.07);
+    popGain.gain.setValueAtTime(0.22, now);
+    popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    popOsc.connect(popGain);
+    popGain.connect(out);
+    popOsc.start(now);
+    popOsc.stop(now + 0.08);
+
+    // Rising sparkle shimmer arpeggio
+    const notes = [880, 1174.66, 1567.98, 2093];
+    notes.forEach((freq, idx) => {
+      const t = now + 0.045 + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
 }
 
 export const soundEffects = new SoundEffectsService();

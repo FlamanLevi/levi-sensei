@@ -1115,7 +1115,7 @@ export async function equipProfileItem(
   schoolId: SchoolId,
   classId: string,
   attendanceNumber: number,
-  slot: 'frame' | 'title' | 'kartTheme',
+  slot: 'frame' | 'title' | 'kartTheme' | 'avatar',
   itemId: string | null
 ): Promise<{ success: boolean; profile?: StudentProfile }> {
   try {
@@ -1138,7 +1138,10 @@ export async function equipProfileItem(
     if (!existing) return { success: false };
 
     const updatedEquipped = { ...(existing.equipped || {}) };
-    if (!itemId) {
+    let nextAvatar = existing.avatar;
+    if (slot === 'avatar') {
+      if (itemId) nextAvatar = itemId;
+    } else if (!itemId) {
       delete updatedEquipped[slot];
     } else {
       updatedEquipped[slot] = itemId;
@@ -1146,6 +1149,7 @@ export async function equipProfileItem(
 
     const updatedProfile: StudentProfile = {
       ...existing,
+      avatar: nextAvatar,
       equipped: updatedEquipped,
       lastPlayedAt: Date.now()
     };

@@ -63,6 +63,7 @@ test('Every category is populated and key flagship assets resolve via findCatalo
     'suzuka_overpass_bridge',
     'suzuka_infield_lake',
     'polyhedral_dice',
+    'gacha_machine',
   ]) {
     assert.equal(findCatalogAsset(id).id, id, `Expected ${id} in ASSET_CATALOG`);
   }
@@ -173,6 +174,11 @@ test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding 
         assert.ok(
           maxDim >= 0.02 && maxDim <= 0.12,
           `Dice asset ${asset.id} must be in real-world meters (0.02..0.12m), got ${maxDim.toFixed(3)}m`
+        );
+      } else if (asset.id === 'gacha_machine') {
+        assert.ok(
+          size.y >= 0.55 && size.y <= 0.95,
+          `Gacha machine asset ${asset.id} must be in real-world meters (0.55..0.95m), got ${size.y.toFixed(3)}m`
         );
       }
 

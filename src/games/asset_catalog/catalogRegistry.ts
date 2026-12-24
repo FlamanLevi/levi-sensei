@@ -68,6 +68,10 @@ import { buildLivingTownVehiclePreviewMesh } from '@/games/town_navigator/living
 import { buildTamaireBasketPole } from '@/games/quiz/host/tamaire/tamaireArenaBuilder';
 import { buildDiePreviewMesh } from '@/components/common/ThreeDiceStage';
 import type { DieType } from '@/components/common/DiceModal';
+import {
+  buildGachaMachineRig,
+  type GachaMachineStyle,
+} from '@/components/student/gacha/gachaMachineBuilder';
 
 export type AssetCategoryId =
   | 'railway'
@@ -419,6 +423,57 @@ const TOWN_PROP_ASSETS: CatalogAssetDef[] = [
     mount: (variantId) => {
       const v = (variantId === 'BLUE' || variantId === 'GREEN' ? variantId : 'RED') as 'RED' | 'BLUE' | 'GREEN';
       return mountSimpleGroup(buildVendingMachine(v));
+    },
+  },
+  {
+    id: 'gacha_machine',
+    category: 'town_props',
+    nameEn: '3D Gachapon Machine',
+    nameJa: '3Dガチャポンマシン（モダン・レトロ）',
+    subtitle: 'Switchable modern Bandai-style cabinet & retro Showa dome with instanced capsules, crank & prize chute',
+    sourceFile: 'src/components/student/gacha/gachaMachineBuilder.ts',
+    variants: [
+      { id: 'modern', label: 'Modern Gachapon (モダン)', swatch: '#e11d48' },
+      { id: 'retro', label: 'Retro Showa Dome (レトロ)', swatch: '#b91c1c' },
+    ],
+    actions: [
+      {
+        id: 'demo_mode',
+        labelEn: 'Demo Mode',
+        labelJa: 'デモ動作',
+        defaultValue: 'idle',
+        options: [
+          { value: 'idle', labelEn: 'Idle', labelJa: '待機' },
+          { value: 'crank', labelEn: 'Crank Demo', labelJa: '回転デモ' },
+        ],
+      },
+    ],
+    defaultCameraAngles: { azimuthDeg: 18, elevationDeg: 12, distanceMult: 1.3 },
+    mount: (variantId) => {
+      const style: GachaMachineStyle = variantId === 'retro' ? 'retro' : 'modern';
+      const rig = buildGachaMachineRig(style);
+      let mode: 'idle' | 'crank' = 'idle';
+      let crankAngle = 0;
+      return {
+        group: rig.group,
+        update: (dt, elapsed) => {
+          if (mode === 'crank') {
+            crankAngle += dt * 3.2;
+            rig.crankPivot.rotation.z = -crankAngle;
+            rig.updateCapsules(elapsed, 0.72, crankAngle);
+            rig.setLedState('spinning', elapsed);
+          } else {
+            rig.updateCapsules(elapsed, 0.04, crankAngle);
+            rig.setLedState('idle', elapsed);
+          }
+        },
+        onAction: (actionId, value) => {
+          if (actionId === 'demo_mode') {
+            mode = value === 'crank' ? 'crank' : 'idle';
+          }
+        },
+        dispose: rig.dispose,
+      };
     },
   },
   {

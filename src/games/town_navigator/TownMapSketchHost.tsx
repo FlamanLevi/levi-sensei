@@ -47,6 +47,7 @@ import {
   MiniBlockDiagram,
   TownMapSketchSettingsModal,
 } from './TownMapSketchSettingsModal';
+import { TownMapSketchDemoModal } from './TownMapSketchDemoModal';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import { speakDirectionSuite, stopDirectionVoice } from './directionVoicePlayer';
 import {
@@ -157,6 +158,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
   const [senseiPeekText, setSenseiPeekText] = useState<boolean>(false);
   const [senseiClickTool, setSenseiClickTool] = useState<'START' | 'TARGET'>('TARGET');
   const [isStudentsDrawerOpen, setIsStudentsDrawerOpen] = useState<boolean>(false);
+  const [isDemoOpen, setIsDemoOpen] = useState<boolean>(false);
 
   // Timer & Two-Beat Instant Replay state
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
@@ -1105,6 +1107,7 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
           botCount={botCount}
           onAddBots={(count) => spawnBots(count)}
           onClearBots={handleClearBots}
+          onOpenDemo={() => setIsDemoOpen(true)}
           onEditSettings={() => setIsSettingsOpen(true)}
           onStart={() => startRound(0)}
           onKickPlayer={handleKickPlayer}
@@ -1117,6 +1120,13 @@ export const TownMapSketchHost: React.FC<TownMapSketchHostProps> = ({
           settings={settings}
           onChange={handleModalSettingsChange}
           isInLobby={true}
+          lang={lang}
+        />
+
+        <TownMapSketchDemoModal
+          isOpen={isDemoOpen}
+          onClose={() => setIsDemoOpen(false)}
+          settings={settings}
           lang={lang}
         />
       </div>

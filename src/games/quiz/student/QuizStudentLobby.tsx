@@ -13,6 +13,7 @@ import { EigoShopModal } from '@/components/student/EigoShopModal';
 import { StudentStatsModal } from '@/components/student/StudentStatsModal';
 import { getSavedStudentProfile } from '@/services/studentProfile';
 import { StudentProfile } from '@/types/roster';
+import { MapSketchHowToPlayGuide } from '@/games/town_navigator/MapSketchHowToPlayGuide';
 import {
   KartThemeId,
   KART_THEME_LIST,
@@ -278,7 +279,7 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
               <span className="text-sm font-black text-slate-900 dark:text-white truncate">
                 {player.nickname}
               </span>
-              {typeof player.attendanceNumber === 'number' && (
+              {typeof player.attendanceNumber === 'number' && player.attendanceNumber >= 0 && (
                 <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
                   #{player.attendanceNumber === 0 ? (language === 'ja' ? '00 先生' : '00 Teacher') : player.attendanceNumber}
                 </span>
@@ -741,7 +742,7 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
         </div>
       ) : (
         /* Non-Sprint Modes (Kahoot / Tug of War / Tamaire): Centered Lobby Card with Sound Check + Wrapped Greetings */
-        <div className="w-full max-w-3xl mx-auto my-auto bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 shadow-2xl border-4 border-slate-100 dark:border-slate-800 flex flex-col gap-3 pointer-events-auto">
+        <div className={`w-full ${isMapSketch ? 'max-w-5xl' : 'max-w-3xl'} mx-auto my-auto bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 shadow-2xl border-4 border-slate-100 dark:border-slate-800 flex flex-col gap-3 pointer-events-auto`}>
           {hasAudioPrompt && !audioChecked && (
             <div className="w-full px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 dark:from-amber-950/85 dark:via-amber-900/75 dark:to-orange-950/85 border-2 border-amber-400 dark:border-amber-600 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 shadow-sm">
               <div className="flex items-center gap-2 min-w-0">
@@ -837,14 +838,14 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
             </div>
           )}
 
-          {/* How to Play for Kahoot / Tug of War / Tamaire / Anticipation */}
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700/80 p-4 text-left space-y-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+          {/* How to Play for Kahoot / Tug of War / Tamaire / Anticipation / Map Sketch */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700/80 p-3.5 sm:p-4 text-left space-y-2.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
             <div className="font-black text-indigo-600 dark:text-indigo-400">
               {isMapSketch ? (
                 language === 'ja' ? (
-                  <>🗺️✏️ <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby></>
+                  <>🗺️✏️ <ruby>地図<rt>ちず</rt></ruby>お<ruby>絵<rt>え</rt></ruby>かき<ruby>道案内<rt>みちあんない</rt></ruby>（あそびかた）</>
                 ) : (
-                  '🗺️✏️ Town Map Sketch & Trace'
+                  '🗺️✏️ Town Map Sketch & Trace — How to Play'
                 )
               ) : isTownNavigator ? (
                 language === 'ja' ? (
@@ -866,16 +867,11 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
                 t('📺 Live Arena Quiz', '📺 みんなで一斉クイズ！')
               )}
             </div>
+            {isMapSketch ? (
+              <MapSketchHowToPlayGuide lang={language} />
+            ) : (
             <p>
-              {isMapSketch ? (
-                language === 'ja' ? (
-                  <>
-                    1. <ruby>緑<rt>みどり</rt></ruby>の<ruby>旗<rt>はた</rt></ruby>（スタート）から<ruby>英文<rt>えいぶん</rt></ruby>の<ruby>指示<rt>しじ</rt></ruby>どおりに<ruby>指<rt>ゆび</rt></ruby>で<ruby>道<rt>みち</rt></ruby>をなぞって、<ruby>目的地<rt>もくてきち</rt></ruby>の<ruby>建物<rt>たてもの</rt></ruby>をタップしたら「<ruby>提出<rt>ていしゅつ</rt></ruby>」しよう！
-                  </>
-                ) : (
-                  '1. Draw your route from the green flag following the English directions, tap the destination building, and submit!'
-                )
-              ) : isTownNavigator ? (
+              {isTownNavigator ? (
                 language === 'ja' ? (
                   <>
                     1. 3Dのまちで<ruby>英語<rt>えいご</rt></ruby>の<ruby>道案内<rt>みちあんない</rt></ruby>を<ruby>聞<rt>き</rt></ruby>いて、<ruby>正<rt>ただ</rt></ruby>しい<ruby>目的地<rt>もくてきち</rt></ruby>へ<ruby>移動<rt>いどう</rt></ruby>しよう！
@@ -933,6 +929,7 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
                 t('1. Look at the front TV for the question, then tap the matching shape/answer on your iPad!', '1. 前のテレビで問題を見て、手元のiPadで答えをタップしよう！')
               )}
             </p>
+            )}
           </div>
         </div>
       )}

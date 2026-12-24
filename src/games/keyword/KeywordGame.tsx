@@ -184,9 +184,18 @@ export const KeywordGame: React.FC<KeywordGameProps> = ({ onExit }) => {
         ? window.location.origin
         : 'https://levi-sensei.web.app';
     const joinUrl = `${origin}/?game=keyword_game&mode=pair&room=${roomCode}`;
-    QRCode.toDataURL(joinUrl, { width: 360, margin: 2 }, (err, url) => {
-      if (!err && url) setQrDataUrl(url);
-    });
+    QRCode.toDataURL(
+      joinUrl,
+      {
+        width: 560,
+        margin: 4,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0f172a', light: '#ffffff' },
+      },
+      (err, url) => {
+        if (!err && url) setQrDataUrl(url);
+      }
+    );
   }, [roomCode]);
 
   // Sync settings changes to room

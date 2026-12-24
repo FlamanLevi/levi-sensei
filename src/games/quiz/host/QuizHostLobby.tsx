@@ -11,7 +11,7 @@ import {
   subscribeOpenSeating,
   SeatUnlockRequest,
 } from '@/services/studentProfile';
-import { Users, Play, X, QrCode, School, RefreshCw, Settings, Bot, Lock, Unlock, Smartphone, CheckCircle2, Volume2, VolumeX, Megaphone } from 'lucide-react';
+import { Users, Play, X, School, RefreshCw, Settings, Bot, Lock, Unlock, CheckCircle2, Volume2, VolumeX, Megaphone, MonitorPlay } from 'lucide-react';
 import { BgmControlPill } from '@/components/common';
 import { useLanguage } from '@/context/LanguageContext';
 import QRCode from 'qrcode';
@@ -49,6 +49,7 @@ interface QuizHostLobbyProps {
   onClearBots?: () => void;
   onStart: () => void;
   onEditSettings?: () => void;
+  onOpenDemo?: () => void;
   onKickPlayer: (playerId: string) => void;
   onChangePlayerTeam?: (playerId: string, newTeamId: TeamId) => void;
   eyesUp?: boolean;
@@ -93,6 +94,7 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   onClearBots,
   onStart,
   onEditSettings,
+  onOpenDemo,
   onKickPlayer,
   onChangePlayerTeam,
   eyesUp,
@@ -445,8 +447,19 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
           )}
         </div>
 
-        {/* Top-Right Action Cluster: START GAME + Settings + Cancel */}
+        {/* Top-Right Action Cluster: Demo + Settings + START GAME + Cancel */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap">
+          {onOpenDemo && (
+            <button
+              type="button"
+              onClick={onOpenDemo}
+              className="px-3 sm:px-3.5 py-2 rounded-2xl font-black text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+              title={t('Open a local student-view demo round on TV', '生徒を待たせたままテレビでデモ体験を開く')}
+            >
+              <MonitorPlay size={15} />
+              <span>{t('Demo', 'デモ体験')}</span>
+            </button>
+          )}
           {onEditSettings && (
             <button
               onClick={onEditSettings}
@@ -478,8 +491,8 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
 
       {/* Main Classroom Layout: Left Opaque PIN+QR Card + Right Translucent Roster Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3.5 mt-1.5 mb-0.5 flex-1 min-h-0 items-stretch overflow-hidden">
-        {/* Left Column: Solid High-Contrast PIN Banner + 1:1 Fast-Path + QR Code Centerpiece (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col items-center justify-between p-3 sm:p-3.5 bg-white dark:bg-slate-900 border-4 border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl min-h-0 overflow-hidden gap-1.5">
+        {/* Left Column: Solid High-Contrast PIN Banner + Full-Size De-Nested QR Code (5 cols) */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-between p-2.5 sm:p-3 bg-white dark:bg-slate-900 border-4 border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl min-h-0 overflow-hidden gap-2">
           {/* Top-Pinned Prominent Room PIN Banner (Always visible to back-row students!) */}
           <div className="w-full p-2 sm:p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border-2 border-indigo-200 dark:border-indigo-800/80 flex items-center justify-between shrink-0 shadow-xs">
             <div className="text-left min-w-0">
@@ -496,29 +509,12 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
             </div>
           </div>
 
-          {/* 1:1 iPad Fast-Path Callout (Stops already-linked students from lining up to scan QR!) */}
-          {!isStudentHost && (
-            <div className="w-full px-3 py-1.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-400 dark:border-emerald-700 flex items-center gap-2 shrink-0 text-left">
-              <div className="w-7 h-7 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Smartphone size={16} />
-              </div>
-              <div className="min-w-0 flex-1 leading-tight">
-                <div className="text-xs sm:text-[13px] font-black text-emerald-950 dark:text-emerald-100 truncate">
-                  {t('Signed in? Open app & tap JOIN!', 'ログイン済み？ アプリを開いて参加！')}
-                </div>
-                <div className="text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300 truncate">
-                  {t('No QR scan or PIN needed!', 'QRスキャン・PIN入力は不要だよ！')}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* High-Resolution QR Canvas (Fluidly scales to available card width & height across iPad / Dynabook / Surface / TV) */}
-          <div className="flex-1 min-h-0 w-full flex items-center justify-center my-0.5 overflow-hidden">
+          {/* High-Resolution QR Canvas (De-nested so the baked-in ISO 4-module white quiet zone fills max space) */}
+          <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
             <button
               type="button"
               onClick={() => qrDataUrl && setIsQrZoomOpen(true)}
-              className="h-full max-h-full max-w-full aspect-square p-2 sm:p-2.5 bg-white rounded-3xl shadow-inner border-4 border-slate-900 flex items-center justify-center cursor-pointer hover:scale-[1.01] transition-transform"
+              className="h-full max-h-full max-w-full aspect-square rounded-2xl overflow-hidden flex items-center justify-center cursor-pointer hover:scale-[1.01] transition-transform"
               title={t('Tap to enlarge QR code', 'タップしてQRコードを大きく表示')}
             >
               {qrDataUrl ? (
@@ -532,21 +528,6 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
                   {t('Generating QR...', 'QRコード生成中...')}
                 </div>
               )}
-            </button>
-          </div>
-
-          {/* Bottom Scan Instruction Strip */}
-          <div className="w-full flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-1.5 shrink-0">
-            <span className="text-[11px] sm:text-xs font-black text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-              <QrCode size={14} />
-              <span>{t('First time / Not linked? Scan QR', 'はじめてのiPadはカメラでスキャン')}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => qrDataUrl && setIsQrZoomOpen(true)}
-              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
-            >
-              {t('🔍 Enlarge', '🔍 拡大')}
             </button>
           </div>
         </div>

@@ -5,9 +5,7 @@
   "start_url": "/?role=student",
   "display": "standalone",
   "display_override": [
-    "fullscreen",
-    "standalone",
-    "window-controls-overlay"
+    "standalone"
   ],
   "orientation": "landscape",
   "background_color": "#0f172a",

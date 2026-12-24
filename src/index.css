@@ -223,6 +223,45 @@
   height: 92% !important;
 }
 
+/* iPadOS / iOS Home Screen standalone safe-area clearance (including cached black-translucent shortcuts) */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --pwa-safe-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 6px));
+    --pwa-safe-left: env(safe-area-inset-left, 0px);
+    --pwa-safe-right: env(safe-area-inset-right, 0px);
+  }
+
+  body {
+    padding-top: var(--pwa-safe-top);
+    padding-left: var(--pwa-safe-left);
+    padding-right: var(--pwa-safe-right);
+    box-sizing: border-box;
+  }
+
+  #root {
+    min-height: calc(100dvh - var(--pwa-safe-top));
+  }
+
+  #root .h-\[100dvh\],
+  #root .h-dvh,
+  #root .h-screen {
+    height: calc(100dvh - var(--pwa-safe-top));
+    max-height: calc(100dvh - var(--pwa-safe-top));
+  }
+
+  #root .min-h-\[100dvh\],
+  #root .min-h-dvh,
+  #root .min-h-screen {
+    min-height: calc(100dvh - var(--pwa-safe-top));
+  }
+
+  #root .fixed.inset-0 {
+    top: var(--pwa-safe-top);
+    left: var(--pwa-safe-left);
+    right: var(--pwa-safe-right);
+  }
+}
+
 @layer components {
   /* 3D Toy-Box Push Button Base */
   .btn-toy-base,

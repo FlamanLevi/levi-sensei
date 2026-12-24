@@ -313,13 +313,13 @@ function buildSchoolyardScenery(scene: THREE.Scene, schoolShortName: string): vo
   trackSurface.position.y = 0.005;
   scene.add(trackSurface);
 
-  // Green grass infield
+  // Green grass infield (batched into staticRoot)
   const infield = new THREE.Mesh(
     createOvalSurfaceGeo(0, OVAL_INNER_RADIUS - 0.35),
     new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.9 })
   );
   infield.position.y = 0.006;
-  scene.add(infield);
+  staticRoot.add(infield);
 
   // White chalk lane lines + start/finish line (merged into one mesh)
   const lineGroup = new THREE.Group();
@@ -384,7 +384,7 @@ function buildSchoolyardScenery(scene: THREE.Scene, schoolShortName: string): vo
   // Rooftop Clock Box
   const clockBox = new THREE.Mesh(
     new THREE.CylinderGeometry(1.05, 1.05, 0.3, 18),
-    new THREE.MeshBasicMaterial({ color: 0xfefce8 })
+    new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.45 })
   );
   clockBox.rotation.x = Math.PI / 2;
   clockBox.position.set(0, 11.9, -21.95);

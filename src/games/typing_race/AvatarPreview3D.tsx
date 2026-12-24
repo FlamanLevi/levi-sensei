@@ -31,8 +31,8 @@ const AvatarPreviewCanvas: React.FC<AvatarPreview3DProps> = ({
       isStudentView: true,
       enableDrs: false,
       fov: 34,
-      cameraPosition: [0, 0.88, 2.35],
-      cameraLookAt: [0, 0.62, 0],
+      cameraPosition: [0, 0.90, 2.48],
+      cameraLookAt: [0, 0.65, 0],
     });
     const { renderer, camera, cleanup } = ctx3d;
 
@@ -99,7 +99,7 @@ const AvatarPreviewCanvas: React.FC<AvatarPreview3DProps> = ({
       pivot.rotation.y = spinYRef.current;
 
       if (avatarHandleRef.current) {
-        avatarHandleRef.current.updateAnimation(true, dt, 0.72, 'RUN');
+        avatarHandleRef.current.updateAnimation(true, dt, 0.90, 'RUN');
       }
 
       renderer.render(scene, camera);

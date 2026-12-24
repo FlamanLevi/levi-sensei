@@ -50,6 +50,9 @@ import {
 const ThreeGachaStage = React.lazy(() =>
   import('./gacha/ThreeGachaStage').then((m) => ({ default: m.ThreeGachaStage }))
 );
+const ChoroQGaragePreview3D = React.lazy(() =>
+  import('./gacha/ChoroQGaragePreview3D').then((m) => ({ default: m.ChoroQGaragePreview3D }))
+);
 
 interface GachaErrorBoundaryState {
   hasError: boolean;
@@ -136,6 +139,15 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   // Locker state
   const [lockerTab, setLockerTab] = useState<LockerSubTab>('garage');
   const [garageFilter, setGarageFilter] = useState<GarageFilter>('body');
+  const [garagePreview, setGaragePreview] = useState<{
+    bodyId?: string;
+    paintKey?: string;
+    plateId?: string;
+    rimId?: string;
+    machineId?: string;
+    labelEn?: string;
+    labelJa?: string;
+  } | null>(null);
   const [avatarFilter, setAvatarFilter] = useState<string>('all');
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
 
@@ -280,6 +292,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     flushPendingGacha();
     setGachaPhase('idle');
     setCrankProgress(0);
+    setGaragePreview(null);
     onClose();
   };
 
@@ -319,6 +332,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     setSelectedMachineId(m.id);
     setStyleOverride(null);
     setMainTab('hall');
+    setGaragePreview(null);
     setGachaPhase('idle');
     setGachaResult(null);
     setGachaError(null);
@@ -327,6 +341,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
 
   const handleEquip = async (slot: EquipProfileSlot, itemId: string | null) => {
     soundEffects.playTick();
+    setGaragePreview(null);
     const res = await equipProfileItem(
       profile.schoolId,
       profile.classId,
@@ -732,6 +747,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                         wonCategory={wonCategory}
                         wonCapsuleStyle={wonCapsuleStyle}
                         wonReward={activeRewardForStage}
+                        equippedBodyId={activeBodyId}
                         bonusXp={gachaResult?.bonusXp ?? pendingGachaRef.current?.bonusXp}
                         canAfford={canAffordActive}
                         autoCrankSignal={autoCrankSignal}
@@ -1093,6 +1109,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                     onClick={() => {
                       playPop();
                       setLockerTab(tab.id);
+                      if (tab.id !== 'garage') setGaragePreview(null);
                     }}
                     className={`h-9 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                       lockerTab === tab.id
@@ -1106,133 +1123,283 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 ))}
               </div>
 
-              {/* CHORO-Q GARAGE */}
-              {lockerTab === 'garage' && (
-                <div className="space-y-2.5">
-                  {/* Equipped 4-Slot Loadout Summary Bar */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white border border-amber-400/50">
-                    {[
-                      { slot: 'body' as const, label: t('Body', 'ボディ'), item: activeBodyItem },
-                      { slot: 'paint' as const, label: t('Paint', 'ペイント'), item: activePaintItem },
-                      { slot: 'plate' as const, label: t('Plate', 'プレート'), item: activePlateItem },
-                      { slot: 'rim' as const, label: t('Rims', 'ホイール'), item: activeRimItem },
-                    ].map((s) => (
-                      <button
-                        key={s.slot}
-                        type="button"
-                        onClick={() => setGarageFilter(s.slot)}
-                        className={`p-2 rounded-xl text-left border transition-all cursor-pointer flex items-center gap-2 ${
-                          garageFilter === s.slot
-                            ? 'bg-amber-400/20 border-amber-400'
-                            : 'bg-white/5 border-white/10 hover:bg-white/10'
-                        }`}
-                      >
-                        <span className="text-xl shrink-0">{s.item.icon}</span>
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-amber-300 block uppercase">
-                            {s.label}
-                          </span>
-                          <span className="text-xs font-black truncate block">
-                            {language === 'ja' ? s.item.nameJa : s.item.nameEn}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+              {/* CHORO-Q GARAGE (2-Column Landscape Studio) */}
+              {lockerTab === 'garage' && (() => {
+                const previewBodyId = garagePreview?.bodyId || activeBodyId;
+                const previewPaintKey = garagePreview?.paintKey || activePaintKey;
+                const [previewPaintId, previewFinishRaw] = previewPaintKey.split(':');
+                const previewFinish =
+                  previewFinishRaw === 'metallic' || previewFinishRaw === 'pearlescent'
+                    ? previewFinishRaw
+                    : 'gloss';
+                const previewPlateId = garagePreview?.plateId || activePlateId;
+                const previewRimId = garagePreview?.rimId || activeRimId;
+                const previewMachine = garagePreview?.machineId
+                  ? getMachineById(garagePreview.machineId)
+                  : null;
+                const classLabel =
+                  profile.classId && profile.classId !== 'TEST' && profile.classId !== 'GUEST'
+                    ? profile.classId
+                    : undefined;
 
-                  {/* Part Grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                    {lockerGarageItems.map((item) => {
-                      const owned =
-                        item.payload === STARTER_KART_BODY ||
-                        item.payload === STARTER_KART_PAINT_KEY ||
-                        item.payload === STARTER_KART_PLATE ||
-                        item.payload === STARTER_KART_RIM ||
-                        isRewardOwned(profile, item);
-                      const isEquipped =
-                        (item.type === 'kart_body' && activeBodyId === item.payload) ||
-                        (item.type === 'kart_paint' && activePaintKey === item.payload) ||
-                        (item.type === 'kart_plate' && activePlateId === item.payload) ||
-                        (item.type === 'kart_rim' && activeRimId === item.payload);
-                      const equipSlot: EquipProfileSlot =
-                        item.type === 'kart_body'
-                          ? 'kartBody'
-                          : item.type === 'kart_paint'
-                          ? 'kartPaint'
-                          : item.type === 'kart_plate'
-                          ? 'kartPlate'
-                          : 'kartRim';
-                      const machine = getMachineById(item.machineId);
-
-                      return (
-                        <div
-                          key={item.id}
-                          className={`p-2.5 rounded-2xl border-2 flex flex-col justify-between gap-2 ${
-                            isEquipped
-                              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 ring-2 ring-amber-300/40'
-                              : owned
-                              ? 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                              : 'bg-slate-50 dark:bg-slate-900/50 border-dashed border-slate-300 dark:border-slate-700 opacity-85'
-                          }`}
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                    {/* Left Wing: Live 3D Turntable + 4-Slot Loadout Pills */}
+                    <div className="lg:col-span-5 space-y-2.5">
+                      <div className="relative h-56 sm:h-64 lg:h-72 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-2 border-amber-400/50 shadow-inner">
+                        <Gacha3DErrorBoundary
+                          errorLabel={t(
+                            '3D preview unavailable on this browser',
+                            'このブラウザでは3Dプレビューを表示できません'
+                          )}
+                          onRetryLabel={t('Retry 3D Preview', '3Dを再表示')}
                         >
-                          <div className="flex items-start gap-2">
-                            <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center shrink-0 text-xl">
-                              {owned ? item.icon : <Lock size={15} className="text-slate-400" />}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-black truncate text-slate-900 dark:text-white">
-                                {language === 'ja' ? item.nameJa : item.nameEn}
+                          <Suspense
+                            fallback={
+                              <div className="w-full h-full flex items-center justify-center text-amber-300 text-xs font-black">
+                                <RotateCw size={16} className="animate-spin mr-1.5" />
+                                {t('Loading 3D Garage...', '3Dガレージを準備中...')}
                               </div>
-                              {item.swatchHex && (
-                                <div className="flex items-center gap-1 mt-0.5">
-                                  <span
-                                    className="w-2.5 h-2.5 rounded-full border border-black/25"
-                                    style={{ backgroundColor: item.swatchHex }}
-                                  />
-                                  {item.accentHex && (
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full border border-black/25"
-                                      style={{ backgroundColor: item.accentHex }}
-                                    />
-                                  )}
-                                  {item.finish && (
-                                    <span className="text-[9px] font-black uppercase text-slate-500">
-                                      {item.finish}
-                                    </span>
-                                  )}
-                                </div>
+                            }
+                          >
+                            <ChoroQGaragePreview3D
+                              bodyId={previewBodyId}
+                              paintId={previewPaintId || 'RED_COMET'}
+                              finish={previewFinish}
+                              plateId={previewPlateId}
+                              rimId={previewRimId}
+                              number={profile.attendanceNumber > 0 ? profile.attendanceNumber : 1}
+                              classLabel={classLabel}
+                            />
+                          </Suspense>
+                        </Gacha3DErrorBoundary>
+
+                        {/* Corner Badge */}
+                        <div className="absolute top-2 left-2.5 pointer-events-none px-2.5 py-0.5 rounded-full bg-slate-950/75 border border-amber-400/40 text-amber-300 text-[10px] font-black backdrop-blur-sm">
+                          {t('Drag to spin 360°', 'ドラッグで360°回転')}
+                        </div>
+
+                        {/* Previewing Locked Part Banner */}
+                        {garagePreview && (
+                          <div className="absolute inset-x-2 bottom-2 rounded-xl bg-purple-950/90 border border-purple-400/70 backdrop-blur-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-white shadow-lg">
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[9px] font-black uppercase text-purple-300 block">
+                                {t('Previewing Locked Part', 'みしょじパーツ試着中')}
+                              </span>
+                              <span className="text-[11px] font-black truncate block">
+                                {language === 'ja' ? garagePreview.labelJa : garagePreview.labelEn}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setGaragePreview(null)}
+                                className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-black cursor-pointer"
+                              >
+                                {t('Reset', 'もどす')}
+                              </button>
+                              {previewMachine && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleJumpToMachine(previewMachine.id)}
+                                  className="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[10px] font-black flex items-center gap-0.5 cursor-pointer"
+                                >
+                                  <span>{t('Go to Machine', '台へ')}</span>
+                                  <ArrowRight size={10} />
+                                </button>
                               )}
                             </div>
                           </div>
+                        )}
+                      </div>
 
-                          {isEquipped ? (
-                            <span className="w-full py-1 rounded-lg bg-amber-400 text-amber-950 text-[11px] font-black text-center">
-                              ✓ {t('Equipped', 'そうび中')}
-                            </span>
-                          ) : owned ? (
-                            <button
-                              type="button"
-                              onClick={() => handleEquip(equipSlot, item.payload)}
-                              className="w-full py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-[11px] font-black cursor-pointer"
+                      {/* Equipped 4-Slot Loadout Summary Bar */}
+                      <div className="grid grid-cols-2 gap-1.5 p-2 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white border border-amber-400/40">
+                        {[
+                          { slot: 'body' as const, label: t('Body', 'ボディ'), item: activeBodyItem },
+                          { slot: 'paint' as const, label: t('Paint', 'ペイント'), item: activePaintItem },
+                          { slot: 'plate' as const, label: t('Plate', 'プレート'), item: activePlateItem },
+                          { slot: 'rim' as const, label: t('Rims', 'ホイール'), item: activeRimItem },
+                        ].map((s) => (
+                          <button
+                            key={s.slot}
+                            type="button"
+                            onClick={() => setGarageFilter(s.slot)}
+                            className={`p-1.5 rounded-xl text-left border transition-all cursor-pointer flex items-center gap-1.5 min-w-0 ${
+                              garageFilter === s.slot
+                                ? 'bg-amber-400/20 border-amber-400'
+                                : 'bg-white/5 border-white/10 hover:bg-white/10'
+                            }`}
+                          >
+                            <span className="text-lg shrink-0">{s.item.icon}</span>
+                            <div className="min-w-0">
+                              <span className="text-[9px] font-bold text-amber-300 block uppercase">
+                                {s.label}
+                              </span>
+                              <span className="text-[11px] font-black truncate block">
+                                {language === 'ja' ? s.item.nameJa : s.item.nameEn}
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Right Wing: Slot Filter Tabs + Part Grid */}
+                    <div className="lg:col-span-7 space-y-2 min-w-0">
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[
+                          { slot: 'body' as const, label: t('Bodies', 'ボディ') },
+                          { slot: 'paint' as const, label: t('Paints', 'ペイント') },
+                          { slot: 'plate' as const, label: t('Plates', 'プレート') },
+                          { slot: 'rim' as const, label: t('Rims', 'ホイール') },
+                        ].map((f) => (
+                          <button
+                            key={f.slot}
+                            type="button"
+                            onClick={() => {
+                              playPop();
+                              setGarageFilter(f.slot);
+                            }}
+                            className={`h-8 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer ${
+                              garageFilter === f.slot
+                                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
+                        {lockerGarageItems.map((item) => {
+                          const owned =
+                            item.payload === STARTER_KART_BODY ||
+                            item.payload === STARTER_KART_PAINT_KEY ||
+                            item.payload === STARTER_KART_PLATE ||
+                            item.payload === STARTER_KART_RIM ||
+                            isRewardOwned(profile, item);
+                          const isEquipped =
+                            (item.type === 'kart_body' && activeBodyId === item.payload) ||
+                            (item.type === 'kart_paint' && activePaintKey === item.payload) ||
+                            (item.type === 'kart_plate' && activePlateId === item.payload) ||
+                            (item.type === 'kart_rim' && activeRimId === item.payload);
+                          const isPreviewed =
+                            Boolean(garagePreview) &&
+                            ((item.type === 'kart_body' && garagePreview?.bodyId === item.payload) ||
+                              (item.type === 'kart_paint' && garagePreview?.paintKey === item.payload) ||
+                              (item.type === 'kart_plate' && garagePreview?.plateId === item.payload) ||
+                              (item.type === 'kart_rim' && garagePreview?.rimId === item.payload));
+                          const equipSlot: EquipProfileSlot =
+                            item.type === 'kart_body'
+                              ? 'kartBody'
+                              : item.type === 'kart_paint'
+                              ? 'kartPaint'
+                              : item.type === 'kart_plate'
+                              ? 'kartPlate'
+                              : 'kartRim';
+                          const machine = getMachineById(item.machineId);
+
+                          const handlePreviewLocked = () => {
+                            if (owned) return;
+                            playPop();
+                            setGaragePreview({
+                              bodyId: item.type === 'kart_body' ? item.payload : undefined,
+                              paintKey: item.type === 'kart_paint' ? item.payload : undefined,
+                              plateId: item.type === 'kart_plate' ? item.payload : undefined,
+                              rimId: item.type === 'kart_rim' ? item.payload : undefined,
+                              machineId: machine.id,
+                              labelEn: item.nameEn,
+                              labelJa: item.nameJa,
+                            });
+                          };
+
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={!owned ? handlePreviewLocked : undefined}
+                              className={`p-2 rounded-2xl border-2 flex flex-col justify-between gap-1.5 transition-all ${
+                                isPreviewed
+                                  ? 'bg-purple-50 dark:bg-purple-950/50 border-purple-500 ring-2 ring-purple-300/40 cursor-pointer'
+                                  : isEquipped
+                                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 ring-2 ring-amber-300/40'
+                                  : owned
+                                  ? 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                                  : 'bg-slate-50 dark:bg-slate-900/50 border-dashed border-slate-300 dark:border-slate-700 hover:border-purple-400 cursor-pointer'
+                              }`}
                             >
-                              {t('Equip', 'そうび')}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleJumpToMachine(machine.id)}
-                              className="w-full py-1 px-1.5 rounded-lg bg-purple-100 dark:bg-purple-950 hover:bg-purple-200 dark:hover:bg-purple-900 text-purple-700 dark:text-purple-200 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer truncate"
-                            >
-                              <span className="truncate">{language === 'ja' ? machine.shortJa : machine.shortEn}</span>
-                              <ArrowRight size={10} className="shrink-0" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
+                              <div className="flex items-start gap-1.5">
+                                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center shrink-0 text-lg">
+                                  {owned ? item.icon : <Lock size={14} className="text-slate-400" />}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[11px] font-black truncate text-slate-900 dark:text-white">
+                                    {language === 'ja' ? item.nameJa : item.nameEn}
+                                  </div>
+                                  {item.swatchHex && (
+                                    <div className="flex items-center gap-1 mt-0.5">
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full border border-black/25"
+                                        style={{ backgroundColor: item.swatchHex }}
+                                      />
+                                      {item.accentHex && (
+                                        <span
+                                          className="w-2.5 h-2.5 rounded-full border border-black/25"
+                                          style={{ backgroundColor: item.accentHex }}
+                                        />
+                                      )}
+                                      {item.finish && (
+                                        <span className="text-[9px] font-black uppercase text-slate-500">
+                                          {item.finish}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                  {!owned && (
+                                    <span className="text-[9px] font-bold text-purple-600 dark:text-purple-300 block">
+                                      {t('Tap to preview', 'タップで試着')}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {isEquipped ? (
+                                <span className="w-full py-1 rounded-lg bg-amber-400 text-amber-950 text-[10px] font-black text-center">
+                                  ✓ {t('Equipped', 'そうび中')}
+                                </span>
+                              ) : owned ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleEquip(equipSlot, item.payload);
+                                  }}
+                                  className="w-full py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-white text-[10px] font-black cursor-pointer"
+                                >
+                                  {t('Equip', 'そうび')}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleJumpToMachine(machine.id);
+                                  }}
+                                  className="w-full py-1 px-1.5 rounded-lg bg-purple-100 dark:bg-purple-950 hover:bg-purple-200 dark:hover:bg-purple-900 text-purple-700 dark:text-purple-200 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer truncate"
+                                >
+                                  <span className="truncate">{language === 'ja' ? machine.shortJa : machine.shortEn}</span>
+                                  <ArrowRight size={10} className="shrink-0" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* AVATARS & FLAGS */}
               {lockerTab === 'avatars' && (

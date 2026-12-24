@@ -31,15 +31,17 @@ import {
 } from './engine/SuzukaInstancedKartLayer';
 import { SuzukaSector } from './engine/SuzukaPathData';
 import {
-  SuzukaTrackThemeId,
-  SuzukaTrackThemeConfig,
-  SuzukaTimeOfDayId,
-  SuzukaCloudCoverId,
-  SuzukaPrecipitationId,
   getTrackTheme,
   evaluateSuzukaAtmosphere,
   getLeMansPhaseBadge,
+  type SuzukaTrackThemeId,
+  type SuzukaTrackThemeConfig,
+  type SuzukaTimeOfDayId,
+  type SuzukaCloudCoverId,
+  type SuzukaPrecipitationId,
 } from './trackThemes';
+import type { StudentKartLoadout } from '@/types/roster';
+import { resolveChoroQPaintColors } from '@/games/choroq/choroQBuilder';
 
 export const LANE_DRIVING = -2.1; // Legacy left lane export kept for caller compatibility
 export const LANE_PASSING = 2.1;  // Legacy right lane export kept for caller compatibility
@@ -58,6 +60,7 @@ export interface RacerState {
   suitHex?: number;
   helmetHex?: number;
   visorHex?: number;
+  kartLoadout?: StudentKartLoadout;
   speedKmh: number;
   targetSpeedKmh: number;
   streak: number;
@@ -854,11 +857,31 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     const _activeRacerIdSet = new Set<string>();
     let lastSyncedRacers: RacerState[] | null = null;
 
+    const applyRacerLoadout = (inst: KartInstance, racer: RacerState) => {
+      const loadout = racer.kartLoadout;
+      inst.bodyId = loadout?.bodyId;
+      inst.plateId = loadout?.plateId;
+      inst.rimId = loadout?.rimId;
+      inst.finish = loadout?.finish;
+      inst.colorHex = racer.colorHex;
+      inst.stripeHex = racer.stripeHex ?? 0xffffff;
+      inst.rimHex = racer.rimHex ?? 0xffbb44;
+      if (loadout?.paintId) {
+        const resolved = resolveChoroQPaintColors(loadout.paintId, loadout.finish);
+        inst.finish = resolved.finish;
+        if (!racer.teamId) {
+          inst.colorHex = resolved.primaryHex;
+          inst.stripeHex = resolved.stripeHex;
+          inst.rimHex = resolved.rimHex;
+        }
+      }
+    };
+
     const createKartInstance = (racer: RacerState, index: number): KartInstance => {
       const slot = racer.gridSlot ?? index;
       const visualOffset = computeVisualGridStartOffsetMeters(slot);
       const gridLane = GRID_LANES_3WIDE[slot % GRID_LANES_3WIDE.length];
-      return {
+      const inst: KartInstance = {
         visible: true,
         number: racer.number,
         classLabel: racer.classLabel,
@@ -894,6 +917,8 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         lastAppliedInitialDist: racer.initialDistanceMeters,
         catchUpSpeedMs: 0,
       };
+      applyRacerLoadout(inst, racer);
+      return inst;
     };
 
     const syncKartRoster = (currentRacers: RacerState[]) => {
@@ -910,9 +935,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
           inst.visualGridOffset = computeVisualGridStartOffsetMeters(slot);
           inst.number = racer.number;
           inst.classLabel = racer.classLabel;
-          inst.colorHex = racer.colorHex;
-          inst.stripeHex = racer.stripeHex ?? 0xffffff;
-          inst.rimHex = racer.rimHex ?? 0xffbb44;
+          applyRacerLoadout(inst, racer);
           inst.suitHex = racer.suitHex ?? 0xf0f4fa;
           inst.helmetHex = racer.helmetHex ?? 0xffffff;
           inst.visorHex = racer.visorHex ?? 0x1e6bff;

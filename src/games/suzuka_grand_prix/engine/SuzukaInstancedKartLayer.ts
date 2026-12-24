@@ -19,6 +19,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getSharedContactShadowTexture } from '@/utils/classroom3d';
+import type { PaintFinishId } from '@/types/roster';
+import { CHOROQ_BLUEPRINTS, compileChoroQBodyGeometry } from '@/games/choroq/choroQBlueprints';
+import { createChoroQBodyMaterial, finishIdToShaderValue } from '@/games/choroq/choroQBuilder';
+import { drawChoroQLicensePlateOnContext } from '@/games/choroq/choroQTextures';
 
 const KART_WORLD_SCALE = 130;
 const DEFAULT_CAPACITY = 40;
@@ -33,6 +37,10 @@ export interface InstancedKartFrameState {
   visible: boolean;
   number: number;
   classLabel?: string;
+  bodyId?: string;
+  finish?: PaintFinishId;
+  plateId?: string;
+  rimId?: string;
   colorHex: number;
   stripeHex?: number;
   rimHex: number;
@@ -121,7 +129,8 @@ function drawNumberPlateCell(
   ctx: CanvasRenderingContext2D,
   slotIdx: number,
   racerNumber: number,
-  classLabel?: string
+  classLabel?: string,
+  plateId?: string
 ): void {
   const col = slotIdx % NUMBER_ATLAS_COLS;
   const row = Math.floor(slotIdx / NUMBER_ATLAS_COLS);
@@ -129,6 +138,16 @@ function drawNumberPlateCell(
   const y0 = row * NUMBER_ATLAS_CELL_H;
   const w = NUMBER_ATLAS_CELL_W;
   const h = NUMBER_ATLAS_CELL_H;
+
+  if (plateId && plateId !== 'racing_white') {
+    drawChoroQLicensePlateOnContext(ctx, x0, y0, w, h, {
+      plateId,
+      number: racerNumber,
+      classLabel,
+    });
+    return;
+  }
+
   const numStr = String(racerNumber);
   const cleanClass = classLabel?.trim();
 
@@ -455,6 +474,7 @@ export class SuzukaInstancedKartLayer {
 
   // Instanced attributes & shader uniforms
   private readonly stripeColorAttr: THREE.InstancedBufferAttribute;
+  private readonly paintFinishAttr: THREE.InstancedBufferAttribute;
   private readonly visorColorAttr: THREE.InstancedBufferAttribute;
   private readonly plateRectAttr: THREE.InstancedBufferAttribute;
   private readonly flamePhaseAttr: THREE.InstancedBufferAttribute;
@@ -472,6 +492,7 @@ export class SuzukaInstancedKartLayer {
   // Dirty-tracking caches for static per-slot livery & plate atlas indices
   private readonly lastFairingHex: Int32Array;
   private readonly lastStripeHex: Int32Array;
+  private readonly lastFinishVal: Float32Array;
   private readonly lastSuitHex: Int32Array;
   private readonly lastHelmetHex: Int32Array;
   private readonly lastVisorHex: Int32Array;
@@ -480,7 +501,26 @@ export class SuzukaInstancedKartLayer {
   private readonly lastPlateNum: Int32Array;
   private readonly lastPlateKey: string[];
 
-  // Lazy per-layer 5x8 atlas activated only when a kart supplies classLabel (two-tier plate)
+  // Lazy per-body-id Choro-Q InstancedMesh buckets (0 draw calls unless a student equips a Choro-Q car)
+  private readonly choroQBuckets = new Map<
+    string,
+    {
+      inst: THREE.InstancedMesh;
+      geo: THREE.BufferGeometry;
+      mat: THREE.MeshStandardMaterial;
+      stripeColorAttr: THREE.InstancedBufferAttribute;
+      paintFinishAttr: THREE.InstancedBufferAttribute;
+      count: number;
+      lastColorHex: Int32Array;
+      lastStripeHex: Int32Array;
+      lastFinishVal: Float32Array;
+      colorsDirty: boolean;
+      stripesDirty: boolean;
+      finishesDirty: boolean;
+    }
+  >();
+
+  // Lazy per-layer 5x8 atlas activated only when a kart supplies classLabel or custom plateId
   private dynamicPlateCtx: CanvasRenderingContext2D | null = null;
   private dynamicPlateTex: THREE.CanvasTexture | null = null;
   private readonly dynamicPlateSlots = new Map<string, number>();
@@ -578,28 +618,67 @@ export class SuzukaInstancedKartLayer {
     this.stripeColorAttr.setUsage(THREE.DynamicDrawUsage);
     fairingGeo.setAttribute('aStripeColor', this.stripeColorAttr);
 
+    const paintFinishArr = new Float32Array(capacity);
+    this.paintFinishAttr = new THREE.InstancedBufferAttribute(paintFinishArr, 1);
+    this.paintFinishAttr.setUsage(THREE.DynamicDrawUsage);
+    fairingGeo.setAttribute('aPaintFinish', this.paintFinishAttr);
+
     const fairingMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.18,
       metalness: 0.36,
     });
-    fairingMat.customProgramCacheKey = () => 'suzuka-inst-kart-fairing-livery-v2';
+    fairingMat.customProgramCacheKey = () => 'suzuka-inst-kart-fairing-livery-v3';
     fairingMat.onBeforeCompile = (shader) => {
       shader.vertexShader =
-        `attribute float aPartMask;\nattribute vec3 aStripeColor;\nvarying float vPartMask;\nvarying vec3 vStripeColor;\n` +
+        `attribute float aPartMask;\nattribute vec3 aStripeColor;\nattribute float aPaintFinish;\nvarying float vPartMask;\nvarying vec3 vStripeColor;\nvarying float vPaintFinish;\n` +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
-          `#include <begin_vertex>\nvPartMask = aPartMask;\nvStripeColor = aStripeColor;`
+          `#include <begin_vertex>\nvPartMask = aPartMask;\nvStripeColor = aStripeColor;\nvPaintFinish = aPaintFinish;`
         );
       shader.fragmentShader =
-        `varying float vPartMask;\nvarying vec3 vStripeColor;\n` +
-        shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          if (vPartMask > 0.5) {
-            diffuseColor.rgb = vStripeColor;
-          }`
-        );
+        `varying float vPartMask;\nvarying vec3 vStripeColor;\nvarying float vPaintFinish;\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            if (vPartMask > 0.5) {
+              diffuseColor.rgb = vStripeColor;
+            }`
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            if (vPaintFinish > 1.5) {
+              vec3 pearlN = normalize(normal);
+              vec3 pearlV = normalize(vViewPosition);
+              float pearlF = pow(1.0 - max(dot(pearlN, pearlV), 0.0), 2.2);
+              vec3 pearlShift = 0.5 + 0.5 * cos(6.28318 * (pearlF * 1.15 + vec3(0.0, 0.33, 0.67)));
+              diffuseColor.rgb = mix(diffuseColor.rgb, pearlShift, clamp(pearlF * 0.62, 0.0, 0.62));
+            }`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            if (vPaintFinish > 1.5) {
+              roughnessFactor = 0.14;
+            } else if (vPaintFinish > 0.5) {
+              roughnessFactor = 0.10;
+            } else {
+              roughnessFactor = 0.20;
+            }`
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            `#include <metalnessmap_fragment>
+            if (vPaintFinish > 1.5) {
+              metalnessFactor = 0.52;
+            } else if (vPaintFinish > 0.5) {
+              metalnessFactor = 0.86;
+            } else {
+              metalnessFactor = 0.18;
+            }`
+          );
     };
     this.fairingInst = this.makeInstanced(fairingGeo, fairingMat, capacity, true);
 
@@ -1361,6 +1440,7 @@ export class SuzukaInstancedKartLayer {
     // Initialize dirty-tracking arrays with sentinel -1 so first frame populates colors/rects
     this.lastFairingHex = new Int32Array(capacity).fill(-1);
     this.lastStripeHex = new Int32Array(capacity).fill(-1);
+    this.lastFinishVal = new Float32Array(capacity).fill(-1);
     this.lastSuitHex = new Int32Array(capacity).fill(-1);
     this.lastHelmetHex = new Int32Array(capacity).fill(-1);
     this.lastVisorHex = new Int32Array(capacity).fill(-1);
@@ -1370,9 +1450,67 @@ export class SuzukaInstancedKartLayer {
     this.lastPlateKey = new Array<string>(capacity).fill('');
   }
 
-  private resolveDynamicPlateSlot(racerNumber: number, classLabel?: string): { slot: number; texUpdated: boolean } {
+  private getOrCreateChoroQBucket(bodyId: string) {
+    let bucket = this.choroQBuckets.get(bodyId);
+    if (bucket) return bucket;
+
+    const geo = compileChoroQBodyGeometry(bodyId, 1.18);
+    const stripeArr = new Float32Array(this.capacity * 3);
+    stripeArr.fill(1.0);
+    const stripeColorAttr = new THREE.InstancedBufferAttribute(stripeArr, 3);
+    stripeColorAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aStripeColor', stripeColorAttr);
+
+    const finishArr = new Float32Array(this.capacity);
+    const paintFinishAttr = new THREE.InstancedBufferAttribute(finishArr, 1);
+    paintFinishAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aPaintFinish', paintFinishAttr);
+
+    const mat = createChoroQBodyMaterial({ instanced: true });
+    const inst = new THREE.InstancedMesh(geo, mat, this.capacity);
+    inst.name = `ChoroQBucket_${bodyId}`;
+    inst.count = 0;
+    inst.visible = false;
+    inst.frustumCulled = false;
+    inst.castShadow = false;
+    inst.receiveShadow = false;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this._scratchColor.setHex(0xffffff);
+    for (let i = 0; i < this.capacity; i++) {
+      inst.setColorAt(i, this._scratchColor);
+    }
+    if (inst.instanceColor) {
+      inst.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      inst.instanceColor.needsUpdate = true;
+    }
+    this.root.add(inst);
+
+    bucket = {
+      inst,
+      geo,
+      mat,
+      stripeColorAttr,
+      paintFinishAttr,
+      count: 0,
+      lastColorHex: new Int32Array(this.capacity).fill(-1),
+      lastStripeHex: new Int32Array(this.capacity).fill(-1),
+      lastFinishVal: new Float32Array(this.capacity).fill(-1),
+      colorsDirty: false,
+      stripesDirty: false,
+      finishesDirty: false,
+    };
+    this.choroQBuckets.set(bodyId, bucket);
+    return bucket;
+  }
+
+  private resolveDynamicPlateSlot(
+    racerNumber: number,
+    classLabel?: string,
+    plateId?: string
+  ): { slot: number; texUpdated: boolean } {
     const cleanClass = classLabel?.trim() || '';
-    const key = cleanClass ? `${cleanClass}|${racerNumber}` : `${racerNumber}`;
+    const cleanPlate = plateId && plateId !== 'racing_white' ? plateId : '';
+    const key = [cleanPlate, cleanClass, String(racerNumber)].filter(Boolean).join('|');
     const existing = this.dynamicPlateSlots.get(key);
     if (existing !== undefined) {
       return { slot: existing, texUpdated: false };
@@ -1406,7 +1544,13 @@ export class SuzukaInstancedKartLayer {
     this.dynamicPlateSlots.set(key, slot);
 
     if (this.dynamicPlateCtx) {
-      drawNumberPlateCell(this.dynamicPlateCtx, slot, racerNumber, cleanClass || undefined);
+      drawNumberPlateCell(
+        this.dynamicPlateCtx,
+        slot,
+        racerNumber,
+        cleanClass || undefined,
+        cleanPlate || undefined
+      );
     }
     return { slot, texUpdated: true };
   }
@@ -1474,6 +1618,7 @@ export class SuzukaInstancedKartLayer {
     const wetActive = sprayMode !== 'NONE';
 
     let visibleKarts = 0;
+    let formulaSlot = 0;
     let chromeIdx = 0;
     let plateIdx = 0;
     let wheelIdx = 0;
@@ -1486,8 +1631,17 @@ export class SuzukaInstancedKartLayer {
     let tailGlowIdx = 0;
     let sprayIdx = 0;
 
+    // Reset lazy Choro-Q bucket counters for this frame
+    this.choroQBuckets.forEach((b) => {
+      b.count = 0;
+      b.colorsDirty = false;
+      b.stripesDirty = false;
+      b.finishesDirty = false;
+    });
+
     let fairingColorsDirty = false;
     let stripeColorsDirty = false;
+    let finishesDirty = false;
     let suitColorsDirty = false;
     let helmetColorsDirty = false;
     let visorColorsDirty = false;
@@ -1497,6 +1651,7 @@ export class SuzukaInstancedKartLayer {
     let plateTexDirty = false;
 
     const stripeColorArr = this.stripeColorAttr.array as Float32Array;
+    const paintFinishArr = this.paintFinishAttr.array as Float32Array;
     const visorColorArr = this.visorColorAttr.array as Float32Array;
     const plateRectArr = this.plateRectAttr.array as Float32Array;
     const flamePhaseArr = this.flamePhaseAttr.array as Float32Array;
@@ -1537,6 +1692,13 @@ export class SuzukaInstancedKartLayer {
       const skipTinyDetails = Boolean(cameraPos && distSq > subPixelDetailDistSq);
 
       const slot = visibleKarts++;
+      const choroQBodyId =
+        k.bodyId && k.bodyId !== 'formula_kart' && CHOROQ_BLUEPRINTS[k.bodyId]
+          ? k.bodyId
+          : null;
+      const isChoroQ = choroQBodyId !== null;
+      const finishVal = finishIdToShaderValue(k.finish);
+      const stripeHex = k.stripeHex ?? 0xffffff;
 
       // 2. Kart Root World Matrix (flat on tarmac — used by contact shadow & headlight ground beam)
       this._rootMat4.compose(k.position, k.quaternion, this._unitScale);
@@ -1554,21 +1716,103 @@ export class SuzukaInstancedKartLayer {
       this._chassisLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
       this._chassisWorldMat4.multiplyMatrices(this._rootMat4, this._chassisLocalMat4);
 
-      this.fairingInst.setMatrixAt(slot, this._chassisWorldMat4);
-      this.carbonInst.setMatrixAt(slot, this._chassisWorldMat4);
-      this.suitInst.setMatrixAt(slot, this._chassisWorldMat4);
+      if (isChoroQ) {
+        const bucket = this.getOrCreateChoroQBucket(choroQBodyId);
+        const bSlot = bucket.count++;
+        bucket.inst.setMatrixAt(bSlot, this._chassisWorldMat4);
+        if (bucket.lastColorHex[bSlot] !== k.colorHex) {
+          bucket.lastColorHex[bSlot] = k.colorHex;
+          bucket.inst.setColorAt(bSlot, this._scratchColor.setHex(k.colorHex));
+          bucket.colorsDirty = true;
+        }
+        if (bucket.lastStripeHex[bSlot] !== stripeHex) {
+          bucket.lastStripeHex[bSlot] = stripeHex;
+          this._scratchColor.setHex(stripeHex);
+          const sArr = bucket.stripeColorAttr.array as Float32Array;
+          sArr[bSlot * 3 + 0] = this._scratchColor.r;
+          sArr[bSlot * 3 + 1] = this._scratchColor.g;
+          sArr[bSlot * 3 + 2] = this._scratchColor.b;
+          bucket.stripesDirty = true;
+        }
+        if (bucket.lastFinishVal[bSlot] !== finishVal) {
+          bucket.lastFinishVal[bSlot] = finishVal;
+          (bucket.paintFinishAttr.array as Float32Array)[bSlot] = finishVal;
+          bucket.finishesDirty = true;
+        }
+      } else {
+        const fSlot = formulaSlot++;
+        this.fairingInst.setMatrixAt(fSlot, this._chassisWorldMat4);
+        this.carbonInst.setMatrixAt(fSlot, this._chassisWorldMat4);
+        this.suitInst.setMatrixAt(fSlot, this._chassisWorldMat4);
+
+        if (!skipTinyDetails) {
+          this.chromeTrimInst.setMatrixAt(chromeIdx++, this._chassisWorldMat4);
+        }
+
+        // Dirty-checked per-slot Formula Kart livery colors & paint finish
+        if (this.lastFairingHex[fSlot] !== k.colorHex) {
+          this.lastFairingHex[fSlot] = k.colorHex;
+          this.fairingInst.setColorAt(fSlot, this._scratchColor.setHex(k.colorHex));
+          fairingColorsDirty = true;
+        }
+        if (this.lastStripeHex[fSlot] !== stripeHex) {
+          this.lastStripeHex[fSlot] = stripeHex;
+          this._scratchColor.setHex(stripeHex);
+          stripeColorArr[fSlot * 3 + 0] = this._scratchColor.r;
+          stripeColorArr[fSlot * 3 + 1] = this._scratchColor.g;
+          stripeColorArr[fSlot * 3 + 2] = this._scratchColor.b;
+          stripeColorsDirty = true;
+        }
+        if (this.lastFinishVal[fSlot] !== finishVal) {
+          this.lastFinishVal[fSlot] = finishVal;
+          paintFinishArr[fSlot] = finishVal;
+          finishesDirty = true;
+        }
+        if (this.lastSuitHex[fSlot] !== k.suitHex) {
+          this.lastSuitHex[fSlot] = k.suitHex;
+          this.suitInst.setColorAt(fSlot, this._scratchColor.setHex(k.suitHex));
+          suitColorsDirty = true;
+        }
+        if (this.lastHelmetHex[fSlot] !== k.helmetHex) {
+          this.lastHelmetHex[fSlot] = k.helmetHex;
+          this.helmetInst.setColorAt(fSlot, this._scratchColor.setHex(k.helmetHex));
+          helmetColorsDirty = true;
+        }
+        const visorHex = k.visorHex ?? 0x1e6bff;
+        if (this.lastVisorHex[fSlot] !== visorHex) {
+          this.lastVisorHex[fSlot] = visorHex;
+          this._scratchColor.setHex(visorHex);
+          visorColorArr[fSlot * 3 + 0] = this._scratchColor.r;
+          visorColorArr[fSlot * 3 + 1] = this._scratchColor.g;
+          visorColorArr[fSlot * 3 + 2] = this._scratchColor.b;
+          visorColorsDirty = true;
+        }
+
+        // 4. Articulated Driver Helmet (head pivot at [0, 0.0078*S, -0.0004*S], leans into turns)
+        this._scratchPos.set(0, 0.0078 * KART_WORLD_SCALE, -0.0004 * KART_WORLD_SCALE);
+        this._scratchEuler.set(0, targetSteerRad * 0.55, -targetSteerRad * 0.45, 'YXZ');
+        this._scratchQuat.setFromEuler(this._scratchEuler);
+        this._subLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
+        this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
+        this.helmetInst.setMatrixAt(fSlot, this._subWorldMat4);
+      }
 
       if (!skipTinyDetails) {
-        this.chromeTrimInst.setMatrixAt(chromeIdx++, this._chassisWorldMat4);
         const pSlot = plateIdx++;
         this.numberPlateInst.setMatrixAt(pSlot, this._chassisWorldMat4);
         const cleanClass = k.classLabel?.trim() || '';
-        const plateKey = cleanClass ? `${cleanClass}|${k.number}` : `${k.number}`;
-        if (cleanClass || this.dynamicPlateTex) {
+        const cleanPlate = k.plateId && k.plateId !== 'racing_white' ? k.plateId : '';
+        const plateKey = [cleanPlate, cleanClass, String(k.number)].filter(Boolean).join('|');
+        const useDynamic = Boolean(cleanClass || cleanPlate || this.dynamicPlateTex);
+        if (useDynamic) {
           if (this.lastPlateKey[pSlot] !== plateKey) {
             this.lastPlateKey[pSlot] = plateKey;
             this.lastPlateNum[pSlot] = k.number;
-            const res = this.resolveDynamicPlateSlot(k.number, cleanClass || undefined);
+            const res = this.resolveDynamicPlateSlot(
+              k.number,
+              cleanClass || undefined,
+              cleanPlate || undefined
+            );
             getAtlasRectForSlot(res.slot, plateRectArr, pSlot * 4);
             platesDirty = true;
             if (res.texUpdated) plateTexDirty = true;
@@ -1584,49 +1828,6 @@ export class SuzukaInstancedKartLayer {
       if (lightsOn) {
         this.volumetricLightConeInst.setMatrixAt(volConeIdx++, this._chassisWorldMat4);
       }
-
-      // Dirty-checked per-slot livery colors
-      if (this.lastFairingHex[slot] !== k.colorHex) {
-        this.lastFairingHex[slot] = k.colorHex;
-        this.fairingInst.setColorAt(slot, this._scratchColor.setHex(k.colorHex));
-        fairingColorsDirty = true;
-      }
-      const stripeHex = k.stripeHex ?? 0xffffff;
-      if (this.lastStripeHex[slot] !== stripeHex) {
-        this.lastStripeHex[slot] = stripeHex;
-        this._scratchColor.setHex(stripeHex);
-        stripeColorArr[slot * 3 + 0] = this._scratchColor.r;
-        stripeColorArr[slot * 3 + 1] = this._scratchColor.g;
-        stripeColorArr[slot * 3 + 2] = this._scratchColor.b;
-        stripeColorsDirty = true;
-      }
-      if (this.lastSuitHex[slot] !== k.suitHex) {
-        this.lastSuitHex[slot] = k.suitHex;
-        this.suitInst.setColorAt(slot, this._scratchColor.setHex(k.suitHex));
-        suitColorsDirty = true;
-      }
-      if (this.lastHelmetHex[slot] !== k.helmetHex) {
-        this.lastHelmetHex[slot] = k.helmetHex;
-        this.helmetInst.setColorAt(slot, this._scratchColor.setHex(k.helmetHex));
-        helmetColorsDirty = true;
-      }
-      const visorHex = k.visorHex ?? 0x1e6bff;
-      if (this.lastVisorHex[slot] !== visorHex) {
-        this.lastVisorHex[slot] = visorHex;
-        this._scratchColor.setHex(visorHex);
-        visorColorArr[slot * 3 + 0] = this._scratchColor.r;
-        visorColorArr[slot * 3 + 1] = this._scratchColor.g;
-        visorColorArr[slot * 3 + 2] = this._scratchColor.b;
-        visorColorsDirty = true;
-      }
-
-      // 4. Articulated Driver Helmet (head pivot at [0, 0.0078*S, -0.0004*S], leans into turns)
-      this._scratchPos.set(0, 0.0078 * KART_WORLD_SCALE, -0.0004 * KART_WORLD_SCALE);
-      this._scratchEuler.set(0, targetSteerRad * 0.55, -targetSteerRad * 0.45, 'YXZ');
-      this._scratchQuat.setFromEuler(this._scratchEuler);
-      this._subLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
-      this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
-      this.helmetInst.setMatrixAt(slot, this._subWorldMat4);
 
       // 5. Four Wheels (Near: 1,460-tri 5-spoke slicks | Far LOD: 112-tri slicks)
       const targetWheelInst = isFarWheelLod ? this.wheelsLodInst! : this.wheelsInst;
@@ -1747,10 +1948,11 @@ export class SuzukaInstancedKartLayer {
 
     // Commit core layers
     const hasKarts = visibleKarts > 0;
-    this.fairingInst.count = visibleKarts;
-    this.carbonInst.count = visibleKarts;
-    this.suitInst.count = visibleKarts;
-    this.helmetInst.count = visibleKarts;
+    const hasFormula = formulaSlot > 0;
+    this.fairingInst.count = formulaSlot;
+    this.carbonInst.count = formulaSlot;
+    this.suitInst.count = formulaSlot;
+    this.helmetInst.count = formulaSlot;
     this.chromeTrimInst.count = chromeIdx;
     this.contactShadowInst.count = visibleKarts;
     this.numberPlateInst.count = plateIdx;
@@ -1760,20 +1962,40 @@ export class SuzukaInstancedKartLayer {
       this.wheelsLodInst.visible = wheelLodIdx > 0;
     }
 
-    this.fairingInst.visible = hasKarts;
-    this.carbonInst.visible = hasKarts;
-    this.suitInst.visible = hasKarts;
-    this.helmetInst.visible = hasKarts;
+    this.fairingInst.visible = hasFormula;
+    this.carbonInst.visible = hasFormula;
+    this.suitInst.visible = hasFormula;
+    this.helmetInst.visible = hasFormula;
     this.chromeTrimInst.visible = chromeIdx > 0;
     this.contactShadowInst.visible = hasKarts;
     this.numberPlateInst.visible = plateIdx > 0;
     this.wheelsInst.visible = wheelIdx > 0;
 
+    // Commit lazy Choro-Q buckets (0 draw calls for unused body buckets)
+    this.choroQBuckets.forEach((b) => {
+      b.inst.count = b.count;
+      b.inst.visible = b.count > 0;
+      if (b.count > 0) {
+        b.inst.instanceMatrix.needsUpdate = true;
+        if (b.colorsDirty && b.inst.instanceColor) {
+          b.inst.instanceColor.needsUpdate = true;
+        }
+        if (b.stripesDirty) {
+          b.stripeColorAttr.needsUpdate = true;
+        }
+        if (b.finishesDirty) {
+          b.paintFinishAttr.needsUpdate = true;
+        }
+      }
+    });
+
     if (hasKarts) {
-      this.fairingInst.instanceMatrix.needsUpdate = true;
-      this.carbonInst.instanceMatrix.needsUpdate = true;
-      this.suitInst.instanceMatrix.needsUpdate = true;
-      this.helmetInst.instanceMatrix.needsUpdate = true;
+      if (hasFormula) {
+        this.fairingInst.instanceMatrix.needsUpdate = true;
+        this.carbonInst.instanceMatrix.needsUpdate = true;
+        this.suitInst.instanceMatrix.needsUpdate = true;
+        this.helmetInst.instanceMatrix.needsUpdate = true;
+      }
       this.contactShadowInst.instanceMatrix.needsUpdate = true;
       if (chromeIdx > 0) this.chromeTrimInst.instanceMatrix.needsUpdate = true;
       if (plateIdx > 0) this.numberPlateInst.instanceMatrix.needsUpdate = true;
@@ -1787,6 +2009,9 @@ export class SuzukaInstancedKartLayer {
       }
       if (stripeColorsDirty) {
         this.stripeColorAttr.needsUpdate = true;
+      }
+      if (finishesDirty) {
+        this.paintFinishAttr.needsUpdate = true;
       }
       if (suitColorsDirty && this.suitInst.instanceColor) {
         this.suitInst.instanceColor.needsUpdate = true;
@@ -1876,6 +2101,12 @@ export class SuzukaInstancedKartLayer {
     for (let i = 0; i < this._disposables.materials.length; i++) {
       this._disposables.materials[i].dispose();
     }
+    this.choroQBuckets.forEach((b) => {
+      b.inst.dispose();
+      b.geo.dispose();
+      b.mat.dispose();
+    });
+    this.choroQBuckets.clear();
     if (this.dynamicPlateTex) {
       this.dynamicPlateTex.dispose();
       this.dynamicPlateTex = null;
@@ -1895,6 +2126,8 @@ export interface SingleSuzukaKartOptions {
   visorHex?: number;
   number?: number;
   classLabel?: string;
+  finish?: PaintFinishId;
+  plateId?: string;
   /** World scale multiplier applied on top of KART_WORLD_SCALE (130). Default 1.0. */
   scale?: number;
 }
@@ -1932,6 +2165,8 @@ export function createSingleSuzukaKart(options: SingleSuzukaKartOptions = {}): S
     visible: true,
     number: options.number ?? 1,
     classLabel: options.classLabel,
+    finish: options.finish,
+    plateId: options.plateId,
     colorHex: options.colorHex ?? 0xef4444,
     stripeHex: options.stripeHex ?? 0xffffff,
     rimHex: options.rimHex ?? 0xfbbf24,

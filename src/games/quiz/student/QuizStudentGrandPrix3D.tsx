@@ -563,6 +563,7 @@ export const QuizStudentGrandPrix3D: React.FC<QuizStudentGrandPrix3DProps> = ({
         isBoosting: isMe ? studentBoosting : (speed >= 145 || streak >= 3),
         authoritativeDistanceMeters: isMe ? undefined : p.distanceMeters,
         initialDistanceMeters: isMe && resumedDistanceMeters > 0 ? resumedDistanceMeters : undefined,
+        kartLoadout: isMe ? (player.kartLoadout || p.kartLoadout) : p.kartLoadout,
       };
     });
   }, [allPlayers, player, raceStartTime, localStreak, studentSpeed, localIsFinished, studentInPitStop, studentBoosting, resumedDistanceMeters]);

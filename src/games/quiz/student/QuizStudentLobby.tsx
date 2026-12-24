@@ -13,7 +13,7 @@ import { EigoShopModal } from '@/components/student/EigoShopModal';
 import { StudentStatsModal } from '@/components/student/StudentStatsModal';
 import { getSavedStudentProfile } from '@/services/studentProfile';
 import { isKartPaintOwned } from '@/services/rewardCatalog';
-import { StudentProfile } from '@/types/roster';
+import { StudentProfile, type StudentKartLoadout } from '@/types/roster';
 import { MapSketchHowToPlayGuide } from '@/games/town_navigator/MapSketchHowToPlayGuide';
 import {
   KartThemeId,
@@ -58,6 +58,8 @@ interface QuizStudentLobbyProps {
     callsign?: string;
     greeting?: string;
     audioChecked?: boolean;
+    kartTheme?: string;
+    kartLoadout?: StudentKartLoadout;
   }) => void;
 }
 
@@ -259,6 +261,8 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
       frame: newProfile.equipped?.frame,
       title: newProfile.equipped?.title,
       callsign: newProfile.callsign,
+      kartTheme: newProfile.equipped?.kartTheme,
+      kartLoadout: newProfile.equipped?.kartLoadout,
     });
   };
 

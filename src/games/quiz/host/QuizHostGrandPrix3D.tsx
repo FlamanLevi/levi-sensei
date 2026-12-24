@@ -212,6 +212,7 @@ export const QuizHostGrandPrix3D: React.FC<QuizHostGrandPrix3DProps> = ({
         laneOffset: idx % 2 === 0 ? LANE_DRIVING : LANE_PASSING,
         isBoosting: speedKmh >= 145 || streak >= 3,
         authoritativeDistanceMeters: p.distanceMeters,
+        kartLoadout: p.kartLoadout,
       };
     });
   }, [playerList, raceStartTime]);

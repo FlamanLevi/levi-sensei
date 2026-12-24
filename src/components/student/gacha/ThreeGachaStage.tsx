@@ -17,6 +17,7 @@ import {
   type GachaMachineStyle,
 } from './gachaMachineBuilder';
 import { createSingleSuzukaKart, type SingleSuzukaKartHandle } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
+import { buildChoroQVehicle, type ChoroQVehicleHandle } from '@/games/choroq/choroQBuilder';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
 import { GARAGE_PAINT_SWATCHES, type RewardItem } from '@/services/rewardCatalog';
 import type { ShopItem } from '@/services/shopCatalog';
@@ -40,6 +41,7 @@ export interface ThreeGachaStageProps {
   wonCapsuleStyle?: GachaCapsuleVisualStyle;
   wonItem?: ShopItem;
   wonReward?: RewardItem;
+  equippedBodyId?: string;
   bonusXp?: number;
   canAfford: boolean;
   autoCrankSignal: number;
@@ -77,6 +79,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   wonCapsuleStyle = 'standard',
   wonItem,
   wonReward,
+  equippedBodyId,
   bonusXp,
   canAfford,
   autoCrankSignal,
@@ -101,6 +104,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     wonCapsuleStyle,
     wonItem,
     wonReward,
+    equippedBodyId,
     bonusXp,
     canAfford,
     onCoinSlotTap,
@@ -120,6 +124,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     wonCapsuleStyle,
     wonItem,
     wonReward,
+    equippedBodyId,
     bonusXp,
     canAfford,
     onCoinSlotTap,
@@ -139,6 +144,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     rig: GachaMachineRig | null;
     prizeRoot: THREE.Group | null;
     kartHandle: SingleSuzukaKartHandle | null;
+    choroQHandle: ChoroQVehicleHandle | null;
     mountedKey: string | null;
   }>({
     ctx: null,
@@ -147,6 +153,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     rig: null,
     prizeRoot: null,
     kartHandle: null,
+    choroQHandle: null,
     mountedKey: null,
   });
 
@@ -186,6 +193,10 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       eng.kartHandle.dispose();
       eng.kartHandle = null;
     }
+    if (eng.choroQHandle) {
+      eng.choroQHandle.dispose();
+      eng.choroQHandle = null;
+    }
     if (eng.prizeRoot) {
       eng.scene?.remove(eng.prizeRoot);
       disposeObject3D(eng.prizeRoot);
@@ -195,7 +206,8 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   };
 
   const ensurePrizeObject = (rig: GachaMachineRig) => {
-    const { wonItem: item, wonReward: reward, wonCategory: cat, bonusXp: xp } = propsRef.current;
+    const { wonItem: item, wonReward: reward, wonCategory: cat, bonusXp: xp, equippedBodyId: eqBody } =
+      propsRef.current;
     const key = reward ? `reward:${reward.id}` : item ? `item:${item.id}` : `master:${xp ?? 300}`;
     if (animRef.current.prizeBuiltKey === key && engineRef.current.prizeRoot) return;
 
@@ -206,11 +218,35 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     const root = new THREE.Group();
     root.name = 'gacha_prize_reveal_root';
 
+    const isKartBody = reward?.type === 'kart_body';
     const isKartPaint = reward?.type === 'kart_paint';
     const isLegacyKart = Boolean(item && item.category === 'kart');
 
-    if (isKartPaint || isLegacyKart) {
-      const themeId = (isKartPaint ? reward?.paintId : item?.extraPayload || item?.id) as KartThemeId;
+    if (isKartBody) {
+      const car = buildChoroQVehicle({
+        bodyId: reward.payload,
+        paintId: 'RED_COMET',
+        finish: 'gloss',
+        scale: 0.088,
+      });
+      eng.choroQHandle = car;
+      car.root.position.y = -0.04;
+      car.root.rotation.set(0.14, -0.58, 0);
+      root.add(car.root);
+    } else if (isKartPaint) {
+      const targetBodyId = eqBody && eqBody !== 'formula_kart' ? eqBody : 'jdm_gtr';
+      const car = buildChoroQVehicle({
+        bodyId: targetBodyId,
+        paintId: reward.paintId || reward.payload,
+        finish: reward.finish,
+        scale: 0.088,
+      });
+      eng.choroQHandle = car;
+      car.root.position.y = -0.04;
+      car.root.rotation.set(0.14, -0.58, 0);
+      root.add(car.root);
+    } else if (isLegacyKart) {
+      const themeId = (item?.extraPayload || item?.id) as KartThemeId;
       const swatch = themeId ? GARAGE_PAINT_SWATCHES[themeId] : undefined;
       const theme = KART_THEMES[themeId] ?? KART_THEMES.RED_COMET;
       const colorHex = swatch ? parseInt(swatch.bodyHex.replace('#', ''), 16) : theme.colorHex;
@@ -744,10 +780,16 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       rig.updateCapsules(elapsedSec, anim.tumbleIntensity, anim.crankAngle);
       rig.dispensedCapsule.updateVisualPulse(elapsedSec);
 
-      // Update live spinning miniature kart wheels if present
+      // Update live spinning miniature kart / Choro-Q wheels if present
       if (engineRef.current.kartHandle) {
         engineRef.current.kartHandle.updateKartVisuals(dt, {
           speed: 14,
+          elapsedSec,
+        });
+      }
+      if (engineRef.current.choroQHandle) {
+        engineRef.current.choroQHandle.update(dt, {
+          speedMs: 1.8,
           elapsedSec,
         });
       }

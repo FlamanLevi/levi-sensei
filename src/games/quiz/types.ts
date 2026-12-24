@@ -1,5 +1,5 @@
 import { VocabularyItem } from '@data/types';
-import { SchoolId } from '@/types/roster';
+import { SchoolId, type StudentKartLoadout } from '@/types/roster';
 import { VocabularyScope } from '@/context/VocabularyContext';
 import { SessionAnalytics } from '@/types/analytics';
 import { MathGrade, MathDomain } from './mathTypes';
@@ -237,6 +237,7 @@ export interface QuizPlayer {
   distanceMeters?: number;
   inPitStop?: boolean;
   kartTheme?: string;
+  kartLoadout?: StudentKartLoadout;
   frame?: string;
   title?: string;
   greeting?: string;

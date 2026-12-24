@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { disposeObject3D } from '@/utils/classroom3d';
+import type { PaintFinishId } from '@/types/roster';
+import { CHOROQ_BLUEPRINTS, CHOROQ_BODY_IDS } from '@/games/choroq/choroQBlueprints';
+import { buildChoroQVehicle } from '@/games/choroq/choroQBuilder';
 import {
   buildCommuterTrainShowcase,
   buildFumikiriCrossingShowcase,
@@ -1133,6 +1136,105 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
           }
         },
         dispose: () => kart.dispose(),
+      };
+    },
+  },
+  {
+    id: 'choroq_vehicles',
+    category: 'sports',
+    nameEn: 'Choro-Q Vehicle Collection',
+    nameJa: 'チョロQ コレクション',
+    subtitle: '25 blueprint-driven metric-scale vehicles with Gloss, Metallic & Pearlescent finishes, alloy rims & themed plates',
+    sourceFile: 'src/games/choroq/choroQBuilder.ts',
+    variants: CHOROQ_BODY_IDS.map((id) => ({
+      id,
+      label: `${CHOROQ_BLUEPRINTS[id].labelEn} (${CHOROQ_BLUEPRINTS[id].labelJa})`,
+      swatch: id.startsWith('work_')
+        ? '#f59e0b'
+        : id.startsWith('jdm_')
+        ? '#dc2626'
+        : id.startsWith('race_')
+        ? '#2563eb'
+        : '#10b981',
+    })),
+    actions: [
+      {
+        id: 'finish',
+        labelEn: 'Paint Finish',
+        labelJa: '塗装仕上げ',
+        defaultValue: 'gloss',
+        options: [
+          { value: 'gloss', labelEn: 'Gloss', labelJa: 'グロス' },
+          { value: 'metallic', labelEn: 'Metallic', labelJa: 'メタリック' },
+          { value: 'pearlescent', labelEn: 'Pearlescent', labelJa: 'パール' },
+        ],
+      },
+      {
+        id: 'livery',
+        labelEn: 'Livery Color',
+        labelJa: 'カラー',
+        defaultValue: 'RED_COMET',
+        options: [
+          { value: 'RED_COMET', labelEn: 'Red Comet', labelJa: 'レッドコメット' },
+          { value: 'BLUE_THUNDER', labelEn: 'Blue Thunder', labelJa: 'ブルーサンダー' },
+          { value: 'GOLD_CHAMPION', labelEn: 'Gold Champion', labelJa: 'ゴールドチャンピオン' },
+          { value: 'EMERALD_DRAGON', labelEn: 'Emerald Dragon', labelJa: 'エメラルドドラゴン' },
+          { value: 'TOKYO_MIDNIGHT', labelEn: 'Tokyo Midnight', labelJa: '東京ミッドナイト' },
+          { value: 'PEARL_WHITE', labelEn: 'Pearl White', labelJa: 'チャンピオンパール' },
+        ],
+      },
+    ],
+    defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.3 },
+    mount: (variantId) => {
+      const container = new THREE.Group();
+      container.name = `Catalog_ChoroQ_${variantId}`;
+      let activeFinish: PaintFinishId = 'gloss';
+      let activeLivery = 'RED_COMET';
+      let handle = buildChoroQVehicle({
+        bodyId: variantId,
+        paintId: activeLivery,
+        finish: activeFinish,
+        plateId: 'racing_white',
+        rimId: 'classic_5spoke',
+        number: 1,
+        includeContactShadow: true,
+      });
+      container.add(handle.root);
+
+      const rebuild = () => {
+        container.remove(handle.root);
+        handle.dispose();
+        handle = buildChoroQVehicle({
+          bodyId: variantId,
+          paintId: activeLivery,
+          finish: activeFinish,
+          plateId: 'racing_white',
+          rimId: 'classic_5spoke',
+          number: 1,
+          includeContactShadow: true,
+        });
+        container.add(handle.root);
+      };
+
+      return {
+        group: container,
+        update: (dt, elapsed) => {
+          handle.update(dt, { speedMs: 2.0, elapsedSec: elapsed });
+        },
+        onAction: (actionId, value) => {
+          if (actionId === 'finish') {
+            activeFinish =
+              value === 'metallic' || value === 'pearlescent' ? value : 'gloss';
+            rebuild();
+          } else if (actionId === 'livery') {
+            activeLivery = value || 'RED_COMET';
+            rebuild();
+          }
+        },
+        dispose: () => {
+          container.remove(handle.root);
+          handle.dispose();
+        },
       };
     },
   },

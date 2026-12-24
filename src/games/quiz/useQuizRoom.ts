@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { ensureAnonymousAuth } from '@/services/firebase';
+import type { StudentKartLoadout } from '@/types/roster';
 import {
   safeSet,
   safeUpdate,
@@ -1977,6 +1978,11 @@ export function useQuizRoom(
           ...(resolvedClassLabel ? { classLabel: resolvedClassLabel } : {}),
           joinedAt: existingPlayer.joinedAt || serverNow,
           kartTheme: studentProfile?.equipped?.kartTheme || existingPlayer.kartTheme || getSavedKartTheme(),
+          ...(studentProfile?.equipped?.kartLoadout
+            ? { kartLoadout: studentProfile.equipped.kartLoadout }
+            : existingPlayer.kartLoadout
+            ? { kartLoadout: existingPlayer.kartLoadout }
+            : {}),
         };
         const reconnectedPlayer = mergeRescuedRejoinPlayer({
           basePlayer: baseReconnect,
@@ -2068,6 +2074,7 @@ export function useQuizRoom(
         joinedAt: serverNow,
         answers: {},
         kartTheme: studentProfile?.equipped?.kartTheme || getSavedKartTheme(),
+        ...(studentProfile?.equipped?.kartLoadout ? { kartLoadout: studentProfile.equipped.kartLoadout } : {}),
       };
       const newPlayer = mergeRescuedRejoinPlayer({
         basePlayer: baseNewPlayer,
@@ -2118,7 +2125,7 @@ export function useQuizRoom(
     }
   }, [roomCode, options?.playerId]);
 
-  // Student: Update profile identity (nickname, avatar, frame, title, callsign, audioChecked) in active room
+  // Student: Update profile identity (nickname, avatar, frame, title, callsign, audioChecked, kartTheme, kartLoadout) in active room
   const updatePlayerProfile = useCallback(async (updates: {
     nickname?: string;
     avatar?: string;
@@ -2127,6 +2134,8 @@ export function useQuizRoom(
     callsign?: string;
     greeting?: string;
     audioChecked?: boolean;
+    kartTheme?: string;
+    kartLoadout?: StudentKartLoadout;
   }) => {
     if (!roomCode || !options?.playerId) return;
     try {
@@ -2137,6 +2146,8 @@ export function useQuizRoom(
       if (updates.frame !== undefined) payload.frame = updates.frame;
       if (updates.title !== undefined) payload.title = updates.title;
       if (updates.callsign !== undefined) payload.callsign = updates.callsign;
+      if (updates.kartTheme !== undefined) payload.kartTheme = updates.kartTheme;
+      if (updates.kartLoadout !== undefined) payload.kartLoadout = updates.kartLoadout;
       if (updates.greeting !== undefined) {
         payload.greeting = updates.greeting;
         payload.greetingTimestamp = getServerTime();

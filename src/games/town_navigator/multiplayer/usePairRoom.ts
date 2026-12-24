@@ -98,7 +98,7 @@ const PAIR_TELEMETRY_INTERVAL_MS = 180; // ~5.5 Hz (within 5-10 Hz classroom RTD
 const STALE_ROOM_MS = 3 * 60 * 60 * 1000; // 3 hours
 
 function randomFourDigitCode(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
+  return `7${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
 }
 
 function buildPairRound(

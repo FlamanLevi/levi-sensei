@@ -10,6 +10,7 @@ import {
   safeUpdate,
 } from '@/services/rtdbSafe';
 import type { QuizRoomState, QuizPlayer } from '../../quiz/types';
+import { generateUniqueRoomPin } from '../../quiz/useQuizRoom';
 import type { SchoolId } from '@/types/roster';
 import { generateTownLayout, TownLayout } from '../townGenerator';
 import {
@@ -48,10 +49,6 @@ export function getPlayerColor(playerId: string, attendanceNumber?: number): str
     hash = (hash * 31 + playerId.charCodeAt(i)) | 0;
   }
   return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
-}
-
-function generateRoomCode(): string {
-  return Math.floor(1000 + Math.random() * 6000).toString();
 }
 
 export interface UseTownRoomOptions {
@@ -182,7 +179,13 @@ export function useTownRoom({
       setIsCreating(true);
       try {
         const hostId = await ensureAnonymousAuth();
-        const code = generateRoomCode();
+        const gradeTag = `ES_G${settings.curriculumGrade ?? 5}`;
+        const isTest = classId === 'TEST' || classId === 'test';
+        const code = await generateUniqueRoomPin({
+          isTestGame: isTest,
+          grade: gradeTag,
+          classId,
+        });
         const now = getServerTime();
         const townSeed = Math.floor(Math.random() * 900000) + 100000;
 
@@ -202,8 +205,10 @@ export function useTownRoom({
           status: 'LOBBY',
           gamePlayType: 'TOWN_NAVIGATOR',
           subject: 'ENGLISH',
+          grade: gradeTag,
           schoolId,
           classId: classId || null,
+          isTestGame: isTest,
           createdAt: now,
           updatedAt: now,
           townState: initialTownState,

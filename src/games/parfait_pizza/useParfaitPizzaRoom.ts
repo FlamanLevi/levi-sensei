@@ -11,6 +11,7 @@ import {
 } from '@/services/rtdbSafe';
 import { clearClassRoomPointers, sweepStaleRooms } from '@/services/roomSweeper';
 import type { QuizRoomState } from '@/games/quiz/types';
+import { generateUniqueRoomPin } from '../quiz/useQuizRoom';
 import type { SchoolId } from '@/types/roster';
 import {
   generateDeluxePizzaToppings,
@@ -101,10 +102,6 @@ const DEMO_ORDERS: Array<{
   },
 ];
 
-export function generateStudioPin(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
-}
-
 export function useParfaitPizzaHostRoom() {
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [room, setRoom] = useState<QuizRoomState | null>(null);
@@ -177,9 +174,13 @@ export function useParfaitPizzaHostRoom() {
       try {
         sweepStaleRooms().catch(() => {});
         const hostId = await ensureAnonymousAuth();
-        const code = generateStudioPin();
-        const now = getServerTime();
         const isTest = !schoolId || !classId || classId === 'TEST';
+        const code = await generateUniqueRoomPin({
+          isTestGame: isTest,
+          grade: 'ES_G4',
+          classId: isTest ? 'TEST' : classId,
+        });
+        const now = getServerTime();
 
         const studioState: ParfaitPizzaRoomState = {
           ...DEFAULT_PARFAIT_PIZZA_STATE,

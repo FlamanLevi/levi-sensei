@@ -480,37 +480,52 @@ function countIntersectionsCrossedOnLeg(
   layout: SketchGridLayout,
   a: Point2D,
   b: Point2D
-): { axis: 'X' | 'Z'; crossings: number; endsOnIntersection: boolean; len: number } {
+): {
+  axis: 'X' | 'Z';
+  crossings: number;
+  endsOnIntersection: boolean;
+  len: number;
+  firstCrossingDist: number;
+} {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
 
   if (Math.abs(dx) >= Math.abs(dz)) {
-    const minX = Math.min(a.x, b.x);
-    const maxX = Math.max(a.x, b.x);
     let crossings = 0;
     let endsOnIntersection = false;
+    let firstCrossingDist = Infinity;
     for (const rx of layout.roadXs) {
       if (Math.abs(rx - b.x) < 0.6) endsOnIntersection = true;
-      // Count cross streets strictly ahead of `a` up to & including `b`
-      if (rx > minX + 0.6 && rx < maxX + 0.6) {
-        if (Math.abs(rx - a.x) > 0.6) crossings++;
+      // Count cross streets strictly ahead of `a` up to & including `b` in travel direction
+      const isAheadAndWithin =
+        dx >= 0
+          ? rx > a.x + 0.6 && rx <= b.x + 0.6
+          : rx < a.x - 0.6 && rx >= b.x - 0.6;
+      if (isAheadAndWithin) {
+        crossings++;
+        firstCrossingDist = Math.min(firstCrossingDist, Math.abs(rx - a.x));
       }
     }
-    return { axis: 'X', crossings, endsOnIntersection, len };
+    return { axis: 'X', crossings, endsOnIntersection, len, firstCrossingDist };
   }
 
-  const minZ = Math.min(a.z, b.z);
-  const maxZ = Math.max(a.z, b.z);
   let crossings = 0;
   let endsOnIntersection = false;
+  let firstCrossingDist = Infinity;
   for (const rz of layout.roadZs) {
     if (Math.abs(rz - b.z) < 0.6) endsOnIntersection = true;
-    if (rz > minZ + 0.6 && rz < maxZ + 0.6) {
-      if (Math.abs(rz - a.z) > 0.6) crossings++;
+    // Count cross streets strictly ahead of `a` up to & including `b` in travel direction
+    const isAheadAndWithin =
+      dz >= 0
+        ? rz > a.z + 0.6 && rz <= b.z + 0.6
+        : rz < a.z - 0.6 && rz >= b.z - 0.6;
+    if (isAheadAndWithin) {
+      crossings++;
+      firstCrossingDist = Math.min(firstCrossingDist, Math.abs(rz - a.z));
     }
   }
-  return { axis: 'Z', crossings, endsOnIntersection, len };
+  return { axis: 'Z', crossings, endsOnIntersection, len, firstCrossingDist };
 }
 
 function buildGridMextScript(
@@ -552,7 +567,10 @@ function buildGridMextScript(
     if (Math.abs(diff) > 2.35) {
       return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
     }
-    if (i === 0 && info.len < blockSpan * 0.44) {
+    if (
+      i === 0 &&
+      (info.len < blockSpan * 0.44 || info.firstCrossingDist < blockSpan * 0.44)
+    ) {
       return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
     }
     if (info.crossings > 4) {
@@ -565,8 +583,8 @@ function buildGridMextScript(
     if (blocks > maxLegBlocks) maxLegBlocks = blocks;
 
     if (i === 0) {
-      // First leg MUST cross at least 1 intersection
-      if (blocks < 1) {
+      // First leg MUST cross at least 1 intersection and stop at an intersection if it is the final leg
+      if (blocks < 1 || (isLastRoadLeg && !info.endsOnIntersection)) {
         return { stepsEn: [], stepsJa: [], legs: [], turnCount: 0, totalBlocks: 0, maxLegBlocks: 0, valid: false };
       }
       const blocksEn = BLOCK_COUNT_EN[blocks] ?? `${blocks} blocks`;

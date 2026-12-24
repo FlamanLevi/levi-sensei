@@ -163,3 +163,167 @@ test('generateSketchGridLayout filters out Grade 6 buildings when curriculumGrad
     }
   }
 });
+
+const WORD_TO_NUM: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+};
+
+function followSpokenDirectionsBlindly(
+  layout: ReturnType<typeof generateSketchGridLayout>,
+  plan: ReturnType<typeof buildSketchGridRoundPlan>
+): { matchedId: string; legs: Array<'E' | 'W' | 'S' | 'N'>; firstCrossingRatio: number } {
+  let x = plan.spawnPos[0];
+  let z = plan.spawnPos[1];
+  let heading = plan.spawnHeading; // atan2(dx, dz)
+  const legs: Array<'E' | 'W' | 'S' | 'N'> = [];
+  let firstCrossingRatio = Infinity;
+
+  const snapDir = (ang: number): [number, number] => [
+    Math.round(Math.sin(ang)),
+    Math.round(Math.cos(ang)),
+  ];
+
+  const dirLabel = (ux: number, uz: number): 'E' | 'W' | 'S' | 'N' => {
+    if (ux > 0) return 'E';
+    if (ux < 0) return 'W';
+    if (uz > 0) return 'S';
+    return 'N';
+  };
+
+  for (let i = 0; i < plan.stepsEn.length - 1; i++) {
+    const step = plan.stepsEn[i];
+    if (step.startsWith('Turn left')) heading += Math.PI / 2;
+    else if (step.startsWith('Turn right')) heading -= Math.PI / 2;
+
+    const [ux, uz] = snapDir(heading);
+    legs.push(dirLabel(ux, uz));
+
+    const match = step.match(/for (one|two|three|four) block/);
+    if (match) {
+      const count = WORD_TO_NUM[match[1]];
+      if (ux !== 0) {
+        const spanX = layout.roadXs[1] - layout.roadXs[0];
+        const ahead = layout.roadXs
+          .filter((rx) => (ux > 0 ? rx > x + 0.6 : rx < x - 0.6))
+          .sort((a, b) => (ux > 0 ? a - b : b - a));
+        assert.ok(ahead.length >= count, `Walked off map East/West on step ${i}: "${step}"`);
+        if (i === 0) firstCrossingRatio = Math.abs(ahead[0] - x) / spanX;
+        x = ahead[count - 1];
+      } else {
+        const spanZ = layout.roadZs[1] - layout.roadZs[0];
+        const ahead = layout.roadZs
+          .filter((rz) => (uz > 0 ? rz > z + 0.6 : rz < z - 0.6))
+          .sort((a, b) => (uz > 0 ? a - b : b - a));
+        assert.ok(ahead.length >= count, `Walked off map North/South on step ${i}: "${step}"`);
+        if (i === 0) firstCrossingRatio = Math.abs(ahead[0] - z) / spanZ;
+        z = ahead[count - 1];
+      }
+    } else {
+      // "Turn left/right at the corner." -> step halfway into the block
+      const spanX = layout.roadXs[1] - layout.roadXs[0];
+      const spanZ = layout.roadZs[1] - layout.roadZs[0];
+      x += ux * spanX * 0.5;
+      z += uz * spanZ * 0.5;
+    }
+  }
+
+  const finalStep = plan.stepsEn[plan.stepsEn.length - 1];
+  const wantCorner = finalStep.includes('on the corner');
+  const wantSide = finalStep.includes('left') ? 1 : -1;
+  const [ux, uz] = snapDir(heading);
+  const lx = uz * wantSide;
+  const lz = -ux * wantSide;
+
+  const candidates = layout.buildings
+    .filter((b) => {
+      if (wantCorner !== b.isCorner) return false;
+      const dx = b.cx - x;
+      const dz = b.cz - z;
+      const sideDot = dx * lx + dz * lz;
+      const fwdDot = dx * ux + dz * uz;
+      if (sideDot <= 1) return false;
+      if (wantCorner && fwdDot >= 0) return false;
+      return true;
+    })
+    .sort((a, b) => Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z));
+
+  assert.ok(candidates.length > 0, `No destination building found after "${finalStep}"`);
+  return { matchedId: candidates[0].id, legs, firstCrossingRatio };
+}
+
+test('blind human walker matches 100% of spoken routes across presets, difficulties, grades, and seeds with balanced directions', () => {
+  const presets: SketchBlockSize[] = ['2x2', '2x2_COMPACT', '3x2', '2x3'];
+  const difficulties: TownDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];
+  const dirCounts: Record<'E' | 'W' | 'S' | 'N', number> = { E: 0, W: 0, S: 0, N: 0 };
+  let totalRounds = 0;
+
+  for (const grade of [5, 6] as const) {
+    for (const preset of presets) {
+      for (const diff of difficulties) {
+        for (let seed = 1000; seed < 1040; seed++) {
+          const layout = generateSketchGridLayout(seed, preset, grade);
+          const plan = buildSketchGridRoundPlan(layout, 0, diff, new Set(), seed);
+          const sim = followSpokenDirectionsBlindly(layout, plan);
+          totalRounds++;
+
+          assert.equal(
+            sim.matchedId,
+            plan.targetBuildingId,
+            `Mismatch in G${grade} ${preset}/${diff} seed=${seed}: ${plan.startBuildingId}->${plan.targetBuildingId}, walker landed at ${sim.matchedId}, steps=${JSON.stringify(plan.stepsEn)}`
+          );
+          assert.ok(
+            sim.firstCrossingRatio >= 0.44,
+            `Step 0 stub (${sim.firstCrossingRatio.toFixed(2)} block) in G${grade} ${preset}/${diff} seed=${seed}: ${plan.startBuildingId}->${plan.targetBuildingId}, step0="${plan.stepsEn[0]}"`
+          );
+
+          for (const d of sim.legs) dirCounts[d]++;
+        }
+      }
+    }
+  }
+
+  assert.equal(totalRounds, 960);
+  const totalLegs = dirCounts.E + dirCounts.W + dirCounts.S + dirCounts.N;
+  for (const dir of ['E', 'W', 'S', 'N'] as const) {
+    const ratio = dirCounts[dir] / totalLegs;
+    assert.ok(
+      ratio > 0.1,
+      `Cardinal direction ${dir} is underrepresented: ${dirCounts[dir]}/${totalLegs} (${(ratio * 100).toFixed(1)}%)`
+    );
+  }
+});
+
+test('every building on every preset can serve as forcedStartBuildingId with a human-verified route', () => {
+  const presets: SketchBlockSize[] = ['2x2', '2x2_COMPACT', '3x2', '2x3'];
+  const difficulties: TownDifficulty[] = ['EASY', 'MEDIUM', 'HARD'];
+
+  for (const preset of presets) {
+    const layout = generateSketchGridLayout(314159, preset, 5);
+    for (const startBuilding of layout.buildings) {
+      for (const diff of difficulties) {
+        const plan = buildSketchGridRoundPlan(
+          layout,
+          0,
+          diff,
+          new Set(),
+          314159,
+          startBuilding.id
+        );
+        assert.equal(plan.startBuildingId, startBuilding.id);
+        const sim = followSpokenDirectionsBlindly(layout, plan);
+        assert.equal(
+          sim.matchedId,
+          plan.targetBuildingId,
+          `Forced start mismatch in ${preset}/${diff} start=${startBuilding.id}->${plan.targetBuildingId}, walker=${sim.matchedId}`
+        );
+        assert.ok(
+          sim.firstCrossingRatio >= 0.44,
+          `Forced start Step 0 stub (${sim.firstCrossingRatio.toFixed(2)}) in ${preset}/${diff} start=${startBuilding.id}`
+        );
+      }
+    }
+  }
+});

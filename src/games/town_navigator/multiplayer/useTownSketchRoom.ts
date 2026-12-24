@@ -11,6 +11,7 @@ import {
   safeUpdate,
 } from '@/services/rtdbSafe';
 import type { QuizPlayer, QuizRoomState } from '../../quiz/types';
+import { generateUniqueRoomPin } from '../../quiz/useQuizRoom';
 import type { SchoolId } from '@/types/roster';
 import {
   buildSimulatedGridBotSketch,
@@ -39,10 +40,6 @@ import {
   TownSketchStroke,
   TownSketchSubmission,
 } from './types';
-
-function generateRoomCode(): string {
-  return Math.floor(1000 + Math.random() * 6000).toString();
-}
 
 const BOT_NAMES = [
   'Haruto', 'Yui', 'Sota', 'Hina', 'Ren', 'Aoi', 'Kaito', 'Mei',
@@ -89,6 +86,7 @@ export function useTownSketchRoom({
 
   // Host-only secret target (never leaked to RTDB during DRAWING)
   const secretPlanRef = useRef<HostSecretRoundPlan | null>(null);
+  const startRoundSeqRef = useRef<number>(0);
   const [hostSecretTargetId, setHostSecretTargetId] = useState<string | null>(null);
   const usedTargetsRef = useRef<Set<string>>(new Set());
   const botTimersRef = useRef<number[]>([]);
@@ -179,15 +177,13 @@ export function useTownSketchRoom({
         sweepStaleRooms().catch(() => {});
         const hostId = await ensureAnonymousAuth();
 
-        let code = generateRoomCode();
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const candidate = attempt === 0 ? code : generateRoomCode();
-          const existingStatus = await safeGet<string>(`rooms/${candidate}/status`).catch(() => null);
-          if (!existingStatus || existingStatus === 'CLOSED') {
-            code = candidate;
-            break;
-          }
-        }
+        const gradeTag = `ES_G${initialSketchSettings.curriculumGrade ?? 5}`;
+        const isTest = classId === 'TEST' || classId === 'test';
+        const code = await generateUniqueRoomPin({
+          isTestGame: isTest,
+          grade: gradeTag,
+          classId,
+        });
 
         const now = getServerTime();
         const townSeed = Math.floor(Math.random() * 900000) + 100000;
@@ -211,8 +207,10 @@ export function useTownSketchRoom({
           status: 'LOBBY',
           gamePlayType: 'TOWN_NAVIGATOR',
           subject: 'ENGLISH',
+          grade: gradeTag,
           schoolId,
           classId: classId || null,
+          isTestGame: isTest,
           createdAt: now,
           updatedAt: now,
           townState: initialTownState,
@@ -371,6 +369,7 @@ export function useTownSketchRoom({
   const startRound = useCallback(
     async (roundIndex: number, options: StartSketchRoundOptions = {}) => {
       if (!roomCode || !townState) return;
+      const seq = ++startRoundSeqRef.current;
       clearBotTimers();
 
       const activeSettings = townState.sketchSettings ?? DEFAULT_SKETCH_SETTINGS;
@@ -437,6 +436,7 @@ export function useTownSketchRoom({
       }
 
       await safeRemove(`roomResponses/${roomCode}`);
+      if (seq !== startRoundSeqRef.current) return;
 
       const now = getServerTime();
       const effectiveDurationSec: SketchRoundDurationSec =
@@ -471,6 +471,7 @@ export function useTownSketchRoom({
           mode: effectiveMode,
           difficulty: effectiveDifficulty,
           blockSize: effectiveBlockSize,
+          curriculumGrade: effectiveGrade,
           mapTheme: effectiveMapTheme,
           roundDurationSec: effectiveDurationSec,
         },

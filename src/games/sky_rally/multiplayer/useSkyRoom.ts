@@ -9,6 +9,7 @@ import {
   safeUpdate,
 } from '@/services/rtdbSafe';
 import type { QuizPlayer, QuizRoomState } from '../../quiz/types';
+import { generateUniqueRoomPin } from '../../quiz/useQuizRoom';
 import type { SchoolId } from '@/types/roster';
 import type { KartThemeId } from '../../suzuka_grand_prix/kartPresets';
 import { STARTER_KART_THEMES } from '@/services/shopCatalog';
@@ -28,10 +29,6 @@ import {
 } from '../engine/types';
 
 const GRACE_WINDOW_MS = 4000;
-
-function generateRoomCode(): string {
-  return Math.floor(1000 + Math.random() * 6000).toString();
-}
 
 export interface SkyClaimPayload {
   targetIndex: number;
@@ -283,7 +280,11 @@ export function useSkyRoom({
       setIsCreating(true);
       try {
         const hostId = await ensureAnonymousAuth();
-        const code = generateRoomCode();
+        const isTest = classId === 'TEST' || classId === 'test';
+        const code = await generateUniqueRoomPin({
+          isTestGame: isTest,
+          classId,
+        });
         const now = getServerTime();
         const townSeed = Math.floor(Math.random() * 900000) + 100000;
 
@@ -312,6 +313,7 @@ export function useSkyRoom({
           subject: 'ENGLISH',
           schoolId,
           classId: classId || null,
+          isTestGame: isTest,
           createdAt: now,
           updatedAt: now,
           skyState: initialSkyState,

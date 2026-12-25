@@ -2,10 +2,10 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Full-Screen Walkable 3D Japanese Gachapon Department Store Stage.
- * - Walk around all 5 wings & 21 machines with your 3D elementary student avatar
- *   (WASD/Arrows, virtual touch joystick, tap-to-walk, or tap-any-machine!).
- * - True THREE.Frustum culling keeps Walk Mode << 35 draw calls.
+ * Full-Screen First-Person 3D Japanese Gachapon Shop Stage.
+ * - Explore all 5 wings & 21 machines in cozy first-person view
+ *   (WASD/Arrows, Q/E turn, virtual touch joystick, drag to look, tap-floor, or tap-any-machine!).
+ * - True THREE.Frustum culling keeps Walk Mode << 25 draw calls.
  * - Seamless LOD0 -> Hero hot-swap: interacting with a machine swoops the camera in
  *   and replaces the basic instanced cabinet with the full upgraded Hero rig +
  *   visible spinning mechanical agitator paddle + Rapier3D capsule physics!
@@ -20,7 +20,6 @@ import {
   type Classroom3DContext,
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
-import { buildPlayerAvatar, type PlayerAvatar } from '@/games/town_navigator/models/playerAvatar';
 import { buildChoroQVehicle, type ChoroQVehicleHandle } from '@/games/choroq/choroQBuilder';
 import type {
   GachaMachineDef,
@@ -45,6 +44,7 @@ import {
 import {
   buildGachaStoreLayout,
   findNearestInteractableMachine,
+  PLAYER_EYE_HEIGHT,
   PLAYER_SPAWN,
   resolvePlayerWalkStep,
   STORE_COUNTER_HEIGHT,
@@ -83,7 +83,7 @@ export interface ThreeGachaHallWalkStageProps {
 
 const FULL_TURN = Math.PI * 2;
 const RATCHET_STEP = Math.PI / 6;
-const WALK_SPEED = 4.2; // meters per second
+const WALK_SPEED = 3.1; // natural indoor first-person pace (m/s)
 
 function normalizeAngleDelta(prev: number, next: number): number {
   let d = next - prev;
@@ -180,7 +180,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     env: RoomEnvironmentHandle | null;
     scene: THREE.Scene | null;
     storeWorld: GachaStoreWorldRig | null;
-    avatar: PlayerAvatar | null;
     heroAnchor: THREE.Group | null;
     heroRig: GachaMachineRig | null;
     heroKey: string | null;
@@ -194,7 +193,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     env: null,
     scene: null,
     storeWorld: null,
-    avatar: null,
     heroAnchor: null,
     heroRig: null,
     heroKey: null,
@@ -208,9 +206,12 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   const stateRef = useRef({
     px: PLAYER_SPAWN.x as number,
     pz: PLAYER_SPAWN.z as number,
-    playerYaw: PLAYER_SPAWN.yaw as number,
     camYaw: Math.PI as number, // looking toward -Z (North Showcase)
     targetCamYaw: Math.PI as number,
+    camPitch: -0.04 as number,
+    targetCamPitch: -0.04 as number,
+    walkBobPhase: 0,
+    walkBobAmp: 0,
     autoWalkTarget: null as { x: number; z: number } | null,
     autoInspectMachineId: null as string | null,
     lastNearbyId: null as string | null,
@@ -239,12 +240,13 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     pointerDownX: 0,
     pointerDownY: 0,
     lastPointerX: 0,
+    lastPointerY: 0,
     lastDragAngle: 0,
     isCrankDragging: false,
     isOrbitDragging: false,
     // Smooth camera state
-    camPos: new THREE.Vector3(0, 2.15, 7.6),
-    camLook: new THREE.Vector3(0, 0.95, 3.2),
+    camPos: new THREE.Vector3(PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z),
+    camLook: new THREE.Vector3(PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, PLAYER_SPAWN.z - 2.0),
   });
 
   const clearPrizeObject = () => {
@@ -343,7 +345,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
 
     if (!machineId) {
       unmountHeroRig();
-      if (eng.avatar) eng.avatar.group.visible = true;
       return;
     }
 
@@ -354,9 +355,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     if (eng.heroKey === nextKey && eng.heroRig && eng.heroAnchor) return;
 
     unmountHeroRig();
-
-    // Hide avatar during Hero close-up inspection
-    if (eng.avatar) eng.avatar.group.visible = false;
 
     const anchor = new THREE.Group();
     anchor.name = `hero_anchor_${machineId}`;
@@ -424,9 +422,9 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     const st = stateRef.current;
     st.px = bay.walkTargetX;
     st.pz = bay.walkTargetZ;
-    st.playerYaw = bay.walkTargetYaw;
     st.camYaw = bay.walkTargetYaw;
     st.targetCamYaw = bay.walkTargetYaw;
+    st.targetCamPitch = -0.04;
     st.autoWalkTarget = null;
     st.autoInspectMachineId = null;
     world.walkTargetRing.visible = false;
@@ -443,9 +441,9 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     st.px = slot.interactX;
     st.pz = slot.interactZ;
     const faceYaw = Math.atan2(slot.x - slot.interactX, slot.z - slot.interactZ);
-    st.playerYaw = faceYaw;
     st.camYaw = faceYaw;
     st.targetCamYaw = faceYaw;
+    st.targetCamPitch = -0.04;
     st.autoWalkTarget = null;
     st.autoInspectMachineId = null;
     if (engineRef.current.storeWorld) {
@@ -462,21 +460,21 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     if (!container) return;
 
     const ctx = createClassroomRenderer(container, {
-      fov: 44,
+      fov: 56,
       near: 0.08,
       far: 45,
       isStudentView: true,
       enableDrs: true,
       clearColor: 0xeef2ff,
       toneMappingExposure: 1.06,
-      cameraPosition: [0, 2.15, 7.6],
-      cameraLookAt: [0, 0.95, 3.2],
+      cameraPosition: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
+      cameraLookAt: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, PLAYER_SPAWN.z - 2.0],
       onContextLost: () => setContextLost(true),
       onContextRestored: () => setContextLost(false),
     });
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xeef2ff, 0.022);
+    scene.fog = new THREE.FogExp2(0xeef2ff, 0.015);
     const env = createRoomEnvironmentPMREM(ctx.renderer, 0.04);
     scene.environment = env.texture;
 
@@ -499,17 +497,10 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     const placementMap = new Map<string, GachaStoreMachinePlacement>();
     layout.placements.forEach((p) => placementMap.set(p.machineId, p));
 
-    // Build reusable elementary student 3D avatar
-    const avatar = buildPlayerAvatar();
-    avatar.group.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
-    avatar.group.rotation.y = PLAYER_SPAWN.yaw;
-    scene.add(avatar.group);
-
     engineRef.current.ctx = ctx;
     engineRef.current.env = env;
     engineRef.current.scene = scene;
     engineRef.current.storeWorld = storeWorld;
-    engineRef.current.avatar = avatar;
     engineRef.current.placementMap = placementMap;
 
     // If opened directly with an inspected machine, mount it immediately
@@ -579,6 +570,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       st.pointerDownX = e.clientX;
       st.pointerDownY = e.clientY;
       st.lastPointerX = e.clientX;
+      st.lastPointerY = e.clientY;
       st.isCrankDragging = false;
       st.isOrbitDragging = false;
 
@@ -658,8 +650,12 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
 
       if (st.isOrbitDragging) {
         const dx = e.clientX - st.lastPointerX;
+        const dy = e.clientY - st.lastPointerY;
         st.lastPointerX = e.clientX;
-        st.targetCamYaw -= dx * 0.0065;
+        st.lastPointerY = e.clientY;
+        // Street-view / panoramic first-person drag look
+        st.targetCamYaw += dx * 0.0048;
+        st.targetCamPitch = Math.max(-0.32, Math.min(0.26, st.targetCamPitch + dy * 0.0032));
       }
     };
 
@@ -695,9 +691,20 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         return;
       }
 
-      // Walk mode short tap: machine -> auto-walk & inspect; floor -> auto-walk
+      // First-person short tap: machine -> inspect immediately if close, else walk & inspect
       const hitMachine = storeWorld.raycastMachine(raycaster.ray);
       if (hitMachine) {
+        const distToMachine = Math.hypot(hitMachine.x - st.px, hitMachine.z - st.pz);
+        if (distToMachine <= 1.85) {
+          st.autoWalkTarget = null;
+          st.autoInspectMachineId = null;
+          storeWorld.walkTargetRing.visible = false;
+          const faceYaw = Math.atan2(hitMachine.x - st.px, hitMachine.z - st.pz);
+          st.targetCamYaw = faceYaw;
+          st.targetCamPitch = -0.04;
+          propsRef.current.onEnterInspect(hitMachine.machineId);
+          return;
+        }
         st.autoWalkTarget = { x: hitMachine.interactX, z: hitMachine.interactZ };
         st.autoInspectMachineId = hitMachine.machineId;
         st.walkRingAge = 0;
@@ -750,8 +757,11 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
 
       if (!inspectedId) {
         // -------------------------------------------------------------------
-        // WALK MODE
+        // FIRST-PERSON WALK MODE
         // -------------------------------------------------------------------
+        if (st.keys.has('q')) st.targetCamYaw += dt * 1.9;
+        if (st.keys.has('e')) st.targetCamYaw -= dt * 1.9;
+
         let inputX = moveInputRef.current.x;
         let inputY = moveInputRef.current.y; // +1 down / -1 up on joystick screen
         if (st.keys.has('w') || st.keys.has('arrowup')) inputY -= 1;
@@ -793,13 +803,16 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
             if (autoId) {
               const slot = eng.placementMap.get(autoId);
               if (slot) {
-                st.playerYaw = Math.atan2(slot.x - st.px, slot.z - st.pz);
+                const faceYaw = Math.atan2(slot.x - st.px, slot.z - st.pz);
+                st.targetCamYaw = faceYaw;
+                st.targetCamPitch = -0.04;
               }
               propsRef.current.onEnterInspect(autoId);
             }
           } else {
             moveX = (dx / dist) * WALK_SPEED;
             moveZ = (dz / dist) * WALK_SPEED;
+            st.targetCamYaw = Math.atan2(moveX, moveZ);
             isMoving = true;
           }
         }
@@ -808,14 +821,9 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
           const next = resolvePlayerWalkStep(st.px, st.pz, moveX * dt, moveZ * dt, layout.obstacles);
           st.px = next.x;
           st.pz = next.z;
-          const targetYaw = Math.atan2(moveX, moveZ);
-          st.playerYaw += normalizeAngleDelta(st.playerYaw, targetYaw) * Math.min(1, dt * 12);
+          st.walkBobPhase += dt * 9.5;
         }
-
-        avatar.group.visible = true;
-        avatar.group.position.set(st.px, 0, st.pz);
-        avatar.group.rotation.y = st.playerYaw;
-        avatar.updateAnimation(isMoving, dt, isMoving ? 0.9 : 0, 'WALK');
+        st.walkBobAmp += ((isMoving ? 0.02 : 0) - st.walkBobAmp) * Math.min(1, dt * 10);
 
         // Animate walk-target floor ring
         if (storeWorld.walkTargetRing.visible) {
@@ -825,7 +833,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         }
 
         // Proximity detection -> glowing highlight ring & nearby button
-        const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 1.65);
+        const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 1.35);
         const nearbyId = nearest ? nearest.placement.machineId : null;
         if (nearest) {
           storeWorld.highlightRing.visible = true;
@@ -844,18 +852,16 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
           propsRef.current.onNearbyMachineChange(nearbyId);
         }
 
-        // Smooth 3rd-person follow camera
-        st.camYaw += normalizeAngleDelta(st.camYaw, st.targetCamYaw) * Math.min(1, dt * 8);
-        const camDist = 3.1;
-        goalCamPos.set(
-          st.px - Math.sin(st.camYaw) * camDist,
-          2.05,
-          st.pz - Math.cos(st.camYaw) * camDist
-        );
+        // Smooth first-person eye camera
+        st.camYaw += normalizeAngleDelta(st.camYaw, st.targetCamYaw) * Math.min(1, dt * 12);
+        st.camPitch += (st.targetCamPitch - st.camPitch) * Math.min(1, dt * 12);
+        const eyeY = PLAYER_EYE_HEIGHT + Math.sin(st.walkBobPhase) * st.walkBobAmp;
+        const cosP = Math.cos(st.camPitch);
+        goalCamPos.set(st.px, eyeY, st.pz);
         goalCamLook.set(
-          st.px + Math.sin(st.camYaw) * 0.9,
-          0.95,
-          st.pz + Math.cos(st.camYaw) * 0.9
+          st.px + Math.sin(st.camYaw) * cosP * 2.0,
+          eyeY + Math.sin(st.camPitch) * 2.0,
+          st.pz + Math.cos(st.camYaw) * cosP * 2.0
         );
       } else {
         // -------------------------------------------------------------------
@@ -1073,19 +1079,19 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
             eng.choroQHandle.update(dt, { speedMs: 1.8, elapsedSec });
           }
 
-          // Canonical closeup framing (shifted slightly right so machine stays clear of floating right Spin Card!)
+          // Canonical closeup framing (tuned for fov 56, shifted slightly right of floating Spin Card)
           if (curPhase === 'dropping' || curPhase === 'capsule_ready') {
-            localCamPos.set(0.16, 0.28, 0.92);
-            localCamLook.set(0.09, 0.16, 0.14);
+            localCamPos.set(0.13, 0.27, 0.76);
+            localCamLook.set(0.08, 0.16, 0.14);
           } else if (curPhase === 'opening' || curPhase === 'opened') {
-            localCamPos.set(0.14, 0.35, 0.88);
-            localCamLook.set(0.08, 0.31, 0.24);
+            localCamPos.set(0.12, 0.34, 0.74);
+            localCamLook.set(0.07, 0.30, 0.24);
           } else if (curPhase === 'ready_to_crank') {
-            localCamPos.set(0.18, 0.40, 1.28);
-            localCamLook.set(0.11, 0.33, 0);
+            localCamPos.set(0.15, 0.38, 1.02);
+            localCamLook.set(0.09, 0.32, 0);
           } else {
-            localCamPos.set(0.22, 0.44, 1.46);
-            localCamLook.set(0.13, 0.36, 0);
+            localCamPos.set(0.18, 0.41, 1.16);
+            localCamLook.set(0.11, 0.35, 0);
           }
           goalCamPos.copy(localCamPos);
           goalCamLook.copy(localCamLook);
@@ -1094,7 +1100,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         }
       }
 
-      const camLerp = Math.min(1, dt * (inspectedId ? 5.2 : 6.0));
+      const camLerp = Math.min(1, dt * (inspectedId ? 6.0 : 12.0));
       st.camPos.lerp(goalCamPos, camLerp);
       st.camLook.lerp(goalCamLook, camLerp);
       ctx.camera.position.copy(st.camPos);
@@ -1124,8 +1130,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       unmountHeroRig();
       engDispose();
       storeWorld.dispose();
-      disposeObject3D(avatar.group);
-      scene.remove(storeWorld.group, avatar.group);
+      scene.remove(storeWorld.group);
       env.dispose();
       ctx.cleanup();
       engineRef.current = {
@@ -1133,7 +1138,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         env: null,
         scene: null,
         storeWorld: null,
-        avatar: null,
         heroAnchor: null,
         heroRig: null,
         heroKey: null,

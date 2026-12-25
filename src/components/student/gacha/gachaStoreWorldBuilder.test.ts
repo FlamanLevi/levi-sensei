@@ -2,9 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { GACHA_MACHINES } from '@/services/rewardCatalog';
-import { buildPlayerAvatar } from '@/games/town_navigator/models/playerAvatar';
 import { buildGachaMachineRig } from './gachaMachineBuilder';
-import { buildGachaStoreLayout, PLAYER_SPAWN, STORE_COUNTER_HEIGHT } from './gachaStoreLayout';
+import {
+  buildGachaStoreLayout,
+  PLAYER_EYE_HEIGHT,
+  PLAYER_SPAWN,
+  STORE_COUNTER_HEIGHT,
+} from './gachaStoreLayout';
 import { buildGachaStoreWorld } from './gachaStoreWorldBuilder';
 
 function withCanvasStub(fn: () => void) {
@@ -89,7 +93,7 @@ function countTrueDrawCalls(root: THREE.Object3D): number {
 }
 
 function makeCameraFrustum(pos: [number, number, number], lookAt: [number, number, number]): THREE.Frustum {
-  const cam = new THREE.PerspectiveCamera(44, 16 / 9, 0.08, 45);
+  const cam = new THREE.PerspectiveCamera(56, 16 / 9, 0.08, 45);
   cam.position.set(pos[0], pos[1], pos[2]);
   cam.lookAt(lookAt[0], lookAt[1], lookAt[2]);
   cam.updateMatrixWorld(true);
@@ -114,13 +118,16 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
       }
     });
 
-    // Facing North from spawn -> sees machines across wings
-    const northFrustum = makeCameraFrustum([PLAYER_SPAWN.x, 2.05, PLAYER_SPAWN.z + 3.1], [0, 0.95, 0]);
+    // Facing North from spawn eye height -> sees machines across wings
+    const northFrustum = makeCameraFrustum(
+      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
+      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, 0]
+    );
     const visNorth = world.updateVisibility(northFrustum, null);
     assert.ok(visNorth.visibleBasicCount > 0, 'North camera should see machines');
 
-    // Facing South (away from North VIP bay) -> culls machines behind camera
-    const southFrustum = makeCameraFrustum([0, 2.05, 1.5], [0, 0.95, 8.0]);
+    // Facing South from near South end -> culls machines behind camera
+    const southFrustum = makeCameraFrustum([0, PLAYER_EYE_HEIGHT, 1.5], [0, PLAYER_EYE_HEIGHT - 0.06, 6.0]);
     const visSouth = world.updateVisibility(southFrustum, null);
     assert.ok(visSouth.culledCount > 0, 'South camera must cull out-of-view machines');
     assert.ok(
@@ -132,7 +139,7 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
     const target = layout.placements.find((p) => p.machineId === 'choroq_jdm')!;
     assert.ok(target, 'Expected choroq_jdm placement');
     const inspectFrustum = makeCameraFrustum(
-      [target.x + target.forwardX * 2.5, 1.5, target.z + target.forwardZ * 2.5],
+      [target.x + target.forwardX * 1.8, PLAYER_EYE_HEIGHT, target.z + target.forwardZ * 1.8],
       [target.x, 0.86, target.z]
     );
     const beforeSwap = world.updateVisibility(inspectFrustum, null);
@@ -154,28 +161,30 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
   });
 });
 
-test('Draw-call budget: Walk Mode < 45 and Inspect Mode (Modern & Retro) < 60', () => {
+test('Draw-call budget: First-Person Walk Mode < 25 and Inspect Mode (Modern & Retro) < 60', () => {
   withCanvasStub(() => {
     const layout = buildGachaStoreLayout(GACHA_MACHINES);
     const world = buildGachaStoreWorld({ layout });
-    const avatar = buildPlayerAvatar();
 
-    // Walk Mode: store looking North (worst case: most machines visible) + student avatar
-    const walkFrustum = makeCameraFrustum([0, 2.05, 7.6], [0, 0.95, 0]);
+    // First-Person Walk Mode: store looking North from spawn eye level (no avatar!)
+    const walkFrustum = makeCameraFrustum(
+      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
+      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, 0]
+    );
     world.updateVisibility(walkFrustum, null);
-    const walkCalls = countTrueDrawCalls(world.group) + countTrueDrawCalls(avatar.group);
-    assert.ok(walkCalls < 45, `Walk Mode draw calls must be < 45, got ${walkCalls}`);
+    const walkCalls = countTrueDrawCalls(world.group);
+    assert.ok(walkCalls < 25, `Walk Mode draw calls must be < 25, got ${walkCalls}`);
 
-    // Inspect Mode: zoomed in to choroq_jdm, avatar hidden, Hero Modern & Retro rigs mounted
+    // Inspect Mode: zoomed in to choroq_jdm, Hero Modern & Retro rigs mounted
     const target = layout.placements.find((p) => p.machineId === 'choroq_jdm')!;
     const camPos: [number, number, number] = [
-      target.x + target.forwardX * 1.46,
-      STORE_COUNTER_HEIGHT + 0.44,
-      target.z + target.forwardZ * 1.46,
+      target.x + target.forwardX * 1.16,
+      STORE_COUNTER_HEIGHT + 0.41,
+      target.z + target.forwardZ * 1.16,
     ];
     const camLook: [number, number, number] = [
       target.x,
-      STORE_COUNTER_HEIGHT + 0.36,
+      STORE_COUNTER_HEIGHT + 0.35,
       target.z,
     ];
     const inspectFrustum = makeCameraFrustum(camPos, camLook);

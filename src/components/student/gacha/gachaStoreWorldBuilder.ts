@@ -217,7 +217,7 @@ function createTerrazzoTileTexture(): THREE.CanvasTexture | null {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(14, 12);
+  tex.repeat.set(8, 11);
   tex.needsUpdate = true;
   return tex;
 }
@@ -404,28 +404,32 @@ export function buildGachaStoreWorld(options: {
   // ---------------------------------------------------------------------------
   const hw = STORE_ROOM_HALF_W;
   const hd = STORE_ROOM_HALF_D;
-  const wallH = 3.5;
+  const wallH = 2.95;
   const wallParts: ColoredPart[] = [
     // North, South, West, East upper walls
     { geo: new THREE.BoxGeometry(hw * 2 + 0.4, wallH, 0.25), pos: [0, wallH * 0.5, -hd], colorHex: 0xf1f5f9 },
     { geo: new THREE.BoxGeometry(hw * 2 + 0.4, wallH, 0.25), pos: [0, wallH * 0.5, hd], colorHex: 0xf1f5f9 },
     { geo: new THREE.BoxGeometry(0.25, wallH, hd * 2 + 0.4), pos: [-hw, wallH * 0.5, 0], colorHex: 0xf8fafc },
     { geo: new THREE.BoxGeometry(0.25, wallH, hd * 2 + 0.4), pos: [hw, wallH * 0.5, 0], colorHex: 0xf8fafc },
+    // Cozy bright ceiling slab & 2 recessed light diffuser bars (0 extra draw calls)
+    { geo: new THREE.BoxGeometry(hw * 2 + 0.4, 0.12, hd * 2 + 0.4), pos: [0, wallH + 0.06, 0], colorHex: 0xf8fafc },
+    { geo: new THREE.BoxGeometry(0.42, 0.04, hd * 1.45), pos: [-1.1, wallH - 0.02, 0], colorHex: 0xfffbeb },
+    { geo: new THREE.BoxGeometry(0.42, 0.04, hd * 1.45), pos: [1.1, wallH - 0.02, 0], colorHex: 0xfffbeb },
     // Warm honey-oak wainscoting band (y = 0..0.95m)
     { geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.95, 0.30), pos: [0, 0.475, -hd], colorHex: 0xfde68a },
     { geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.95, 0.30), pos: [0, 0.475, hd], colorHex: 0xfde68a },
     { geo: new THREE.BoxGeometry(0.30, 0.95, hd * 2 + 0.1), pos: [-hw, 0.475, 0], colorHex: 0xfde68a },
     { geo: new THREE.BoxGeometry(0.30, 0.95, hd * 2 + 0.1), pos: [hw, 0.475, 0], colorHex: 0xfde68a },
     // Colorful upper cornice band
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.18, 0.34), pos: [0, 2.95, -hd], colorHex: 0x7c3aed },
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.18, 0.34), pos: [0, 2.95, hd], colorHex: 0x7c3aed },
-    { geo: new THREE.BoxGeometry(0.34, 0.18, hd * 2 + 0.1), pos: [-hw, 2.95, 0], colorHex: 0xec4899 },
-    { geo: new THREE.BoxGeometry(0.34, 0.18, hd * 2 + 0.1), pos: [hw, 2.95, 0], colorHex: 0xf59e0b },
+    { geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.16, 0.34), pos: [0, 2.62, -hd], colorHex: 0x7c3aed },
+    { geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.16, 0.34), pos: [0, 2.62, hd], colorHex: 0x7c3aed },
+    { geo: new THREE.BoxGeometry(0.34, 0.16, hd * 2 + 0.1), pos: [-hw, 2.62, 0], colorHex: 0xec4899 },
+    { geo: new THREE.BoxGeometry(0.34, 0.16, hd * 2 + 0.1), pos: [hw, 2.62, 0], colorHex: 0xf59e0b },
     // Grand Arch sign backing box (merged for 0 extra draw calls)
-    { geo: new THREE.BoxGeometry(4.6, 0.86, 0.14), pos: [0, 2.52, -hd + 0.28], colorHex: 0x4f46e5 },
+    { geo: new THREE.BoxGeometry(3.4, 0.66, 0.12), pos: [0, 2.24, -hd + 0.24], colorHex: 0x4f46e5 },
     // Wing sign backing boxes (merged for 0 extra draw calls)
     ...wingBays.map((b) => ({
-      geo: new THREE.BoxGeometry(1.9, 0.48, 0.08),
+      geo: new THREE.BoxGeometry(1.52, 0.38, 0.07),
       pos: [b.signX, b.signY, b.signZ] as [number, number, number],
       rot: [0, b.signRotY, 0] as [number, number, number],
       colorHex: 0x0f172a,
@@ -481,8 +485,8 @@ export function buildGachaStoreWorld(options: {
     emissiveIntensity: 0.25,
     roughness: 0.3,
   });
-  const archSign = new THREE.Mesh(new THREE.PlaneGeometry(4.56, 0.82), archFaceMat);
-  archSign.position.set(0, 2.52, -hd + 0.28 + 0.075);
+  const archSign = new THREE.Mesh(new THREE.PlaneGeometry(3.36, 0.62), archFaceMat);
+  archSign.position.set(0, 2.24, -hd + 0.24 + 0.065);
   archSign.name = 'store_grand_arch_sign';
   group.add(archSign);
 
@@ -490,7 +494,7 @@ export function buildGachaStoreWorld(options: {
   // 6. 5 Individually Frustum-Culled Hanging Wing Sign Faces (1 draw call each)
   // ---------------------------------------------------------------------------
   const wingSignMeshes: Array<{ mesh: THREE.Mesh; sphere: THREE.Sphere }> = [];
-  const wingSignFaceGeo = new THREE.PlaneGeometry(1.86, 0.44);
+  const wingSignFaceGeo = new THREE.PlaneGeometry(1.48, 0.34);
   for (const b of wingBays) {
     const tex = createWingSignTexture(b.nameEn, b.nameJa, b.accentHex);
     const faceMat = new THREE.MeshStandardMaterial({
@@ -503,16 +507,16 @@ export function buildGachaStoreWorld(options: {
     });
     const signMesh = new THREE.Mesh(wingSignFaceGeo, faceMat);
     signMesh.position.set(
-      b.signX + Math.sin(b.signRotY) * 0.044,
+      b.signX + Math.sin(b.signRotY) * 0.039,
       b.signY,
-      b.signZ + Math.cos(b.signRotY) * 0.044
+      b.signZ + Math.cos(b.signRotY) * 0.039
     );
     signMesh.rotation.y = b.signRotY;
     signMesh.name = `store_wing_sign_${b.wingId}`;
     group.add(signMesh);
     wingSignMeshes.push({
       mesh: signMesh,
-      sphere: new THREE.Sphere(new THREE.Vector3(b.signX, b.signY, b.signZ), 1.25),
+      sphere: new THREE.Sphere(new THREE.Vector3(b.signX, b.signY, b.signZ), 0.95),
     });
   }
 

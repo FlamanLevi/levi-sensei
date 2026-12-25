@@ -18,15 +18,16 @@ import {
 import type { GachaMachineStyle } from './gachaMachineBuilder';
 
 export const STORE_COUNTER_HEIGHT = 0.48;
-export const STORE_ROOM_HALF_W = 6.6;
-export const STORE_ROOM_HALF_D = 5.8;
-export const PLAYER_RADIUS = 0.32;
-export const PLAYER_SPAWN = { x: 0, z: 4.5, yaw: Math.PI } as const;
+export const STORE_ROOM_HALF_W = 2.9;
+export const STORE_ROOM_HALF_D = 4.2;
+export const PLAYER_RADIUS = 0.28;
+export const PLAYER_EYE_HEIGHT = 1.12;
+export const PLAYER_SPAWN = { x: 0, z: 3.35, yaw: Math.PI } as const;
 
-export const STORE_INNER_MIN_X = -6.1;
-export const STORE_INNER_MAX_X = 6.1;
-export const STORE_INNER_MIN_Z = -5.2;
-export const STORE_INNER_MAX_Z = 5.4;
+export const STORE_INNER_MIN_X = -2.55;
+export const STORE_INNER_MAX_X = 2.55;
+export const STORE_INNER_MIN_Z = -3.85;
+export const STORE_INNER_MAX_Z = 3.85;
 
 export interface GachaStoreMachinePlacement {
   machineId: string;
@@ -105,85 +106,85 @@ const WING_BAY_SPECS: WingBaySpec[] = [
   {
     wingId: 'flags',
     axis: 'z',
-    fixedCoord: -5.4,
-    positions: [3.2, 2.52, 1.84, 1.16, 0.48],
+    fixedCoord: -2.42,
+    positions: [2.52, 1.98, 1.44, 0.90, 0.36],
     rotY: Math.PI / 2,
-    walkTargetX: -3.6,
-    walkTargetZ: 1.84,
+    walkTargetX: -0.95,
+    walkTargetZ: 1.44,
     walkTargetYaw: -Math.PI / 2,
-    carpetCenterX: -2.4,
-    carpetCenterZ: 1.84,
-    carpetSizeX: 4.9,
-    carpetSizeZ: 1.35,
-    signOffset: 0.45,
+    carpetCenterX: -1.32,
+    carpetCenterZ: 1.44,
+    carpetSizeX: 1.5,
+    carpetSizeZ: 2.65,
+    signOffset: 0.38,
     signRotY: Math.PI / 2,
   },
   // West-Back: Avatar Pop (6 machines, facing +X)
   {
     wingId: 'avatars',
     axis: 'z',
-    fixedCoord: -5.4,
-    positions: [-0.85, -1.53, -2.21, -2.89, -3.57, -4.25],
+    fixedCoord: -2.42,
+    positions: [-0.45, -0.99, -1.53, -2.07, -2.61, -3.15],
     rotY: Math.PI / 2,
-    walkTargetX: -3.6,
-    walkTargetZ: -2.55,
+    walkTargetX: -0.95,
+    walkTargetZ: -1.80,
     walkTargetYaw: -Math.PI / 2,
-    carpetCenterX: -2.4,
-    carpetCenterZ: -2.55,
-    carpetSizeX: 4.9,
-    carpetSizeZ: 1.45,
-    signOffset: 0.45,
+    carpetCenterX: -1.32,
+    carpetCenterZ: -1.80,
+    carpetSizeX: 1.5,
+    carpetSizeZ: 3.2,
+    signOffset: 0.38,
     signRotY: Math.PI / 2,
   },
   // North-Center Showcase: VIP & Retro (3 machines, facing +Z)
   {
     wingId: 'vip',
     axis: 'x',
-    fixedCoord: -5.1,
-    positions: [-0.86, 0, 0.86],
+    fixedCoord: -3.65,
+    positions: [-0.66, 0, 0.66],
     rotY: 0,
     walkTargetX: 0,
-    walkTargetZ: -3.35,
+    walkTargetZ: -2.05,
     walkTargetYaw: Math.PI,
     carpetCenterX: 0,
-    carpetCenterZ: 0.15,
-    carpetSizeX: 2.15,
-    carpetSizeZ: 9.2,
-    signOffset: 0.45,
+    carpetCenterZ: 0.25,
+    carpetSizeX: 1.35,
+    carpetSizeZ: 6.9,
+    signOffset: 0.38,
     signRotY: 0,
   },
   // East-Front: Choro-Q Motor Show (4 machines, facing -X)
   {
     wingId: 'choroq',
     axis: 'z',
-    fixedCoord: 5.4,
-    positions: [2.95, 2.25, 1.55, 0.85],
+    fixedCoord: 2.42,
+    positions: [2.35, 1.77, 1.19, 0.61],
     rotY: -Math.PI / 2,
-    walkTargetX: 3.6,
-    walkTargetZ: 1.9,
+    walkTargetX: 0.95,
+    walkTargetZ: 1.48,
     walkTargetYaw: Math.PI / 2,
-    carpetCenterX: 2.4,
-    carpetCenterZ: 1.9,
-    carpetSizeX: 4.9,
-    carpetSizeZ: 1.35,
-    signOffset: -0.45,
+    carpetCenterX: 1.32,
+    carpetCenterZ: 1.48,
+    carpetSizeX: 1.5,
+    carpetSizeZ: 2.25,
+    signOffset: -0.38,
     signRotY: -Math.PI / 2,
   },
   // East-Back: Suzuka Pit Garage (3 machines, facing -X)
   {
     wingId: 'garage',
     axis: 'z',
-    fixedCoord: 5.4,
-    positions: [-1.2, -2.0, -2.8],
+    fixedCoord: 2.42,
+    positions: [-0.70, -1.35, -2.00],
     rotY: -Math.PI / 2,
-    walkTargetX: 3.6,
-    walkTargetZ: -2.0,
+    walkTargetX: 0.95,
+    walkTargetZ: -1.35,
     walkTargetYaw: Math.PI / 2,
-    carpetCenterX: 2.4,
-    carpetCenterZ: -2.0,
-    carpetSizeX: 4.9,
-    carpetSizeZ: 1.35,
-    signOffset: -0.45,
+    carpetCenterX: 1.32,
+    carpetCenterZ: -1.35,
+    carpetSizeX: 1.5,
+    carpetSizeZ: 1.85,
+    signOffset: -0.38,
     signRotY: -Math.PI / 2,
   },
 ];
@@ -211,13 +212,13 @@ export function buildGachaStoreLayout(
 
     const minCoord = Math.min(...spec.positions);
     const maxCoord = Math.max(...spec.positions);
-    const span = maxCoord - minCoord + 0.96; // extra counter padding on both ends
+    const span = maxCoord - minCoord + 0.62; // cozy counter padding on both ends
     const midCoord = (minCoord + maxCoord) * 0.5;
 
     const counterCenterX = spec.axis === 'x' ? midCoord : spec.fixedCoord;
     const counterCenterZ = spec.axis === 'z' ? midCoord : spec.fixedCoord;
-    const counterSizeX = spec.axis === 'x' ? span : 0.68;
-    const counterSizeZ = spec.axis === 'z' ? span : 0.68;
+    const counterSizeX = spec.axis === 'x' ? span : 0.56;
+    const counterSizeZ = spec.axis === 'z' ? span : 0.56;
 
     const signX = spec.axis === 'x' ? midCoord : spec.fixedCoord + spec.signOffset;
     const signZ = spec.axis === 'z' ? midCoord : spec.fixedCoord + spec.signOffset;
@@ -232,7 +233,7 @@ export function buildGachaStoreLayout(
       counterSizeX,
       counterSizeZ,
       signX,
-      signY: 2.05,
+      signY: 1.88,
       signZ,
       signRotY: spec.signRotY,
       walkTargetX: spec.walkTargetX,
@@ -255,13 +256,13 @@ export function buildGachaStoreLayout(
       const slotCoord =
         i < spec.positions.length
           ? spec.positions[i]
-          : minCoord - (i - spec.positions.length + 1) * 0.72;
+          : minCoord - (i - spec.positions.length + 1) * 0.58;
       const x = spec.axis === 'x' ? slotCoord : spec.fixedCoord;
       const z = spec.axis === 'z' ? slotCoord : spec.fixedCoord;
       const forwardX = Math.sin(spec.rotY);
       const forwardZ = Math.cos(spec.rotY);
-      const interactX = x + forwardX * 1.05;
-      const interactZ = z + forwardZ * 1.05;
+      const interactX = x + forwardX * 0.90;
+      const interactZ = z + forwardZ * 0.90;
 
       placements.push({
         machineId: m.id,
@@ -355,7 +356,7 @@ export function findNearestInteractableMachine(
   px: number,
   pz: number,
   placements: readonly GachaStoreMachinePlacement[],
-  maxDist = 1.65
+  maxDist = 1.35
 ): { placement: GachaStoreMachinePlacement; dist: number } | null {
   let best: GachaStoreMachinePlacement | null = null;
   let bestDistSq = maxDist * maxDist;

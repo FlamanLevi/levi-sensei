@@ -870,7 +870,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                   />
                 </div>
                 <div className="px-2.5 py-1 rounded-full bg-slate-900/70 text-white text-[10px] font-bold backdrop-blur-sm whitespace-nowrap">
-                  {t("WASD / Drag / Tap floor", "WASD・ドラッグ・床タップで移動")}
+                  {t("WASD / Drag to look / Tap machine", "WASD・ドラッグで見わたす・台をタップ")}
                 </div>
               </div>
 

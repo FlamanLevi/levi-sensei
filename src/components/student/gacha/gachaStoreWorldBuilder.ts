@@ -3,16 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Frustum-Culled 3D Japanese Rakkyoku / Bandai Gashapon Station World Builder.
- * - Multi-aisle shop with central double-sided gondola island, white partition spine,
- *   warm light-oak wood-plank floor (256x256 RepeatWrapping tile), bright white walls,
- *   aisle-aligned flush ceiling LED panels, stabilizer feet, end-cap dividers,
- *   and a vintage walnut-and-crimson Retro Showcase Pedestal.
- * - 3-high flush-stacked Bandai cabinets: 21 active middle-row machines + 52 decorative
- *   top/bottom window-dressing units (73 total) in <= 19 draw calls via InstancedMesh
- *   and a single 6x6 DP Poster Atlas (21 active + 15 decorative themes).
+ * - Warm cozy capsule shop interior (rich honey-oak wood-plank floor, warm cream walls,
+ *   cedar wood-slat accents, dark charcoal loft ceiling with cross-beams, pendant lamps,
+ *   festive bunting, green coin exchange machine, capsule recycling bin, potted plants).
+ * - Open front storefront with automatic double sliding glass doors, red/white striped awning,
+ *   and North corner street-view windows looking out onto a sunny Levi-Sensei 3D Town!
+ * - Strong LIVE vs. INACTIVE visual separation:
+ *     LIVE middle-row machines: vibrant gold-framed DP posters, bright white bodies,
+ *       royal-blue/yellow Bandai control panels, and per-machine colored accent bezels.
+ *     INACTIVE top/bottom/endcap units: cool-gray matte bodies, muted DISPLAY / 見本
+ *       control panels, and frosted pastel yen-priced posters.
  * - True per-unit & per-sign THREE.Frustum culling with 3x30-bit bitmask dirty-checking
- *   (supports up to 90 units with 0 GC/frame).
- * - Seamless LOD0 -> Hero hot-swap via `activeSwappedMachineId` (decorative slots never hide).
+ *   (supports up to 90 units with 0 GC/frame) in <= 22 draw calls total!
  */
 
 import * as THREE from 'three';
@@ -20,6 +22,7 @@ import { disposeObject3D } from '@/utils/classroom3d';
 import {
   CAPSULE_RADIUS,
   createBandaiControlPanelTexture,
+  createInactiveControlPanelTexture,
   GACHA_CAPSULE_PALETTES,
   type GachaCapsuleCategory,
 } from './gachaMachineBuilder';
@@ -213,7 +216,7 @@ function mergeSimpleParts(
 }
 
 /**
- * 256x256 warm light-oak staggered wood-plank tile (RepeatWrapping, GEMINI.md §5).
+ * 256x256 rich warm honey-oak staggered wood-plank tile (RepeatWrapping, GEMINI.md §5).
  */
 function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -222,13 +225,13 @@ function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#e5cba4';
+    ctx.fillStyle = '#cc995e';
     ctx.fillRect(0, 0, 256, 256);
 
     const rand = seededRandom(88421);
     const plankCount = 4;
     const plankW = 256 / plankCount;
-    const plankShades = ['#e8cfa9', '#dfc296', '#ecd6b4', '#d8b88a'];
+    const plankShades = ['#d8a972', '#cc995e', '#e0b580', '#c28d52'];
 
     for (let col = 0; col < plankCount; col++) {
       const x0 = col * plankW;
@@ -239,21 +242,21 @@ function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
         ctx.fillStyle = plankShades[(col + Math.abs(seg)) % plankShades.length];
         ctx.fillRect(x0, y0, plankW, 256);
 
-        for (let g = 0; g < 16; g++) {
+        for (let g = 0; g < 18; g++) {
           const gx = x0 + rand() * plankW;
-          const gw = 1 + rand() * 2.2;
-          ctx.fillStyle = rand() > 0.5 ? 'rgba(146, 100, 52, 0.08)' : 'rgba(255, 244, 224, 0.14)';
+          const gw = 1 + rand() * 2.4;
+          ctx.fillStyle = rand() > 0.45 ? 'rgba(92, 58, 28, 0.14)' : 'rgba(255, 236, 200, 0.14)';
           ctx.fillRect(gx, y0, gw, 256);
         }
 
-        ctx.fillStyle = 'rgba(120, 82, 44, 0.28)';
-        ctx.fillRect(x0, y0, plankW, 2);
+        ctx.fillStyle = 'rgba(92, 58, 28, 0.34)';
+        ctx.fillRect(x0, y0, plankW, 2.5);
       }
 
-      ctx.fillStyle = 'rgba(120, 82, 44, 0.24)';
-      ctx.fillRect(x0, 0, 2, 256);
-      ctx.fillStyle = 'rgba(255, 248, 232, 0.30)';
-      ctx.fillRect(x0 + 2, 0, 1, 256);
+      ctx.fillStyle = 'rgba(92, 58, 28, 0.34)';
+      ctx.fillRect(x0, 0, 2.5, 256);
+      ctx.fillStyle = 'rgba(255, 240, 210, 0.24)';
+      ctx.fillRect(x0 + 2.5, 0, 1, 256);
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -277,25 +280,25 @@ function createWingSignTexture(
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const accentCss = hexToCss(accentHex, '#dc2626');
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fffbf5';
     ctx.fillRect(0, 0, 512, 128);
 
     ctx.fillStyle = accentCss;
-    ctx.fillRect(0, 0, 512, 62);
+    ctx.fillRect(0, 0, 512, 64);
 
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, 506, 122);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 504, 120);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 32px sans-serif';
-    ctx.fillText(nameEn.toUpperCase().slice(0, 20), 256, 33);
+    ctx.fillText(nameEn.toUpperCase().slice(0, 20), 256, 34);
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.font = '900 30px sans-serif';
-    ctx.fillText(nameJa.slice(0, 16), 256, 94);
+    ctx.fillText(nameJa.slice(0, 16), 256, 95);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -310,23 +313,27 @@ function createGrandArchTexture(): THREE.CanvasTexture | null {
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 0, 1024, 192);
 
     ctx.fillStyle = '#dc2626';
-    ctx.fillRect(0, 0, 1024, 106);
+    ctx.fillRect(8, 8, 1008, 104);
 
-    ctx.fillStyle = '#1d4ed8';
-    ctx.fillRect(0, 106, 1024, 10);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(8, 112, 1008, 10);
+
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 1016, 184);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 54px sans-serif';
-    ctx.fillText('LEVI GASHAPON STATION', 512, 56);
+    ctx.fillText('LEVI GASHAPON STATION', 512, 60);
 
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '900 36px sans-serif';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 34px sans-serif';
     ctx.fillText('★ ガシャポンステーション • 21 MACHINES ★', 512, 154);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -337,8 +344,8 @@ function createGrandArchTexture(): THREE.CanvasTexture | null {
 
 /**
  * 1024x1024 vibrant Bandai-style DP Display Poster Atlas (6 cols x 6 rows = 36 cells).
- * - Cells 0..20: Active middle-row shop machines (`★ PLAY ★`, bold red/gold `G` coin pill)
- * - Cells 21..35: 15 unrelated window-dressing themes (`¥300`/`¥400`, soft matte veil)
+ * - Cells 0..20: Active middle-row shop machines (gold border, `★ PLAY ★`, glowing red/gold `G` pill)
+ * - Cells 21..35: 15 unrelated window-dressing themes (`DISPLAY`/`見本`, `¥300`/`¥400`, cool frosted veil)
  */
 function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -349,7 +356,7 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(0, 0, W, H);
 
     const cellW = W / ATLAS_COLS;
@@ -365,13 +372,13 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
 
       const grad = ctx.createLinearGradient(x0, y0, x0 + cellW, y0 + cellH);
       grad.addColorStop(0, accentCss);
-      grad.addColorStop(0.55, '#fef08a');
-      grad.addColorStop(1, '#ffffff');
+      grad.addColorStop(0.55, p.isActive ? '#fde047' : '#e2e8f0');
+      grad.addColorStop(1, p.isActive ? '#ffffff' : '#f1f5f9');
       ctx.fillStyle = grad;
       ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, cellH - 4);
 
       // Diagonal white starburst band
-      ctx.fillStyle = 'rgba(255,255,255,0.40)';
+      ctx.fillStyle = p.isActive ? 'rgba(255,255,255,0.44)' : 'rgba(255,255,255,0.28)';
       ctx.beginPath();
       ctx.moveTo(x0 + 2, y0 + 50);
       ctx.lineTo(x0 + cellW - 2, y0 + 24);
@@ -380,8 +387,8 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
       ctx.closePath();
       ctx.fill();
 
-      // Top white brand header bar
-      ctx.fillStyle = '#ffffff';
+      // Top brand header bar
+      ctx.fillStyle = p.isActive ? '#ffffff' : '#f1f5f9';
       ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, 24);
       ctx.fillStyle = p.isActive ? '#dc2626' : '#64748b';
       ctx.fillRect(x0 + 6, y0 + 5, 58, 18);
@@ -389,23 +396,23 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffffff';
       ctx.font = '900 9px sans-serif';
-      ctx.fillText('GASHAPON', x0 + 35, y0 + 14);
+      ctx.fillText(p.isActive ? 'GASHAPON' : 'DISPLAY', x0 + 35, y0 + 14);
 
-      ctx.fillStyle = p.isActive ? '#1d4ed8' : '#475569';
+      ctx.fillStyle = p.isActive ? (p.isComplete ? '#15803d' : '#1d4ed8') : '#64748b';
       ctx.font = '900 9px sans-serif';
       ctx.fillText(
-        p.isActive ? (p.isComplete ? '✓ FULL' : '★ PLAY ★') : 'CAPSULE',
+        p.isActive ? (p.isComplete ? '✓ FULL' : '★ PLAY ★') : '見本',
         x0 + cellW - 36,
         y0 + 14
       );
 
       // Bold headline
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = p.isActive ? '#0f172a' : '#334155';
       ctx.font = '900 18px sans-serif';
       ctx.fillText(p.titleEn.toUpperCase().slice(0, 10), x0 + cellW * 0.5, y0 + 50);
 
       // Japanese subtitle pill
-      ctx.fillStyle = accentCss;
+      ctx.fillStyle = p.isActive ? accentCss : '#64748b';
       drawRoundedRect(ctx, x0 + 10, y0 + 65, cellW - 20, 26, 7);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
@@ -413,7 +420,9 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
       ctx.fillText(p.titleJa.slice(0, 8), x0 + cellW * 0.5, y0 + 78);
 
       // Cute illustrated capsule trio
-      const capColors = ['#ef4444', '#3b82f6', '#22c55e'];
+      const capColors = p.isActive
+        ? ['#ef4444', '#2563eb', '#16a34a']
+        : ['#94a3b8', '#64748b', '#cbd5e1'];
       for (let c = 0; c < 3; c++) {
         const cx = x0 + 44 + c * 41;
         const cy = y0 + 114 + (c === 1 ? -5 : 2);
@@ -433,21 +442,30 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
         ctx.stroke();
       }
 
-      // Price pill: bold red/gold for active middle-row shop machines, muted gray-crimson for window dressing
-      ctx.fillStyle = p.isActive ? (p.isComplete ? '#16a34a' : '#dc2626') : '#475569';
-      drawRoundedRect(ctx, x0 + 34, y0 + 136, cellW - 68, 25, 11);
+      // Price pill: glowing red/gold for live shop machines, muted gray-slate 見本 pill for inactive
+      ctx.fillStyle = p.isActive ? (p.isComplete ? '#16a34a' : '#dc2626') : '#64748b';
+      drawRoundedRect(ctx, x0 + 26, y0 + 136, cellW - 52, 25, 11);
       ctx.fill();
-      ctx.strokeStyle = p.isActive ? '#fef08a' : '#cbd5e1';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = p.isActive ? '#facc15' : '#cbd5e1';
+      ctx.lineWidth = p.isActive ? 2.5 : 1.5;
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 14px sans-serif';
-      ctx.fillText(p.isActive && p.isComplete ? 'COMPLETE' : p.priceLabel, x0 + cellW * 0.5, y0 + 148.5);
+      ctx.font = p.isActive ? '900 14px sans-serif' : '900 11px sans-serif';
+      ctx.fillText(
+        p.isActive ? (p.isComplete ? 'COMPLETE' : p.priceLabel) : `見本 • ${p.priceLabel}`,
+        x0 + cellW * 0.5,
+        y0 + 148.5
+      );
 
-      // Soft matte veil over decorative top/bottom window dressing so the eye-level middle row pops clearly
-      if (!p.isActive) {
-        ctx.fillStyle = 'rgba(248, 250, 252, 0.22)';
+      if (p.isActive) {
+        // Crisp bright-gold outer poster frame so every live middle-row machine pops immediately
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x0 + 4, y0 + 4, cellW - 8, cellH - 8);
+      } else {
+        // Cool-gray frosted veil over inactive window dressing so it clearly recedes
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.44)';
         ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, cellH - 4);
       }
     });
@@ -456,6 +474,58 @@ function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.Canvas
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function pushTownTree(
+  parts: ColoredPart[],
+  x: number,
+  z: number,
+  isSakura: boolean,
+  scale = 1.0
+) {
+  const trunkH = 1.9 * scale;
+  parts.push({
+    geo: new THREE.CylinderGeometry(0.12 * scale, 0.17 * scale, trunkH, 7),
+    pos: [x, trunkH * 0.5 - 0.04, z],
+    colorHex: 0x784421,
+  });
+  const cMain = isSakura ? 0xf9a8d4 : 0x22c55e;
+  const cTop = isSakura ? 0xfbcfe8 : 0x4ade80;
+  const cSide = isSakura ? 0xf472b6 : 0x16a34a;
+  parts.push(
+    { geo: new THREE.DodecahedronGeometry(0.95 * scale, 0), pos: [x, trunkH + 0.35 * scale, z], colorHex: cMain },
+    { geo: new THREE.DodecahedronGeometry(0.68 * scale, 0), pos: [x + 0.55 * scale, trunkH + 0.1 * scale, z + 0.25 * scale], colorHex: cSide },
+    { geo: new THREE.DodecahedronGeometry(0.62 * scale, 0), pos: [x - 0.48 * scale, trunkH + 0.2 * scale, z - 0.2 * scale], colorHex: cTop }
+  );
+}
+
+function pushBuntingCord(
+  parts: ColoredPart[],
+  y: number,
+  z: number,
+  xStart: number,
+  xEnd: number,
+  flagCount: number
+) {
+  const len = Math.abs(xEnd - xStart);
+  const cx = (xStart + xEnd) * 0.5;
+  parts.push({
+    geo: new THREE.BoxGeometry(len, 0.012, 0.012),
+    pos: [cx, y, z],
+    colorHex: 0x475569,
+  });
+  const colors = [0xef4444, 0xfacc15, 0x38bdf8, 0x22c55e, 0xf472b6];
+  for (let i = 0; i < flagCount; i++) {
+    const t = (i + 0.5) / flagCount;
+    const fx = xStart + (xEnd - xStart) * t;
+    parts.push({
+      geo: new THREE.ConeGeometry(0.085, 0.18, 3),
+      pos: [fx, y - 0.09, z],
+      rot: [Math.PI, 0, 0],
+      scale: [1, 1, 0.18],
+      colorHex: colors[i % colors.length],
+    });
+  }
 }
 
 export function buildGachaStoreWorld(options: {
@@ -527,66 +597,184 @@ export function buildGachaStoreWorld(options: {
   group.scale.set(1, 1, 1);
 
   // ---------------------------------------------------------------------------
-  // 1. Warm Light-Oak Wood-Plank Floor (1 draw call, no aisle carpets!)
+  // 1. Rich Warm Honey-Oak Wood-Plank Floor (1 draw call)
   // ---------------------------------------------------------------------------
   const floorTex = createWoodPlankTileTexture();
-  const floorGeo = new THREE.PlaneGeometry(STORE_ROOM_HALF_W * 2 + 0.8, STORE_ROOM_HALF_D * 2 + 0.8);
+  const floorGeo = new THREE.PlaneGeometry(STORE_ROOM_HALF_W * 2 + 0.35, STORE_ROOM_HALF_D * 2 + 0.35);
   floorGeo.rotateX(-Math.PI / 2);
   const floorMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: floorTex ?? undefined,
-    roughness: 0.56,
-    metalness: 0.02,
+    roughness: 0.58,
+    metalness: 0.03,
   });
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.name = 'store_wood_floor';
   group.add(floorMesh);
 
   // ---------------------------------------------------------------------------
-  // 2. Clean White Walls, Ceiling LED Panels, Central Spine, Feet, Dividers & Retro Pedestal
+  // 2. Cozy Retail Loft Architecture, Storefront Doors/Windows & Shop Props
   //    (1 merged vertex-colored draw call)
   // ---------------------------------------------------------------------------
   const hw = STORE_ROOM_HALF_W;
   const hd = STORE_ROOM_HALF_D;
-  const wallH = 2.85;
+  const wallH = 3.20;
+  const creamWall = 0xf3ece1;
+  const oakTrim = 0xc68e53;
+  const frameDark = 0x334155;
+  const ceilingDark = 0x334155;
+  const beamDark = 0x1e293b;
+
   const archParts: ColoredPart[] = [
-    // Crisp white perimeter retail walls
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.36, wallH, 0.22), pos: [0, wallH * 0.5, -hd], colorHex: 0xf8fafc },
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.36, wallH, 0.22), pos: [0, wallH * 0.5, hd], colorHex: 0xf8fafc },
-    { geo: new THREE.BoxGeometry(0.22, wallH, hd * 2 + 0.36), pos: [-hw, wallH * 0.5, 0], colorHex: 0xf8fafc },
-    { geo: new THREE.BoxGeometry(0.22, wallH, hd * 2 + 0.36), pos: [hw, wallH * 0.5, 0], colorHex: 0xf8fafc },
-    // Pale-gray protective baseboard molding (y = 0..0.10m)
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.04, 0.10, 0.25), pos: [0, 0.05, -hd], colorHex: 0xe2e8f0 },
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.04, 0.10, 0.25), pos: [0, 0.05, hd], colorHex: 0xe2e8f0 },
-    { geo: new THREE.BoxGeometry(0.25, 0.10, hd * 2 + 0.04), pos: [-hw, 0.05, 0], colorHex: 0xe2e8f0 },
-    { geo: new THREE.BoxGeometry(0.25, 0.10, hd * 2 + 0.04), pos: [hw, 0.05, 0], colorHex: 0xe2e8f0 },
-    // Bright white flat retail ceiling slab
-    { geo: new THREE.BoxGeometry(hw * 2 + 0.36, 0.10, hd * 2 + 0.36), pos: [0, wallH + 0.05, 0], colorHex: 0xffffff },
-    // 4 flush rectangular LED ceiling light panels aligned down West & East aisles
+    // East & West solid warm cream walls
+    { geo: new THREE.BoxGeometry(0.22, wallH, hd * 2 + 0.36), pos: [-hw, wallH * 0.5, 0], colorHex: creamWall },
+    { geo: new THREE.BoxGeometry(0.22, wallH, hd * 2 + 0.36), pos: [hw, wallH * 0.5, 0], colorHex: creamWall },
+    // Warm oak baseboards along East & West walls
+    { geo: new THREE.BoxGeometry(0.25, 0.11, hd * 2 + 0.04), pos: [-hw, 0.055, 0], colorHex: oakTrim },
+    { geo: new THREE.BoxGeometry(0.25, 0.11, hd * 2 + 0.04), pos: [hw, 0.055, 0], colorHex: oakTrim },
+
+    // North Wall (z = -hd) with solid center VIP alcove & TWO tall corner street-view windows
+    { geo: new THREE.BoxGeometry(1.86, wallH, 0.22), pos: [-0.03, wallH * 0.5, -hd], colorHex: creamWall },
+    { geo: new THREE.BoxGeometry(1.88, 0.11, 0.25), pos: [-0.03, 0.055, -hd], colorHex: oakTrim },
+    // North-West window opening (x: -2.08..-0.96, y: 0.52..2.62)
+    { geo: new THREE.BoxGeometry(1.24, 0.52, 0.22), pos: [-1.58, 0.26, -hd], colorHex: creamWall },
+    { geo: new THREE.BoxGeometry(1.24, 0.11, 0.25), pos: [-1.58, 0.055, -hd], colorHex: oakTrim },
+    { geo: new THREE.BoxGeometry(1.24, 0.58, 0.22), pos: [-1.58, 2.91, -hd], colorHex: creamWall },
+    { geo: new THREE.BoxGeometry(0.14, wallH, 0.24), pos: [-2.13, wallH * 0.5, -hd], colorHex: creamWall },
+    // NW window mullions
+    { geo: new THREE.BoxGeometry(1.16, 0.05, 0.12), pos: [-1.52, 0.52, -hd], colorHex: oakTrim },
+    { geo: new THREE.BoxGeometry(1.16, 0.05, 0.10), pos: [-1.52, 2.62, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.10, 0.10), pos: [-1.52, 1.57, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.10, 0.10), pos: [-2.06, 1.57, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.10, 0.10), pos: [-0.98, 1.57, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(1.12, 0.04, 0.08), pos: [-1.52, 1.58, -hd], colorHex: frameDark },
+
+    // North-East window opening (x: +0.90..+2.08, y: 0.52..2.62)
+    { geo: new THREE.BoxGeometry(1.30, 0.52, 0.22), pos: [1.55, 0.26, -hd], colorHex: creamWall },
+    { geo: new THREE.BoxGeometry(1.30, 0.11, 0.25), pos: [1.55, 0.055, -hd], colorHex: oakTrim },
+    { geo: new THREE.BoxGeometry(1.30, 0.58, 0.22), pos: [1.55, 2.91, -hd], colorHex: creamWall },
+    { geo: new THREE.BoxGeometry(0.14, wallH, 0.24), pos: [2.13, wallH * 0.5, -hd], colorHex: creamWall },
+    // NE window mullions
+    { geo: new THREE.BoxGeometry(1.22, 0.05, 0.12), pos: [1.49, 0.52, -hd], colorHex: oakTrim },
+    { geo: new THREE.BoxGeometry(1.22, 0.05, 0.10), pos: [1.49, 2.62, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.10, 0.10), pos: [1.49, 1.57, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.10, 0.10), pos: [0.92, 1.57, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.10, 0.10), pos: [2.06, 1.57, -hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(1.18, 0.04, 0.08), pos: [1.49, 1.58, -hd], colorHex: frameDark },
+
+    // South Front Storefront Wall (z = +hd) with automatic sliding glass doors & display windows
+    // Left & right storefront kickplates
+    { geo: new THREE.BoxGeometry(1.42, 0.38, 0.20), pos: [-1.49, 0.19, hd], colorHex: 0x475569 },
+    { geo: new THREE.BoxGeometry(1.44, 0.045, 0.23), pos: [-1.49, 0.40, hd], colorHex: oakTrim },
+    { geo: new THREE.BoxGeometry(1.42, 0.38, 0.20), pos: [1.49, 0.19, hd], colorHex: 0x475569 },
+    { geo: new THREE.BoxGeometry(1.44, 0.045, 0.23), pos: [1.49, 0.40, hd], colorHex: oakTrim },
+    // Dark slate upper storefront fascia & corner posts
+    { geo: new THREE.BoxGeometry(hw * 2 + 0.24, 0.28, 0.22), pos: [0, 3.06, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.14, wallH, 0.22), pos: [-2.13, wallH * 0.5, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.14, wallH, 0.22), pos: [2.13, wallH * 0.5, hd], colorHex: frameDark },
+    // Automatic sliding door jambs, center stile, lintel, sensor box, horizontal bar & transoms
+    { geo: new THREE.BoxGeometry(0.08, 2.92, 0.14), pos: [-0.78, 1.46, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.08, 2.92, 0.14), pos: [0.78, 1.46, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.045, 2.22, 0.08), pos: [0, 1.11, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(1.56, 0.04, 0.06), pos: [0, 1.04, hd - 0.03], colorHex: 0xe2e8f0 },
+    { geo: new THREE.BoxGeometry(1.64, 0.12, 0.16), pos: [0, 2.28, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.42, 0.08, 0.12), pos: [0, 2.30, hd - 0.09], colorHex: beamDark },
+    { geo: new THREE.BoxGeometry(1.36, 0.05, 0.10), pos: [-1.46, 2.28, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(1.36, 0.05, 0.10), pos: [1.46, 2.28, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.52, 0.09), pos: [-1.46, 1.66, hd], colorHex: frameDark },
+    { geo: new THREE.BoxGeometry(0.05, 2.52, 0.09), pos: [1.46, 1.66, hd], colorHex: frameDark },
+
+    // Welcome Entrance Mat inside sliding doors
+    { geo: new THREE.BoxGeometry(1.24, 0.014, 0.44), pos: [0, 0.007, 2.38], colorHex: 0x1e3a8a },
+    { geo: new THREE.BoxGeometry(1.30, 0.010, 0.50), pos: [0, 0.005, 2.38], colorHex: 0xfbbf24 },
+
+    // Vertical cedar wood-slat accent wall behind the North VIP alcove
+    ...Array.from({ length: 16 }, (_, s) => ({
+      geo: new THREE.BoxGeometry(0.048, 2.62, 0.032),
+      pos: [-0.90 + s * 0.118, 1.31, -hd + 0.122] as [number, number, number],
+      colorHex: s % 2 === 0 ? 0xb9804a : 0x8c5a30,
+    })),
+    // Cedar wood-slat accents flanking West & East wall ends
+    ...([-1, 1] as const).flatMap((side) =>
+      [1.42, 1.56, 1.98, 2.12, -1.04, -1.18, -1.32, -1.96, -2.10, -2.24].map((wz, idx) => ({
+        geo: new THREE.BoxGeometry(0.032, 2.55, 0.055),
+        pos: [side * (hw - 0.122), 1.275, wz] as [number, number, number],
+        colorHex: idx % 2 === 0 ? 0xb9804a : 0x8c5a30,
+      }))
+    ),
+
+    // Modern Japanese Retail Loft Ceiling (dark charcoal deck + cross-beams + track rails)
+    { geo: new THREE.BoxGeometry(hw * 2 + 0.36, 0.10, hd * 2 + 0.36), pos: [0, wallH + 0.06, 0], colorHex: ceilingDark },
+    ...[-1.6, -0.5, 0.6, 1.7].map((bz) => ({
+      geo: new THREE.BoxGeometry(hw * 2 + 0.1, 0.14, 0.16),
+      pos: [0, 3.12, bz] as [number, number, number],
+      colorHex: beamDark,
+    })),
+    { geo: new THREE.BoxGeometry(0.07, 0.08, hd * 2 - 0.3), pos: [-1.02, 3.12, 0], colorHex: beamDark },
+    { geo: new THREE.BoxGeometry(0.07, 0.08, hd * 2 - 0.3), pos: [1.02, 3.12, 0], colorHex: beamDark },
+
+    // 4 warm-white flush LED ceiling panels aligned down West & East aisles
     ...([
       [-1.02, -0.95],
       [1.02, -0.95],
       [-1.02, 0.85],
       [1.02, 0.85],
     ] as Array<[number, number]>).flatMap(([lx, lz]) => [
-      { geo: new THREE.BoxGeometry(0.64, 0.02, 1.31), pos: [lx, wallH - 0.008, lz] as [number, number, number], colorHex: 0xe2e8f0 },
-      { geo: new THREE.BoxGeometry(0.58, 0.024, 1.25), pos: [lx, wallH - 0.012, lz] as [number, number, number], colorHex: 0xfffef5 },
+      { geo: new THREE.BoxGeometry(0.64, 0.02, 1.31), pos: [lx, 3.17, lz] as [number, number, number], colorHex: 0x475569 },
+      { geo: new THREE.BoxGeometry(0.56, 0.024, 1.23), pos: [lx, 3.155, lz] as [number, number, number], colorHex: 0xfffbeb },
     ]),
+
+    // 6 Warm Hanging Pendant Lamps down both aisles
+    ...([
+      [-1.02, -1.30, 0xf59e0b],
+      [-1.02, 0.20, 0xea580c],
+      [-1.02, 1.55, 0xf59e0b],
+      [1.02, -1.30, 0xea580c],
+      [1.02, 0.20, 0xf59e0b],
+      [1.02, 1.55, 0xea580c],
+    ] as Array<[number, number, number]>).flatMap(([px, pz, shadeHex]) => [
+      { geo: new THREE.CylinderGeometry(0.01, 0.01, 0.44, 6), pos: [px, 2.96, pz] as [number, number, number], colorHex: beamDark },
+      { geo: new THREE.ConeGeometry(0.14, 0.14, 12, 1, false), pos: [px, 2.72, pz] as [number, number, number], colorHex: shadeHex },
+      { geo: new THREE.SphereGeometry(0.055, 8, 6), pos: [px, 2.66, pz] as [number, number, number], colorHex: 0xfffbeb },
+    ]),
+
+    // North Grand Header backing box (raised cleanly to y=2.84 — zero overlap with VIP sign at y=2.24!)
+    { geo: new THREE.BoxGeometry(2.36, 0.38, 0.06), pos: [0, 2.84, -hd + 0.14], colorHex: 0x1e293b },
+
+    // Wing sign backing boxes + steel ceiling suspension rods
+    ...wingBays.flatMap((b) => {
+      const signH = 0.26;
+      const rodTop = 3.16;
+      const rodBot = b.signY + signH * 0.5;
+      const rodLen = Math.max(0.1, rodTop - rodBot);
+      const sideX = Math.cos(b.signRotY) * 0.42;
+      const sideZ = -Math.sin(b.signRotY) * 0.42;
+      return [
+        {
+          geo: new THREE.BoxGeometry(1.18, signH, 0.05),
+          pos: [b.signX, b.signY, b.signZ] as [number, number, number],
+          rot: [0, b.signRotY, 0] as [number, number, number],
+          colorHex: frameDark,
+        },
+        {
+          geo: new THREE.CylinderGeometry(0.012, 0.012, rodLen, 6),
+          pos: [b.signX - sideX, rodBot + rodLen * 0.5, b.signZ - sideZ] as [number, number, number],
+          colorHex: 0x475569,
+        },
+        {
+          geo: new THREE.CylinderGeometry(0.012, 0.012, rodLen, 6),
+          pos: [b.signX + sideX, rodBot + rodLen * 0.5, b.signZ + sideZ] as [number, number, number],
+          colorHex: 0x475569,
+        },
+      ];
+    }),
+
     // Clean white central partition spine separating the back-to-back gondola island faces
     {
       geo: new THREE.BoxGeometry(centralSpine.sizeX, 2.12, centralSpine.sizeZ),
       pos: [centralSpine.x, 1.06, centralSpine.z],
       colorHex: 0xf8fafc,
     },
-    // North Grand Header backing box
-    { geo: new THREE.BoxGeometry(2.60, 0.44, 0.08), pos: [0, 2.52, -hd + 0.15], colorHex: 0xdc2626 },
-    // Wing sign backing boxes
-    ...wingBays.map((b) => ({
-      geo: new THREE.BoxGeometry(1.18, 0.28, 0.05),
-      pos: [b.signX, b.signY, b.signZ] as [number, number, number],
-      rot: [0, b.signRotY, 0] as [number, number, number],
-      colorHex: 0xffffff,
-    })),
     // White stabilizer floor feet under every 3-high Bandai column
     ...columnFeet.flatMap((cf) => {
       const fx = Math.sin(cf.rotY);
@@ -606,7 +794,7 @@ export function buildGachaStoreWorld(options: {
         },
       ];
     }),
-    // Clean white vertical end-cap divider walls framing each bank + crimson top clip
+    // White vertical end-cap divider walls framing each bank + crimson top clip
     ...dividerPanels.flatMap((dp) => [
       {
         geo: new THREE.BoxGeometry(0.035, 2.12, 0.32),
@@ -638,11 +826,41 @@ export function buildGachaStoreWorld(options: {
       colorHex: 0xb91c1c,
     },
     {
-      geo: new THREE.BoxGeometry(retroPedestal.sizeX + 0.02, 0.016, retroPedestal.sizeZ + 0.02),
+      geo: new THREE.BoxGeometry(retroPedestal.sizeX + 0.028, 0.018, retroPedestal.sizeZ + 0.028),
       pos: [retroPedestal.x, retroPedestal.height - 0.052, retroPedestal.z],
-      colorHex: 0xfbbf24,
+      colorHex: 0xfacc15,
     },
+
+    // Iconic Japanese Gacha Shop Props (slim, tucked flush against unused walls)
+    // 1. Green Coin Exchange Machine (両替機) at South-West wall (front at x = -1.85)
+    { geo: new THREE.BoxGeometry(0.22, 1.38, 0.42), pos: [-1.96, 0.69, 1.72], colorHex: 0x15803d },
+    { geo: new THREE.BoxGeometry(0.02, 0.22, 0.36), pos: [-1.845, 1.24, 1.72], colorHex: 0xfacc15 },
+    { geo: new THREE.BoxGeometry(0.02, 0.20, 0.22), pos: [-1.845, 0.96, 1.72], colorHex: 0x0f172a },
+    { geo: new THREE.BoxGeometry(0.04, 0.14, 0.26), pos: [-1.84, 0.56, 1.72], colorHex: 0xcbd5e1 },
+
+    // 2. Capsule Recycling Bin (カプセル回収BOX) at South-East wall (front at x = +1.85)
+    { geo: new THREE.BoxGeometry(0.22, 0.88, 0.44), pos: [1.96, 0.44, 1.72], colorHex: 0xf8fafc },
+    { geo: new THREE.BoxGeometry(0.24, 0.08, 0.46), pos: [1.96, 0.90, 1.72], colorHex: 0xdc2626 },
+    { geo: new THREE.CylinderGeometry(0.09, 0.09, 0.03, 12), pos: [1.95, 0.945, 1.72], colorHex: 0x0f172a },
+    { geo: new THREE.SphereGeometry(0.035, 8, 6), pos: [1.93, 0.95, 1.69], colorHex: 0xef4444 },
+    { geo: new THREE.SphereGeometry(0.032, 8, 6), pos: [1.97, 0.95, 1.75], colorHex: 0x3b82f6 },
+    { geo: new THREE.SphereGeometry(0.030, 8, 6), pos: [1.92, 0.95, 1.76], colorHex: 0xfacc15 },
+    { geo: new THREE.SphereGeometry(0.030, 8, 6), pos: [1.98, 0.95, 1.68], colorHex: 0x22c55e },
+
+    // 3. Two Potted Indoor Plants tucked neatly into North-West & North-East window corners
+    ...([-1.86, 1.86] as const).flatMap((px) => [
+      { geo: new THREE.CylinderGeometry(0.11, 0.085, 0.28, 10), pos: [px, 0.14, -2.38] as [number, number, number], colorHex: 0xb45309 },
+      { geo: new THREE.CylinderGeometry(0.095, 0.095, 0.03, 10), pos: [px, 0.275, -2.38] as [number, number, number], colorHex: 0x451a03 },
+      { geo: new THREE.DodecahedronGeometry(0.16, 0), pos: [px, 0.44, -2.38] as [number, number, number], colorHex: 0x16a34a },
+      { geo: new THREE.DodecahedronGeometry(0.12, 0), pos: [px + 0.06, 0.56, -2.35] as [number, number, number], colorHex: 0x22c55e },
+      { geo: new THREE.DodecahedronGeometry(0.11, 0), pos: [px - 0.05, 0.52, -2.41] as [number, number, number], colorHex: 0x15803d },
+    ]),
   ];
+
+  // Festive overhead pennant bunting crossing the aisles at y = 2.58
+  pushBuntingCord(archParts, 2.58, 1.35, -2.06, 2.06, 13);
+  pushBuntingCord(archParts, 2.58, -1.05, -2.06, 2.06, 13);
+
   const wallsMesh = new THREE.Mesh(
     mergeColoredParts(archParts),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.04 })
@@ -651,7 +869,151 @@ export function buildGachaStoreWorld(options: {
   group.add(wallsMesh);
 
   // ---------------------------------------------------------------------------
-  // 3. North Grand Header Banner Face (1 draw call)
+  // 3. Sunny Levi-Sensei 3D Town Exterior Streetscape (1 merged draw call!)
+  // ---------------------------------------------------------------------------
+  const townParts: ColoredPart[] = [
+    // South Frontage: red-and-white striped Japanese shop awning outside sliding doors
+    ...Array.from({ length: 12 }, (_, i) => ({
+      geo: new THREE.BoxGeometry(0.36, 0.08, 0.86),
+      pos: [-1.98 + i * 0.36, 2.40, 3.12] as [number, number, number],
+      rot: [0.24, 0, 0] as [number, number, number],
+      colorHex: i % 2 === 0 ? 0xdc2626 : 0xffffff,
+    })),
+
+    // Concrete tiled sidewalk outside front entrance + curb
+    { geo: new THREE.BoxGeometry(18, 0.06, 2.0), pos: [0, -0.04, 3.65], colorHex: 0xd6d3d1 },
+    { geo: new THREE.BoxGeometry(18, 0.09, 0.16), pos: [0, -0.055, 4.62], colorHex: 0x94a3b8 },
+    // Asphalt street
+    { geo: new THREE.BoxGeometry(20, 0.06, 5.6), pos: [0, -0.10, 7.40], colorHex: 0x475569 },
+    // White zebra crosswalk stripes right outside the shop doors
+    ...Array.from({ length: 6 }, (_, i) => ({
+      geo: new THREE.BoxGeometry(1.8, 0.015, 0.38),
+      pos: [0, -0.062, 5.25 + i * 0.82] as [number, number, number],
+      colorHex: 0xffffff,
+    })),
+    // Dashed yellow center line left & right of crosswalk
+    ...[-7.5, -5.4, -3.3, 3.3, 5.4, 7.5].map((lx) => ({
+      geo: new THREE.BoxGeometry(1.15, 0.015, 0.12),
+      pos: [lx, -0.062, 7.40] as [number, number, number],
+      colorHex: 0xfacc15,
+    })),
+    // Far sidewalk
+    { geo: new THREE.BoxGeometry(20, 0.06, 2.0), pos: [0, -0.04, 11.20], colorHex: 0xd6d3d1 },
+    { geo: new THREE.BoxGeometry(20, 0.06, 8.0), pos: [0, -0.06, 16.0], colorHex: 0x86efac },
+
+    // Sidewalk streetlamp & iconic red Japanese drink vending machine outside South storefront
+    { geo: new THREE.CylinderGeometry(0.06, 0.09, 3.8, 8), pos: [2.35, 1.85, 4.25], colorHex: 0x334155 },
+    { geo: new THREE.SphereGeometry(0.20, 10, 8), pos: [2.35, 3.78, 4.25], colorHex: 0xfef9c3 },
+    { geo: new THREE.BoxGeometry(0.95, 1.85, 0.65), pos: [-2.85, 0.90, 3.15], colorHex: 0xdc2626 },
+    { geo: new THREE.BoxGeometry(0.76, 0.82, 0.04), pos: [-2.85, 1.24, 3.49], colorHex: 0xe0f2fe },
+    { geo: new THREE.BoxGeometry(0.74, 0.24, 0.06), pos: [-2.85, 0.36, 3.49], colorHex: 0x1e293b },
+
+    // 4 Colorful Levi-Sensei 3D Town Buildings across the South street
+    // 1. Convenience Store (x = -4.6)
+    { geo: new THREE.BoxGeometry(3.3, 3.1, 2.6), pos: [-4.6, 1.52, 13.7], colorHex: 0xf8fafc },
+    { geo: new THREE.BoxGeometry(3.4, 0.24, 2.7), pos: [-4.6, 2.88, 13.7], colorHex: 0x16a34a },
+    { geo: new THREE.BoxGeometry(3.42, 0.14, 2.72), pos: [-4.6, 2.68, 13.7], colorHex: 0xf97316 },
+    { geo: new THREE.BoxGeometry(3.42, 0.12, 2.72), pos: [-4.6, 2.54, 13.7], colorHex: 0xdc2626 },
+    { geo: new THREE.BoxGeometry(2.5, 1.65, 0.08), pos: [-4.6, 0.92, 12.38], colorHex: 0x7dd3fc },
+
+    // 2. Cozy Town Bakery / Cafe (x = -0.8)
+    { geo: new THREE.BoxGeometry(3.1, 3.8, 2.8), pos: [-0.8, 1.87, 13.8], colorHex: 0xfef3c7 },
+    { geo: new THREE.ConeGeometry(2.45, 1.5, 4), pos: [-0.8, 4.50, 13.8], rot: [0, Math.PI / 4, 0], colorHex: 0xc2410c },
+    { geo: new THREE.BoxGeometry(2.6, 0.22, 0.72), pos: [-0.8, 2.15, 12.12], colorHex: 0xdc2626 },
+    { geo: new THREE.BoxGeometry(0.95, 1.0, 0.08), pos: [-1.45, 3.0, 12.38], colorHex: 0xfde68a },
+    { geo: new THREE.BoxGeometry(0.95, 1.0, 0.08), pos: [-0.15, 3.0, 12.38], colorHex: 0xfde68a },
+    { geo: new THREE.BoxGeometry(2.1, 1.35, 0.08), pos: [-0.8, 0.85, 12.38], colorHex: 0xbae6fd },
+
+    // 3. Pastel Mint Flower Shop (x = 3.0)
+    { geo: new THREE.BoxGeometry(3.0, 3.4, 2.7), pos: [3.0, 1.67, 13.75], colorHex: 0xd1fae5 },
+    { geo: new THREE.BoxGeometry(3.15, 0.35, 2.85), pos: [3.0, 3.50, 13.75], colorHex: 0x334155 },
+    { geo: new THREE.BoxGeometry(2.2, 1.5, 0.08), pos: [3.0, 0.92, 12.38], colorHex: 0xbae6fd },
+    { geo: new THREE.BoxGeometry(0.65, 0.42, 0.55), pos: [2.25, 0.20, 12.0], colorHex: 0xf472b6 },
+    { geo: new THREE.BoxGeometry(0.65, 0.42, 0.55), pos: [3.0, 0.20, 12.0], colorHex: 0xfacc15 },
+    { geo: new THREE.BoxGeometry(0.65, 0.42, 0.55), pos: [3.75, 0.20, 12.0], colorHex: 0xa855f7 },
+
+    // 4. Neighborhood Bookstore (x = 6.6)
+    { geo: new THREE.BoxGeometry(3.2, 4.4, 2.8), pos: [6.6, 2.17, 13.8], colorHex: 0xfef08a },
+    { geo: new THREE.BoxGeometry(3.38, 0.42, 2.98), pos: [6.6, 4.55, 13.8], colorHex: 0x1d4ed8 },
+    { geo: new THREE.BoxGeometry(2.1, 1.4, 0.08), pos: [6.6, 0.90, 12.38], colorHex: 0x93c5fd },
+    { geo: new THREE.BoxGeometry(0.92, 1.0, 0.08), pos: [5.95, 3.25, 12.38], colorHex: 0xbae6fd },
+    { geo: new THREE.BoxGeometry(0.92, 1.0, 0.08), pos: [7.25, 3.25, 12.38], colorHex: 0xbae6fd },
+
+    // North Back-Street Pocket Park & Houses (visible through North-West & North-East corner windows!)
+    { geo: new THREE.BoxGeometry(18, 0.08, 11.2), pos: [0, -0.06, -8.3], colorHex: 0x86efac },
+    { geo: new THREE.BoxGeometry(16, 0.05, 1.4), pos: [0, -0.03, -4.4], colorHex: 0xe7e5e4 },
+    // Pastel Japanese Town Houses behind the pocket park
+    { geo: new THREE.BoxGeometry(3.2, 3.2, 2.8), pos: [-3.8, 1.56, -11.4], colorHex: 0xfef3c7 },
+    { geo: new THREE.ConeGeometry(2.5, 1.45, 4), pos: [-3.8, 3.85, -11.4], rot: [0, Math.PI / 4, 0], colorHex: 0xb45309 },
+    { geo: new THREE.BoxGeometry(0.85, 0.9, 0.08), pos: [-4.4, 2.1, -9.98], colorHex: 0xbae6fd },
+    { geo: new THREE.BoxGeometry(0.85, 0.9, 0.08), pos: [-3.2, 2.1, -9.98], colorHex: 0xbae6fd },
+
+    { geo: new THREE.BoxGeometry(3.4, 3.6, 2.8), pos: [0.2, 1.76, -11.6], colorHex: 0xffe4e6 },
+    { geo: new THREE.BoxGeometry(3.55, 0.42, 2.95), pos: [0.2, 3.74, -11.6], colorHex: 0x475569 },
+    { geo: new THREE.BoxGeometry(1.1, 0.95, 0.08), pos: [0.2, 2.3, -10.18], colorHex: 0xfde68a },
+
+    { geo: new THREE.BoxGeometry(3.2, 3.3, 2.8), pos: [4.0, 1.61, -11.3], colorHex: 0xe0f2fe },
+    { geo: new THREE.ConeGeometry(2.5, 1.45, 4), pos: [4.0, 3.95, -11.3], rot: [0, Math.PI / 4, 0], colorHex: 0x1e3a8a },
+    { geo: new THREE.BoxGeometry(0.85, 0.9, 0.08), pos: [3.4, 2.15, -9.88], colorHex: 0xfef08a },
+    { geo: new THREE.BoxGeometry(0.85, 0.9, 0.08), pos: [4.6, 2.15, -9.88], colorHex: 0xfef08a },
+
+    // Puffy white clouds floating in North & South skies
+    ...([
+      [-3.5, 7.6, 15.0],
+      [2.8, 8.2, 16.5],
+      [-2.8, 7.2, -13.0],
+      [3.2, 7.9, -14.0],
+    ] as Array<[number, number, number]>).flatMap(([cx, cy, cz]) => [
+      { geo: new THREE.SphereGeometry(1.05, 8, 6), pos: [cx, cy, cz] as [number, number, number], scale: [1.3, 0.72, 0.85] as [number, number, number], colorHex: 0xffffff },
+      { geo: new THREE.SphereGeometry(0.82, 8, 6), pos: [cx + 0.95, cy - 0.15, cz] as [number, number, number], scale: [1.2, 0.65, 0.8] as [number, number, number], colorHex: 0xffffff },
+      { geo: new THREE.SphereGeometry(0.75, 8, 6), pos: [cx - 0.88, cy - 0.2, cz] as [number, number, number], scale: [1.15, 0.62, 0.8] as [number, number, number], colorHex: 0xffffff },
+    ]),
+  ];
+
+  // Sakura Cherry Blossom & Green Street Trees lining South & North streetscapes
+  pushTownTree(townParts, -5.8, 10.6, true, 1.05);
+  pushTownTree(townParts, 1.1, 10.8, true, 0.95);
+  pushTownTree(townParts, 5.1, 10.7, false, 1.05);
+  pushTownTree(townParts, -2.5, 10.7, false, 0.90);
+  pushTownTree(townParts, -2.6, -6.2, true, 0.95);
+  pushTownTree(townParts, 2.5, -6.6, true, 1.0);
+  pushTownTree(townParts, -4.4, -8.4, false, 1.1);
+  pushTownTree(townParts, 4.2, -8.2, false, 1.05);
+
+  const townMesh = new THREE.Mesh(
+    mergeColoredParts(townParts),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.02 })
+  );
+  townMesh.name = 'store_town_exterior';
+  group.add(townMesh);
+
+  // ---------------------------------------------------------------------------
+  // 4. Translucent Storefront & Corner Window Glass (1 merged draw call!)
+  // ---------------------------------------------------------------------------
+  const glassPaneParts = [
+    // South sliding doors, side windows & transom
+    { geo: new THREE.PlaneGeometry(4.12, 2.54), pos: [0, 1.65, hd - 0.01] as [number, number, number] },
+    // North-West corner window
+    { geo: new THREE.PlaneGeometry(1.12, 2.10), pos: [-1.52, 1.57, -hd + 0.01] as [number, number, number] },
+    // North-East corner window
+    { geo: new THREE.PlaneGeometry(1.18, 2.10), pos: [1.49, 1.57, -hd + 0.01] as [number, number, number] },
+  ];
+  const storefrontGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.06,
+    metalness: 0.14,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const storefrontGlass = new THREE.Mesh(mergeSimpleParts(glassPaneParts), storefrontGlassMat);
+  storefrontGlass.name = 'store_storefront_glass';
+  storefrontGlass.renderOrder = 4;
+  group.add(storefrontGlass);
+
+  // ---------------------------------------------------------------------------
+  // 5. Raised North Grand Header Banner Face (y = 2.84 — clear above VIP sign at y = 2.24!)
   // ---------------------------------------------------------------------------
   const archTex = createGrandArchTexture();
   const archFaceMat = new THREE.MeshStandardMaterial({
@@ -659,19 +1021,19 @@ export function buildGachaStoreWorld(options: {
     map: archTex ?? undefined,
     emissive: 0xffffff,
     emissiveMap: archTex ?? undefined,
-    emissiveIntensity: 0.16,
-    roughness: 0.32,
+    emissiveIntensity: 0.18,
+    roughness: 0.30,
   });
-  const archSign = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 0.40), archFaceMat);
-  archSign.position.set(0, 2.52, -hd + 0.15 + 0.044);
+  const archSign = new THREE.Mesh(new THREE.PlaneGeometry(2.32, 0.34), archFaceMat);
+  archSign.position.set(0, 2.84, -hd + 0.14 + 0.034);
   archSign.name = 'store_grand_arch_sign';
   group.add(archSign);
 
   // ---------------------------------------------------------------------------
-  // 4. 5 Individually Frustum-Culled Wing Sign Faces (1 draw call each)
+  // 6. 5 Individually Frustum-Culled Wing Sign Faces (1 draw call each)
   // ---------------------------------------------------------------------------
   const wingSignMeshes: Array<{ mesh: THREE.Mesh; sphere: THREE.Sphere }> = [];
-  const wingSignFaceGeo = new THREE.PlaneGeometry(1.14, 0.24);
+  const wingSignFaceGeo = new THREE.PlaneGeometry(1.14, 0.22);
   for (const b of wingBays) {
     const tex = createWingSignTexture(b.nameEn, b.nameJa, b.accentHex);
     const faceMat = new THREE.MeshStandardMaterial({
@@ -679,7 +1041,7 @@ export function buildGachaStoreWorld(options: {
       map: tex ?? undefined,
       emissive: 0xffffff,
       emissiveMap: tex ?? undefined,
-      emissiveIntensity: 0.14,
+      emissiveIntensity: 0.16,
       roughness: 0.30,
     });
     const signMesh = new THREE.Mesh(wingSignFaceGeo, faceMat);
@@ -698,10 +1060,10 @@ export function buildGachaStoreWorld(options: {
   }
 
   // ---------------------------------------------------------------------------
-  // 5. Authentic LOD0 Bandai Gashapon Station Instanced Meshes (<= 9 draw calls!)
+  // 7. LOD0 Bandai Gashapon Station Instanced Meshes w/ LIVE vs. INACTIVE Contrast
   // ---------------------------------------------------------------------------
   const modernBodyGeo = mergeColoredParts([
-    // Lower white modular housing with recessed bottom-left pickup pocket
+    // Lower modular housing with recessed bottom-left pickup pocket
     { geo: new THREE.BoxGeometry(0.326, 0.226, 0.268), pos: [0, 0.263, 0], colorHex: 0xf8fafc },
     { geo: new THREE.BoxGeometry(0.167, 0.150, 0.268), pos: [0.0795, 0.075, 0], colorHex: 0xf8fafc },
     { geo: new THREE.BoxGeometry(0.031, 0.150, 0.268), pos: [-0.1475, 0.075, 0], colorHex: 0xf8fafc },
@@ -724,9 +1086,16 @@ export function buildGachaStoreWorld(options: {
     { geo: new THREE.BoxGeometry(0.014, 0.282, 0.018), pos: [0.156, 0.517, 0.120], colorHex: 0xf8fafc },
     { geo: new THREE.BoxGeometry(0.014, 0.282, 0.018), pos: [-0.156, 0.517, -0.118], colorHex: 0xf8fafc },
     { geo: new THREE.BoxGeometry(0.014, 0.282, 0.018), pos: [0.156, 0.517, -0.118], colorHex: 0xf8fafc },
-    // Flush stackable white top lid + tiny crimson header bar
+    // Flush stackable top lid
     { geo: new THREE.BoxGeometry(0.328, 0.027, 0.270), pos: [0, 0.6715, 0], colorHex: 0xf8fafc },
-    { geo: new THREE.BoxGeometry(0.12, 0.018, 0.004), pos: [0, 0.672, 0.136], colorHex: 0xdc2626 },
+  ]);
+
+  // Colored front accent bezel rendered ONLY on LIVE middle-row shop machines
+  const liveBezelGeo = mergeSimpleParts([
+    { geo: new THREE.BoxGeometry(0.336, 0.024, 0.018), pos: [0, 0.672, 0.138] }, // top colored bar
+    { geo: new THREE.BoxGeometry(0.014, 0.672, 0.014), pos: [-0.163, 0.342, 0.138] }, // left accent strip
+    { geo: new THREE.BoxGeometry(0.014, 0.672, 0.014), pos: [0.163, 0.342, 0.138] }, // right accent strip
+    { geo: new THREE.BoxGeometry(0.336, 0.018, 0.018), pos: [0, 0.008, 0.138] }, // bottom sill bar
   ]);
 
   const modernPanelGeo = new THREE.PlaneGeometry(0.316, 0.354);
@@ -752,14 +1121,27 @@ export function buildGachaStoreWorld(options: {
   const retroGlassGeo = new THREE.SphereGeometry(0.172, 16, 12);
   retroGlassGeo.translate(0, 0.518, 0);
 
-  const modernBodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0.06 });
-  const panelTex = createBandaiControlPanelTexture(100);
-  const modernPanelMat = new THREE.MeshStandardMaterial({
+  const modernBodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.06 });
+  const liveBezelMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: panelTex ?? undefined,
+    roughness: 0.25,
+    metalness: 0.15,
+  });
+  const livePanelTex = createBandaiControlPanelTexture(100);
+  const inactivePanelTex = createInactiveControlPanelTexture();
+  const modernPanelLiveMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: livePanelTex ?? undefined,
     alphaTest: 0.5,
-    roughness: 0.28,
+    roughness: 0.26,
     metalness: 0.04,
+  });
+  const modernPanelInactiveMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: inactivePanelTex ?? undefined,
+    alphaTest: 0.5,
+    roughness: 0.44,
+    metalness: 0.02,
   });
   const neutralMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.22 });
   const accentMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.18 });
@@ -787,8 +1169,10 @@ export function buildGachaStoreWorld(options: {
     return inst;
   };
 
-  const modernBodyInst = makeInst(modernBodyGeo, modernBodyMat, maxUnits, 'basic_modern_body');
-  const modernPanelInst = makeInst(modernPanelGeo, modernPanelMat, maxUnits, 'basic_modern_panel');
+  const modernBodyInst = makeInst(modernBodyGeo, modernBodyMat, maxUnits, 'basic_modern_body', true);
+  const liveBezelInst = makeInst(liveBezelGeo, liveBezelMat, Math.max(1, placements.length), 'basic_modern_live_bezel', true);
+  const modernPanelLiveInst = makeInst(modernPanelGeo, modernPanelLiveMat, Math.max(1, placements.length), 'basic_modern_panel_live');
+  const modernPanelInactiveInst = makeInst(modernPanelGeo, modernPanelInactiveMat, maxUnits, 'basic_modern_panel_inactive');
   const modernGlassInst = makeInst(modernGlassGeo, glassMat, maxUnits, 'basic_modern_glass');
   modernGlassInst.renderOrder = 9;
 
@@ -815,7 +1199,7 @@ export function buildGachaStoreWorld(options: {
 
   const atlasTex = createMarqueeAtlasTexture(atlasEntries);
   const marqueeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: atlasTex ?? undefined });
-  marqueeMat.customProgramCacheKey = () => 'gacha-store-marquee-atlas-v3';
+  marqueeMat.customProgramCacheKey = () => 'gacha-store-marquee-atlas-v4';
   marqueeMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       `attribute vec4 aAtlasRect;\n` +
@@ -885,7 +1269,7 @@ export function buildGachaStoreWorld(options: {
   }
 
   // ---------------------------------------------------------------------------
-  // 6. Interactive Floor Markers (2 lightweight meshes)
+  // 8. Interactive Floor Markers (2 lightweight meshes)
   // ---------------------------------------------------------------------------
   const highlightGeo = new THREE.RingGeometry(0.28, 0.39, 28);
   highlightGeo.rotateX(-Math.PI / 2);
@@ -961,6 +1345,8 @@ export function buildGachaStoreWorld(options: {
     lastSwappedId = activeSwappedMachineId;
 
     let modIdx = 0;
+    let liveModIdx = 0;
+    let inactModIdx = 0;
     let retIdx = 0;
     let marIdx = 0;
     let capIdx = 0;
@@ -986,9 +1372,19 @@ export function buildGachaStoreWorld(options: {
 
       if (u.style === 'modern') {
         modernBodyInst.setMatrixAt(modIdx, _mRoot);
-        modernPanelInst.setMatrixAt(modIdx, _mRoot);
+        modernBodyInst.setColorAt(modIdx, _color.setHex(u.isActive ? 0xffffff : 0xd8e0ea));
         modernGlassInst.setMatrixAt(modIdx, _mRoot);
         modIdx++;
+
+        if (u.isActive) {
+          modernPanelLiveInst.setMatrixAt(liveModIdx, _mRoot);
+          liveBezelInst.setMatrixAt(liveModIdx, _mRoot);
+          liveBezelInst.setColorAt(liveModIdx, _color.setHex(u.accentHex));
+          liveModIdx++;
+        } else {
+          modernPanelInactiveInst.setMatrixAt(inactModIdx, _mRoot);
+          inactModIdx++;
+        }
 
         // Huge full-window Bandai DP poster matching buildModernCabinet (0, 0.550, 0.118), 0.278x0.205
         _pos.set(0, 0.550, 0.118);
@@ -1035,15 +1431,29 @@ export function buildGachaStoreWorld(options: {
     }
 
     modernBodyInst.count = modIdx;
-    modernPanelInst.count = modIdx;
     modernGlassInst.count = modIdx;
     modernBodyInst.visible = modIdx > 0;
-    modernPanelInst.visible = modIdx > 0;
     modernGlassInst.visible = modIdx > 0;
     if (modIdx > 0) {
       modernBodyInst.instanceMatrix.needsUpdate = true;
-      modernPanelInst.instanceMatrix.needsUpdate = true;
+      if (modernBodyInst.instanceColor) modernBodyInst.instanceColor.needsUpdate = true;
       modernGlassInst.instanceMatrix.needsUpdate = true;
+    }
+
+    modernPanelLiveInst.count = liveModIdx;
+    liveBezelInst.count = liveModIdx;
+    modernPanelLiveInst.visible = liveModIdx > 0;
+    liveBezelInst.visible = liveModIdx > 0;
+    if (liveModIdx > 0) {
+      modernPanelLiveInst.instanceMatrix.needsUpdate = true;
+      liveBezelInst.instanceMatrix.needsUpdate = true;
+      if (liveBezelInst.instanceColor) liveBezelInst.instanceColor.needsUpdate = true;
+    }
+
+    modernPanelInactiveInst.count = inactModIdx;
+    modernPanelInactiveInst.visible = inactModIdx > 0;
+    if (inactModIdx > 0) {
+      modernPanelInactiveInst.instanceMatrix.needsUpdate = true;
     }
 
     retroNeutralInst.count = retIdx;

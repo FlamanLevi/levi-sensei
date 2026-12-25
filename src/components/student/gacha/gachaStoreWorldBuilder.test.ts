@@ -119,6 +119,32 @@ test('buildGachaStoreWorld builds 21 active + 52 decorative units with zero NaN,
       }
     });
 
+    // Verify cozy storefront exterior, glass, and live-vs-inactive cabinet layers exist
+    const requiredNames = [
+      'store_town_exterior',
+      'store_storefront_glass',
+      'basic_modern_live_bezel',
+      'basic_modern_panel_live',
+      'basic_modern_panel_inactive',
+      'store_grand_arch_sign',
+      'store_wing_sign_vip',
+    ];
+    for (const name of requiredNames) {
+      assert.ok(world.group.getObjectByName(name), `Expected mesh ${name} in store world`);
+    }
+
+    // Regression guard: Grand Header bottom (y > 2.60) sits strictly above North VIP sign top (y < 2.40)
+    const archMesh = world.group.getObjectByName('store_grand_arch_sign') as THREE.Mesh;
+    const vipSignMesh = world.group.getObjectByName('store_wing_sign_vip') as THREE.Mesh;
+    archMesh.geometry.computeBoundingBox();
+    vipSignMesh.geometry.computeBoundingBox();
+    const archMinY = archMesh.position.y + (archMesh.geometry.boundingBox?.min.y ?? 0);
+    const vipMaxY = vipSignMesh.position.y + (vipSignMesh.geometry.boundingBox?.max.y ?? 0);
+    assert.ok(
+      archMinY > 2.60 && vipMaxY < 2.40 && archMinY > vipMaxY + 0.2,
+      `Grand Header bottom (${archMinY.toFixed(2)}) must sit cleanly above VIP sign top (${vipMaxY.toFixed(2)})`
+    );
+
     // Facing North from spawn eye height -> sees active machines
     const northFrustum = makeCameraFrustum(
       [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],

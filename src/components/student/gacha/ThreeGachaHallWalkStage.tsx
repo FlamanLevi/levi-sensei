@@ -464,8 +464,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       far: 45,
       isStudentView: true,
       enableDrs: true,
-      clearColor: 0xeef2ff,
-      toneMappingExposure: 1.06,
+      clearColor: 0x93c5fd,
+      toneMappingExposure: 0.96,
       cameraPosition: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
       cameraLookAt: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z - 2.0],
       onContextLost: () => setContextLost(true),
@@ -473,16 +473,16 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     });
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xeef2ff, 0.015);
+    scene.fog = new THREE.Fog(0xbae6fd, 18, 44);
     const env = createRoomEnvironmentPMREM(ctx.renderer, 0.04);
     scene.environment = env.texture;
 
-    // Bright cheerful Japanese mall lighting (0 dynamic shadow maps)
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 1.05);
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
-    keyLight.position.set(4.5, 9.0, 6.0);
-    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.75);
-    rimLight.position.set(-5.0, 5.5, -5.0);
+    // Warm cozy interior + sunny afternoon storefront daylight (0 dynamic shadow maps)
+    const hemi = new THREE.HemisphereLight(0xfffdf7, 0xd4a373, 0.78);
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.05);
+    keyLight.position.set(3.5, 7.5, 6.5);
+    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.42);
+    rimLight.position.set(-4.5, 5.0, -5.0);
     scene.add(hemi, keyLight, rimLight);
 
     // Build store floorplan & frustum-culled world

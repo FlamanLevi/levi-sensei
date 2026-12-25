@@ -273,6 +273,116 @@ export function createBandaiControlPanelTexture(costGold = 100): THREE.CanvasTex
   });
 }
 
+export function createInactiveControlPanelTexture(): THREE.CanvasTexture | null {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    // Cool matte light-gray panel base for inactive window-dressing units
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, w, h);
+
+    // Muted molded outer frame seam
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+
+    // Dimmed cool-slate concentric dial ring (contrasts against bright blue/yellow live dial)
+    const cx = 128;
+    const cy = 98;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Subtle inner crank recess ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 43, 0, Math.PI * 2);
+    ctx.fillStyle = '#d1d5db';
+    ctx.fill();
+
+    // Muted "DISPLAY" pill directly above dial ring
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(cx - 42, 16, 84, 24, 12);
+    } else {
+      ctx.rect(cx - 42, 16, 84, 24);
+    }
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 12px sans-serif';
+    ctx.fillText('DISPLAY', cx, 29);
+
+    // Unlit dark-gray coin indicator box (no glowing green LED)
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(14, 18, 54, 20);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(18, 22, 16, 12);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '900 10px sans-serif';
+    ctx.fillText('見本', 51, 29);
+
+    // Mid-left muted 見本 tag
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(14, 126, 48, 16);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 10px sans-serif';
+    ctx.fillText('見本', 38, 134);
+
+    // Subtle divider line above chute area
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(12, 152);
+    ctx.lineTo(w - 12, 152);
+    ctx.stroke();
+
+    // Muted pale-gray caution block bottom-right
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(144, 168, 96, 72);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(144, 168, 96, 18);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(144, 168, 96, 72);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText('DISPLAY ONLY', 192, 177);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(152, 196, 78, 4);
+    ctx.fillRect(152, 208, 66, 4);
+    ctx.fillRect(152, 220, 72, 4);
+
+    // Clean angled 見本 / DISPLAY notice band over upper-right coin slot area
+    ctx.save();
+    ctx.translate(206, 86);
+    ctx.rotate(-0.26);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-46, -18, 92, 36);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-46, -18, 92, 36);
+    ctx.fillStyle = '#334155';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText('見本', 0, -5);
+    ctx.font = '900 10px sans-serif';
+    ctx.fillText('DISPLAY', 0, 9);
+    ctx.restore();
+
+    // Punch transparent cutout over bottom-left chute pocket (x: 20..126, y: 160..250)
+    ctx.clearRect(20, 160, 106, 90);
+  });
+}
+
 function createModernMarqueeTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
   const titleEn = (branding?.titleEn || 'LEVI GASHAPON').toUpperCase().slice(0, 16);
   const titleJa = (branding?.titleJa || 'ガチャポン').slice(0, 10);

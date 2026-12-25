@@ -20,9 +20,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getSharedContactShadowTexture } from '@/utils/classroom3d';
 import type { PaintFinishId } from '@/types/roster';
-import { CHOROQ_BLUEPRINTS, compileChoroQBodyGeometry } from '@/games/choroq/choroQBlueprints';
-import { createChoroQBodyMaterial, finishIdToShaderValue } from '@/games/choroq/choroQBuilder';
-import { drawChoroQLicensePlateOnContext } from '@/games/choroq/choroQTextures';
+import {
+  getTomicaWheelLayout,
+  TOMICA_BLUEPRINTS,
+  compileTomicaBodyGeometry,
+} from '@/games/tomica/tomicaBlueprints';
+import { createTomicaBodyMaterial, finishIdToShaderValue } from '@/games/tomica/tomicaBuilder';
+import { drawTomicaLicensePlateOnContext } from '@/games/tomica/tomicaTextures';
 
 const KART_WORLD_SCALE = 130;
 const DEFAULT_CAPACITY = 40;
@@ -140,7 +144,7 @@ function drawNumberPlateCell(
   const h = NUMBER_ATLAS_CELL_H;
 
   if (plateId && plateId !== 'racing_white') {
-    drawChoroQLicensePlateOnContext(ctx, x0, y0, w, h, {
+    drawTomicaLicensePlateOnContext(ctx, x0, y0, w, h, {
       plateId,
       number: racerNumber,
       classLabel,
@@ -464,6 +468,7 @@ export class SuzukaInstancedKartLayer {
   private readonly wheelsLodInst: THREE.InstancedMesh | null = null;
   private readonly contactShadowInst: THREE.InstancedMesh;
   private readonly numberPlateInst: THREE.InstancedMesh;
+  private readonly tomicaPlateInst: THREE.InstancedMesh;
 
   // Conditional pooled FX layers (0 draw calls when count === 0 / visible === false)
   private readonly boostFlameInst: THREE.InstancedMesh;
@@ -477,6 +482,7 @@ export class SuzukaInstancedKartLayer {
   private readonly paintFinishAttr: THREE.InstancedBufferAttribute;
   private readonly visorColorAttr: THREE.InstancedBufferAttribute;
   private readonly plateRectAttr: THREE.InstancedBufferAttribute;
+  private readonly tomicaPlateRectAttr: THREE.InstancedBufferAttribute;
   private readonly flamePhaseAttr: THREE.InstancedBufferAttribute;
   private readonly flameIntensityAttr: THREE.InstancedBufferAttribute;
   private readonly sprayIntensityAttr: THREE.InstancedBufferAttribute;
@@ -500,9 +506,11 @@ export class SuzukaInstancedKartLayer {
   private readonly lastLodRimHex: Int32Array;
   private readonly lastPlateNum: Int32Array;
   private readonly lastPlateKey: string[];
+  private readonly lastTomicaPlateNum: Int32Array;
+  private readonly lastTomicaPlateKey: string[];
 
-  // Lazy per-body-id Choro-Q InstancedMesh buckets (0 draw calls unless a student equips a Choro-Q car)
-  private readonly choroQBuckets = new Map<
+  // Lazy per-body-id Tomica InstancedMesh buckets (0 draw calls unless a student equips a Tomica car)
+  private readonly tomicaBuckets = new Map<
     string,
     {
       inst: THREE.InstancedMesh;
@@ -1121,6 +1129,20 @@ export class SuzukaInstancedKartLayer {
     this.numberPlateMat = numberPlateMat;
     this.numberPlateInst = this.makeInstanced(numberPlateGeo, numberPlateMat, capacity, false);
 
+    // Flush rear bumper license plate pool for Tomica cars (0 draw calls when unused)
+    const tomicaPlateGeo = new THREE.PlaneGeometry(0.50, 0.24);
+    tomicaPlateGeo.rotateY(Math.PI);
+    tomicaPlateGeo.translate(0, 0.36, -1.24);
+    const tomicaPlateRectArray = new Float32Array(capacity * 4);
+    for (let i = 0; i < capacity; i++) {
+      getAtlasRectForNumber(i + 1, tomicaPlateRectArray, i * 4);
+    }
+    this.tomicaPlateRectAttr = new THREE.InstancedBufferAttribute(tomicaPlateRectArray, 4);
+    this.tomicaPlateRectAttr.setUsage(THREE.DynamicDrawUsage);
+    tomicaPlateGeo.setAttribute('aAtlasRect', this.tomicaPlateRectAttr);
+    this.tomicaPlateInst = this.makeInstanced(tomicaPlateGeo, numberPlateMat, capacity, false);
+    this.tomicaPlateInst.visible = false;
+
     // -----------------------------------------------------------------------
     // 9. Pooled Mach-Diamond Exhaust Boost Flames (0 draw calls when inactive)
     // -----------------------------------------------------------------------
@@ -1448,13 +1470,15 @@ export class SuzukaInstancedKartLayer {
     this.lastLodRimHex = new Int32Array(capacity).fill(-1);
     this.lastPlateNum = new Int32Array(capacity).fill(-1);
     this.lastPlateKey = new Array<string>(capacity).fill('');
+    this.lastTomicaPlateNum = new Int32Array(capacity).fill(-1);
+    this.lastTomicaPlateKey = new Array<string>(capacity).fill('');
   }
 
-  private getOrCreateChoroQBucket(bodyId: string) {
-    let bucket = this.choroQBuckets.get(bodyId);
+  private getOrCreateTomicaBucket(bodyId: string) {
+    let bucket = this.tomicaBuckets.get(bodyId);
     if (bucket) return bucket;
 
-    const geo = compileChoroQBodyGeometry(bodyId, 1.18);
+    const geo = compileTomicaBodyGeometry(bodyId, 1.0);
     const stripeArr = new Float32Array(this.capacity * 3);
     stripeArr.fill(1.0);
     const stripeColorAttr = new THREE.InstancedBufferAttribute(stripeArr, 3);
@@ -1466,9 +1490,9 @@ export class SuzukaInstancedKartLayer {
     paintFinishAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPaintFinish', paintFinishAttr);
 
-    const mat = createChoroQBodyMaterial({ instanced: true });
+    const mat = createTomicaBodyMaterial({ instanced: true });
     const inst = new THREE.InstancedMesh(geo, mat, this.capacity);
-    inst.name = `ChoroQBucket_${bodyId}`;
+    inst.name = `TomicaBucket_${bodyId}`;
     inst.count = 0;
     inst.visible = false;
     inst.frustumCulled = false;
@@ -1499,7 +1523,7 @@ export class SuzukaInstancedKartLayer {
       stripesDirty: false,
       finishesDirty: false,
     };
-    this.choroQBuckets.set(bodyId, bucket);
+    this.tomicaBuckets.set(bodyId, bucket);
     return bucket;
   }
 
@@ -1621,6 +1645,7 @@ export class SuzukaInstancedKartLayer {
     let formulaSlot = 0;
     let chromeIdx = 0;
     let plateIdx = 0;
+    let tomicaPlateIdx = 0;
     let wheelIdx = 0;
     let wheelLodIdx = 0;
     let nearWheelKartSlot = 0;
@@ -1631,8 +1656,8 @@ export class SuzukaInstancedKartLayer {
     let tailGlowIdx = 0;
     let sprayIdx = 0;
 
-    // Reset lazy Choro-Q bucket counters for this frame
-    this.choroQBuckets.forEach((b) => {
+    // Reset lazy Tomica bucket counters for this frame
+    this.tomicaBuckets.forEach((b) => {
       b.count = 0;
       b.colorsDirty = false;
       b.stripesDirty = false;
@@ -1648,12 +1673,14 @@ export class SuzukaInstancedKartLayer {
     let rimColorsDirty = false;
     let lodRimColorsDirty = false;
     let platesDirty = false;
+    let tomicaPlatesDirty = false;
     let plateTexDirty = false;
 
     const stripeColorArr = this.stripeColorAttr.array as Float32Array;
     const paintFinishArr = this.paintFinishAttr.array as Float32Array;
     const visorColorArr = this.visorColorAttr.array as Float32Array;
     const plateRectArr = this.plateRectAttr.array as Float32Array;
+    const tomicaPlateRectArr = this.tomicaPlateRectAttr.array as Float32Array;
     const flamePhaseArr = this.flamePhaseAttr.array as Float32Array;
     const flameIntArr = this.flameIntensityAttr.array as Float32Array;
     const sprayIntArr = this.sprayIntensityAttr.array as Float32Array;
@@ -1692,11 +1719,11 @@ export class SuzukaInstancedKartLayer {
       const skipTinyDetails = Boolean(cameraPos && distSq > subPixelDetailDistSq);
 
       const slot = visibleKarts++;
-      const choroQBodyId =
-        k.bodyId && k.bodyId !== 'formula_kart' && CHOROQ_BLUEPRINTS[k.bodyId]
+      const tomicaBodyId =
+        k.bodyId && k.bodyId !== 'formula_kart' && TOMICA_BLUEPRINTS[k.bodyId]
           ? k.bodyId
           : null;
-      const isChoroQ = choroQBodyId !== null;
+      const isTomica = tomicaBodyId !== null;
       const finishVal = finishIdToShaderValue(k.finish);
       const stripeHex = k.stripeHex ?? 0xffffff;
 
@@ -1716,8 +1743,8 @@ export class SuzukaInstancedKartLayer {
       this._chassisLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
       this._chassisWorldMat4.multiplyMatrices(this._rootMat4, this._chassisLocalMat4);
 
-      if (isChoroQ) {
-        const bucket = this.getOrCreateChoroQBucket(choroQBodyId);
+      if (isTomica) {
+        const bucket = this.getOrCreateTomicaBucket(tomicaBodyId);
         const bSlot = bucket.count++;
         bucket.inst.setMatrixAt(bSlot, this._chassisWorldMat4);
         if (bucket.lastColorHex[bSlot] !== k.colorHex) {
@@ -1788,7 +1815,7 @@ export class SuzukaInstancedKartLayer {
           visorColorsDirty = true;
         }
 
-        // 4. Articulated Driver Helmet (head pivot at [0, 0.0078*S, -0.0004*S], leans into turns)
+        // 4. Articulated Driver Helmet (only on open-cockpit Formula Kart!)
         this._scratchPos.set(0, 0.0078 * KART_WORLD_SCALE, -0.0004 * KART_WORLD_SCALE);
         this._scratchEuler.set(0, targetSteerRad * 0.55, -targetSteerRad * 0.45, 'YXZ');
         this._scratchQuat.setFromEuler(this._scratchEuler);
@@ -1798,30 +1825,54 @@ export class SuzukaInstancedKartLayer {
       }
 
       if (!skipTinyDetails) {
-        const pSlot = plateIdx++;
-        this.numberPlateInst.setMatrixAt(pSlot, this._chassisWorldMat4);
         const cleanClass = k.classLabel?.trim() || '';
         const cleanPlate = k.plateId && k.plateId !== 'racing_white' ? k.plateId : '';
         const plateKey = [cleanPlate, cleanClass, String(k.number)].filter(Boolean).join('|');
         const useDynamic = Boolean(cleanClass || cleanPlate || this.dynamicPlateTex);
-        if (useDynamic) {
-          if (this.lastPlateKey[pSlot] !== plateKey) {
-            this.lastPlateKey[pSlot] = plateKey;
-            this.lastPlateNum[pSlot] = k.number;
-            const res = this.resolveDynamicPlateSlot(
-              k.number,
-              cleanClass || undefined,
-              cleanPlate || undefined
-            );
-            getAtlasRectForSlot(res.slot, plateRectArr, pSlot * 4);
-            platesDirty = true;
-            if (res.texUpdated) plateTexDirty = true;
+        if (isTomica) {
+          const tpSlot = tomicaPlateIdx++;
+          this.tomicaPlateInst.setMatrixAt(tpSlot, this._chassisWorldMat4);
+          if (useDynamic) {
+            if (this.lastTomicaPlateKey[tpSlot] !== plateKey) {
+              this.lastTomicaPlateKey[tpSlot] = plateKey;
+              this.lastTomicaPlateNum[tpSlot] = k.number;
+              const res = this.resolveDynamicPlateSlot(
+                k.number,
+                cleanClass || undefined,
+                cleanPlate || undefined
+              );
+              getAtlasRectForSlot(res.slot, tomicaPlateRectArr, tpSlot * 4);
+              tomicaPlatesDirty = true;
+              if (res.texUpdated) plateTexDirty = true;
+            }
+          } else if (this.lastTomicaPlateNum[tpSlot] !== k.number) {
+            this.lastTomicaPlateNum[tpSlot] = k.number;
+            this.lastTomicaPlateKey[tpSlot] = plateKey;
+            getAtlasRectForNumber(k.number, tomicaPlateRectArr, tpSlot * 4);
+            tomicaPlatesDirty = true;
           }
-        } else if (this.lastPlateNum[pSlot] !== k.number) {
-          this.lastPlateNum[pSlot] = k.number;
-          this.lastPlateKey[pSlot] = plateKey;
-          getAtlasRectForNumber(k.number, plateRectArr, pSlot * 4);
-          platesDirty = true;
+        } else {
+          const pSlot = plateIdx++;
+          this.numberPlateInst.setMatrixAt(pSlot, this._chassisWorldMat4);
+          if (useDynamic) {
+            if (this.lastPlateKey[pSlot] !== plateKey) {
+              this.lastPlateKey[pSlot] = plateKey;
+              this.lastPlateNum[pSlot] = k.number;
+              const res = this.resolveDynamicPlateSlot(
+                k.number,
+                cleanClass || undefined,
+                cleanPlate || undefined
+              );
+              getAtlasRectForSlot(res.slot, plateRectArr, pSlot * 4);
+              platesDirty = true;
+              if (res.texUpdated) plateTexDirty = true;
+            }
+          } else if (this.lastPlateNum[pSlot] !== k.number) {
+            this.lastPlateNum[pSlot] = k.number;
+            this.lastPlateKey[pSlot] = plateKey;
+            getAtlasRectForNumber(k.number, plateRectArr, pSlot * 4);
+            platesDirty = true;
+          }
         }
       }
 
@@ -1850,14 +1901,23 @@ export class SuzukaInstancedKartLayer {
         }
       }
 
-      // Spin quaternion (shared by all 4 wheels on this kart)
+      // Spin quaternion (shared by all 4 wheels on this vehicle)
       this._scratchQuat2.setFromAxisAngle(this._xAxis, k.wheelSpinRad);
 
       // Front wheels: steer around Y, then spin around X
       this._scratchQuat.setFromAxisAngle(this._yAxis, k.frontSteerRad).multiply(this._scratchQuat2);
 
+      const tomicaWl = isTomica ? getTomicaWheelLayout(tomicaBodyId) : null;
+      const fTrackX = tomicaWl ? tomicaWl.halfTrackX : 0.0056 * KART_WORLD_SCALE;
+      const rTrackX = tomicaWl ? tomicaWl.halfTrackX : 0.0061 * KART_WORLD_SCALE;
+      const fWheelY = tomicaWl ? tomicaWl.wheelRadius : 0.00185 * KART_WORLD_SCALE;
+      const rWheelY = tomicaWl ? tomicaWl.wheelRadius * tomicaWl.rearWheelScale : 0.00215 * KART_WORLD_SCALE;
+      const fWheelZ = tomicaWl ? tomicaWl.frontZ : 0.0054 * KART_WORLD_SCALE;
+      const rWheelZ = tomicaWl ? tomicaWl.rearZ : -0.0054 * KART_WORLD_SCALE;
+      const rearScale = tomicaWl ? this._unitScale : this._rearWheelScale;
+
       // Front-Left
-      this._scratchPos.set(-0.0056 * KART_WORLD_SCALE, 0.00185 * KART_WORLD_SCALE, 0.0054 * KART_WORLD_SCALE);
+      this._scratchPos.set(-fTrackX, fWheelY, fWheelZ);
       this._subLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
       const wIdx0 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
@@ -1865,24 +1925,24 @@ export class SuzukaInstancedKartLayer {
       if (rimChanged) targetWheelInst.setColorAt(wIdx0, this._scratchColor);
 
       // Front-Right
-      this._scratchPos.set(0.0056 * KART_WORLD_SCALE, 0.00185 * KART_WORLD_SCALE, 0.0054 * KART_WORLD_SCALE);
+      this._scratchPos.set(fTrackX, fWheelY, fWheelZ);
       this._subLocalMat4.compose(this._scratchPos, this._scratchQuat, this._unitScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
       const wIdx1 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
       targetWheelInst.setMatrixAt(wIdx1, this._subWorldMat4);
       if (rimChanged) targetWheelInst.setColorAt(wIdx1, this._scratchColor);
 
-      // Rear-Left (spin only, wider/taller slick scale)
-      this._scratchPos.set(-0.0061 * KART_WORLD_SCALE, 0.00215 * KART_WORLD_SCALE, -0.0054 * KART_WORLD_SCALE);
-      this._subLocalMat4.compose(this._scratchPos, this._scratchQuat2, this._rearWheelScale);
+      // Rear-Left
+      this._scratchPos.set(-rTrackX, rWheelY, rWheelZ);
+      this._subLocalMat4.compose(this._scratchPos, this._scratchQuat2, rearScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
       const wIdx2 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
       targetWheelInst.setMatrixAt(wIdx2, this._subWorldMat4);
       if (rimChanged) targetWheelInst.setColorAt(wIdx2, this._scratchColor);
 
       // Rear-Right
-      this._scratchPos.set(0.0061 * KART_WORLD_SCALE, 0.00215 * KART_WORLD_SCALE, -0.0054 * KART_WORLD_SCALE);
-      this._subLocalMat4.compose(this._scratchPos, this._scratchQuat2, this._rearWheelScale);
+      this._scratchPos.set(rTrackX, rWheelY, rWheelZ);
+      this._subLocalMat4.compose(this._scratchPos, this._scratchQuat2, rearScale);
       this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
       const wIdx3 = isFarWheelLod ? wheelLodIdx++ : wheelIdx++;
       targetWheelInst.setMatrixAt(wIdx3, this._subWorldMat4);
@@ -1956,6 +2016,7 @@ export class SuzukaInstancedKartLayer {
     this.chromeTrimInst.count = chromeIdx;
     this.contactShadowInst.count = visibleKarts;
     this.numberPlateInst.count = plateIdx;
+    this.tomicaPlateInst.count = tomicaPlateIdx;
     this.wheelsInst.count = wheelIdx;
     if (this.wheelsLodInst) {
       this.wheelsLodInst.count = wheelLodIdx;
@@ -1969,10 +2030,11 @@ export class SuzukaInstancedKartLayer {
     this.chromeTrimInst.visible = chromeIdx > 0;
     this.contactShadowInst.visible = hasKarts;
     this.numberPlateInst.visible = plateIdx > 0;
+    this.tomicaPlateInst.visible = tomicaPlateIdx > 0;
     this.wheelsInst.visible = wheelIdx > 0;
 
-    // Commit lazy Choro-Q buckets (0 draw calls for unused body buckets)
-    this.choroQBuckets.forEach((b) => {
+    // Commit lazy Tomica buckets (0 draw calls for unused body buckets)
+    this.tomicaBuckets.forEach((b) => {
       b.inst.count = b.count;
       b.inst.visible = b.count > 0;
       if (b.count > 0) {
@@ -1999,6 +2061,7 @@ export class SuzukaInstancedKartLayer {
       this.contactShadowInst.instanceMatrix.needsUpdate = true;
       if (chromeIdx > 0) this.chromeTrimInst.instanceMatrix.needsUpdate = true;
       if (plateIdx > 0) this.numberPlateInst.instanceMatrix.needsUpdate = true;
+      if (tomicaPlateIdx > 0) this.tomicaPlateInst.instanceMatrix.needsUpdate = true;
       if (wheelIdx > 0) this.wheelsInst.instanceMatrix.needsUpdate = true;
       if (this.wheelsLodInst && wheelLodIdx > 0) {
         this.wheelsLodInst.instanceMatrix.needsUpdate = true;
@@ -2030,6 +2093,9 @@ export class SuzukaInstancedKartLayer {
       }
       if (platesDirty) {
         this.plateRectAttr.needsUpdate = true;
+      }
+      if (tomicaPlatesDirty) {
+        this.tomicaPlateRectAttr.needsUpdate = true;
       }
       if (plateTexDirty && this.dynamicPlateTex) {
         this.dynamicPlateTex.needsUpdate = true;
@@ -2101,12 +2167,12 @@ export class SuzukaInstancedKartLayer {
     for (let i = 0; i < this._disposables.materials.length; i++) {
       this._disposables.materials[i].dispose();
     }
-    this.choroQBuckets.forEach((b) => {
+    this.tomicaBuckets.forEach((b) => {
       b.inst.dispose();
       b.geo.dispose();
       b.mat.dispose();
     });
-    this.choroQBuckets.clear();
+    this.tomicaBuckets.clear();
     if (this.dynamicPlateTex) {
       this.dynamicPlateTex.dispose();
       this.dynamicPlateTex = null;

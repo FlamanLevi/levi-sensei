@@ -389,7 +389,7 @@ test('createSingleSuzukaKart remains 100% compatible without wheelsLodInst overh
   handle.kartRoot.traverse((o) => {
     if (o instanceof THREE.InstancedMesh) instCount++;
   });
-  assert.equal(instCount, 13);
+  assert.equal(instCount, 14); // 13 base layers + 1 lazy hidden tomicaPlateInst (0 draw calls when unused)
   handle.dispose();
 });
 

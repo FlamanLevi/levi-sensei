@@ -7,10 +7,10 @@ import {
   type Classroom3DContext,
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
-import { buildChoroQVehicle, type ChoroQVehicleHandle } from '@/games/choroq/choroQBuilder';
+import { buildTomicaVehicle, type TomicaVehicleHandle } from '@/games/tomica/tomicaBuilder';
 import type { PaintFinishId } from '@/types/roster';
 
-export interface ChoroQGaragePreview3DProps {
+export interface TomicaGaragePreview3DProps {
   bodyId?: string;
   paintId?: string;
   finish?: PaintFinishId;
@@ -22,11 +22,11 @@ export interface ChoroQGaragePreview3DProps {
 }
 
 /**
- * Lightweight 3D turntable preview for the Student Choro-Q Garage.
+ * Lightweight 3D turntable preview for the Student Tomica Garage.
  * Reuses a single WebGL context (`createClassroomRenderer`) and swaps only the
- * Choro-Q vehicle group when loadout props change.
+ * Tomica vehicle group when loadout props change.
  */
-export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
+export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
   bodyId = 'formula_kart',
   paintId = 'RED_COMET',
   finish = 'gloss',
@@ -42,7 +42,7 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     env: RoomEnvironmentHandle | null;
     scene: THREE.Scene | null;
     turntable: THREE.Group | null;
-    vehicle: ChoroQVehicleHandle | null;
+    vehicle: TomicaVehicleHandle | null;
   }>({
     ctx: null,
     env: null,
@@ -60,7 +60,6 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     idleResumeAt: 0,
   });
 
-  // 1. Initialize shared WebGL scene & turntable plinth once
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -73,8 +72,8 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
       alpha: true,
       clearColor: 0x000000,
       clearAlpha: 0,
-      cameraPosition: [0, 1.42, 3.65],
-      cameraLookAt: [0, 0.44, 0],
+      cameraPosition: [0, 1.44, 4.25],
+      cameraLookAt: [0, 0.42, 0],
       toneMapping: THREE.ACESFilmicToneMapping,
       toneMappingExposure: 1.08,
     });
@@ -83,7 +82,6 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     const scene = new THREE.Scene();
     scene.environment = env.texture;
 
-    // Clean showroom 3-point lighting (no dynamic shadows on student view)
     const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 1.05);
     scene.add(hemi);
 
@@ -95,12 +93,11 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     rim.position.set(-3.4, 2.8, -2.8);
     scene.add(rim);
 
-    // Turntable group holds plinth + active Choro-Q vehicle
     const turntable = new THREE.Group();
-    turntable.name = 'ChoroQGarageTurntable';
+    turntable.name = 'TomicaGarageTurntable';
     scene.add(turntable);
 
-    const plinthGeo = new THREE.CylinderGeometry(1.32, 1.42, 0.14, 36);
+    const plinthGeo = new THREE.CylinderGeometry(1.56, 1.66, 0.14, 36);
     const plinthMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       roughness: 0.35,
@@ -110,7 +107,7 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     plinth.position.y = -0.07;
     turntable.add(plinth);
 
-    const ringGeo = new THREE.RingGeometry(1.16, 1.28, 36);
+    const ringGeo = new THREE.RingGeometry(1.40, 1.52, 36);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
@@ -123,7 +120,7 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     ring.position.y = 0.002;
     turntable.add(ring);
 
-    const discGeo = new THREE.CircleGeometry(1.16, 36);
+    const discGeo = new THREE.CircleGeometry(1.40, 36);
     discGeo.rotateX(-Math.PI / 2);
     const discMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
@@ -134,13 +131,7 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     disc.position.y = 0.001;
     turntable.add(disc);
 
-    engineRef.current = {
-      ctx,
-      env,
-      scene,
-      turntable,
-      vehicle: null,
-    };
+    engineRef.current = { ctx, env, scene, turntable, vehicle: null };
 
     const dom = ctx.renderer.domElement;
     dom.style.touchAction = 'none';
@@ -229,17 +220,10 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
       disposeObject3D(scene);
       env.dispose();
       ctx.cleanup();
-      engineRef.current = {
-        ctx: null,
-        env: null,
-        scene: null,
-        turntable: null,
-        vehicle: null,
-      };
+      engineRef.current = { ctx: null, env: null, scene: null, turntable: null, vehicle: null };
     };
   }, []);
 
-  // 2. Rebuild only the Choro-Q vehicle group when loadout props change
   useEffect(() => {
     const turntable = engineRef.current.turntable;
     if (!turntable) return;
@@ -250,7 +234,7 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
       engineRef.current.vehicle = null;
     }
 
-    const handle = buildChoroQVehicle({
+    const handle = buildTomicaVehicle({
       bodyId,
       paintId,
       finish,
@@ -269,7 +253,7 @@ export const ChoroQGaragePreview3D: React.FC<ChoroQGaragePreview3DProps> = ({
     <div
       ref={containerRef}
       className={`relative w-full h-full select-none ${className}`}
-      aria-label="3D Choro-Q Garage Turntable"
+      aria-label="3D Tomica Garage Turntable"
     />
   );
 };

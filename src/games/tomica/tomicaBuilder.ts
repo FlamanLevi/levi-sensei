@@ -2,9 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Choro-Q 3D Vehicle Builder & Shared PBR Livery Shader
+ * Tomica Diecast 3D Vehicle Builder & Shared PBR Livery Shader
  * - Universal metric scale: 1 unit = 1m, grounded at y = 0, root scale = (1, 1, 1)
- * - 1 merged body mesh (aPartMask 0..6) + 4 spinning/steerable chunky wheels (shared tire/rim materials)
+ * - 1 merged body mesh (aPartMask 0..6) + 4 proportional spinning/steerable diecast wheels
  *   + 1 rear Canvas license plate + optional baked contact shadow quad (~4-6 draw calls total)
  */
 
@@ -14,13 +14,13 @@ import { GARAGE_PAINT_SWATCHES } from '@/services/rewardCatalog';
 import type { PaintFinishId } from '@/types/roster';
 import { createContactShadowMesh, disposeObject3D } from '@/utils/classroom3d';
 import {
-  CHOROQ_BLUEPRINTS,
-  compileChoroQBodyGeometry,
-  getChoroQWheelLayout,
-} from './choroQBlueprints';
-import { createChoroQLicensePlateTexture, createChoroQRimTexture } from './choroQTextures';
+  compileTomicaBodyGeometry,
+  getTomicaWheelLayout,
+  TOMICA_BLUEPRINTS,
+} from './tomicaBlueprints';
+import { createTomicaLicensePlateTexture, createTomicaRimTexture } from './tomicaTextures';
 
-export interface ResolvedChoroQPaint {
+export interface ResolvedTomicaPaint {
   liveryId: string;
   primaryHex: number;
   stripeHex: number;
@@ -37,12 +37,11 @@ function parseCssHex(hex: string | undefined, fallback: number): number {
 
 /**
  * Resolves any paint ID (either `"RED_COMET"` or `"RED_COMET:pearlescent"`) into numeric hex colors & finish.
- * Uses `GARAGE_PAINT_SWATCHES` first, then `KART_THEMES`, falling back to Red Comet gloss.
  */
-export function resolveChoroQPaintColors(
+export function resolveTomicaPaintColors(
   paintId?: string,
   explicitFinish?: PaintFinishId
-): ResolvedChoroQPaint {
+): ResolvedTomicaPaint {
   let rawId = paintId || 'RED_COMET';
   let parsedFinish: PaintFinishId | undefined = explicitFinish;
 
@@ -81,7 +80,7 @@ export function finishIdToShaderValue(finish?: PaintFinishId): number {
   return 0.0;
 }
 
-export interface ChoroQBodyMaterialOptions {
+export interface TomicaBodyMaterialOptions {
   primaryHex?: number;
   stripeHex?: number;
   finish?: PaintFinishId;
@@ -89,11 +88,11 @@ export interface ChoroQBodyMaterialOptions {
 }
 
 /**
- * Shared PBR material for both single Choro-Q previews and Suzuka GP GPU-instanced Choro-Q buckets.
+ * Shared PBR material for both single Tomica Garage previews and Suzuka GP GPU-instanced Tomica buckets.
  * Handles `aPartMask` 0..6 plus Gloss (0), Metallic (1), and Fresnel Pearlescent (2) finishes in 1 draw call.
  */
-export function createChoroQBodyMaterial(
-  options: ChoroQBodyMaterialOptions = {}
+export function createTomicaBodyMaterial(
+  options: TomicaBodyMaterialOptions = {}
 ): THREE.MeshStandardMaterial {
   const instanced = options.instanced === true;
   const finishVal = finishIdToShaderValue(options.finish);
@@ -105,7 +104,7 @@ export function createChoroQBodyMaterial(
   });
 
   if (instanced) {
-    mat.customProgramCacheKey = () => 'choroq-body-instanced-v1';
+    mat.customProgramCacheKey = () => 'tomica-body-instanced-v1';
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader =
         `attribute float aPartMask;\n` +
@@ -131,17 +130,17 @@ export function createChoroQBodyMaterial(
             '#include <color_fragment>',
             `#include <color_fragment>
             if (vPartMask >= 5.5) {
-              diffuseColor.rgb = vec3(0.96, 0.62, 0.04); // Amber fog / taxi lantern
+              diffuseColor.rgb = vec3(0.96, 0.62, 0.04);
             } else if (vPartMask >= 4.5) {
-              diffuseColor.rgb = vec3(0.94, 0.27, 0.27); // Red taillights / siren
+              diffuseColor.rgb = vec3(0.94, 0.27, 0.27);
             } else if (vPartMask >= 3.5) {
-              diffuseColor.rgb = vec3(0.95, 0.96, 0.98); // Chrome / headlights
+              diffuseColor.rgb = vec3(0.95, 0.96, 0.98);
             } else if (vPartMask >= 2.5) {
-              diffuseColor.rgb = vec3(0.12, 0.16, 0.23); // Dark matte trim
+              diffuseColor.rgb = vec3(0.12, 0.16, 0.23);
             } else if (vPartMask >= 1.5) {
-              diffuseColor.rgb = vec3(0.05, 0.12, 0.20); // Tinted cabin glass
+              diffuseColor.rgb = vec3(0.05, 0.12, 0.20);
             } else if (vPartMask >= 0.5) {
-              diffuseColor.rgb = vStripeColor; // Secondary stripe
+              diffuseColor.rgb = vStripeColor;
             }`
           )
           .replace(
@@ -207,14 +206,14 @@ export function createChoroQBodyMaterial(
     };
   } else {
     const stripeColor = new THREE.Color(options.stripeHex ?? 0xfef08a);
-    mat.userData.choroQUniforms = {
+    mat.userData.tomicaUniforms = {
       uStripeColor: { value: stripeColor },
       uPaintFinish: { value: finishVal },
     };
-    mat.customProgramCacheKey = () => 'choroq-body-single-v1';
+    mat.customProgramCacheKey = () => 'tomica-body-single-v1';
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uStripeColor = mat.userData.choroQUniforms.uStripeColor;
-      shader.uniforms.uPaintFinish = mat.userData.choroQUniforms.uPaintFinish;
+      shader.uniforms.uStripeColor = mat.userData.tomicaUniforms.uStripeColor;
+      shader.uniforms.uPaintFinish = mat.userData.tomicaUniforms.uPaintFinish;
 
       shader.vertexShader =
         `attribute float aPartMask;\n` +
@@ -233,17 +232,17 @@ export function createChoroQBodyMaterial(
             '#include <color_fragment>',
             `#include <color_fragment>
             if (vPartMask >= 5.5) {
-              diffuseColor.rgb = vec3(0.96, 0.62, 0.04); // Amber fog / taxi lantern
+              diffuseColor.rgb = vec3(0.96, 0.62, 0.04);
             } else if (vPartMask >= 4.5) {
-              diffuseColor.rgb = vec3(0.94, 0.27, 0.27); // Red taillights / siren
+              diffuseColor.rgb = vec3(0.94, 0.27, 0.27);
             } else if (vPartMask >= 3.5) {
-              diffuseColor.rgb = vec3(0.95, 0.96, 0.98); // Chrome / headlights
+              diffuseColor.rgb = vec3(0.95, 0.96, 0.98);
             } else if (vPartMask >= 2.5) {
-              diffuseColor.rgb = vec3(0.12, 0.16, 0.23); // Dark matte trim
+              diffuseColor.rgb = vec3(0.12, 0.16, 0.23);
             } else if (vPartMask >= 1.5) {
-              diffuseColor.rgb = vec3(0.05, 0.12, 0.20); // Tinted cabin glass
+              diffuseColor.rgb = vec3(0.05, 0.12, 0.20);
             } else if (vPartMask >= 0.5) {
-              diffuseColor.rgb = uStripeColor; // Secondary stripe
+              diffuseColor.rgb = uStripeColor;
             }`
           )
           .replace(
@@ -312,7 +311,7 @@ export function createChoroQBodyMaterial(
   return mat;
 }
 
-export interface ChoroQVehicleOptions {
+export interface TomicaVehicleOptions {
   bodyId?: string;
   paintId?: string;
   finish?: PaintFinishId;
@@ -324,65 +323,64 @@ export interface ChoroQVehicleOptions {
   includeContactShadow?: boolean;
 }
 
-export interface ChoroQVehicleUpdateParams {
+export interface TomicaVehicleUpdateParams {
   speedMs?: number;
   steerRad?: number;
   elapsedSec?: number;
 }
 
-export interface ChoroQVehicleHandle {
+export interface TomicaVehicleHandle {
   root: THREE.Group;
   bodyId: string;
-  update: (dt: number, params?: ChoroQVehicleUpdateParams) => void;
+  update: (dt: number, params?: TomicaVehicleUpdateParams) => void;
   dispose: () => void;
 }
 
 /**
- * Builds a complete, standalone Choro-Q 3D vehicle anchored at y = 0 in true meters (scale = 1.0).
+ * Builds a complete, standalone Tomica diecast 3D vehicle anchored at y = 0 in true meters (scale = 1.0).
  * When `options.scale` is provided (e.g., miniature capsule reveal), only the inner content group
  * is scaled so the exported root always satisfies `scale = (1, 1, 1)`.
  */
-export function buildChoroQVehicle(options: ChoroQVehicleOptions = {}): ChoroQVehicleHandle {
+export function buildTomicaVehicle(options: TomicaVehicleOptions = {}): TomicaVehicleHandle {
   const bodyId =
-    options.bodyId && CHOROQ_BLUEPRINTS[options.bodyId] ? options.bodyId : 'jdm_gtr';
-  const resolvedPaint = resolveChoroQPaintColors(options.paintId, options.finish);
-  const wheelLayout = getChoroQWheelLayout(bodyId);
+    options.bodyId && TOMICA_BLUEPRINTS[options.bodyId] ? options.bodyId : 'jdm_gtr';
+  const resolvedPaint = resolveTomicaPaintColors(options.paintId, options.finish);
+  const wheelLayout = getTomicaWheelLayout(bodyId);
   const visualScale = options.scale ?? 1.0;
 
   const root = new THREE.Group();
-  root.name = `ChoroQ_${bodyId}`;
+  root.name = `Tomica_${bodyId}`;
   root.scale.set(1, 1, 1);
 
   const inner = new THREE.Group();
-  inner.name = 'ChoroQContent';
+  inner.name = 'TomicaContent';
   if (visualScale !== 1.0) {
     inner.scale.setScalar(visualScale);
   }
   root.add(inner);
 
-  // Chassis group (subtle engine idle bob & body lift for Monster 4x4)
   const chassisGroup = new THREE.Group();
-  chassisGroup.name = 'ChoroQChassis';
+  chassisGroup.name = 'TomicaChassis';
   chassisGroup.position.y = wheelLayout.chassisLiftY;
   inner.add(chassisGroup);
 
-  // 1. Merged vehicle body (1 draw call)
-  const bodyGeo = compileChoroQBodyGeometry(bodyId, 1.0);
-  const bodyMat = createChoroQBodyMaterial({
+  // 1. Merged diecast vehicle body (1 draw call)
+  const bodyGeo = compileTomicaBodyGeometry(bodyId, 1.0);
+  const bodyMat = createTomicaBodyMaterial({
     primaryHex: resolvedPaint.primaryHex,
     stripeHex: resolvedPaint.stripeHex,
     finish: resolvedPaint.finish,
     instanced: false,
   });
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  bodyMesh.name = 'ChoroQBody';
+  bodyMesh.name = 'TomicaBody';
   chassisGroup.add(bodyMesh);
 
-  // 2. Chunky Choro-Q wheels (front + rear share tire & rim materials)
+  // 2. Sleek proportional Tomica wheels (0.18m width)
   const tireGeo = new THREE.CylinderGeometry(
     wheelLayout.wheelRadius,
     wheelLayout.wheelRadius,
-    0.22,
+    0.18,
     18
   );
   tireGeo.rotateZ(Math.PI / 2);
@@ -393,8 +391,8 @@ export function buildChoroQVehicle(options: ChoroQVehicleOptions = {}): ChoroQVe
     metalness: 0.04,
   });
 
-  const rimTex = createChoroQRimTexture(options.rimId || 'classic_5spoke', resolvedPaint.rimHex);
-  const rimDiscGeo = new THREE.CircleGeometry(wheelLayout.wheelRadius * 0.68, 20);
+  const rimTex = createTomicaRimTexture(options.rimId || 'classic_5spoke', resolvedPaint.rimHex);
+  const rimDiscGeo = new THREE.CircleGeometry(wheelLayout.wheelRadius * 0.70, 20);
   const rimMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: rimTex ?? undefined,
@@ -409,13 +407,13 @@ export function buildChoroQVehicle(options: ChoroQVehicleOptions = {}): ChoroQVe
     { x: -wheelLayout.halfTrackX, z: wheelLayout.frontZ, isFront: true, scale: 1.0 },
     { x: wheelLayout.halfTrackX, z: wheelLayout.frontZ, isFront: true, scale: 1.0 },
     {
-      x: -wheelLayout.halfTrackX - (wheelLayout.rearWheelScale > 1.2 ? 0.04 : 0),
+      x: -wheelLayout.halfTrackX - (wheelLayout.rearWheelScale > 1.15 ? 0.03 : 0),
       z: wheelLayout.rearZ,
       isFront: false,
       scale: wheelLayout.rearWheelScale,
     },
     {
-      x: wheelLayout.halfTrackX + (wheelLayout.rearWheelScale > 1.2 ? 0.04 : 0),
+      x: wheelLayout.halfTrackX + (wheelLayout.rearWheelScale > 1.15 ? 0.03 : 0),
       z: wheelLayout.rearZ,
       isFront: false,
       scale: wheelLayout.rearWheelScale,
@@ -440,22 +438,21 @@ export function buildChoroQVehicle(options: ChoroQVehicleOptions = {}): ChoroQVe
     const tireMesh = new THREE.Mesh(tireGeo, tireMat);
     spinner.add(tireMesh);
 
-    // Outer rim hubcap on the exposed side of the wheel
     const sideSign = wd.x < 0 ? -1 : 1;
     const rimMesh = new THREE.Mesh(rimDiscGeo, rimMat);
-    rimMesh.position.x = sideSign * 0.112;
+    rimMesh.position.x = sideSign * 0.092;
     rimMesh.rotation.y = sideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
     spinner.add(rimMesh);
   }
 
-  // 3. Rear Canvas License Plate (1 draw call, positioned flush on rear bumper)
-  const plateTex = createChoroQLicensePlateTexture({
+  // 3. Rear Canvas License Plate (flush on rear bumper)
+  const plateTex = createTomicaLicensePlateTexture({
     plateId: options.plateId || 'racing_white',
     number: options.number ?? 1,
     classLabel: options.classLabel,
   });
-  const rearZ = bodyGeo.boundingBox ? bodyGeo.boundingBox.min.z : -0.92;
-  const plateGeo = new THREE.PlaneGeometry(0.42, 0.21);
+  const rearZ = bodyGeo.boundingBox ? bodyGeo.boundingBox.min.z : -1.20;
+  const plateGeo = new THREE.PlaneGeometry(0.44, 0.21);
   const plateMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: plateTex ?? undefined,
@@ -463,21 +460,21 @@ export function buildChoroQVehicle(options: ChoroQVehicleOptions = {}): ChoroQVe
     metalness: 0.15,
   });
   const plateMesh = new THREE.Mesh(plateGeo, plateMat);
-  plateMesh.name = 'ChoroQLicensePlate';
-  plateMesh.position.set(0, 0.34, rearZ - 0.015);
-  plateMesh.rotation.y = Math.PI; // Faces -Z (rear of vehicle)
+  plateMesh.name = 'TomicaLicensePlate';
+  plateMesh.position.set(0, 0.34, rearZ - 0.014);
+  plateMesh.rotation.y = Math.PI;
   chassisGroup.add(plateMesh);
 
   // 4. Optional pre-baked contact shadow quad (0 dynamic shadow cost)
   if (options.includeContactShadow) {
-    const shadow = createContactShadowMesh(0.84, 1.12, 0.56);
+    const shadow = createContactShadowMesh(0.82, 1.42, 0.56);
     shadow.position.y = 0.004;
     inner.add(shadow);
   }
 
   let spinAngle = 0;
 
-  const update = (dt: number, params: ChoroQVehicleUpdateParams = {}) => {
+  const update = (dt: number, params: TomicaVehicleUpdateParams = {}) => {
     const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
     const speedMs = params.speedMs ?? 0;
     const steerRad = params.steerRad ?? 0;
@@ -494,8 +491,8 @@ export function buildChoroQVehicle(options: ChoroQVehicleOptions = {}): ChoroQVe
       frontSteerPivots[i].rotation.y = steerRad;
     }
 
-    // Playful Choro-Q idle engine bob when running / idling
-    const bobAmp = Math.abs(speedMs) > 0.5 ? 0.012 : 0.005;
+    // Subtle realistic diecast suspension hum
+    const bobAmp = Math.abs(speedMs) > 0.5 ? 0.005 : 0.002;
     chassisGroup.position.y =
       wheelLayout.chassisLiftY + Math.sin(elapsedSec * (Math.abs(speedMs) > 0.5 ? 18 : 6)) * bobAmp;
   };

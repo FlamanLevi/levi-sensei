@@ -64,12 +64,12 @@ test('Every category is populated and key flagship assets resolve via findCatalo
     'suzuka_infield_lake',
     'polyhedral_dice',
     'gacha_machine',
-    'choroq_vehicles',
+    'tomica_vehicles',
   ]) {
     assert.equal(findCatalogAsset(id).id, id, `Expected ${id} in ASSET_CATALOG`);
   }
   assert.equal(findCatalogAsset('suzuka_kart').variants.length, 15);
-  assert.equal(findCatalogAsset('choroq_vehicles').variants.length, 25);
+  assert.equal(findCatalogAsset('tomica_vehicles').variants.length, 25);
   assert.equal(findCatalogAsset('suzuka_grandstand').variants.length, 5);
   assert.equal(findCatalogAsset('suzuka_esl_archway').variants.length, 6);
   assert.ok(
@@ -182,10 +182,10 @@ test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding 
           size.y >= 0.55 && size.y <= 0.95,
           `Gacha machine asset ${asset.id} must be in real-world meters (0.55..0.95m), got ${size.y.toFixed(3)}m`
         );
-      } else if (asset.id === 'choroq_vehicles') {
+      } else if (asset.id === 'tomica_vehicles') {
         assert.ok(
-          maxDim >= 1.2 && maxDim <= 2.4,
-          `Choro-Q asset ${asset.id} must be in real-world meters (1.2..2.4m), got ${maxDim.toFixed(3)}m`
+          maxDim >= 1.85 && maxDim <= 2.95,
+          `Tomica asset ${asset.id} must be in real-world meters (1.85..2.95m), got ${maxDim.toFixed(3)}m`
         );
       }
 

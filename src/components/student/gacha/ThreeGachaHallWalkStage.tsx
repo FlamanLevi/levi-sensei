@@ -20,7 +20,7 @@ import {
   type Classroom3DContext,
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
-import { buildChoroQVehicle, type ChoroQVehicleHandle } from '@/games/choroq/choroQBuilder';
+import { buildTomicaVehicle, type TomicaVehicleHandle } from '@/games/tomica/tomicaBuilder';
 import type {
   GachaMachineDef,
   GachaWingId,
@@ -186,7 +186,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     rapier: RapierModule | null;
     physics: GachaCapsulePhysicsWorld | null;
     prizeRoot: THREE.Group | null;
-    choroQHandle: ChoroQVehicleHandle | null;
+    tomicaHandle: TomicaVehicleHandle | null;
     placementMap: Map<string, GachaStoreMachinePlacement>;
   }>({
     ctx: null,
@@ -199,7 +199,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     rapier: null,
     physics: null,
     prizeRoot: null,
-    choroQHandle: null,
+    tomicaHandle: null,
     placementMap: new Map(),
   });
 
@@ -251,9 +251,9 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
 
   const clearPrizeObject = () => {
     const eng = engineRef.current;
-    if (eng.choroQHandle) {
-      eng.choroQHandle.dispose();
-      eng.choroQHandle = null;
+    if (eng.tomicaHandle) {
+      eng.tomicaHandle.dispose();
+      eng.tomicaHandle = null;
     }
     if (eng.prizeRoot) {
       eng.prizeRoot.parent?.remove(eng.prizeRoot);
@@ -297,25 +297,25 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     const isKartPaint = reward?.type === 'kart_paint';
 
     if (isKartBody) {
-      const car = buildChoroQVehicle({
+      const car = buildTomicaVehicle({
         bodyId: reward.payload,
         paintId: 'RED_COMET',
         finish: 'gloss',
-        scale: 0.088,
+        scale: 0.072,
       });
-      eng.choroQHandle = car;
+      eng.tomicaHandle = car;
       car.root.position.y = -0.04;
       car.root.rotation.set(0.14, -0.58, 0);
       root.add(car.root);
     } else if (isKartPaint) {
       const targetBodyId = eqBody && eqBody !== 'formula_kart' ? eqBody : 'jdm_gtr';
-      const car = buildChoroQVehicle({
+      const car = buildTomicaVehicle({
         bodyId: targetBodyId,
         paintId: reward.paintId || reward.payload,
         finish: reward.finish,
-        scale: 0.088,
+        scale: 0.072,
       });
-      eng.choroQHandle = car;
+      eng.tomicaHandle = car;
       car.root.position.y = -0.04;
       car.root.rotation.set(0.14, -0.58, 0);
       root.add(car.root);
@@ -1075,8 +1075,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
             rig.updateCapsules(elapsedSec, st.tumbleIntensity, st.crankAngle);
           }
 
-          if (eng.choroQHandle) {
-            eng.choroQHandle.update(dt, { speedMs: 1.8, elapsedSec });
+          if (eng.tomicaHandle) {
+            eng.tomicaHandle.update(dt, { speedMs: 1.8, elapsedSec });
           }
 
           // Canonical closeup framing (tuned for fov 56, shifted slightly right of floating Spin Card)
@@ -1144,7 +1144,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         rapier: null,
         physics: null,
         prizeRoot: null,
-        choroQHandle: null,
+        tomicaHandle: null,
         placementMap: new Map(),
       };
     };

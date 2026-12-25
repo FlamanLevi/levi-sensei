@@ -153,9 +153,9 @@ const WING_BAY_SPECS: WingBaySpec[] = [
     signOffset: 0.38,
     signRotY: 0,
   },
-  // East-Front: Choro-Q Motor Show (4 machines, facing -X)
+  // East-Front: Tomica Motor Show (4 machines, facing -X)
   {
-    wingId: 'choroq',
+    wingId: 'tomica',
     axis: 'z',
     fixedCoord: 2.42,
     positions: [2.35, 1.77, 1.19, 0.61],
@@ -192,7 +192,7 @@ const WING_BAY_SPECS: WingBaySpec[] = [
 const WING_DEFAULT_ACCENTS: Record<GachaWingId, number> = {
   flags: 0x0284c7,
   avatars: 0xec4899,
-  choroq: 0xdc2626,
+  tomica: 0xdc2626,
   garage: 0xf59e0b,
   vip: 0x7c3aed,
 };

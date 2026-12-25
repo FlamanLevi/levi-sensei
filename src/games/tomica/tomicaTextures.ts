@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
-export interface ChoroQPlateDrawOptions {
+export interface TomicaLicensePlateOptions {
   plateId?: string;
   number: number;
   classLabel?: string;
 }
 
-export const CHOROQ_PLATE_IDS = [
+export const TOMICA_PLATE_IDS = [
   'racing_white',
   'kei_yellow',
   'diplomatic_blue',
@@ -22,7 +22,7 @@ export const CHOROQ_PLATE_IDS = [
   'vintage_brass',
 ] as const;
 
-export const CHOROQ_RIM_IDS = [
+export const TOMICA_RIM_IDS = [
   'classic_5spoke',
   'deep_dish_gold',
   'turbofan_aero',
@@ -62,121 +62,32 @@ interface PlateStylePalette {
 }
 
 const PLATE_PALETTES: Record<string, PlateStylePalette> = {
-  racing_white: {
-    bg: '#f8fafc',
-    border: '#0f172a',
-    banner: '#dc2626',
-    bannerText: '#ffffff',
-    numColor: '#0f172a',
-  },
-  kei_yellow: {
-    bg: '#facc15',
-    border: '#18181b',
-    banner: '#18181b',
-    bannerText: '#facc15',
-    numColor: '#18181b',
-  },
-  diplomatic_blue: {
-    bg: '#1d4ed8',
-    border: '#dbeafe',
-    banner: '#1e3a8a',
-    bannerText: '#fef08a',
-    numColor: '#ffffff',
-  },
-  tokyo_sakura: {
-    bg: '#fce7f3',
-    bg2: '#fbcfe8',
-    border: '#be185d',
-    banner: '#db2777',
-    bannerText: '#ffffff',
-    numColor: '#831843',
-    motif: 'sakura',
-  },
-  gold_champion: {
-    bg: '#fef08a',
-    bg2: '#d97706',
-    border: '#78350f',
-    banner: '#78350f',
-    bannerText: '#fef08a',
-    numColor: '#451a03',
-  },
-  carbon_fiber: {
-    bg: '#1e293b',
-    border: '#38bdf8',
-    banner: '#0f172a',
-    bannerText: '#38bdf8',
-    numColor: '#f8fafc',
-    motif: 'carbon',
-  },
-  checkerboard: {
-    bg: '#f8fafc',
-    border: '#0f172a',
-    banner: '#0f172a',
-    bannerText: '#ffffff',
-    numColor: '#0f172a',
-    motif: 'checker',
-  },
-  showa_green: {
-    bg: '#166534',
-    border: '#fef08a',
-    banner: '#14532d',
-    bannerText: '#fef08a',
-    numColor: '#fef9c3',
-  },
-  cyber_neon: {
-    bg: '#0f172a',
-    bg2: '#172554',
-    border: '#22d3ee',
-    banner: '#0891b2',
-    bannerText: '#ecfeff',
-    numColor: '#22d3ee',
-  },
-  crimson_stripe: {
-    bg: '#dc2626',
-    border: '#ffffff',
-    banner: '#7f1d1d',
-    bannerText: '#fef08a',
-    numColor: '#ffffff',
-    motif: 'stripe',
-  },
-  mt_fuji: {
-    bg: '#bae6fd',
-    bg2: '#e0f2fe',
-    border: '#1e3a8a',
-    banner: '#1e3a8a',
-    bannerText: '#ffffff',
-    numColor: '#0f172a',
-    motif: 'fuji',
-  },
-  rainbow_prism: {
-    bg: '#c084fc',
-    border: '#ffffff',
-    banner: '#0f172a',
-    bannerText: '#fde047',
-    numColor: '#ffffff',
-    motif: 'rainbow',
-  },
-  vintage_brass: {
-    bg: '#d97706',
-    bg2: '#fef3c7',
-    border: '#78350f',
-    banner: '#451a03',
-    bannerText: '#fde68a',
-    numColor: '#451a03',
-  },
+  racing_white: { bg: '#f8fafc', border: '#0f172a', banner: '#dc2626', bannerText: '#ffffff', numColor: '#0f172a' },
+  kei_yellow: { bg: '#facc15', border: '#18181b', banner: '#18181b', bannerText: '#facc15', numColor: '#18181b' },
+  diplomatic_blue: { bg: '#1d4ed8', border: '#dbeafe', banner: '#1e3a8a', bannerText: '#fef08a', numColor: '#ffffff' },
+  tokyo_sakura: { bg: '#fce7f3', bg2: '#fbcfe8', border: '#be185d', banner: '#db2777', bannerText: '#ffffff', numColor: '#831843', motif: 'sakura' },
+  gold_champion: { bg: '#fef08a', bg2: '#d97706', border: '#78350f', banner: '#78350f', bannerText: '#fef08a', numColor: '#451a03' },
+  carbon_fiber: { bg: '#1e293b', border: '#38bdf8', banner: '#0f172a', bannerText: '#38bdf8', numColor: '#f8fafc', motif: 'carbon' },
+  checkerboard: { bg: '#f8fafc', border: '#0f172a', banner: '#0f172a', bannerText: '#ffffff', numColor: '#0f172a', motif: 'checker' },
+  showa_green: { bg: '#166534', border: '#fef08a', banner: '#14532d', bannerText: '#fef08a', numColor: '#fef9c3' },
+  cyber_neon: { bg: '#0f172a', bg2: '#172554', border: '#22d3ee', banner: '#0891b2', bannerText: '#ecfeff', numColor: '#22d3ee' },
+  crimson_stripe: { bg: '#dc2626', border: '#ffffff', banner: '#7f1d1d', bannerText: '#fef08a', numColor: '#ffffff', motif: 'stripe' },
+  mt_fuji: { bg: '#bae6fd', bg2: '#e0f2fe', border: '#1e3a8a', banner: '#1e3a8a', bannerText: '#ffffff', numColor: '#0f172a', motif: 'fuji' },
+  rainbow_prism: { bg: '#c084fc', border: '#ffffff', banner: '#0f172a', bannerText: '#fde047', numColor: '#ffffff', motif: 'rainbow' },
+  vintage_brass: { bg: '#d97706', bg2: '#fef3c7', border: '#78350f', banner: '#451a03', bannerText: '#fde68a', numColor: '#451a03' },
 };
 
 /**
- * Draws any of the 13 themed Choro-Q / Suzuka license plates into a rectangular cell on a Canvas2D context.
- * Shared between Suzuka GP's dynamic 5×8 plate atlas (0 extra draw calls!) and individual Choro-Q vehicles.
+ * Draws any of the 13 themed Tomica / Suzuka license plates into a rectangular cell on a Canvas2D context.
+ * Shared between Suzuka GP's dynamic 5×8 plate atlas (0 extra draw calls!) and individual Tomica vehicles.
  */
-export function drawChoroQLicensePlateOnContext(
+export function drawTomicaLicensePlateOnContext(
   ctx: CanvasRenderingContext2D,
   x0: number,
   y0: number,
   w: number,
   h: number,
-  options: ChoroQPlateDrawOptions
+  options: TomicaLicensePlateOptions
 ): void {
   const plateId = options.plateId && PLATE_PALETTES[options.plateId] ? options.plateId : 'racing_white';
   const pal = PLATE_PALETTES[plateId];
@@ -187,11 +98,9 @@ export function drawChoroQLicensePlateOnContext(
   ctx.save();
   ctx.translate(x0, y0);
 
-  // Outer backing
   ctx.fillStyle = '#090d16';
   ctx.fillRect(0, 0, w, h);
 
-  // Plate surface fill
   if (pal.motif === 'rainbow') {
     const grad = ctx.createLinearGradient(0, 0, w, h);
     grad.addColorStop(0, '#ec4899');
@@ -213,7 +122,6 @@ export function drawChoroQLicensePlateOnContext(
   safeRoundRect(ctx, 2 * scale, 2 * scale, w - 4 * scale, h - 4 * scale, 6 * scale);
   ctx.fill();
 
-  // Optional themed background motif
   if (pal.motif === 'carbon') {
     ctx.strokeStyle = 'rgba(255,255,255,0.14)';
     ctx.lineWidth = Math.max(1, 2 * scale);
@@ -266,7 +174,6 @@ export function drawChoroQLicensePlateOnContext(
     ctx.fillRect(w * 0.75, 0, 7 * scale, h);
   }
 
-  // Top header bar (class banner or accent strip)
   if (cleanClass) {
     ctx.fillStyle = pal.banner;
     ctx.fillRect(5 * scale, 4 * scale, w - 10 * scale, 18 * scale);
@@ -281,25 +188,17 @@ export function drawChoroQLicensePlateOnContext(
     ctx.fillRect(6 * scale, 5 * scale, w - 12 * scale, 9 * scale);
   }
 
-  // Crisp frame border
   ctx.strokeStyle = pal.border;
   ctx.lineWidth = Math.max(1.5, 3.8 * scale);
   ctx.beginPath();
   safeRoundRect(ctx, 3.5 * scale, 3.5 * scale, w - 7 * scale, h - 7 * scale, 5 * scale);
   ctx.stroke();
 
-  // Bold numeral (with soft outline on mt_fuji / rainbow for instant readability)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const baseFont = cleanClass
-    ? numStr.length <= 1
-      ? 34
-      : numStr.length === 2
-      ? 29
-      : 23
-    : numStr.length === 1
-    ? 40
-    : 34;
+    ? numStr.length <= 1 ? 34 : numStr.length === 2 ? 29 : 23
+    : numStr.length === 1 ? 40 : 34;
   ctx.font = `900 ${Math.max(10, Math.round(baseFont * scale))}px "Impact", "Arial Black", "Trebuchet MS", sans-serif`;
   const textY = cleanClass ? h * 0.67 : h * 0.59;
   if (pal.motif === 'fuji' || pal.motif === 'rainbow' || pal.motif === 'stripe') {
@@ -315,7 +214,7 @@ export function drawChoroQLicensePlateOnContext(
   ctx.restore();
 }
 
-export function createChoroQLicensePlateTexture(options: {
+export function createTomicaLicensePlateTexture(options: {
   plateId?: string;
   number?: number;
   classLabel?: string;
@@ -326,7 +225,7 @@ export function createChoroQLicensePlateTexture(options: {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    drawChoroQLicensePlateOnContext(ctx, 0, 0, 256, 128, {
+    drawTomicaLicensePlateOnContext(ctx, 0, 0, 256, 128, {
       plateId: options.plateId,
       number: options.number ?? 1,
       classLabel: options.classLabel,
@@ -341,7 +240,7 @@ export function createChoroQLicensePlateTexture(options: {
 /**
  * Generates a crisp 256×256 procedural alloy wheel rim face texture for any of the 11 rim designs.
  */
-export function createChoroQRimTexture(rimId = 'classic_5spoke', rimHex = 0xe2e8f0): THREE.CanvasTexture | null {
+export function createTomicaRimTexture(rimId = 'classic_5spoke', rimHex = 0xe2e8f0): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -352,7 +251,6 @@ export function createChoroQRimTexture(rimId = 'classic_5spoke', rimHex = 0xe2e8
     const cy = 128;
     const baseCss = `#${rimHex.toString(16).padStart(6, '0')}`;
 
-    // Dark recessed brake drum interior
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, 256, 256);
 
@@ -463,13 +361,11 @@ export function createChoroQRimTexture(rimId = 'classic_5spoke', rimHex = 0xe2e8
         ctx.restore();
         break;
       default:
-        // classic_5spoke
         drawOuterLip(baseCss, 100);
         drawSpokes(5, 22, baseCss, 102);
         break;
     }
 
-    // Center hubcap + lug nuts
     ctx.beginPath();
     ctx.arc(cx, cy, 30, 0, Math.PI * 2);
     ctx.fillStyle = '#334155';

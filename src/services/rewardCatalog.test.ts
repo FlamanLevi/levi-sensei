@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { StudentProfile } from '../types/roster';
 import {
   ALL_REWARDS,
-  CHOROQ_STARTER_BODY,
+  TOMICA_STARTER_BODY,
   GACHA_MACHINES,
   GACHA_WINGS,
   STARTER_KART_PAINT_ID,
@@ -71,7 +71,7 @@ test('Starter items are owned on empty profile and guest starters are determinis
   assert.deepEqual(guest1, ['🐼', '🇯🇵']);
 
   const profile = makeEmptyProfile();
-  assert.equal(isRewardOwned(profile, CHOROQ_STARTER_BODY), true);
+  assert.equal(isRewardOwned(profile, TOMICA_STARTER_BODY), true);
   assert.equal(isRewardOwned(profile, STARTER_PLATE_ITEM), true);
   assert.equal(isRewardOwned(profile, STARTER_RIM_ITEM), true);
   assert.equal(isKartPaintOwned(profile, STARTER_KART_PAINT_ID, 'gloss'), true);
@@ -95,7 +95,7 @@ test('Legacy kartThemes grant gloss only; metallic and pearlescent stay locked u
 
 test('getMachinePoolStats shrinks cleanly by 1 when an item is unlocked', () => {
   const empty = makeEmptyProfile();
-  const before = getMachinePoolStats(empty, 'choroq_jdm');
+  const before = getMachinePoolStats(empty, 'tomica_jdm');
   assert.equal(before.owned, 0);
   assert.equal(before.remaining.length, 6);
 
@@ -104,7 +104,7 @@ test('getMachinePoolStats shrinks cleanly by 1 when an item is unlocked', () => 
       kartBodies: ['jdm_gtr'],
     },
   });
-  const after = getMachinePoolStats(unlocked, 'choroq_jdm');
+  const after = getMachinePoolStats(unlocked, 'tomica_jdm');
   assert.equal(after.owned, 1);
   assert.equal(after.remaining.length, 5);
   assert.equal(after.isComplete, false);

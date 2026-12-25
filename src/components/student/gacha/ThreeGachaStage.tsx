@@ -27,7 +27,7 @@ import {
   type GachaHallRowRig,
 } from './gachaHallRowBuilder';
 import { createSingleSuzukaKart, type SingleSuzukaKartHandle } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
-import { buildChoroQVehicle, type ChoroQVehicleHandle } from '@/games/choroq/choroQBuilder';
+import { buildTomicaVehicle, type TomicaVehicleHandle } from '@/games/tomica/tomicaBuilder';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
 import { GARAGE_PAINT_SWATCHES, type RewardItem } from '@/services/rewardCatalog';
 import type { ShopItem } from '@/services/shopCatalog';
@@ -183,7 +183,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     lastWingId: string;
     prizeRoot: THREE.Group | null;
     kartHandle: SingleSuzukaKartHandle | null;
-    choroQHandle: ChoroQVehicleHandle | null;
+    tomicaHandle: TomicaVehicleHandle | null;
     mountedKey: string | null;
   }>({
     ctx: null,
@@ -197,7 +197,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     lastWingId: '',
     prizeRoot: null,
     kartHandle: null,
-    choroQHandle: null,
+    tomicaHandle: null,
     mountedKey: null,
   });
 
@@ -239,9 +239,9 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       eng.kartHandle.dispose();
       eng.kartHandle = null;
     }
-    if (eng.choroQHandle) {
-      eng.choroQHandle.dispose();
-      eng.choroQHandle = null;
+    if (eng.tomicaHandle) {
+      eng.tomicaHandle.dispose();
+      eng.tomicaHandle = null;
     }
     if (eng.prizeRoot) {
       eng.scene?.remove(eng.prizeRoot);
@@ -269,25 +269,25 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     const isLegacyKart = Boolean(item && item.category === 'kart');
 
     if (isKartBody) {
-      const car = buildChoroQVehicle({
+      const car = buildTomicaVehicle({
         bodyId: reward.payload,
         paintId: 'RED_COMET',
         finish: 'gloss',
-        scale: 0.088,
+        scale: 0.072,
       });
-      eng.choroQHandle = car;
+      eng.tomicaHandle = car;
       car.root.position.y = -0.04;
       car.root.rotation.set(0.14, -0.58, 0);
       root.add(car.root);
     } else if (isKartPaint) {
       const targetBodyId = eqBody && eqBody !== 'formula_kart' ? eqBody : 'jdm_gtr';
-      const car = buildChoroQVehicle({
+      const car = buildTomicaVehicle({
         bodyId: targetBodyId,
         paintId: reward.paintId || reward.payload,
         finish: reward.finish,
-        scale: 0.088,
+        scale: 0.072,
       });
-      eng.choroQHandle = car;
+      eng.tomicaHandle = car;
       car.root.position.y = -0.04;
       car.root.rotation.set(0.14, -0.58, 0);
       root.add(car.root);
@@ -936,15 +936,15 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       }
       rig.dispensedCapsule.updateVisualPulse(elapsedSec);
 
-      // Update live spinning miniature kart / Choro-Q wheels if present
+      // Update live spinning miniature kart / Tomica wheels if present
       if (engineRef.current.kartHandle) {
         engineRef.current.kartHandle.updateKartVisuals(dt, {
           speed: 14,
           elapsedSec,
         });
       }
-      if (engineRef.current.choroQHandle) {
-        engineRef.current.choroQHandle.update(dt, {
+      if (engineRef.current.tomicaHandle) {
+        engineRef.current.tomicaHandle.update(dt, {
           speedMs: 1.8,
           elapsedSec,
         });

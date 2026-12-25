@@ -1145,7 +1145,7 @@ function getNormalizedLoadout(existing: StudentProfile) {
 }
 
 /**
- * Equip or unequip an inventory item (including Choro-Q vehicle loadout slots)
+ * Equip or unequip an inventory item (including Tomica vehicle loadout slots)
  */
 export async function equipProfileItem(
   schoolId: SchoolId,

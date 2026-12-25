@@ -41,7 +41,7 @@ import {
   type SuzukaPrecipitationId,
 } from './trackThemes';
 import type { StudentKartLoadout } from '@/types/roster';
-import { resolveChoroQPaintColors } from '@/games/choroq/choroQBuilder';
+import { resolveTomicaPaintColors } from '@/games/tomica/tomicaBuilder';
 
 export const LANE_DRIVING = -2.1; // Legacy left lane export kept for caller compatibility
 export const LANE_PASSING = 2.1;  // Legacy right lane export kept for caller compatibility
@@ -867,7 +867,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       inst.stripeHex = racer.stripeHex ?? 0xffffff;
       inst.rimHex = racer.rimHex ?? 0xffbb44;
       if (loadout?.paintId) {
-        const resolved = resolveChoroQPaintColors(loadout.paintId, loadout.finish);
+        const resolved = resolveTomicaPaintColors(loadout.paintId, loadout.finish);
         inst.finish = resolved.finish;
         if (!racer.teamId) {
           inst.colorHex = resolved.primaryHex;

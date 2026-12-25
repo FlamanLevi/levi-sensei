@@ -3,7 +3,7 @@ import confetti from 'canvas-confetti';
 import { StudentProfile } from '@/types/roster';
 import {
   ALL_REWARDS,
-  CHOROQ_STARTER_BODY,
+  TOMICA_STARTER_BODY,
   GACHA_MACHINES,
   GACHA_WINGS,
   GARAGE_PAINT_SWATCHES,
@@ -51,8 +51,8 @@ import {
 const ThreeGachaHallWalkStage = React.lazy(() =>
   import('./gacha/ThreeGachaHallWalkStage').then((m) => ({ default: m.ThreeGachaHallWalkStage }))
 );
-const ChoroQGaragePreview3D = React.lazy(() =>
-  import('./gacha/ChoroQGaragePreview3D').then((m) => ({ default: m.ChoroQGaragePreview3D }))
+const TomicaGaragePreview3D = React.lazy(() =>
+  import('./gacha/TomicaGaragePreview3D').then((m) => ({ default: m.TomicaGaragePreview3D }))
 );
 
 interface GachaErrorBoundaryState {
@@ -133,8 +133,8 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const { playPop } = useAudio();
 
   const [mainTab, setMainTab] = useState<ModalMainTab>('hall');
-  const [selectedWing, setSelectedWing] = useState<GachaWingId>('choroq');
-  const [selectedMachineId, setSelectedMachineId] = useState<string>('choroq_jdm');
+  const [selectedWing, setSelectedWing] = useState<GachaWingId>('tomica');
+  const [selectedMachineId, setSelectedMachineId] = useState<string>('tomica_jdm');
   const [styleOverride, setStyleOverride] = useState<GachaMachineStyle | null>(null);
 
   // Walkable 3D Gachapon Store state
@@ -270,7 +270,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
 
   const lockerGarageItems = useMemo(() => {
     if (garageFilter === 'body') {
-      return [CHOROQ_STARTER_BODY, ...ALL_REWARDS.filter((r) => r.type === 'kart_body')];
+      return [TOMICA_STARTER_BODY, ...ALL_REWARDS.filter((r) => r.type === 'kart_body')];
     }
     if (garageFilter === 'paint') {
       return [starterPaintItem, ...ALL_REWARDS.filter((r) => r.type === 'kart_paint')];
@@ -608,9 +608,9 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   };
 
   const activeBodyItem =
-    [CHOROQ_STARTER_BODY, ...ALL_REWARDS.filter((r) => r.type === 'kart_body')].find(
+    [TOMICA_STARTER_BODY, ...ALL_REWARDS.filter((r) => r.type === 'kart_body')].find(
       (r) => r.payload === activeBodyId
-    ) || CHOROQ_STARTER_BODY;
+    ) || TOMICA_STARTER_BODY;
   const activePaintItem =
     [starterPaintItem, ...ALL_REWARDS.filter((r) => r.type === 'kart_paint')].find(
       (r) => r.payload === activePaintKey
@@ -1270,7 +1270,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 <span>{t("Back to 3D Hall", "3Dホールにもどる")}</span>
               </button>
               <span className="text-sm sm:text-base font-black truncate text-slate-900 dark:text-white">
-                {t("My Locker & Choro-Q Garage", "持ち物＆チョロQガレージ")}
+                {t("My Locker & Tomica Garage", "持ち物＆トミカガレージ")}
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
@@ -1297,7 +1297,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               {/* Sub-tab Switcher */}
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { id: 'garage' as const, icon: '🚗', en: 'Choro-Q Garage', ja: 'チョロQガレージ' },
+                  { id: 'garage' as const, icon: '🚗', en: 'Tomica Garage', ja: 'トミカガレージ' },
                   { id: 'avatars' as const, icon: '🎭', en: 'Avatars & Flags', ja: 'アイコン・国旗' },
                   { id: 'auras' as const, icon: '✨', en: 'Auras', ja: 'オーラ' },
                   { id: 'titles' as const, icon: '🏷️', en: 'Titles', ja: '称号' },
@@ -1322,7 +1322,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 ))}
               </div>
 
-              {/* CHORO-Q GARAGE (2-Column Landscape Studio) */}
+              {/* TOMICA GARAGE (2-Column Landscape Studio) */}
               {lockerTab === 'garage' && (() => {
                 const previewBodyId = garagePreview?.bodyId || activeBodyId;
                 const previewPaintKey = garagePreview?.paintKey || activePaintKey;
@@ -1361,7 +1361,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                               </div>
                             }
                           >
-                            <ChoroQGaragePreview3D
+                            <TomicaGaragePreview3D
                               bodyId={previewBodyId}
                               paintId={previewPaintId || 'RED_COMET'}
                               finish={previewFinish}

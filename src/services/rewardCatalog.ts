@@ -19,7 +19,7 @@ export type RewardItemType =
   | 'kart_paint'
   | 'kart_plate'
   | 'kart_rim';
-export type GachaWingId = 'flags' | 'avatars' | 'choroq' | 'garage' | 'vip';
+export type GachaWingId = 'flags' | 'avatars' | 'tomica' | 'garage' | 'vip';
 
 export interface RewardItem {
   id: string;
@@ -87,10 +87,10 @@ export function getStarterAvatarsForSeat(attendanceNumber?: number | null): stri
   return seatAvatar === '🇯🇵' ? ['🇯🇵'] : [seatAvatar, '🇯🇵'];
 }
 
-export const CHOROQ_STARTER_BODY: RewardItem = {
+export const TOMICA_STARTER_BODY: RewardItem = {
   id: 'kart_body_formula_kart',
   type: 'kart_body',
-  machineId: 'choroq_racers',
+  machineId: 'tomica_racers',
   nameEn: 'Formula Kart (Starter)',
   nameJa: 'フォーミュラカート（初期）',
   descriptionEn: 'Balanced open-wheel racer included with every seat.',
@@ -156,13 +156,13 @@ export const GACHA_WINGS: GachaWingDef[] = [
     descriptionJa: 'どうぶつ・スポーツ・食べ物・のりもの・レアアイコンが大集合！',
   },
   {
-    id: 'choroq',
-    nameEn: 'Choro-Q Cars',
-    nameJa: 'チョロQ車',
+    id: 'tomica',
+    nameEn: 'Tomica Cars',
+    nameJa: 'トミカ車',
     icon: '🚗',
     accentBg: 'from-red-500 to-orange-500',
-    descriptionEn: 'Iconic mini-car bodies across JDM legends, working trucks, racers & retro!',
-    descriptionJa: 'JDM名車・はたらくくるま・レーシング・レトロ＆オフロード！',
+    descriptionEn: 'Authentic diecast mini-cars across JDM legends, working trucks, supercars & classics!',
+    descriptionJa: 'JDM名車・はたらくくるま・スーパーカー・クラシックのトミカが大集合！',
   },
   {
     id: 'garage',
@@ -343,10 +343,10 @@ export const GACHA_MACHINES: GachaMachineDef[] = [
     badgeColor: '#9333ea',
   },
 
-  // Wing 3: Choro-Q Motor Show (4 machines, 120G each)
+  // Wing 3: Tomica Motor Show (4 machines, 120G each)
   {
-    id: 'choroq_jdm',
-    wingId: 'choroq',
+    id: 'tomica_jdm',
+    wingId: 'tomica',
     nameEn: 'JDM Street Legends',
     nameJa: 'JDM名車シリーズ',
     shortEn: 'JDM',
@@ -359,8 +359,8 @@ export const GACHA_MACHINES: GachaMachineDef[] = [
     badgeColor: '#dc2626',
   },
   {
-    id: 'choroq_working',
-    wingId: 'choroq',
+    id: 'tomica_working',
+    wingId: 'tomica',
     nameEn: 'Working Vehicles',
     nameJa: 'はたらくくるま',
     shortEn: 'Working',
@@ -373,8 +373,8 @@ export const GACHA_MACHINES: GachaMachineDef[] = [
     badgeColor: '#f59e0b',
   },
   {
-    id: 'choroq_racers',
-    wingId: 'choroq',
+    id: 'tomica_racers',
+    wingId: 'tomica',
     nameEn: 'Supercars & Racers',
     nameJa: 'スーパーカー',
     shortEn: 'Racers',
@@ -387,8 +387,8 @@ export const GACHA_MACHINES: GachaMachineDef[] = [
     badgeColor: '#06b6d4',
   },
   {
-    id: 'choroq_retro',
-    wingId: 'choroq',
+    id: 'tomica_retro',
+    wingId: 'tomica',
     nameEn: 'Retro & Off-Road',
     nameJa: 'レトロ＆オフロード',
     shortEn: 'Off-Road',
@@ -555,9 +555,9 @@ export const GARAGE_PAINT_SWATCHES: Record<string, GaragePaintDef> = Object.from
 );
 
 // =============================================================================
-// CHORO-Q BODY, PLATE, RIM, TITLE & RARE AVATAR DEFINITIONS
+// TOMICA BODY, PLATE, RIM, TITLE & RARE AVATAR DEFINITIONS
 // =============================================================================
-const CHOROQ_BODY_DEFS: Array<{
+const TOMICA_BODY_DEFS: Array<{
   machineId: string;
   payload: string;
   nameEn: string;
@@ -568,36 +568,36 @@ const CHOROQ_BODY_DEFS: Array<{
   rarity: RewardRarity;
 }> = [
   // JDM Street Legends
-  { machineId: 'choroq_jdm', payload: 'jdm_gtr', nameEn: 'Skyline GT-R', nameJa: 'スカイラインGT-R', descriptionEn: 'Quad taillights and wide-body turbo stance.', descriptionJa: '丸目4灯テールが光る伝説のスポーツカー！', icon: '🏁', rarity: 'super_rare' },
-  { machineId: 'choroq_jdm', payload: 'jdm_ae86', nameEn: 'AE86 Trueno', nameJa: 'AE86 トレノ', descriptionEn: 'Pop-up headlight panda drift icon.', descriptionJa: 'リトラライトがかわいい峠のドリフト名車！', icon: '🐼', rarity: 'rare' },
-  { machineId: 'choroq_jdm', payload: 'jdm_supra', nameEn: 'Supra Turbo', nameJa: 'スープラ ターボ', descriptionEn: 'Long hood curve with tall rear hoop wing.', descriptionJa: '大きなアーチウイングが自慢のハイパワーマシン！', icon: '🔥', rarity: 'super_rare' },
-  { machineId: 'choroq_jdm', payload: 'jdm_nsx', nameEn: 'NSX Mid-Engine', nameJa: 'NSX ミッドシップ', descriptionEn: 'Sleek wedge cockpit built for Suzuka corners.', descriptionJa: '鈴鹿サーキットを極める低く鋭いスーパーJDM！', icon: '⚡', rarity: 'ultra_rare' },
-  { machineId: 'choroq_jdm', payload: 'jdm_rx7', nameEn: 'RX-7 Rotary', nameJa: 'RX-7 ロータリー', descriptionEn: 'Lightweight rotary coupe with razor handling.', descriptionJa: '軽快なコーナリングのロータリースポーツ！', icon: '💫', rarity: 'rare' },
-  { machineId: 'choroq_jdm', payload: 'jdm_civic_r', nameEn: 'Civic Type R', nameJa: 'シビック タイプR', descriptionEn: 'Pocket hot-hatch with bold red badges.', descriptionJa: '街でもサーキットでも速いホットハッチ！', icon: '🔰', rarity: 'rare' },
+  { machineId: 'tomica_jdm', payload: 'jdm_gtr', nameEn: 'Skyline GT-R', nameJa: 'スカイラインGT-R', descriptionEn: 'No. 01 • Quad taillights and wide-body turbo stance.', descriptionJa: 'No. 01・丸目4灯テールが光る伝説のスポーツカー！', icon: '🏁', rarity: 'super_rare' },
+  { machineId: 'tomica_jdm', payload: 'jdm_ae86', nameEn: 'AE86 Trueno', nameJa: 'AE86 トレノ', descriptionEn: 'No. 02 • Pop-up headlight panda drift icon.', descriptionJa: 'No. 02・リトラライトがかわいい峠のドリフト名車！', icon: '🐼', rarity: 'rare' },
+  { machineId: 'tomica_jdm', payload: 'jdm_supra', nameEn: 'Supra Turbo', nameJa: 'スープラ ターボ', descriptionEn: 'No. 03 • Long hood curve with tall rear hoop wing.', descriptionJa: 'No. 03・大きなアーチウイングが自慢のハイパワーマシン！', icon: '🔥', rarity: 'super_rare' },
+  { machineId: 'tomica_jdm', payload: 'jdm_nsx', nameEn: 'NSX Mid-Engine', nameJa: 'NSX ミッドシップ', descriptionEn: 'No. 04 • Sleek wedge cockpit built for Suzuka corners.', descriptionJa: 'No. 04・鈴鹿サーキットを極める低く鋭いスーパーJDM！', icon: '⚡', rarity: 'ultra_rare' },
+  { machineId: 'tomica_jdm', payload: 'jdm_rx7', nameEn: 'RX-7 Rotary', nameJa: 'RX-7 ロータリー', descriptionEn: 'No. 05 • Lightweight rotary coupe with razor handling.', descriptionJa: 'No. 05・軽快なコーナリングのロータリースポーツ！', icon: '💫', rarity: 'rare' },
+  { machineId: 'tomica_jdm', payload: 'jdm_civic_r', nameEn: 'Civic Type R', nameJa: 'シビック タイプR', descriptionEn: 'No. 06 • Pocket hot-hatch with bold red badges.', descriptionJa: 'No. 06・街でもサーキットでも速いホットハッチ！', icon: '🔰', rarity: 'rare' },
 
   // Working Vehicles (はたらくくるま)
-  { machineId: 'choroq_working', payload: 'work_kei_truck', nameEn: 'Kei Truck', nameJa: '軽トラ', descriptionEn: 'Compact farm hero with an open cargo bed.', descriptionJa: 'どんな細い道も走れる日本の人気ミニトラック！', icon: '🛻', rarity: 'rare' },
-  { machineId: 'choroq_working', payload: 'work_patrol', nameEn: 'Patrol Car', nameJa: 'パトカー', descriptionEn: 'Red roof lightbar ready to chase racers.', descriptionJa: '赤色灯をピカピカ光らせて走る警察マシン！', icon: '🚓', rarity: 'super_rare' },
-  { machineId: 'choroq_working', payload: 'work_fire_engine', nameEn: 'Fire Engine', nameJa: '消防車', descriptionEn: 'Chunky ladder truck with twin warning beacons.', descriptionJa: 'はしごを積んだ力強いレスキュー消防車！', icon: '🚒', rarity: 'super_rare' },
-  { machineId: 'choroq_working', payload: 'work_ambulance', nameEn: 'Ambulance', nameJa: '救急車', descriptionEn: 'Boxy rescue van with roof siren bar.', descriptionJa: '街のみんなを助ける頼もしい救急バン！', icon: '🚑', rarity: 'rare' },
-  { machineId: 'choroq_working', payload: 'work_tokyo_taxi', nameEn: 'Tokyo Taxi', nameJa: '東京タクシー', descriptionEn: 'Retro sedan with glowing roof lantern sign.', descriptionJa: '屋根の行灯がトレードマークの都会派タクシー！', icon: '🚕', rarity: 'rare' },
-  { machineId: 'choroq_working', payload: 'work_route_bus', nameEn: 'Route Bus', nameJa: '路線バス', descriptionEn: 'Tall boxy city bus painted in your custom livery.', descriptionJa: '好きな色に塗れるかわいいミニ路線バス！', icon: '🚌', rarity: 'rare' },
+  { machineId: 'tomica_working', payload: 'work_kei_truck', nameEn: 'Kei Truck', nameJa: '軽トラ', descriptionEn: 'No. 07 • Compact farm hero with an open cargo bed.', descriptionJa: 'No. 07・どんな細い道も走れる日本の人気ミニトラック！', icon: '🛻', rarity: 'rare' },
+  { machineId: 'tomica_working', payload: 'work_patrol', nameEn: 'Patrol Car', nameJa: 'パトカー', descriptionEn: 'No. 08 • Red roof lightbar ready to chase racers.', descriptionJa: 'No. 08・赤色灯をピカピカ光らせて走る警察マシン！', icon: '🚓', rarity: 'super_rare' },
+  { machineId: 'tomica_working', payload: 'work_fire_engine', nameEn: 'Fire Engine', nameJa: '消防車', descriptionEn: 'No. 09 • Chunky ladder truck with twin warning beacons.', descriptionJa: 'No. 09・はしごを積んだ力強いレスキュー消防車！', icon: '🚒', rarity: 'super_rare' },
+  { machineId: 'tomica_working', payload: 'work_ambulance', nameEn: 'Ambulance', nameJa: '救急車', descriptionEn: 'No. 10 • Boxy rescue van with roof siren bar.', descriptionJa: 'No. 10・街のみんなを助ける頼もしい救急バン！', icon: '🚑', rarity: 'rare' },
+  { machineId: 'tomica_working', payload: 'work_tokyo_taxi', nameEn: 'Tokyo Taxi', nameJa: '東京タクシー', descriptionEn: 'No. 11 • Retro sedan with glowing roof lantern sign.', descriptionJa: 'No. 11・屋根の行灯がトレードマークの都会派タクシー！', icon: '🚕', rarity: 'rare' },
+  { machineId: 'tomica_working', payload: 'work_route_bus', nameEn: 'Route Bus', nameJa: '路線バス', descriptionEn: 'No. 12 • Tall boxy city bus painted in your custom livery.', descriptionJa: 'No. 12・好きな色に塗れるかわいいミニ路線バス！', icon: '🚌', rarity: 'rare' },
 
   // Supercars & Racers
-  { machineId: 'choroq_racers', payload: 'race_wedge_super', nameEn: 'Wedge Supercar', nameJa: 'ウェッジスーパーカー', descriptionEn: 'Sharp 80s scissor-door wedge silhouette.', descriptionJa: 'くさび型のボディが超クールなスーパーカー！', icon: '🚀', rarity: 'ultra_rare' },
-  { machineId: 'choroq_racers', payload: 'race_gt3', nameEn: 'GT3 Wing Racer', nameJa: 'GT3 ウイングカー', descriptionEn: 'Wide fenders and massive downforce wing.', descriptionJa: '巨大ウイング＆ワイドボディの本格レース仕様！', icon: '🏆', rarity: 'super_rare' },
-  { machineId: 'choroq_racers', payload: 'race_rally_b', nameEn: 'Rally Group B', nameJa: 'ラリーカー', descriptionEn: 'Quad fog lamps and aggressive roof scoop.', descriptionJa: '4連フォグランプ装備のダート王者マシン！', icon: '💨', rarity: 'rare' },
-  { machineId: 'choroq_racers', payload: 'race_lemans', nameEn: 'Le Mans Prototype', nameJa: 'ル・マン耐久カー', descriptionEn: 'Bubble canopy endurance missile with center fin.', descriptionJa: '長いテールフィンが特徴の24時間耐久マシン！', icon: '⏱️', rarity: 'ultra_rare' },
-  { machineId: 'choroq_racers', payload: 'race_dragster', nameEn: 'Turbo Dragster', nameJa: 'ドラッグスター', descriptionEn: 'Giant rear slicks and towering chrome blower.', descriptionJa: '巨大エンジンがはみ出す超加速マシン！', icon: '⚡', rarity: 'super_rare' },
-  { machineId: 'choroq_racers', payload: 'race_shinkansen', nameEn: 'Shinkansen Bullet', nameJa: '新幹線スピードカー', descriptionEn: 'Aerodynamic bullet-train nose cone concept.', descriptionJa: '新幹線ノーズで風を切る夢のコンセプトカー！', icon: '🚄', rarity: 'ultra_rare' },
+  { machineId: 'tomica_racers', payload: 'race_wedge_super', nameEn: 'Wedge Supercar', nameJa: 'ウェッジスーパーカー', descriptionEn: 'No. 13 • Sharp 80s scissor-door wedge silhouette.', descriptionJa: 'No. 13・くさび型のボディが超クールなスーパーカー！', icon: '🚀', rarity: 'ultra_rare' },
+  { machineId: 'tomica_racers', payload: 'race_gt3', nameEn: 'GT3 Wing Racer', nameJa: 'GT3 ウイングカー', descriptionEn: 'No. 14 • Wide fenders and massive downforce wing.', descriptionJa: 'No. 14・巨大ウイング＆ワイドボディの本格レース仕様！', icon: '🏆', rarity: 'super_rare' },
+  { machineId: 'tomica_racers', payload: 'race_rally_b', nameEn: 'Rally Group B', nameJa: 'ラリーカー', descriptionEn: 'No. 15 • Quad fog lamps and aggressive roof scoop.', descriptionJa: 'No. 15・4連フォグランプ装備のダート王者マシン！', icon: '💨', rarity: 'rare' },
+  { machineId: 'tomica_racers', payload: 'race_lemans', nameEn: 'Le Mans Prototype', nameJa: 'ル・マン耐久カー', descriptionEn: 'No. 16 • Bubble canopy endurance missile with center fin.', descriptionJa: 'No. 16・長いテールフィンが特徴の24時間耐久マシン！', icon: '⏱️', rarity: 'ultra_rare' },
+  { machineId: 'tomica_racers', payload: 'race_dragster', nameEn: 'Turbo Dragster', nameJa: 'ドラッグスター', descriptionEn: 'No. 17 • Giant rear slicks and towering chrome blower.', descriptionJa: 'No. 17・巨大エンジンがはみ出す超加速マシン！', icon: '⚡', rarity: 'super_rare' },
+  { machineId: 'tomica_racers', payload: 'race_shinkansen', nameEn: 'Shinkansen Bullet', nameJa: '新幹線スピードカー', descriptionEn: 'No. 18 • Aerodynamic bullet-train nose cone concept.', descriptionJa: 'No. 18・新幹線ノーズで風を切る夢のコンセプトカー！', icon: '🚄', rarity: 'ultra_rare' },
 
   // Retro & Off-Road
-  { machineId: 'choroq_retro', payload: 'retro_jimny', nameEn: 'Jimny 4x4', nameJa: 'ジムニー4x4', descriptionEn: 'Boxy mountain climber with rear spare wheel.', descriptionJa: '背面タイヤがカッコいい山道最強ミニ四駆！', icon: '⛰️', rarity: 'rare' },
-  { machineId: 'choroq_retro', payload: 'retro_beetle', nameEn: 'Classic Beetle', nameJa: 'クラシックビートル', descriptionEn: 'Bubbly timeless curves and round headlights.', descriptionJa: 'まるいフォルムが世界中で愛される名車！', icon: '🐞', rarity: 'rare' },
-  { machineId: 'choroq_retro', payload: 'retro_mini', nameEn: 'Mini Rally', nameJa: 'ミニクーパー', descriptionEn: 'Compact British legend with wide wheel arches.', descriptionJa: '小さくてもキビキビ走るおしゃれコンパクト！', icon: '🇬🇧', rarity: 'rare' },
-  { machineId: 'choroq_retro', payload: 'retro_camper', nameEn: 'VW Camper Van', nameJa: 'レトロキャンパー', descriptionEn: 'Two-tone surf van ready for road trips.', descriptionJa: '旅に出たくなるおしゃれなレトロワゴン！', icon: '🏕️', rarity: 'super_rare' },
-  { machineId: 'choroq_retro', payload: 'retro_buggy', nameEn: 'Beach Buggy', nameJa: 'ビーチバギー', descriptionEn: 'Open roll-cage dune hopper for sunny coasts.', descriptionJa: 'ロールケージむき出しの陽気な砂浜バギー！', icon: '🏖️', rarity: 'rare' },
-  { machineId: 'choroq_retro', payload: 'retro_monster4x4', nameEn: 'Monster 4x4', nameJa: 'モンスター4x4', descriptionEn: 'Lifted pickup towering above the circuit.', descriptionJa: '大迫力リフトアップボディの最強トラック！', icon: '🦖', rarity: 'ultra_rare' },
+  { machineId: 'tomica_retro', payload: 'retro_jimny', nameEn: 'Jimny 4x4', nameJa: 'ジムニー4x4', descriptionEn: 'No. 19 • Boxy mountain climber with rear spare wheel.', descriptionJa: 'No. 19・背面タイヤがカッコいい山道最強ミニ四駆！', icon: '⛰️', rarity: 'rare' },
+  { machineId: 'tomica_retro', payload: 'retro_beetle', nameEn: 'Classic Beetle', nameJa: 'クラシックビートル', descriptionEn: 'No. 20 • Bubbly timeless curves and round headlights.', descriptionJa: 'No. 20・まるいフォルムが世界中で愛される名車！', icon: '🐞', rarity: 'rare' },
+  { machineId: 'tomica_retro', payload: 'retro_mini', nameEn: 'Mini Rally', nameJa: 'ミニクーパー', descriptionEn: 'No. 21 • Compact British legend with wide wheel arches.', descriptionJa: 'No. 21・小さくてもキビキビ走るおしゃれコンパクト！', icon: '🇬🇧', rarity: 'rare' },
+  { machineId: 'tomica_retro', payload: 'retro_camper', nameEn: 'VW Camper Van', nameJa: 'レトロキャンパー', descriptionEn: 'No. 22 • Two-tone surf van ready for road trips.', descriptionJa: 'No. 22・旅に出たくなるおしゃれなレトロワゴン！', icon: '🏕️', rarity: 'super_rare' },
+  { machineId: 'tomica_retro', payload: 'retro_buggy', nameEn: 'Beach Buggy', nameJa: 'ビーチバギー', descriptionEn: 'No. 23 • Open roll-cage dune hopper for sunny coasts.', descriptionJa: 'No. 23・ロールケージむき出しの陽気な砂浜バギー！', icon: '🏖️', rarity: 'rare' },
+  { machineId: 'tomica_retro', payload: 'retro_monster4x4', nameEn: 'Monster 4x4', nameJa: 'モンスター4x4', descriptionEn: 'No. 24 • Lifted pickup towering above the circuit.', descriptionJa: 'No. 24・大迫力リフトアップボディの最強トラック！', icon: '🦖', rarity: 'ultra_rare' },
 ];
 
 const PLATE_DEFS: Array<{ payload: string; nameEn: string; nameJa: string; icon: string; rarity: RewardRarity; swatchHex: string; accentHex: string }> = [
@@ -629,7 +629,7 @@ const RIM_DEFS: Array<{ payload: string; nameEn: string; nameJa: string; icon: s
 ];
 
 const EXTRA_TITLES: Array<{ payload: string; nameEn: string; nameJa: string; icon: string; rarity: RewardRarity; descEn: string; descJa: string }> = [
-  { payload: '🚗 チョロQコレクター', nameEn: 'Choro-Q Collector', nameJa: 'チョロQコレクター', icon: '🚗', rarity: 'super_rare', descEn: 'Dedicated collector of mini-car legends.', descJa: 'ミニカーを愛する熱血コレクター！' },
+  { payload: '🚗 トミカコレクター', nameEn: 'Tomica Collector', nameJa: 'トミカコレクター', icon: '🚗', rarity: 'super_rare', descEn: 'Dedicated collector of mini-car legends.', descJa: 'ミニカーを愛する熱血コレクター！' },
   { payload: '🌍 ワールドトラベラー', nameEn: 'World Traveler', nameJa: 'ワールドトラベラー', icon: '🌍', rarity: 'rare', descEn: 'Explorer of flags and cultures worldwide.', descJa: '世界中の国旗に詳しい旅人！' },
   { payload: '🥷 単語ニンジャ', nameEn: 'Vocabulary Ninja', nameJa: '単語ニンジャ', icon: '🥷', rarity: 'rare', descEn: 'Swift master of English vocabulary.', descJa: '英単語を素早く見抜く忍びの達人！' },
   { payload: '💨 ドリフトキング', nameEn: 'Drift King', nameJa: 'ドリフトキング', icon: '💨', rarity: 'super_rare', descEn: 'Slides through every Suzuka hairpin.', descJa: '鈴鹿のカーブを華麗に攻める王者！' },
@@ -736,8 +736,8 @@ function buildAllRewards(): RewardItem[] {
     });
   }
 
-  // 3. Choro-Q Vehicle Bodies (4 series machines, 24 unlockable bodies)
-  for (const def of CHOROQ_BODY_DEFS) {
+  // 3. Tomica Vehicle Bodies (4 series machines, 24 unlockable bodies)
+  for (const def of TOMICA_BODY_DEFS) {
     items.push({
       id: `kart_body_${def.payload}`,
       type: 'kart_body',
@@ -769,8 +769,8 @@ function buildAllRewards(): RewardItem[] {
         machineId: 'garage_paints',
         nameEn: `${paint.nameEn} (${fin.labelEn})`,
         nameJa: `${paint.nameJa}（${fin.labelJa}）`,
-        descriptionEn: `${fin.labelEn} finish works on every Choro-Q car body!`,
-        descriptionJa: `どのチョロQボディにも塗れる${fin.labelJa}塗装！`,
+        descriptionEn: `${fin.labelEn} finish works on every Tomica diecast car body!`,
+        descriptionJa: `どのトミカボディにも塗れる${fin.labelJa}塗装！`,
         icon: paint.emoji,
         rarity: fin.rarity,
         capsuleStyle: fin.capsule,

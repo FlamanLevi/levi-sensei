@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { disposeObject3D } from '@/utils/classroom3d';
 import type { PaintFinishId } from '@/types/roster';
-import { CHOROQ_BLUEPRINTS, CHOROQ_BODY_IDS } from '@/games/choroq/choroQBlueprints';
-import { buildChoroQVehicle } from '@/games/choroq/choroQBuilder';
+import { TOMICA_BLUEPRINTS, TOMICA_BODY_IDS } from '@/games/tomica/tomicaBlueprints';
+import { buildTomicaVehicle } from '@/games/tomica/tomicaBuilder';
 import {
   buildCommuterTrainShowcase,
   buildFumikiriCrossingShowcase,
@@ -1140,15 +1140,15 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
     },
   },
   {
-    id: 'choroq_vehicles',
+    id: 'tomica_vehicles',
     category: 'sports',
-    nameEn: 'Choro-Q Vehicle Collection',
-    nameJa: 'チョロQ コレクション',
+    nameEn: 'Tomica Vehicle Collection',
+    nameJa: 'トミカ コレクション',
     subtitle: '25 blueprint-driven metric-scale vehicles with Gloss, Metallic & Pearlescent finishes, alloy rims & themed plates',
-    sourceFile: 'src/games/choroq/choroQBuilder.ts',
-    variants: CHOROQ_BODY_IDS.map((id) => ({
+    sourceFile: 'src/games/tomica/tomicaBuilder.ts',
+    variants: TOMICA_BODY_IDS.map((id) => ({
       id,
-      label: `${CHOROQ_BLUEPRINTS[id].labelEn} (${CHOROQ_BLUEPRINTS[id].labelJa})`,
+      label: `${TOMICA_BLUEPRINTS[id].labelEn} (${TOMICA_BLUEPRINTS[id].labelJa})`,
       swatch: id.startsWith('work_')
         ? '#f59e0b'
         : id.startsWith('jdm_')
@@ -1187,10 +1187,10 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
     defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.3 },
     mount: (variantId) => {
       const container = new THREE.Group();
-      container.name = `Catalog_ChoroQ_${variantId}`;
+      container.name = `Catalog_Tomica_${variantId}`;
       let activeFinish: PaintFinishId = 'gloss';
       let activeLivery = 'RED_COMET';
-      let handle = buildChoroQVehicle({
+      let handle = buildTomicaVehicle({
         bodyId: variantId,
         paintId: activeLivery,
         finish: activeFinish,
@@ -1204,7 +1204,7 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
       const rebuild = () => {
         container.remove(handle.root);
         handle.dispose();
-        handle = buildChoroQVehicle({
+        handle = buildTomicaVehicle({
           bodyId: variantId,
           paintId: activeLivery,
           finish: activeFinish,

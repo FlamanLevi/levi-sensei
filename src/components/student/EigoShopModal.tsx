@@ -35,12 +35,10 @@ import { useAudio } from '@/context/AudioContext';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import type { GachaPhase } from './gacha/ThreeGachaStage';
 import type { GachaCapsuleCategory, GachaMachineStyle } from './gacha/gachaMachineBuilder';
-import type { GachaHallMachineSlot } from './gacha/gachaHallRowBuilder';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Coins,
   Gift,
   Lock,
@@ -50,8 +48,8 @@ import {
   X,
 } from 'lucide-react';
 
-const ThreeGachaStage = React.lazy(() =>
-  import('./gacha/ThreeGachaStage').then((m) => ({ default: m.ThreeGachaStage }))
+const ThreeGachaHallWalkStage = React.lazy(() =>
+  import('./gacha/ThreeGachaHallWalkStage').then((m) => ({ default: m.ThreeGachaHallWalkStage }))
 );
 const ChoroQGaragePreview3D = React.lazy(() =>
   import('./gacha/ChoroQGaragePreview3D').then((m) => ({ default: m.ChoroQGaragePreview3D }))
@@ -139,6 +137,16 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const [selectedMachineId, setSelectedMachineId] = useState<string>('choroq_jdm');
   const [styleOverride, setStyleOverride] = useState<GachaMachineStyle | null>(null);
 
+  // Walkable 3D Gachapon Store state
+  const [inspectedMachineId, setInspectedMachineId] = useState<string | null>(null);
+  const [nearbyMachineId, setNearbyMachineId] = useState<string | null>(null);
+  const [jumpToWingSignal, setJumpToWingSignal] = useState<{ wingId: GachaWingId; seq: number } | null>(null);
+  const [jumpToMachineSignal, setJumpToMachineSignal] = useState<{ machineId: string; autoInspect?: boolean; seq: number } | null>(null);
+  const moveInputRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const joystickBaseRef = useRef<HTMLDivElement | null>(null);
+  const joystickKnobRef = useRef<HTMLDivElement | null>(null);
+  const joystickPointerIdRef = useRef<number>(-1);
+
   // Locker state
   const [lockerTab, setLockerTab] = useState<LockerSubTab>('garage');
   const [garageFilter, setGarageFilter] = useState<GarageFilter>('body');
@@ -184,6 +192,12 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       setGachaPhase('idle');
       setCrankProgress(0);
     }
+    if (!isOpen) {
+      setInspectedMachineId(null);
+      setNearbyMachineId(null);
+      moveInputRef.current.x = 0;
+      moveInputRef.current.y = 0;
+    }
   }, [isOpen, flushPendingGacha]);
 
   useEffect(() => {
@@ -196,15 +210,24 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     };
   }, [onProfileUpdated]);
 
-  const activeMachine = getMachineById(selectedMachineId);
+  const activeMachine = getMachineById(inspectedMachineId || selectedMachineId);
   const effectiveMachineStyle: GachaMachineStyle = styleOverride ?? activeMachine.cabinetStyle;
 
-  const wingMachines = useMemo(() => getMachinesForWing(selectedWing), [selectedWing]);
   const hallStats = useMemo(() => getHallCollectionStats(profile), [profile]);
   const activeMachineStats = useMemo(
     () => getMachinePoolStats(profile, activeMachine.id),
     [profile, activeMachine.id]
   );
+
+  const completionMap = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const m of GACHA_MACHINES) {
+      if (getMachinePoolStats(profile, m.id).isComplete) {
+        map[m.id] = true;
+      }
+    }
+    return map;
+  }, [profile]);
 
   const machineBranding = useMemo(
     () => ({
@@ -214,33 +237,6 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       accentHex: activeMachine.accentHex,
     }),
     [activeMachine.nameEn, activeMachine.shortJa, activeMachine.costGold, activeMachine.accentHex]
-  );
-
-  const activeWingMeta = useMemo(
-    () => GACHA_WINGS.find((w) => w.id === selectedWing) ?? GACHA_WINGS[0],
-    [selectedWing]
-  );
-
-  const stageWingMachines = useMemo<GachaHallMachineSlot[]>(
-    () =>
-      wingMachines.map((m) => {
-        const stats = getMachinePoolStats(profile, m.id);
-        return {
-          id: m.id,
-          style: m.id === activeMachine.id ? effectiveMachineStyle : m.cabinetStyle,
-          titleEn: m.shortEn,
-          titleJa: m.shortJa,
-          costGold: m.costGold,
-          accentHex: m.accentHex,
-          isComplete: stats.isComplete,
-        };
-      }),
-    [wingMachines, profile, activeMachine.id, effectiveMachineStyle]
-  );
-
-  const activeWingIndex = Math.max(
-    0,
-    wingMachines.findIndex((m) => m.id === activeMachine.id)
   );
 
   // Locker datasets
@@ -288,6 +284,41 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const lockerAuraItems = useMemo(() => ALL_REWARDS.filter((r) => r.type === 'aura'), []);
   const lockerTitleItems = useMemo(() => ALL_REWARDS.filter((r) => r.type === 'title'), []);
 
+  useEffect(() => {
+    if (!isOpen || mainTab !== 'hall') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (inspectedMachineId) {
+          flushPendingGacha();
+          setGachaPhase('idle');
+          setGachaResult(null);
+          setGachaError(null);
+          setCrankProgress(0);
+          setInspectedMachineId(null);
+        } else {
+          flushPendingGacha();
+          setGachaPhase('idle');
+          setCrankProgress(0);
+          setGaragePreview(null);
+          onClose();
+        }
+      } else if ((e.key === ' ' || e.key === 'Enter') && !inspectedMachineId && nearbyMachineId) {
+        e.preventDefault();
+        const m = getMachineById(nearbyMachineId);
+        setSelectedWing(m.wingId);
+        setSelectedMachineId(m.id);
+        setStyleOverride(null);
+        setGachaPhase('idle');
+        setGachaResult(null);
+        setGachaError(null);
+        setCrankProgress(0);
+        setInspectedMachineId(m.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, mainTab, inspectedMachineId, nearbyMachineId, flushPendingGacha, onClose]);
+
   if (!isOpen) return null;
 
   const isGachaBusy =
@@ -326,10 +357,37 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     onClose();
   };
 
+  const handleEnterInspect = (machineId: string) => {
+    playPop();
+    const m = getMachineById(machineId);
+    setSelectedWing(m.wingId);
+    setSelectedMachineId(m.id);
+    setStyleOverride(null);
+    setGachaPhase('idle');
+    setGachaResult(null);
+    setGachaError(null);
+    setCrankProgress(0);
+    moveInputRef.current.x = 0;
+    moveInputRef.current.y = 0;
+    setInspectedMachineId(m.id);
+  };
+
+  const handleExitInspect = () => {
+    playPop();
+    flushPendingGacha();
+    setGachaPhase('idle');
+    setGachaResult(null);
+    setGachaError(null);
+    setCrankProgress(0);
+    setInspectedMachineId(null);
+  };
+
   const handleSelectWing = (wingId: GachaWingId) => {
     if (isGachaBusy) return;
     playPop();
+    flushPendingGacha();
     setSelectedWing(wingId);
+    setInspectedMachineId(null);
     const machines = getMachinesForWing(wingId);
     if (machines.length > 0) {
       setSelectedMachineId(machines[0].id);
@@ -339,6 +397,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     setGachaResult(null);
     setGachaError(null);
     setCrankProgress(0);
+    setJumpToWingSignal((prev) => ({ wingId, seq: (prev?.seq ?? 0) + 1 }));
   };
 
   const handleSelectMachine = (machineId: string) => {
@@ -352,6 +411,11 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     setGachaResult(null);
     setGachaError(null);
     setCrankProgress(0);
+    if (!inspectedMachineId) {
+      setJumpToMachineSignal((prev) => ({ machineId: m.id, autoInspect: true, seq: (prev?.seq ?? 0) + 1 }));
+    } else {
+      setInspectedMachineId(m.id);
+    }
   };
 
   const handleJumpToMachine = (machineId: string) => {
@@ -367,6 +431,54 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     setGachaResult(null);
     setGachaError(null);
     setCrankProgress(0);
+    setInspectedMachineId(m.id);
+    setJumpToMachineSignal((prev) => ({ machineId: m.id, autoInspect: true, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const updateJoystickFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const base = joystickBaseRef.current;
+    const knob = joystickKnobRef.current;
+    if (!base) return;
+    const rect = base.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const maxR = 40;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(maxR, dist);
+    const nx = dist > 0.01 ? (dx / dist) * (clamped / maxR) : 0;
+    const ny = dist > 0.01 ? (dy / dist) * (clamped / maxR) : 0;
+    moveInputRef.current.x = nx;
+    moveInputRef.current.y = ny;
+    if (knob) {
+      knob.style.transform = `translate(${nx * maxR}px, ${ny * maxR}px)`;
+    }
+  };
+
+  const handleJoystickDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    joystickPointerIdRef.current = e.pointerId;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    updateJoystickFromEvent(e);
+  };
+
+  const handleJoystickMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== joystickPointerIdRef.current) return;
+    e.stopPropagation();
+    updateJoystickFromEvent(e);
+  };
+
+  const handleJoystickUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== joystickPointerIdRef.current) return;
+    e.stopPropagation();
+    joystickPointerIdRef.current = -1;
+    moveInputRef.current.x = 0;
+    moveInputRef.current.y = 0;
+    if (joystickKnobRef.current) {
+      joystickKnobRef.current.style.transform = 'translate(0px, 0px)';
+    }
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
   };
 
   const handleEquip = async (slot: EquipProfileSlot, itemId: string | null) => {
@@ -512,659 +624,675 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       (r) => r.payload === activeRimId
     ) || STARTER_RIM_ITEM;
 
+  const nearbyMachine = nearbyMachineId ? getMachineById(nearbyMachineId) : null;
+  const nearbyMachineStats = nearbyMachine ? getMachinePoolStats(profile, nearbyMachine.id) : null;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3 bg-black/80 backdrop-blur-md animate-in fade-in duration-200 pointer-events-auto"
-      onClick={handleCloseModal}
+      className="fixed inset-0 z-50 w-screen h-dvh overflow-hidden bg-indigo-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pointer-events-auto"
+      style={{
+        fontFamily:
+          "'UD Digi Kyokasho NP-R', 'UD Digi Kyokasho NK-R', 'BIZ UDPGothic', 'Zen Maru Gothic', sans-serif",
+      }}
     >
-      <div
-        className="w-full max-w-5xl max-h-[95dvh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border-4 border-amber-400 dark:border-amber-500 shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
-        style={{
-          fontFamily:
-            "'UD Digi Kyokasho NP-R', 'UD Digi Kyokasho NK-R', 'BIZ UDPGothic', 'Zen Maru Gothic', sans-serif",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div className="px-4 py-3 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white flex items-center justify-between gap-3 shrink-0 shadow-md">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="p-1.5 rounded-2xl bg-white/20 backdrop-blur-md shrink-0 shadow-inner">
-              <AvatarDisplay
-                avatar={profile.avatar || '🐼'}
-                frameId={equipped.frame}
-                sizeClassName="w-9 h-9 sm:w-11 sm:h-11 text-2xl sm:text-3xl"
-              />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar">
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-950/40 text-amber-200 border border-amber-300/40 whitespace-nowrap shrink-0">
-                  {profile.classId} #{profile.attendanceNumber}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-yellow-300 text-slate-950 shadow-xs flex items-center gap-1 whitespace-nowrap shrink-0">
-                  <Coins size={12} className="text-amber-800" />
-                  <span>{currentGold.toLocaleString()} Gold</span>
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-white/20 text-white border border-white/30 whitespace-nowrap shrink-0">
-                  ⭐️ Lv.{currentLevel}
-                </span>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black bg-purple-950/50 text-purple-100 border border-white/25 whitespace-nowrap shrink-0">
-                  <Trophy size={11} />
-                  <span>
-                    {hallStats.owned}/{hallStats.total} ({hallStats.pct}%)
-                  </span>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 mt-0.5 min-w-0">
-                <h2 className="text-lg sm:text-xl font-black tracking-tight truncate">
-                  {profile.nickname}
-                </h2>
-                {equipped.title && (
-                  <span className="px-2 py-0.5 rounded-lg bg-white/25 text-white font-black text-[11px] shrink-0 whitespace-nowrap border border-white/20">
-                    {equipped.title}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleCloseModal}
-            className="w-9 h-9 rounded-2xl bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0"
-            title={t('Close', 'とじる')}
-          >
-            <X size={20} />
-          </button>
+      {/* Floating Feedback Toast */}
+      {feedbackNotice && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-black shadow-xl animate-in fade-in slide-in-from-top-2 duration-200 whitespace-nowrap pointer-events-none">
+          {feedbackNotice}
         </div>
+      )}
 
-        {/* Feedback Toast */}
-        {feedbackNotice && (
-          <div className="bg-emerald-600 text-white px-4 py-1.5 text-center text-xs font-black animate-in fade-in slide-in-from-top-1 shrink-0">
-            {feedbackNotice}
-          </div>
-        )}
-
-        {/* Zero-Shift Primary Mode Tabs: Gachapon Hall vs My Locker & Garage */}
-        <div className="grid grid-cols-2 gap-1.5 px-3 pt-2 pb-1.5 bg-slate-100 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              playPop();
-              setMainTab('hall');
-            }}
-            className={`h-10 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
-              mainTab === 'hall'
-                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <span>🎰</span>
-            <span>{t('Gachapon Hall (21 Machines)', 'ガチャポン横丁 (21台)')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playPop();
-              flushPendingGacha();
-              setGachaPhase('idle');
-              setMainTab('locker');
-            }}
-            className={`h-10 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
-              mainTab === 'locker'
-                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <span>🎒</span>
-            <span>{t('My Locker & Garage', 'マイロッカー・ガレージ')}</span>
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-2.5 sm:p-3.5 space-y-2.5 min-h-0">
-          {/* ============================================================== */}
-          {/* TAB 1: GACHAPON HALL (5 Wings × 21 Themed 3D Machines)         */}
-          {/* ============================================================== */}
-          {mainTab === 'hall' && (
-            <div className="space-y-2.5">
-              {/* Wing Selector Bar (5 Equal Columns, Zero-Shift) */}
-              <div className="grid grid-cols-5 gap-1.5">
-                {GACHA_WINGS.map((wing) => {
-                  const isActive = selectedWing === wing.id;
-                  return (
-                    <button
-                      key={wing.id}
-                      type="button"
-                      disabled={isGachaBusy}
-                      onClick={() => handleSelectWing(wing.id)}
-                      className={`h-9 px-1.5 rounded-xl font-black text-[11px] sm:text-xs flex items-center justify-center gap-1 whitespace-nowrap truncate transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                        isActive
-                          ? `bg-gradient-to-r ${wing.accentBg} text-white shadow-sm ring-2 ring-white/40`
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <span className="shrink-0">{wing.icon}</span>
-                      <span className="truncate">{language === 'ja' ? wing.nameJa : wing.nameEn}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Machine Selector Pills for Selected Wing */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {wingMachines.map((m) => {
-                  const stats = getMachinePoolStats(profile, m.id);
-                  const isSelected = m.id === activeMachine.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      disabled={isGachaBusy}
-                      onClick={() => handleSelectMachine(m.id)}
-                      className={`px-3 py-1.5 rounded-xl border-2 text-xs font-black flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                        isSelected
-                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 border-amber-400 shadow-md scale-[1.02]'
-                          : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-purple-400'
-                      }`}
-                    >
-                      <span>{m.icon}</span>
-                      <span>{language === 'ja' ? m.shortJa : m.shortEn}</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
-                          stats.isComplete
-                            ? 'bg-emerald-500 text-white'
-                            : isSelected
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {stats.isComplete ? '✓ FULL' : `${m.costGold}G`}
-                      </span>
-                      <span className="text-[10px] opacity-75">
-                        {stats.owned}/{stats.total}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* 2-Column Landscape 3D Machine Studio */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-                {/* Left Column: Dynamic Branded 3D Stage */}
-                <div className="md:col-span-7 relative h-[300px] sm:h-[340px] md:h-[378px] rounded-3xl overflow-hidden border-3 border-purple-300 dark:border-purple-700 bg-[radial-gradient(circle_at_50%_40%,#fef3c7_0%,#e0e7ff_48%,#c7d2fe_100%)] dark:bg-[radial-gradient(circle_at_50%_38%,#312e81_0%,#1e1b4b_52%,#0f172a_100%)] shadow-inner">
-                  {/* Top-Left Modern / Retro Override Toggle */}
-                  <div className="absolute top-2.5 left-2.5 z-20 grid grid-cols-2 rounded-2xl p-1 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-md">
-                    <button
-                      type="button"
-                      disabled={isGachaBusy}
-                      onClick={() => {
-                        playPop();
-                        setStyleOverride('modern');
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
-                        effectiveMachineStyle === 'modern'
-                          ? 'bg-rose-500 text-white shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {t('Modern', 'モダン')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isGachaBusy}
-                      onClick={() => {
-                        playPop();
-                        setStyleOverride('retro');
-                      }}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
-                        effectiveMachineStyle === 'retro'
-                          ? 'bg-red-800 text-amber-100 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {t('Retro', 'レトロ')}
-                    </button>
-                  </div>
-
-                  {/* Top-Right Price / Stock Pill */}
-                  <div className="absolute top-2.5 right-2.5 z-20 pointer-events-none px-2.5 py-1 rounded-full bg-slate-900/80 text-yellow-300 backdrop-blur-md text-[11px] font-black whitespace-nowrap shadow">
-                    {activeMachine.icon} {activeMachine.costGold}G • {activeMachineStats.owned}/{activeMachineStats.total}
-                  </div>
-
-                  <Gacha3DErrorBoundary
-                    errorLabel={t(
-                      '3D Gacha failed to load. You can still spin below!',
-                      '3Dガチャの読み込みに失敗しました。下のボタンで回せるよ！'
-                    )}
-                    onRetryLabel={t('Reload 3D Stage', 'もういちど読み込む')}
-                    onError={() => {
-                      setIs3DFailed(true);
-                      if (pendingGachaRef.current) {
-                        const pending = pendingGachaRef.current;
-                        pendingGachaRef.current = null;
-                        setOptimisticGoldDelta(0);
-                        setGachaResult({
-                          wonReward: pending.wonReward,
-                          bonusXp: pending.bonusXp,
-                          machineCompleted: pending.machineCompleted,
-                        });
-                        setGachaPhase('opened');
-                        onProfileUpdated(pending.profile);
-                      } else if (gachaPhase === 'coin_inserting') {
-                        setGachaPhase('idle');
-                      }
-                    }}
-                    onRetry={() => setIs3DFailed(false)}
-                  >
-                    <Suspense
-                      fallback={
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-purple-900 dark:text-purple-200">
-                          <RotateCw className="animate-spin" size={28} />
-                          <span className="text-xs font-black">
-                            {t('Loading 3D Gacha...', '3Dガチャを準備中...')}
-                          </span>
-                        </div>
-                      }
-                    >
-                      <ThreeGachaStage
-                        machineStyle={effectiveMachineStyle}
-                        machineKey={activeMachine.id}
-                        machineBranding={machineBranding}
-                        wingId={selectedWing}
-                        wingTitleEn={activeWingMeta.nameEn}
-                        wingTitleJa={activeWingMeta.nameJa}
-                        wingAccentHex={activeMachine.accentHex}
-                        wingMachines={stageWingMachines}
-                        onSelectMachine={handleSelectMachine}
-                        phase={gachaPhase}
-                        wonCategory={wonCategory}
-                        wonCapsuleStyle={wonCapsuleStyle}
-                        wonReward={activeRewardForStage}
-                        equippedBodyId={activeBodyId}
-                        bonusXp={gachaResult?.bonusXp ?? pendingGachaRef.current?.bonusXp}
-                        canAfford={canAffordActive}
-                        autoCrankSignal={autoCrankSignal}
-                        onCoinSlotTap={handleStartGachaCoin}
-                        onCoinInsertComplete={handleCoinInsertComplete}
-                        onCrankProgress={setCrankProgress}
-                        onCrankComplete={handleCrankComplete}
-                        onDropComplete={handleDropComplete}
-                        onCapsuleTap={handleCapsuleTap}
-                        onOpenComplete={handleOpenComplete}
-                      />
-                    </Suspense>
-                  </Gacha3DErrorBoundary>
-
-                  {/* Left / Right Aisle Rail Glide Buttons */}
-                  {wingMachines.length > 1 && gachaPhase === 'idle' && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={isGachaBusy || activeWingIndex <= 0}
-                        onClick={() => {
-                          if (activeWingIndex > 0) {
-                            handleSelectMachine(wingMachines[activeWingIndex - 1].id);
-                          }
-                        }}
-                        aria-label={t('Previous machine', 'まえの台へ')}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 dark:bg-slate-900/85 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white shadow-lg backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                      >
-                        <ChevronLeft size={20} />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isGachaBusy || activeWingIndex >= wingMachines.length - 1}
-                        onClick={() => {
-                          if (activeWingIndex < wingMachines.length - 1) {
-                            handleSelectMachine(wingMachines[activeWingIndex + 1].id);
-                          }
-                        }}
-                        aria-label={t('Next machine', 'つぎの台へ')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 dark:bg-slate-900/85 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white shadow-lg backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                      >
-                        <ChevronRight size={20} />
-                      </button>
-                    </>
-                  )}
-
-                  {/* Bottom Hint Pill */}
-                  <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-1 rounded-full bg-slate-900/80 text-white backdrop-blur-md text-[11px] font-black whitespace-nowrap shadow-lg">
-                    {gachaPhase === 'idle' &&
-                      t(
-                        'Tap ◀▶ or neighbor • Tap dome • Spin below',
-                        '◀▶で移動 • ドームをタップ • ボタンで回そう'
+      {/* ================================================================== */}
+      {/* TAB 1: FULL-SCREEN WALKABLE 3D GACHAPON DEPARTMENT STORE           */}
+      {/* ================================================================== */}
+      {mainTab === 'hall' && (
+        <div className="relative w-full h-full overflow-hidden">
+          {/* Full-bleed 3D Stage */}
+          <div className="absolute inset-0">
+            {is3DFailed ? (
+              <div className="w-full h-full overflow-y-auto pt-20 pb-6 px-4 bg-gradient-to-br from-indigo-100 via-sky-50 to-amber-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
+                <div className="max-w-5xl mx-auto space-y-3">
+                  <div className="flex items-center justify-between gap-2 bg-white/90 dark:bg-slate-900/90 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+                    <p className="text-xs sm:text-sm font-black">
+                      {t(
+                        "3D view unavailable — tap any machine below to spin!",
+                        "3D表示ができないため、下の台を選んで回してね！"
                       )}
-                    {gachaPhase === 'coin_inserting' &&
-                      t(`Inserting ${activeMachine.costGold} Gold...`, `${activeMachine.costGold} Gold 投入中...`)}
-                    {gachaPhase === 'ready_to_crank' &&
-                      t(`↻ Drag crank clockwise (${Math.round(crankProgress * 100)}%)`, `↻ ハンドルを時計回りに回そう (${Math.round(crankProgress * 100)}%)`)}
-                    {gachaPhase === 'dropping' &&
-                      t('Here comes your capsule!', 'カプセルが出てくるよ！')}
-                    {gachaPhase === 'capsule_ready' &&
-                      t('👆 Tap the capsule to open!', '👆 カプセルをタップして開けよう！')}
-                    {gachaPhase === 'opening' &&
-                      t('Opening...', 'オープン！')}
-                    {gachaPhase === 'opened' &&
-                      t('✨ Unlocked! Spin again or pick another machine.', '✨ ゲット！もう1回 or べつの台をえらぼう。')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setIs3DFailed(false)}
+                      className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shrink-0 cursor-pointer"
+                    >
+                      {t("Retry 3D", "3Dを再試行")}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                    {GACHA_MACHINES.map((m) => {
+                      const stats = getMachinePoolStats(profile, m.id);
+                      const isActive = inspectedMachineId === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleEnterInspect(m.id)}
+                          className={`p-3 rounded-2xl text-left border-2 transition-all cursor-pointer ${
+                            isActive
+                              ? "bg-purple-600 border-amber-300 text-white shadow-lg"
+                              : "bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 hover:border-purple-400"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="text-2xl">{m.icon}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-700 dark:text-amber-300 text-[10px] font-black">
+                              {m.costGold}G
+                            </span>
+                          </div>
+                          <div className="text-xs font-black truncate">
+                            {language === "ja" ? m.shortJa : m.nameEn}
+                          </div>
+                          <div className="text-[10px] font-bold opacity-75">
+                            {stats.isComplete
+                              ? t("COMPLETE", "コンプ済")
+                              : `${stats.owned}/${stats.total}`}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-
-                {/* Right Column: Machine Info, 3-Step / Reveal Card, Action Button */}
-                <div className="md:col-span-5 flex flex-col justify-between gap-2.5">
-                  {/* Active Machine Summary Card */}
-                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border-2 border-slate-200 dark:border-slate-700 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="text-base font-black text-slate-900 dark:text-white truncate">
-                          {activeMachine.icon}{' '}
-                          {language === 'ja' ? activeMachine.nameJa : activeMachine.nameEn}
-                        </h3>
-                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-                          {activeMachineStats.isComplete
-                            ? t('100% Complete! Spinning awards +300 Master XP.', 'コンプリート！回すと +300 XP')
-                            : t('Zero duplicates — always unlocks a new item!', 'ダブりなし！未所持アイテムが必ず当たる！')}
-                        </p>
-                      </div>
-                      <span className="shrink-0 px-2.5 py-1 rounded-xl bg-purple-600 text-white text-xs font-black whitespace-nowrap">
-                        {activeMachineStats.owned}/{activeMachineStats.total}
-                      </span>
+              </div>
+            ) : (
+              <Gacha3DErrorBoundary
+                errorLabel={t(
+                  "3D Gachapon Hall could not start on this device.",
+                  "この端末では3Dガチャホールを開始できませんでした。"
+                )}
+                onRetryLabel={t("Switch to 2D Picker", "2Dメニューに切り替える")}
+                onError={() => setIs3DFailed(true)}
+                onRetry={() => setIs3DFailed(true)}
+              >
+                <Suspense
+                  fallback={
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-indigo-50 dark:bg-slate-950 text-slate-700 dark:text-slate-200">
+                      <span className="text-5xl animate-bounce">🏬</span>
+                      <p className="text-sm font-black">
+                        {t("Opening Gachapon Hall...", "ガチャポン横丁を開いています...")}
+                      </p>
                     </div>
+                  }
+                >
+                  <ThreeGachaHallWalkStage
+                    machines={GACHA_MACHINES}
+                    completionMap={completionMap}
+                    inspectedMachineId={inspectedMachineId}
+                    inspectedStyle={effectiveMachineStyle}
+                    inspectedBranding={machineBranding}
+                    phase={gachaPhase}
+                    wonCategory={wonCategory}
+                    wonCapsuleStyle={wonCapsuleStyle}
+                    wonReward={activeRewardForStage}
+                    equippedBodyId={activeBodyId}
+                    bonusXp={gachaResult?.bonusXp}
+                    canAfford={canAffordActive}
+                    autoCrankSignal={autoCrankSignal}
+                    moveInputRef={moveInputRef}
+                    jumpToWingSignal={jumpToWingSignal}
+                    jumpToMachineSignal={jumpToMachineSignal}
+                    onNearbyMachineChange={setNearbyMachineId}
+                    onEnterInspect={handleEnterInspect}
+                    onCoinSlotTap={handleStartGachaCoin}
+                    onCoinInsertComplete={handleCoinInsertComplete}
+                    onCrankProgress={setCrankProgress}
+                    onCrankComplete={handleCrankComplete}
+                    onDropComplete={handleDropComplete}
+                    onCapsuleTap={handleCapsuleTap}
+                    onOpenComplete={handleOpenComplete}
+                  />
+                </Suspense>
+              </Gacha3DErrorBoundary>
+            )}
+          </div>
 
-                    <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
-                      <div
-                        className={`h-full bg-gradient-to-r ${activeMachine.accentBg} transition-all duration-500`}
-                        style={{
-                          width: `${
-                            activeMachineStats.total > 0
-                              ? Math.round((activeMachineStats.owned / activeMachineStats.total) * 100)
-                              : 0
-                          }%`,
-                        }}
-                      />
-                    </div>
-                  </div>
+          {/* Floating Single-Row Top HUD */}
+          <div className="absolute top-2.5 inset-x-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+            {/* Left Glass Pill: Avatar + Gold + Progress + Locker */}
+            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2 py-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg shrink-0">
+              <AvatarDisplay
+                avatar={profile.avatar || "🐼"}
+                frameId={equipped.frame}
+                sizeClassName="w-8 h-8 text-xl"
+              />
+              <div className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-700/80 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
+                <Coins size={13} className="shrink-0" />
+                <span>{currentGold.toLocaleString()}G</span>
+              </div>
+              <span className="hidden sm:inline-flex items-center px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black whitespace-nowrap">
+                {hallStats.owned}/{hallStats.total}
+              </span>
+              <button
+                type="button"
+                disabled={isGachaBusy}
+                onClick={() => {
+                  playPop();
+                  flushPendingGacha();
+                  setInspectedMachineId(null);
+                  setMainTab("locker");
+                }}
+                className="h-8 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1 whitespace-nowrap shadow-sm active:scale-95 transition-all cursor-pointer"
+              >
+                <span>🎒</span>
+                <span className="hidden sm:inline">
+                  {t("Garage & Locker", "ガレージ・持ち物")}
+                </span>
+                <span className="sm:hidden">{t("Locker", "持ち物")}</span>
+              </button>
+            </div>
 
-                  {gachaError && (
-                    <div className="px-3 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs font-black">
-                      {gachaError}
-                    </div>
-                  )}
-
-                  {/* Center Card: Reveal OR 3-Step Guide */}
-                  <div className="flex-1 flex flex-col justify-center">
-                    {gachaPhase === 'opened' && gachaResult ? (
-                      <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border-3 border-purple-400 dark:border-purple-500 shadow-lg text-center space-y-1.5 animate-in zoom-in-95 duration-200">
-                        {gachaResult.wonReward ? (
-                          (() => {
-                            const r = gachaResult.wonReward;
-                            const rarity = getRarityBadgeMeta(r.rarity);
-                            return (
-                              <>
-                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-black uppercase">
-                                    <Gift size={12} />
-                                    <span>{t('NEW UNLOCK!', '新アイテム獲得！')}</span>
-                                  </span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${rarity.className}`}
-                                  >
-                                    {language === 'ja' ? rarity.labelJa : rarity.labelEn}
-                                  </span>
-                                </div>
-
-                                {gachaResult.machineCompleted && (
-                                  <div className="px-2.5 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-black inline-block">
-                                    🏆 {t('MACHINE COMPLETE!', 'この台をコンプリート！')}
-                                  </div>
-                                )}
-
-                                <div className="text-4xl leading-none py-1">{r.icon}</div>
-
-                                <strong className="text-base sm:text-lg font-black text-slate-900 dark:text-white block leading-tight">
-                                  {language === 'ja' ? r.nameJa : r.nameEn}
-                                </strong>
-
-                                {r.type === 'flag' && (
-                                  <span className="text-xs font-black text-indigo-600 dark:text-indigo-300 block">
-                                    {r.nameEn} • {r.nameJa}
-                                  </span>
-                                )}
-
-                                {r.type === 'kart_paint' && r.finish && (
-                                  <div className="flex items-center justify-center gap-1.5">
-                                    <span
-                                      className="w-3.5 h-3.5 rounded-full border border-black/25"
-                                      style={{ backgroundColor: r.swatchHex }}
-                                    />
-                                    <span className="text-[11px] font-black uppercase text-slate-600 dark:text-slate-300">
-                                      {r.finish}
-                                    </span>
-                                  </div>
-                                )}
-
-                                {(r.descriptionJa || r.descriptionEn) && (
-                                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-snug">
-                                    {language === 'ja' ? r.descriptionJa : r.descriptionEn}
-                                  </p>
-                                )}
-
-                                <div className="pt-1 flex items-center justify-center">
-                                  {r.type === 'avatar' || r.type === 'flag' ? (
-                                    profile.avatar === r.payload ? (
-                                      <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black inline-flex items-center gap-1">
-                                        <Check size={13} />
-                                        <span>{t('Using Icon!', '使用中！')}</span>
-                                      </span>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleEquip('avatar', r.payload)}
-                                        className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-black shadow-md active:scale-95 transition-all cursor-pointer"
-                                      >
-                                        {t('Use Icon!', 'このアイコンにする！')}
-                                      </button>
-                                    )
-                                  ) : (
-                                    <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black inline-flex items-center gap-1">
-                                      <Check size={13} />
-                                      <span>{t('Auto-Equipped!', '自動そうび完了！')}</span>
-                                    </span>
-                                  )}
-                                </div>
-                              </>
-                            );
-                          })()
-                        ) : (
-                          <>
-                            <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest block">
-                              {t('MACHINE MASTER!', 'コンプリートボーナス！')}
-                            </span>
-                            <div className="text-4xl py-1">⭐️</div>
-                            <strong className="text-xl font-black text-slate-900 dark:text-white block">
-                              +{gachaResult.bonusXp ?? 300} Master XP!
-                            </strong>
-                          </>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="p-3.5 rounded-2xl bg-purple-50/70 dark:bg-slate-800/70 border-2 border-dashed border-purple-300 dark:border-purple-700 space-y-2.5">
-                        <div className="grid grid-cols-3 gap-1.5 text-center">
-                          {[
-                            {
-                              step: 1,
-                              label: t('Coin', 'コイン'),
-                              active: gachaPhase === 'idle' || gachaPhase === 'coin_inserting',
-                              done:
-                                gachaPhase === 'ready_to_crank' ||
-                                gachaPhase === 'dropping' ||
-                                gachaPhase === 'capsule_ready' ||
-                                gachaPhase === 'opening',
-                            },
-                            {
-                              step: 2,
-                              label: t('Crank', 'まわす'),
-                              active: gachaPhase === 'ready_to_crank' || gachaPhase === 'dropping',
-                              done: gachaPhase === 'capsule_ready' || gachaPhase === 'opening',
-                            },
-                            {
-                              step: 3,
-                              label: t('Open', 'あける'),
-                              active: gachaPhase === 'capsule_ready' || gachaPhase === 'opening',
-                              done: false,
-                            },
-                          ].map((s) => (
-                            <div
-                              key={s.step}
-                              className={`py-1.5 px-1 rounded-xl border text-[11px] font-black transition-all ${
-                                s.done
-                                  ? 'bg-emerald-100 dark:bg-emerald-950 border-emerald-400 text-emerald-700 dark:text-emerald-300'
-                                  : s.active
-                                  ? 'bg-purple-600 border-purple-500 text-white shadow-sm'
-                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400'
-                              }`}
-                            >
-                              {s.done ? '✓' : s.step}. {s.label}
-                            </div>
-                          ))}
-                        </div>
-
-                        {gachaPhase === 'ready_to_crank' && (
-                          <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100"
-                              style={{ width: `${Math.round(crankProgress * 100)}%` }}
-                            />
-                          </div>
-                        )}
-
-                        <p className="text-xs font-black text-center text-slate-700 dark:text-slate-200 leading-relaxed">
-                          {gachaPhase === 'idle' && (
-                            <>
-                              {activeMachine.id === 'garage_paints'
-                                ? t(
-                                    'Silver = Metallic • Rainbow = Pearlescent! Pull a new livery finish!',
-                                    '銀カプセル=メタリック・虹カプセル=パール塗装が当たるよ！'
-                                  )
-                                : activeMachine.isWildcardAllPool
-                                ? t(
-                                    `Retro Dome pulls ANY unowned item from the entire Hall for ${activeMachine.costGold}G!`,
-                                    `レトロドームは全アイテムからランダムで1つ当たる特別台！`
-                                  )
-                                : t(
-                                    `Insert ${activeMachine.costGold} Gold to pull from ${activeMachine.nameEn}!`,
-                                    `${activeMachine.costGold} Gold を入れて「${activeMachine.nameJa}」を回そう！`
-                                  )}
-                            </>
-                          )}
-                          {gachaPhase === 'coin_inserting' &&
-                            t('Clink! Gold coin going in...', 'チャリン！コインが入っています...')}
-                          {gachaPhase === 'ready_to_crank' &&
-                            t(
-                              'Grab and turn the 3D crank clockwise — or press the button below!',
-                              '3Dハンドルを時計回りに回すか、下のボタンを押してね！'
-                            )}
-                          {gachaPhase === 'dropping' &&
-                            t('Thump! Capsule tumbling down the chute!', 'ゴトン！カプセルが落ちてきたよ！')}
-                          {gachaPhase === 'capsule_ready' &&
-                            t(
-                              'Tap the capsule in the tray (or the button) to pop it open!',
-                              'トレイのカプセルか下のボタンをタップして開けよう！'
-                            )}
-                          {gachaPhase === 'opening' &&
-                            t('Pop! Revealing your treasure...', 'パカッ！中身は何かな？')}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Big Fixed-Height Primary Action Button */}
+            {/* Center Glass Pill: 5-Wing Quick Jump (Desktop / Large Landscape iPad) */}
+            <div className="hidden lg:flex pointer-events-auto items-center gap-1 px-1.5 py-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg shrink-0">
+              {GACHA_WINGS.map((w) => {
+                const isActive = selectedWing === w.id && !inspectedMachineId;
+                return (
                   <button
+                    key={w.id}
                     type="button"
-                    disabled={
-                      gachaPhase === 'coin_inserting' ||
-                      gachaPhase === 'dropping' ||
-                      gachaPhase === 'opening' ||
-                      ((gachaPhase === 'idle' || gachaPhase === 'opened') && !canAffordActive)
-                    }
-                    onClick={() => {
-                      if (gachaPhase === 'idle' || gachaPhase === 'opened') {
-                        handleStartGachaCoin();
-                      } else if (gachaPhase === 'ready_to_crank') {
-                        setAutoCrankSignal((prev) => prev + 1);
-                      } else if (gachaPhase === 'capsule_ready') {
-                        handleCapsuleTap();
-                      }
-                    }}
-                    className={`w-full h-13 rounded-2xl font-black text-base shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:active:scale-100 disabled:cursor-not-allowed ${
-                      gachaPhase === 'ready_to_crank'
-                        ? 'bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:brightness-105 text-white shadow-rose-500/30'
-                        : gachaPhase === 'capsule_ready'
-                        ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-105 text-white shadow-emerald-500/30 animate-pulse'
-                        : (gachaPhase === 'idle' || gachaPhase === 'opened') && canAffordActive
-                        ? 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-500 hover:to-indigo-500 text-white shadow-purple-500/25'
-                        : 'bg-slate-300 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    disabled={isGachaBusy}
+                    onClick={() => handleSelectWing(w.id)}
+                    className={`h-8 px-2.5 rounded-xl text-[11px] font-black flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer disabled:opacity-50 ${
+                      isActive
+                        ? "bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
+                        : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                     }`}
                   >
-                    {gachaPhase === 'idle' &&
-                      (canAffordActive ? (
-                        <span>
-                          {activeMachineStats.isComplete
-                            ? t(`Master XP (${activeMachine.costGold}G 🪙)`, `ボーナスXP (${activeMachine.costGold}G 🪙)`)
-                            : t(`Insert ${activeMachine.costGold} Gold 🪙`, `${activeMachine.costGold} Gold を入れる 🪙`)}
-                        </span>
-                      ) : (
-                        <span>
-                          {t(
-                            `Need ${activeMachine.costGold - actualGold} More Gold`,
-                            `あと ${activeMachine.costGold - actualGold} Gold 必要`
-                          )}
-                        </span>
-                      ))}
-                    {gachaPhase === 'opened' &&
-                      (canAffordActive ? (
-                        <span>
-                          {t(
-                            `Spin Again (${activeMachine.costGold}G 🪙)`,
-                            `もう1回 (${activeMachine.costGold}G 🪙)`
-                          )}
-                        </span>
-                      ) : (
-                        <span>{t('Not Enough Gold', 'Gold不足')}</span>
-                      ))}
-                    {gachaPhase === 'coin_inserting' && (
-                      <span>{t('Inserting Coin...', 'コイン投入中...')}</span>
-                    )}
-                    {gachaPhase === 'ready_to_crank' && (
-                      <>
-                        <RotateCw size={18} />
-                        <span>{t('Turn Crank!', 'ハンドルを回す！')}</span>
-                      </>
-                    )}
-                    {gachaPhase === 'dropping' && (
-                      <span>{t('Dropping Capsule...', 'カプセル落下中...')}</span>
-                    )}
-                    {gachaPhase === 'capsule_ready' && (
-                      <>
-                        <Sparkles size={18} />
-                        <span>{t('Open Capsule!', 'カプセルを開ける！')}</span>
-                      </>
-                    )}
-                    {gachaPhase === 'opening' && (
-                      <span>{t('Opening...', 'オープン中...')}</span>
-                    )}
+                    <span>{w.icon}</span>
+                    <span>{language === "ja" ? w.nameJa : w.nameEn}</span>
                   </button>
-                </div>
+                );
+              })}
+            </div>
+
+            {/* Right Circular Close Button */}
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              aria-label={t("Close Shop", "ショップをとじる")}
+              className="pointer-events-auto w-10 h-10 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-100 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
+            >
+              <X size={20} strokeWidth={2.5} />
+            </button>
+          </div>
+
+          {/* Slim < lg Wing Quick-Jump Strip (Walk Mode only) */}
+          {!inspectedMachineId && !is3DFailed && (
+            <div className="lg:hidden absolute top-14 inset-x-3 z-20 flex justify-center pointer-events-none">
+              <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/70 dark:border-slate-700/70 shadow-md overflow-x-auto max-w-full">
+                {GACHA_WINGS.map((w) => {
+                  const isActive = selectedWing === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => handleSelectWing(w.id)}
+                      className={`h-7 px-2 rounded-xl text-[10px] font-black flex items-center gap-1 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      <span>{w.icon}</span>
+                      <span>{language === "ja" ? w.nameJa : w.nameEn}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* ============================================================== */}
-          {/* TAB 2: MY LOCKER & GARAGE (Pokédex-Style Collection & Equip)   */}
-          {/* ============================================================== */}
-          {mainTab === 'locker' && (
+          {/* WALK MODE OVERLAYS: Virtual Joystick + Nearby Machine Interact Card */}
+          {!inspectedMachineId && !is3DFailed && (
+            <>
+              {/* Bottom-Left Virtual Touch Joystick */}
+              <div className="absolute left-3.5 bottom-3.5 z-20 flex flex-col items-start gap-1.5 pointer-events-none">
+                <div
+                  ref={joystickBaseRef}
+                  onPointerDown={handleJoystickDown}
+                  onPointerMove={handleJoystickMove}
+                  onPointerUp={handleJoystickUp}
+                  onPointerCancel={handleJoystickUp}
+                  className="pointer-events-auto relative w-28 h-28 rounded-full bg-white/35 dark:bg-slate-900/45 backdrop-blur-md border-2 border-white/70 dark:border-slate-600/70 shadow-xl flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
+                  aria-label={t("Move Joystick", "移動スティック")}
+                >
+                  <div className="w-10 h-10 rounded-full border border-dashed border-slate-500/40 dark:border-slate-300/30 pointer-events-none" />
+                  <div
+                    ref={joystickKnobRef}
+                    className="absolute w-12 h-12 rounded-full bg-white/90 dark:bg-amber-400/90 border-2 border-indigo-400 dark:border-amber-200 shadow-lg pointer-events-none"
+                  />
+                </div>
+                <div className="px-2.5 py-1 rounded-full bg-slate-900/70 text-white text-[10px] font-bold backdrop-blur-sm whitespace-nowrap">
+                  {t("WASD / Drag / Tap floor", "WASD・ドラッグ・床タップで移動")}
+                </div>
+              </div>
+
+              {/* Bottom-Center Nearby Machine Interact Card */}
+              {nearbyMachine && nearbyMachineStats && (
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150">
+                  <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-2 border-amber-400 dark:border-amber-500 shadow-2xl">
+                    <span className="text-3xl leading-none shrink-0">{nearbyMachine.icon}</span>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate max-w-[170px] sm:max-w-[220px]">
+                        {language === "ja" ? nearbyMachine.nameJa : nearbyMachine.nameEn}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] font-black">
+                        <span className="text-amber-600 dark:text-amber-400">
+                          {nearbyMachine.costGold}G
+                        </span>
+                        <span className="text-slate-400">•</span>
+                        <span className="text-slate-600 dark:text-slate-300">
+                          {nearbyMachineStats.isComplete
+                            ? t("COMPLETE", "コンプ済")
+                            : `${nearbyMachineStats.owned}/${nearbyMachineStats.total}`}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleEnterInspect(nearbyMachine.id)}
+                      className="h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white text-xs sm:text-sm font-black shadow-lg active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {t("Interact (Space)", "みる・回す")}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* INSPECT / SPIN MODE: Floating Right-Side Glass Action Card */}
+          {inspectedMachineId && (
+            <div className="absolute right-3 top-16 bottom-3 w-72 sm:w-80 z-30 flex flex-col rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-2xl overflow-hidden pointer-events-auto animate-in fade-in slide-in-from-right-4 duration-200">
+              {/* Card Top Bar: Back + Modern/Retro Toggle */}
+              <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExitInspect}
+                  className="h-8 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
+                >
+                  <ArrowLeft size={14} />
+                  <span>{t("Back to Hall", "ホールにもどる")}</span>
+                </button>
+                <div className="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 shrink-0">
+                  {(["modern", "retro"] as const).map((styleId) => (
+                    <button
+                      key={styleId}
+                      type="button"
+                      disabled={isGachaBusy}
+                      onClick={() => {
+                        playPop();
+                        setStyleOverride(styleId);
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-black whitespace-nowrap transition-all cursor-pointer disabled:opacity-50 ${
+                        effectiveMachineStyle === styleId
+                          ? "bg-purple-600 text-white shadow-sm"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {styleId === "modern" ? t("Modern", "最新") : t("Retro", "レトロ")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Scrollable Card Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
+                {/* Machine Summary & Completion Bar */}
+                <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-2xl shrink-0">{activeMachine.icon}</span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-black truncate text-slate-900 dark:text-white">
+                        {language === "ja" ? activeMachine.nameJa : activeMachine.nameEn}
+                      </h3>
+                      <div className="flex items-center gap-1.5 text-[11px] font-black">
+                        <span className="text-amber-600 dark:text-amber-400">
+                          {activeMachine.costGold}G
+                        </span>
+                        <span className="text-slate-400">•</span>
+                        <span className="text-slate-600 dark:text-slate-300">
+                          {activeMachineStats.isComplete
+                            ? t("COMPLETE", "コンプ済")
+                            : `${activeMachineStats.owned}/${activeMachineStats.total}`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-all duration-300"
+                      style={{
+                        width: `${
+                          activeMachineStats.total > 0
+                            ? Math.round((activeMachineStats.owned / activeMachineStats.total) * 100)
+                            : 100
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Error Notice */}
+                {gachaError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/70 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200 text-xs font-black text-center">
+                    {gachaError}
+                  </div>
+                )}
+
+                {/* Center Area: Reveal Card OR 3-Step Guide */}
+                <div className="flex-1 flex flex-col justify-center">
+                  {gachaPhase === "opened" && gachaResult ? (
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-purple-400 dark:border-purple-500 shadow-lg text-center space-y-1.5 animate-in zoom-in-95 duration-200">
+                      {gachaResult.wonReward ? (
+                        (() => {
+                          const r = gachaResult.wonReward;
+                          const rarity = getRarityBadgeMeta(r.rarity);
+                          return (
+                            <>
+                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-black uppercase">
+                                  <Gift size={12} />
+                                  <span>{t("NEW UNLOCK!", "新アイテム獲得！")}</span>
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${rarity.className}`}
+                                >
+                                  {language === "ja" ? rarity.labelJa : rarity.labelEn}
+                                </span>
+                              </div>
+
+                              {gachaResult.machineCompleted && (
+                                <div className="px-2.5 py-0.5 rounded-full bg-amber-300 text-amber-950 text-[11px] font-black inline-block">
+                                  🏆 {t("MACHINE COMPLETE!", "この台をコンプリート！")}
+                                </div>
+                              )}
+
+                              <div className="text-4xl leading-none py-1">{r.icon}</div>
+
+                              <strong className="text-base font-black text-slate-900 dark:text-white block leading-tight">
+                                {language === "ja" ? r.nameJa : r.nameEn}
+                              </strong>
+
+                              {r.type === "flag" && (
+                                <span className="text-xs font-black text-indigo-600 dark:text-indigo-300 block">
+                                  {r.nameEn} • {r.nameJa}
+                                </span>
+                              )}
+
+                              {r.type === "kart_paint" && r.finish && (
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <span
+                                    className="w-3.5 h-3.5 rounded-full border border-black/25"
+                                    style={{ backgroundColor: r.swatchHex }}
+                                  />
+                                  <span className="text-[11px] font-black uppercase text-slate-600 dark:text-slate-300">
+                                    {r.finish}
+                                  </span>
+                                </div>
+                              )}
+
+                              {(r.descriptionJa || r.descriptionEn) && (
+                                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-snug">
+                                  {language === "ja" ? r.descriptionJa : r.descriptionEn}
+                                </p>
+                              )}
+
+                              <div className="pt-1 flex items-center justify-center">
+                                {r.type === "avatar" || r.type === "flag" ? (
+                                  profile.avatar === r.payload ? (
+                                    <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black inline-flex items-center gap-1">
+                                      <Check size={13} />
+                                      <span>{t("Using Icon!", "使用中！")}</span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEquip("avatar", r.payload)}
+                                      className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-black shadow-md active:scale-95 transition-all cursor-pointer"
+                                    >
+                                      {t("Equip Now!", "このアイコンにする！")}
+                                    </button>
+                                  )
+                                ) : (
+                                  <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-black inline-flex items-center gap-1">
+                                    <Check size={13} />
+                                    <span>{t("Auto-Equipped!", "自動そうび完了！")}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </>
+                          );
+                        })()
+                      ) : (
+                        <>
+                          <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest block">
+                            {t("MACHINE MASTER!", "コンプリートボーナス！")}
+                          </span>
+                          <div className="text-4xl py-1">⭐️</div>
+                          <strong className="text-xl font-black text-slate-900 dark:text-white block">
+                            +{gachaResult.bonusXp ?? 300} Master XP!
+                          </strong>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-2xl bg-purple-50/75 dark:bg-slate-800/75 border-2 border-dashed border-purple-300 dark:border-purple-700 space-y-2.5">
+                      <div className="grid grid-cols-3 gap-1 text-center">
+                        {[
+                          {
+                            step: 1,
+                            label: t("Coin", "コイン"),
+                            active: gachaPhase === "idle" || gachaPhase === "coin_inserting",
+                            done:
+                              gachaPhase === "ready_to_crank" ||
+                              gachaPhase === "dropping" ||
+                              gachaPhase === "capsule_ready" ||
+                              gachaPhase === "opening",
+                          },
+                          {
+                            step: 2,
+                            label: t("Crank", "まわす"),
+                            active: gachaPhase === "ready_to_crank" || gachaPhase === "dropping",
+                            done: gachaPhase === "capsule_ready" || gachaPhase === "opening",
+                          },
+                          {
+                            step: 3,
+                            label: t("Open", "あける"),
+                            active: gachaPhase === "capsule_ready" || gachaPhase === "opening",
+                            done: false,
+                          },
+                        ].map((s) => (
+                          <div
+                            key={s.step}
+                            className={`py-1.5 px-1 rounded-xl border text-[10px] font-black transition-all ${
+                              s.done
+                                ? "bg-emerald-100 dark:bg-emerald-950 border-emerald-400 text-emerald-700 dark:text-emerald-300"
+                                : s.active
+                                ? "bg-purple-600 border-purple-500 text-white shadow-sm"
+                                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400"
+                            }`}
+                          >
+                            {s.done ? "✓" : s.step}. {s.label}
+                          </div>
+                        ))}
+                      </div>
+
+                      {gachaPhase === "ready_to_crank" && (
+                        <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100"
+                            style={{ width: `${Math.round(crankProgress * 100)}%` }}
+                          />
+                        </div>
+                      )}
+
+                      <p className="text-xs font-black text-center text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {gachaPhase === "idle" && (
+                          <>
+                            {activeMachine.id === "garage_paints"
+                              ? t(
+                                  "Silver = Metallic • Rainbow = Pearlescent! Pull a new livery finish!",
+                                  "銀カプセル=メタリック・虹カプセル=パール塗装が当たるよ！"
+                                )
+                              : activeMachine.isWildcardAllPool
+                              ? t(
+                                  `Retro Dome pulls ANY unowned item from the entire Hall for ${activeMachine.costGold}G!`,
+                                  "レトロドームは全アイテムからランダムで1つ当たる特別台！"
+                                )
+                              : t(
+                                  `Insert ${activeMachine.costGold} Gold to pull from ${activeMachine.nameEn}!`,
+                                  `${activeMachine.costGold} Gold を入れて「${activeMachine.nameJa}」を回そう！`
+                                )}
+                          </>
+                        )}
+                        {gachaPhase === "coin_inserting" &&
+                          t("Clink! Gold coin going in...", "チャリン！コインが入っています...")}
+                        {gachaPhase === "ready_to_crank" &&
+                          t(
+                            "Grab and turn the 3D crank clockwise — or press the button below!",
+                            "3Dハンドルを時計回りに回すか、下のボタンを押してね！"
+                          )}
+                        {gachaPhase === "dropping" &&
+                          t("Thump! Capsule tumbling down the chute!", "ゴトン！カプセルが落ちてきたよ！")}
+                        {gachaPhase === "capsule_ready" &&
+                          t(
+                            "Tap the capsule in the tray (or the button) to pop it open!",
+                            "トレイのカプセルか下のボタンをタップして開けよう！"
+                          )}
+                        {gachaPhase === "opening" &&
+                          t("Pop! Revealing your treasure...", "パカッ！中身は何かな？")}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Sticky Primary Action CTA Button */}
+              <div className="p-3 border-t border-slate-200/80 dark:border-slate-700/80 shrink-0 bg-white/60 dark:bg-slate-900/60">
+                <button
+                  type="button"
+                  disabled={
+                    gachaPhase === "coin_inserting" ||
+                    gachaPhase === "dropping" ||
+                    gachaPhase === "opening" ||
+                    ((gachaPhase === "idle" || gachaPhase === "opened") && !canAffordActive)
+                  }
+                  onClick={() => {
+                    if (gachaPhase === "idle" || gachaPhase === "opened") {
+                      handleStartGachaCoin();
+                    } else if (gachaPhase === "ready_to_crank") {
+                      setAutoCrankSignal((prev) => prev + 1);
+                    } else if (gachaPhase === "capsule_ready") {
+                      handleCapsuleTap();
+                    }
+                  }}
+                  className={`w-full h-12 rounded-2xl font-black text-sm sm:text-base shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:active:scale-100 disabled:cursor-not-allowed ${
+                    gachaPhase === "ready_to_crank"
+                      ? "bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:brightness-105 text-white shadow-rose-500/30"
+                      : gachaPhase === "capsule_ready"
+                      ? "bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-105 text-white shadow-emerald-500/30"
+                      : (gachaPhase === "idle" || gachaPhase === "opened") && canAffordActive
+                      ? "bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:brightness-105 text-white shadow-purple-500/30"
+                      : "bg-slate-200 dark:bg-slate-800 text-slate-400"
+                  }`}
+                >
+                  {(gachaPhase === "idle" || gachaPhase === "opened") && (
+                    <>
+                      <Coins size={18} />
+                      <span>
+                        {canAffordActive
+                          ? t(
+                              gachaPhase === "opened"
+                                ? `Spin Again (${activeMachine.costGold}G)`
+                                : `Insert ${activeMachine.costGold}G`,
+                              gachaPhase === "opened"
+                                ? `もう1回 (${activeMachine.costGold}G)`
+                                : `${activeMachine.costGold}G 入れる`
+                            )
+                          : t(`Need ${activeMachine.costGold}G`, `${activeMachine.costGold}G たりないよ`)}
+                      </span>
+                    </>
+                  )}
+                  {gachaPhase === "coin_inserting" && (
+                    <span>{t("Inserting Coin...", "コイン投入中...")}</span>
+                  )}
+                  {gachaPhase === "ready_to_crank" && (
+                    <>
+                      <RotateCw size={18} />
+                      <span>{t("Turn Crank!", "ハンドルを回す！")}</span>
+                    </>
+                  )}
+                  {gachaPhase === "dropping" && (
+                    <span>{t("Dropping Capsule...", "カプセル落下中...")}</span>
+                  )}
+                  {gachaPhase === "capsule_ready" && (
+                    <>
+                      <Sparkles size={18} />
+                      <span>{t("Open Capsule!", "カプセルを開ける！")}</span>
+                    </>
+                  )}
+                  {gachaPhase === "opening" && (
+                    <span>{t("Opening...", "オープン中...")}</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================== */}
+      {/* FULL-SCREEN LOCKER & GARAGE OVERLAY                                */}
+      {/* ================================================================== */}
+      {mainTab === "locker" && (
+        <div className="w-full h-full flex flex-col bg-white dark:bg-slate-900">
+          {/* Slim Single-Row Locker Header */}
+          <div className="px-3 sm:px-4 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setGaragePreview(null);
+                  setMainTab("hall");
+                }}
+                className="h-9 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
+              >
+                <ArrowLeft size={15} />
+                <span>{t("Back to 3D Hall", "3Dホールにもどる")}</span>
+              </button>
+              <span className="text-sm sm:text-base font-black truncate text-slate-900 dark:text-white">
+                {t("My Locker & Choro-Q Garage", "持ち物＆チョロQガレージ")}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+              <div className="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
+                <Coins size={13} />
+                <span>{currentGold.toLocaleString()}G</span>
+              </div>
+              <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black whitespace-nowrap">
+                {hallStats.owned}/{hallStats.total}
+              </span>
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                aria-label={t("Close Shop", "ショップをとじる")}
+                className="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-rose-500 hover:text-white dark:bg-slate-800 dark:hover:bg-rose-500 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer"
+              >
+                <X size={18} strokeWidth={2.5} />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 max-w-6xl w-full mx-auto">
             <div className="space-y-3">
               {/* Sub-tab Switcher */}
               <div className="grid grid-cols-4 gap-1.5">
@@ -1661,26 +1789,9 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 </div>
               )}
             </div>
-          )}
+          </div>
         </div>
-
-        {/* Footer */}
-        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold hidden sm:inline">
-            {t(
-              `Collection: ${hallStats.owned}/${hallStats.total} unlocked across ${GACHA_MACHINES.length} Gachapon machines!`,
-              `コレクション: 全${GACHA_MACHINES.length}台のうち ${hallStats.owned}/${hallStats.total} 個ゲット！`
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={handleCloseModal}
-            className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black text-xs sm:text-sm shadow-md transition-all active:scale-95 cursor-pointer ml-auto"
-          >
-            {t('Close', 'とじる')}
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

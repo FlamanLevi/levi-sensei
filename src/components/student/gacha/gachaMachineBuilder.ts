@@ -117,6 +117,7 @@ export interface GachaMachineRig {
     hiddenIndex?: number
   ) => void;
   setLedState: (mode: 'idle' | 'ready' | 'spinning' | 'win', elapsedSec: number) => void;
+  setAgitatorAngle: (angleRad: number) => void;
   dispose: () => void;
 }
 
@@ -806,6 +807,39 @@ function buildSparkleBurst(): GachaSparkleBurst {
   return { instancedMesh, update };
 }
 
+function buildAgitatorPaddle(y: number, bladeColorHex: number): THREE.Group {
+  const pivot = new THREE.Group();
+  pivot.name = 'gacha_agitator_paddle';
+  pivot.position.set(0, y, 0);
+
+  const hubMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.2,
+    metalness: 0.85,
+  });
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: bladeColorHex,
+    roughness: 0.28,
+    metalness: 0.45,
+  });
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.026, 14), hubMat);
+  pivot.add(hub);
+
+  const bladeGeo = new THREE.BoxGeometry(0.088, 0.022, 0.008);
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.y = (i * Math.PI) / 2;
+    const blade = new THREE.Mesh(bladeGeo, bladeMat);
+    blade.position.set(0.044, 0, 0);
+    blade.rotation.x = 0.28; // slight scoop angle
+    arm.add(blade);
+    pivot.add(arm);
+  }
+
+  return pivot;
+}
+
 function buildModernCabinet(
   root: THREE.Group,
   branding?: GachaMachineBranding
@@ -814,6 +848,7 @@ function buildModernCabinet(
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
   chamberHitMesh: THREE.Mesh;
+  agitatorPivot: THREE.Group;
   flapPivot: THREE.Group;
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
@@ -1066,6 +1101,28 @@ function buildModernCabinet(
   crestPlate.position.set(0, 0.738, 0.105);
   root.add(crestPlate);
 
+  // Visible mechanical agitator paddle synchronized with Rapier3D physics collider
+  const agitatorPivot = buildAgitatorPaddle(0.408, accentColor);
+  root.add(agitatorPivot);
+
+  // Warm 5-dot chase LED accent bar along upper header (1 InstancedMesh = 1 draw call)
+  const dotLedGeo = new THREE.SphereGeometry(0.008, 10, 8);
+  const dotLedMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.75,
+    roughness: 0.2,
+  });
+  const chaseDots = new THREE.InstancedMesh(dotLedGeo, dotLedMat, 5);
+  const dotDummy = new THREE.Object3D();
+  for (let i = 0; i < 5; i++) {
+    dotDummy.position.set(-0.11 + i * 0.055, 0.686, 0.141);
+    dotDummy.updateMatrix();
+    chaseDots.setMatrixAt(i, dotDummy.matrix);
+  }
+  chaseDots.instanceMatrix.needsUpdate = true;
+  root.add(chaseDots);
+
   const chamberHitMesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.315, 0.29, 0.245),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
@@ -1079,8 +1136,9 @@ function buildModernCabinet(
     crankHitMesh,
     coinSlotHitMesh,
     chamberHitMesh,
+    agitatorPivot,
     flapPivot,
-    ledMaterials: [ledReadyMat, ledStripMat],
+    ledMaterials: [ledReadyMat, ledStripMat, dotLedMat],
     anchors: {
       coinStart: new THREE.Vector3(coinX, coinY + 0.065, coinZ + 0.068),
       coinEnd: new THREE.Vector3(coinX, coinY - 0.008, coinZ - 0.002),
@@ -1102,6 +1160,7 @@ function buildRetroDomeCabinet(
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
   chamberHitMesh: THREE.Mesh;
+  agitatorPivot: THREE.Group;
   flapPivot: THREE.Group;
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
@@ -1317,6 +1376,19 @@ function buildRetroDomeCabinet(
   plaque.rotation.x = -0.24;
   root.add(plaque);
 
+  // Visible mechanical agitator paddle synchronized with Rapier3D physics collider
+  const agitatorPivot = buildAgitatorPaddle(0.416, 0xf59e0b);
+  root.add(agitatorPivot);
+
+  // Gleaming brass bezel collar crowning the retro glass globe neck
+  const brassCollar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.139, 0.008, 10, 32),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.16, metalness: 0.92 })
+  );
+  brassCollar.rotation.x = Math.PI / 2;
+  brassCollar.position.set(0, 0.371, 0);
+  root.add(brassCollar);
+
   const chamberHitMesh = new THREE.Mesh(
     new THREE.SphereGeometry(0.178, 12, 10),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
@@ -1330,6 +1402,7 @@ function buildRetroDomeCabinet(
     crankHitMesh,
     coinSlotHitMesh,
     chamberHitMesh,
+    agitatorPivot,
     flapPivot,
     ledMaterials: [ledReadyMat],
     anchors: {
@@ -1343,6 +1416,79 @@ function buildRetroDomeCabinet(
       revealCenter: new THREE.Vector3(0, 0.305, 0.275),
     },
   };
+}
+
+/**
+ * Merges static opaque non-textured direct Mesh children of `root` that share the exact same
+ * Material instance, keeping animated Groups, InstancedMeshes, hit meshes, and textured panels untouched.
+ */
+function mergeStaticSameMaterialDirectChildren(
+  root: THREE.Group,
+  exclude: Set<THREE.Object3D>
+): void {
+  const byMat = new Map<THREE.Material, THREE.Mesh[]>();
+
+  for (const child of [...root.children]) {
+    if (exclude.has(child)) continue;
+    if (!child.visible) continue;
+    if (!(child as THREE.Mesh).isMesh) continue;
+    if ((child as THREE.InstancedMesh).isInstancedMesh) continue;
+    const mesh = child as THREE.Mesh;
+    if (Array.isArray(mesh.material)) continue;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    if (mat.transparent) continue;
+    if (mat.map || mat.emissiveMap) continue;
+    const list = byMat.get(mat);
+    if (list) list.push(mesh);
+    else byMat.set(mat, [mesh]);
+  }
+
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+
+  for (const [mat, meshes] of byMat.entries()) {
+    if (meshes.length < 2) continue;
+    const nonIdxList: THREE.BufferGeometry[] = [];
+    let totalVerts = 0;
+
+    for (const m of meshes) {
+      m.updateMatrix();
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      if (!g.getAttribute('normal')) g.computeVertexNormals();
+      g.applyMatrix4(m.matrix);
+      totalVerts += g.getAttribute('position').count;
+      nonIdxList.push(g);
+    }
+
+    const positions = new Float32Array(totalVerts * 3);
+    const normals = new Float32Array(totalVerts * 3);
+    let offset = 0;
+    for (const g of nonIdxList) {
+      const pAttr = g.getAttribute('position') as THREE.BufferAttribute;
+      const nAttr = g.getAttribute('normal') as THREE.BufferAttribute;
+      positions.set(pAttr.array as Float32Array, offset * 3);
+      normals.set(nAttr.array as Float32Array, offset * 3);
+      offset += pAttr.count;
+      g.dispose();
+    }
+
+    const mergedGeo = new THREE.BufferGeometry();
+    mergedGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    mergedGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    mergedGeo.computeBoundingBox();
+    mergedGeo.computeBoundingSphere();
+
+    const mergedMesh = new THREE.Mesh(mergedGeo, mat);
+    mergedMesh.name = 'gacha_batched_static';
+    root.add(mergedMesh);
+
+    for (const m of meshes) {
+      root.remove(m);
+      if (!disposedGeos.has(m.geometry)) {
+        disposedGeos.add(m.geometry);
+        m.geometry.dispose();
+      }
+    }
+  }
 }
 
 /**
@@ -1369,6 +1515,11 @@ export function buildGachaMachineRig(
     style === 'modern'
       ? buildModernCabinet(group, branding)
       : buildRetroDomeCabinet(group, branding);
+
+  mergeStaticSameMaterialDirectChildren(
+    group,
+    new Set<THREE.Object3D>([built.crankHitMesh, built.coinSlotHitMesh, built.chamberHitMesh])
+  );
 
   const internalCapsules = buildInternalCapsules(style);
   group.add(internalCapsules.group);
@@ -1417,6 +1568,9 @@ export function buildGachaMachineRig(
     updateCapsules: internalCapsules.update,
     applyPhysicsCapsules: internalCapsules.applyPhysicsTransforms,
     setLedState,
+    setAgitatorAngle: (angleRad: number) => {
+      built.agitatorPivot.rotation.y = angleRad;
+    },
     dispose: () => disposeObject3D(group),
   };
 }

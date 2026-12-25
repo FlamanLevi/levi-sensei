@@ -921,6 +921,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       // Apply crank angle (negative Z rotation = clockwise when viewed from +Z)
       rig.crankPivot.rotation.z = -anim.crankAngle;
       rig.flapPivot.rotation.x = anim.flapAngle;
+      rig.setAgitatorAngle(anim.crankAngle * 1.45);
       const phys = engineRef.current.physics;
       if (phys) {
         phys.step(dt, anim.crankAngle);

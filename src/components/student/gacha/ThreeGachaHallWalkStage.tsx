@@ -43,7 +43,6 @@ import {
 } from './gachaCapsulePhysics';
 import {
   buildGachaStoreLayout,
-  findNearbyColumnMachines,
   findNearestInteractableMachine,
   PLAYER_EYE_HEIGHT,
   PLAYER_SPAWN,
@@ -71,7 +70,6 @@ export interface ThreeGachaHallWalkStageProps {
   jumpToWingSignal: { wingId: GachaWingId; seq: number } | null;
   jumpToMachineSignal: { machineId: string; autoInspect?: boolean; seq: number } | null;
   onNearbyMachineChange: (machineId: string | null) => void;
-  onNearbyColumnChange?: (machineIds: string[]) => void;
   onEnterInspect: (machineId: string) => void;
   onCoinSlotTap: () => void;
   onCoinInsertComplete: () => void;
@@ -117,7 +115,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   jumpToWingSignal,
   jumpToMachineSignal,
   onNearbyMachineChange,
-  onNearbyColumnChange,
   onEnterInspect,
   onCoinSlotTap,
   onCoinInsertComplete,
@@ -144,7 +141,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     bonusXp,
     canAfford,
     onNearbyMachineChange,
-    onNearbyColumnChange,
     onEnterInspect,
     onCoinSlotTap,
     onCoinInsertComplete,
@@ -168,7 +164,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     bonusXp,
     canAfford,
     onNearbyMachineChange,
-    onNearbyColumnChange,
     onEnterInspect,
     onCoinSlotTap,
     onCoinInsertComplete,
@@ -212,14 +207,13 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     pz: PLAYER_SPAWN.z as number,
     camYaw: Math.PI as number, // looking toward -Z (North Showcase)
     targetCamYaw: Math.PI as number,
-    camPitch: -0.04 as number,
-    targetCamPitch: -0.04 as number,
+    camPitch: 0.0 as number,
+    targetCamPitch: 0.0 as number,
     walkBobPhase: 0,
     walkBobAmp: 0,
     autoWalkTarget: null as { x: number; z: number } | null,
     autoInspectMachineId: null as string | null,
     lastNearbyId: null as string | null,
-    lastNearbyColumnKey: '',
     walkRingAge: 0,
     keys: new Set<string>(),
     // Hero machine animation state
@@ -251,7 +245,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     isOrbitDragging: false,
     // Smooth camera state
     camPos: new THREE.Vector3(PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z),
-    camLook: new THREE.Vector3(PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, PLAYER_SPAWN.z - 2.0),
+    camLook: new THREE.Vector3(PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z - 2.0),
   });
 
   const clearPrizeObject = () => {
@@ -429,7 +423,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     st.pz = bay.walkTargetZ;
     st.camYaw = bay.walkTargetYaw;
     st.targetCamYaw = bay.walkTargetYaw;
-    st.targetCamPitch = -0.04;
+    st.targetCamPitch = 0.0;
     st.autoWalkTarget = null;
     st.autoInspectMachineId = null;
     world.walkTargetRing.visible = false;
@@ -448,7 +442,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     const faceYaw = Math.atan2(slot.x - slot.interactX, slot.z - slot.interactZ);
     st.camYaw = faceYaw;
     st.targetCamYaw = faceYaw;
-    st.targetCamPitch = -0.04;
+    st.targetCamPitch = 0.0;
     st.autoWalkTarget = null;
     st.autoInspectMachineId = null;
     if (engineRef.current.storeWorld) {
@@ -473,7 +467,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       clearColor: 0xeef2ff,
       toneMappingExposure: 1.06,
       cameraPosition: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
-      cameraLookAt: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, PLAYER_SPAWN.z - 2.0],
+      cameraLookAt: [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z - 2.0],
       onContextLost: () => setContextLost(true),
       onContextRestored: () => setContextLost(false),
     });
@@ -706,7 +700,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
           storeWorld.walkTargetRing.visible = false;
           const faceYaw = Math.atan2(hitMachine.x - st.px, hitMachine.z - st.pz);
           st.targetCamYaw = faceYaw;
-          st.targetCamPitch = -0.04;
+          st.targetCamPitch = 0.0;
           propsRef.current.onEnterInspect(hitMachine.machineId);
           return;
         }
@@ -810,7 +804,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
               if (slot) {
                 const faceYaw = Math.atan2(slot.x - st.px, slot.z - st.pz);
                 st.targetCamYaw = faceYaw;
-                st.targetCamPitch = -0.04;
+                st.targetCamPitch = 0.0;
               }
               propsRef.current.onEnterInspect(autoId);
             }
@@ -837,9 +831,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
           storeWorld.walkTargetRing.scale.setScalar(pulse);
         }
 
-        // Proximity detection -> glowing highlight ring & nearby column buttons
-        const colMachines = findNearbyColumnMachines(st.px, st.pz, layout.placements, 1.25);
-        const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 1.25);
+        // Proximity detection -> facing-aware single middle-row machine highlight ring & interact card
+        const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 0.95, st.camYaw);
         const nearbyId = nearest ? nearest.placement.machineId : null;
         if (nearest) {
           storeWorld.highlightRing.visible = true;
@@ -856,11 +849,6 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         if (nearbyId !== st.lastNearbyId) {
           st.lastNearbyId = nearbyId;
           propsRef.current.onNearbyMachineChange(nearbyId);
-        }
-        const colKey = colMachines.map((m) => m.machineId).join(',');
-        if (colKey !== st.lastNearbyColumnKey) {
-          st.lastNearbyColumnKey = colKey;
-          propsRef.current.onNearbyColumnChange?.(colMachines.map((m) => m.machineId));
         }
 
         // Smooth first-person eye camera
@@ -1101,8 +1089,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
             localCamPos.set(0.15, 0.38, 1.02);
             localCamLook.set(0.09, 0.32, 0);
           } else {
-            localCamPos.set(0.18, 0.41, 1.16);
-            localCamLook.set(0.11, 0.35, 0);
+            localCamPos.set(0.16, 0.39, 1.06);
+            localCamLook.set(0.09, 0.34, 0);
           }
           goalCamPos.copy(localCamPos);
           goalCamLook.copy(localCamLook);

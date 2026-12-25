@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Frustum-Culled 3D Japanese Rakkyoku / Bandai Gashapon Station World Builder.
- * - Warm light-oak wood-plank floor (256x256 RepeatWrapping tile), bright white walls,
- *   flush ceiling LED light panels, white stabilizer floor feet, white end-cap dividers,
+ * - Multi-aisle shop with central double-sided gondola island, white partition spine,
+ *   warm light-oak wood-plank floor (256x256 RepeatWrapping tile), bright white walls,
+ *   aisle-aligned flush ceiling LED panels, stabilizer feet, end-cap dividers,
  *   and a vintage walnut-and-crimson Retro Showcase Pedestal.
- * - 3-high flush-stacked pure-white modular Bandai cabinets + huge vibrant DP posters
- *   rendered in <= 19 draw calls total via InstancedMesh + 6x5 DP Poster Atlas.
- * - True per-unit & per-sign THREE.Frustum culling with 30-bit bitmask dirty-checking (0 GC/frame).
+ * - 3-high flush-stacked Bandai cabinets: 21 active middle-row machines + 52 decorative
+ *   top/bottom window-dressing units (73 total) in <= 19 draw calls via InstancedMesh
+ *   and a single 6x6 DP Poster Atlas (21 active + 15 decorative themes).
+ * - True per-unit & per-sign THREE.Frustum culling with 3x30-bit bitmask dirty-checking
+ *   (supports up to 90 units with 0 GC/frame).
  * - Seamless LOD0 -> Hero hot-swap via `activeSwappedMachineId` (decorative slots never hide).
  */
 
@@ -21,6 +24,7 @@ import {
   type GachaCapsuleCategory,
 } from './gachaMachineBuilder';
 import {
+  DECORATIVE_WINDOW_THEMES,
   STORE_ROOM_HALF_D,
   STORE_ROOM_HALF_W,
   type GachaStoreLayout,
@@ -28,8 +32,8 @@ import {
 } from './gachaStoreLayout';
 
 const ATLAS_COLS = 6;
-const ATLAS_ROWS = 5; // 30 cells: 21 active + 9 decorative filler slots
-const CAPSULES_PER_BASIC_MACHINE = 8;
+const ATLAS_ROWS = 6; // 36 cells: 0..20 active shop posters + 21..35 decorative themes
+const CAPSULES_PER_BASIC_MACHINE = 6;
 const CAPSULE_CATEGORIES: GachaCapsuleCategory[] = ['aura', 'avatar', 'kart', 'title', 'master'];
 
 export interface GachaStoreWorldRig {
@@ -54,9 +58,15 @@ interface UnifiedSlot {
   z: number;
   rotY: number;
   accentHex: number;
+  atlasCell: number;
+}
+
+interface AtlasEntry {
   titleEn: string;
   titleJa: string;
-  costGold: number;
+  accentHex: number;
+  priceLabel: string;
+  isActive: boolean;
   isComplete: boolean;
 }
 
@@ -212,7 +222,6 @@ function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Base warm light-oak tone matching modern Japanese capsule shops
     ctx.fillStyle = '#e5cba4';
     ctx.fillRect(0, 0, 256, 256);
 
@@ -230,7 +239,6 @@ function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
         ctx.fillStyle = plankShades[(col + Math.abs(seg)) % plankShades.length];
         ctx.fillRect(x0, y0, plankW, 256);
 
-        // Subtle longitudinal wood grain streaks
         for (let g = 0; g < 16; g++) {
           const gx = x0 + rand() * plankW;
           const gw = 1 + rand() * 2.2;
@@ -238,12 +246,10 @@ function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
           ctx.fillRect(gx, y0, gw, 256);
         }
 
-        // Cross plank seam
         ctx.fillStyle = 'rgba(120, 82, 44, 0.28)';
         ctx.fillRect(x0, y0, plankW, 2);
       }
 
-      // Vertical plank bevel seam
       ctx.fillStyle = 'rgba(120, 82, 44, 0.24)';
       ctx.fillRect(x0, 0, 2, 256);
       ctx.fillStyle = 'rgba(255, 248, 232, 0.30)';
@@ -254,7 +260,7 @@ function createWoodPlankTileTexture(): THREE.CanvasTexture | null {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 10);
+  tex.repeat.set(7, 9);
   tex.needsUpdate = true;
   return tex;
 }
@@ -271,7 +277,6 @@ function createWingSignTexture(
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const accentCss = hexToCss(accentHex, '#dc2626');
-    // Clean modern white retail signboard with vibrant accent bar
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, 512, 128);
 
@@ -305,7 +310,6 @@ function createGrandArchTexture(): THREE.CanvasTexture | null {
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Clean crisp white & Bandai crimson Gashapon Station header banner
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, 1024, 192);
 
@@ -332,9 +336,11 @@ function createGrandArchTexture(): THREE.CanvasTexture | null {
 }
 
 /**
- * 1024x1024 vibrant Bandai-style DP Display Poster Atlas (6 cols x 5 rows = 30 cells).
+ * 1024x1024 vibrant Bandai-style DP Display Poster Atlas (6 cols x 6 rows = 36 cells).
+ * - Cells 0..20: Active middle-row shop machines (`★ PLAY ★`, bold red/gold `G` coin pill)
+ * - Cells 21..35: 15 unrelated window-dressing themes (`¥300`/`¥400`, soft matte veil)
  */
-function createMarqueeAtlasTexture(slots: readonly UnifiedSlot[]): THREE.CanvasTexture | null {
+function createMarqueeAtlasTexture(entries: readonly AtlasEntry[]): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const W = 1024;
   const H = 1024;
@@ -349,7 +355,7 @@ function createMarqueeAtlasTexture(slots: readonly UnifiedSlot[]): THREE.CanvasT
     const cellW = W / ATLAS_COLS;
     const cellH = H / ATLAS_ROWS;
 
-    slots.forEach((p, idx) => {
+    entries.forEach((p, idx) => {
       if (idx >= ATLAS_COLS * ATLAS_ROWS) return;
       const col = idx % ATLAS_COLS;
       const row = Math.floor(idx / ATLAS_COLS);
@@ -357,7 +363,6 @@ function createMarqueeAtlasTexture(slots: readonly UnifiedSlot[]): THREE.CanvasT
       const y0 = row * cellH;
       const accentCss = hexToCss(p.accentHex, '#e11d48');
 
-      // Vibrant gradient poster backdrop
       const grad = ctx.createLinearGradient(x0, y0, x0 + cellW, y0 + cellH);
       grad.addColorStop(0, accentCss);
       grad.addColorStop(0.55, '#fef08a');
@@ -366,75 +371,85 @@ function createMarqueeAtlasTexture(slots: readonly UnifiedSlot[]): THREE.CanvasT
       ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, cellH - 4);
 
       // Diagonal white starburst band
-      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      ctx.fillStyle = 'rgba(255,255,255,0.40)';
       ctx.beginPath();
-      ctx.moveTo(x0 + 2, y0 + 62);
-      ctx.lineTo(x0 + cellW - 2, y0 + 30);
-      ctx.lineTo(x0 + cellW - 2, y0 + 104);
-      ctx.lineTo(x0 + 2, y0 + 136);
+      ctx.moveTo(x0 + 2, y0 + 50);
+      ctx.lineTo(x0 + cellW - 2, y0 + 24);
+      ctx.lineTo(x0 + cellW - 2, y0 + 84);
+      ctx.lineTo(x0 + 2, y0 + 110);
       ctx.closePath();
       ctx.fill();
 
       // Top white brand header bar
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, 28);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(x0 + 8, y0 + 6, 62, 20);
+      ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, 24);
+      ctx.fillStyle = p.isActive ? '#dc2626' : '#64748b';
+      ctx.fillRect(x0 + 6, y0 + 5, 58, 18);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 10px sans-serif';
-      ctx.fillText('GASHAPON', x0 + 39, y0 + 16);
+      ctx.font = '900 9px sans-serif';
+      ctx.fillText('GASHAPON', x0 + 35, y0 + 14);
 
-      ctx.fillStyle = '#1d4ed8';
-      ctx.font = '900 10px sans-serif';
-      ctx.fillText(p.isComplete ? '✓ FULL' : '★ NEW ★', x0 + cellW - 38, y0 + 16);
+      ctx.fillStyle = p.isActive ? '#1d4ed8' : '#475569';
+      ctx.font = '900 9px sans-serif';
+      ctx.fillText(
+        p.isActive ? (p.isComplete ? '✓ FULL' : '★ PLAY ★') : 'CAPSULE',
+        x0 + cellW - 36,
+        y0 + 14
+      );
 
-      // Bold headline banner
+      // Bold headline
       ctx.fillStyle = '#0f172a';
-      ctx.font = '900 20px sans-serif';
-      ctx.fillText(p.titleEn.toUpperCase().slice(0, 10), x0 + cellW * 0.5, y0 + 60);
+      ctx.font = '900 18px sans-serif';
+      ctx.fillText(p.titleEn.toUpperCase().slice(0, 10), x0 + cellW * 0.5, y0 + 50);
 
       // Japanese subtitle pill
       ctx.fillStyle = accentCss;
-      drawRoundedRect(ctx, x0 + 12, y0 + 78, cellW - 24, 30, 8);
+      drawRoundedRect(ctx, x0 + 10, y0 + 65, cellW - 20, 26, 7);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 16px sans-serif';
-      ctx.fillText(p.titleJa.slice(0, 8), x0 + cellW * 0.5, y0 + 93);
+      ctx.font = '900 14px sans-serif';
+      ctx.fillText(p.titleJa.slice(0, 8), x0 + cellW * 0.5, y0 + 78);
 
       // Cute illustrated capsule trio
       const capColors = ['#ef4444', '#3b82f6', '#22c55e'];
       for (let c = 0; c < 3; c++) {
         const cx = x0 + 44 + c * 41;
-        const cy = y0 + 138 + (c === 1 ? -6 : 2);
+        const cy = y0 + 114 + (c === 1 ? -5 : 2);
         ctx.fillStyle = capColors[(c + idx) % capColors.length];
         ctx.beginPath();
-        ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 13, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.72)';
         ctx.beginPath();
-        ctx.arc(cx, cy, 15, Math.PI, 0);
+        ctx.arc(cx, cy, 13, Math.PI, 0);
         ctx.fill();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(cx - 15, cy);
-        ctx.lineTo(cx + 15, cy);
+        ctx.moveTo(cx - 13, cy);
+        ctx.lineTo(cx + 13, cy);
         ctx.stroke();
       }
 
-      // Red/dark price pill at bottom
-      ctx.fillStyle = p.isComplete ? '#16a34a' : '#dc2626';
-      drawRoundedRect(ctx, x0 + 36, y0 + 164, cellW - 72, 28, 12);
+      // Price pill: bold red/gold for active middle-row shop machines, muted gray-crimson for window dressing
+      ctx.fillStyle = p.isActive ? (p.isComplete ? '#16a34a' : '#dc2626') : '#475569';
+      drawRoundedRect(ctx, x0 + 34, y0 + 136, cellW - 68, 25, 11);
       ctx.fill();
-      ctx.strokeStyle = '#fef08a';
+      ctx.strokeStyle = p.isActive ? '#fef08a' : '#cbd5e1';
       ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 16px sans-serif';
-      ctx.fillText(p.isComplete ? 'COMPLETE' : `${p.costGold}G`, x0 + cellW * 0.5, y0 + 178);
+      ctx.font = '900 14px sans-serif';
+      ctx.fillText(p.isActive && p.isComplete ? 'COMPLETE' : p.priceLabel, x0 + cellW * 0.5, y0 + 148.5);
+
+      // Soft matte veil over decorative top/bottom window dressing so the eye-level middle row pops clearly
+      if (!p.isActive) {
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.22)';
+        ctx.fillRect(x0 + 2, y0 + 2, cellW - 4, cellH - 4);
+      }
     });
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -448,10 +463,38 @@ export function buildGachaStoreWorld(options: {
   completionMap?: Record<string, boolean>;
 }): GachaStoreWorldRig {
   const { layout, completionMap } = options;
-  const { placements, decorativeSlots, columnFeet, dividerPanels, retroPedestal, wingBays } = layout;
+  const {
+    placements,
+    decorativeSlots,
+    columnFeet,
+    dividerPanels,
+    centralSpine,
+    retroPedestal,
+    wingBays,
+  } = layout;
 
-  const unifiedSlots: UnifiedSlot[] = [
+  const atlasEntries: AtlasEntry[] = [
     ...placements.map((p) => ({
+      titleEn: p.titleEn,
+      titleJa: p.titleJa,
+      accentHex: p.accentHex,
+      priceLabel: `${p.costGold}G`,
+      isActive: true,
+      isComplete: Boolean(completionMap?.[p.machineId]),
+    })),
+    ...DECORATIVE_WINDOW_THEMES.map((theme) => ({
+      titleEn: theme.en,
+      titleJa: theme.ja,
+      accentHex: theme.accentHex,
+      priceLabel: theme.yenLabel,
+      isActive: false,
+      isComplete: false,
+    })),
+  ];
+
+  const activeAtlasBase = placements.length;
+  const unifiedSlots: UnifiedSlot[] = [
+    ...placements.map((p, idx) => ({
       isActive: true,
       machineId: p.machineId,
       style: p.style,
@@ -460,10 +503,7 @@ export function buildGachaStoreWorld(options: {
       z: p.z,
       rotY: p.rotY,
       accentHex: p.accentHex,
-      titleEn: p.titleEn,
-      titleJa: p.titleJa,
-      costGold: p.costGold,
-      isComplete: Boolean(completionMap?.[p.machineId]),
+      atlasCell: idx,
     })),
     ...decorativeSlots.map((d) => ({
       isActive: false,
@@ -474,15 +514,12 @@ export function buildGachaStoreWorld(options: {
       z: d.z,
       rotY: d.rotY,
       accentHex: d.accentHex,
-      titleEn: d.labelEn,
-      titleJa: d.labelJa,
-      costGold: d.costGold,
-      isComplete: false,
+      atlasCell: activeAtlasBase + (d.themeIndex % DECORATIVE_WINDOW_THEMES.length),
     })),
   ];
 
-  // Clamp bitmask safely to 30 bits (bits 0..29 in 32-bit signed JS integer)
-  const slotCount = Math.min(30, unifiedSlots.length);
+  // Supports up to 90 units via 3 x 30-bit integer words (bits 0..29, 30..59, 60..89)
+  const slotCount = Math.min(90, unifiedSlots.length);
   const maxUnits = Math.max(1, slotCount);
 
   const group = new THREE.Group();
@@ -506,7 +543,7 @@ export function buildGachaStoreWorld(options: {
   group.add(floorMesh);
 
   // ---------------------------------------------------------------------------
-  // 2. Clean White Shop Walls, Ceiling LED Panels, Feet, Dividers & Retro Pedestal
+  // 2. Clean White Walls, Ceiling LED Panels, Central Spine, Feet, Dividers & Retro Pedestal
   //    (1 merged vertex-colored draw call)
   // ---------------------------------------------------------------------------
   const hw = STORE_ROOM_HALF_W;
@@ -525,16 +562,22 @@ export function buildGachaStoreWorld(options: {
     { geo: new THREE.BoxGeometry(0.25, 0.10, hd * 2 + 0.04), pos: [hw, 0.05, 0], colorHex: 0xe2e8f0 },
     // Bright white flat retail ceiling slab
     { geo: new THREE.BoxGeometry(hw * 2 + 0.36, 0.10, hd * 2 + 0.36), pos: [0, wallH + 0.05, 0], colorHex: 0xffffff },
-    // 4 flush rectangular LED ceiling light panels framed in pale gray
+    // 4 flush rectangular LED ceiling light panels aligned down West & East aisles
     ...([
-      [-0.72, -1.25],
-      [0.72, -1.25],
-      [-0.72, 1.15],
-      [0.72, 1.15],
+      [-1.02, -0.95],
+      [1.02, -0.95],
+      [-1.02, 0.85],
+      [1.02, 0.85],
     ] as Array<[number, number]>).flatMap(([lx, lz]) => [
-      { geo: new THREE.BoxGeometry(0.68, 0.02, 1.38), pos: [lx, wallH - 0.008, lz] as [number, number, number], colorHex: 0xe2e8f0 },
-      { geo: new THREE.BoxGeometry(0.60, 0.024, 1.30), pos: [lx, wallH - 0.012, lz] as [number, number, number], colorHex: 0xfffef5 },
+      { geo: new THREE.BoxGeometry(0.64, 0.02, 1.31), pos: [lx, wallH - 0.008, lz] as [number, number, number], colorHex: 0xe2e8f0 },
+      { geo: new THREE.BoxGeometry(0.58, 0.024, 1.25), pos: [lx, wallH - 0.012, lz] as [number, number, number], colorHex: 0xfffef5 },
     ]),
+    // Clean white central partition spine separating the back-to-back gondola island faces
+    {
+      geo: new THREE.BoxGeometry(centralSpine.sizeX, 2.12, centralSpine.sizeZ),
+      pos: [centralSpine.x, 1.06, centralSpine.z],
+      colorHex: 0xf8fafc,
+    },
     // North Grand Header backing box
     { geo: new THREE.BoxGeometry(2.60, 0.44, 0.08), pos: [0, 2.52, -hd + 0.15], colorHex: 0xdc2626 },
     // Wing sign backing boxes
@@ -544,7 +587,7 @@ export function buildGachaStoreWorld(options: {
       rot: [0, b.signRotY, 0] as [number, number, number],
       colorHex: 0xffffff,
     })),
-    // White stabilizer floor feet under every 3-high Bandai column (0.055m tall, jutting 0.06m forward)
+    // White stabilizer floor feet under every 3-high Bandai column
     ...columnFeet.flatMap((cf) => {
       const fx = Math.sin(cf.rotY);
       const fz = Math.cos(cf.rotY);
@@ -763,16 +806,16 @@ export function buildGachaStoreWorld(options: {
   const basicCapBottomInst = makeInst(capBottomGeo, capBottomMat, totalCaps, 'basic_capsules_bottom', true);
   const basicCapTopInst = makeInst(capTopGeo, capTopMat, totalCaps, 'basic_capsules_top', true);
 
-  // Shared 6x5 DP Poster Atlas InstancedMesh (1 draw call for all active + decorative units)
+  // Shared 6x6 DP Poster Atlas InstancedMesh (1 draw call for all 73 units!)
   const marqueeGeo = new THREE.PlaneGeometry(1, 1);
   const atlasRectArr = new Float32Array(maxUnits * 4);
   const atlasRectAttr = new THREE.InstancedBufferAttribute(atlasRectArr, 4);
   atlasRectAttr.setUsage(THREE.DynamicDrawUsage);
   marqueeGeo.setAttribute('aAtlasRect', atlasRectAttr);
 
-  const atlasTex = createMarqueeAtlasTexture(unifiedSlots);
+  const atlasTex = createMarqueeAtlasTexture(atlasEntries);
   const marqueeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: atlasTex ?? undefined });
-  marqueeMat.customProgramCacheKey = () => 'gacha-store-marquee-atlas-v2';
+  marqueeMat.customProgramCacheKey = () => 'gacha-store-marquee-atlas-v3';
   marqueeMat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       `attribute vec4 aAtlasRect;\n` +
@@ -801,12 +844,12 @@ export function buildGachaStoreWorld(options: {
     const list: Array<{ mat: THREE.Matrix4; bottomHex: number; topHex: number }> = [];
     for (let c = 0; c < CAPSULES_PER_BASIC_MACHINE; c++) {
       if (u.style === 'modern') {
-        const layer = Math.floor(c / 4);
-        const col = c % 4;
+        const layer = Math.floor(c / 3);
+        const col = c % 3;
         _tmpDummy.position.set(
-          -0.105 + col * 0.07 + (rand() - 0.5) * 0.02,
+          -0.085 + col * 0.085 + (rand() - 0.5) * 0.02,
           0.415 + layer * 0.048 + (rand() - 0.5) * 0.012,
-          -0.02 + (c % 2) * 0.065 + (rand() - 0.5) * 0.02
+          -0.01 + (c % 2) * 0.06 + (rand() - 0.5) * 0.02
         );
       } else {
         const theta = rand() * Math.PI * 2;
@@ -830,7 +873,7 @@ export function buildGachaStoreWorld(options: {
     localCapOffsets.push(list);
   }
 
-  // Exact tier-height raycast AABBs for interactive active machines only
+  // Exact middle-row raycast AABBs strictly for interactive active machines
   for (let i = 0; i < placements.length; i++) {
     const p = placements[i];
     machineBoxes.push(
@@ -866,7 +909,7 @@ export function buildGachaStoreWorld(options: {
   walkTargetRing.name = 'store_walk_target_ring';
   group.add(walkTargetRing);
 
-  // Scratch math objects & 30-bit visibility bitmask cache (0 GC/frame)
+  // Scratch math objects & 3x30-bit visibility bitmask cache (0 GC/frame, up to 90 units)
   const _mRoot = new THREE.Matrix4();
   const _mCap = new THREE.Matrix4();
   const _mMarquee = new THREE.Matrix4();
@@ -878,7 +921,9 @@ export function buildGachaStoreWorld(options: {
   const _color = new THREE.Color();
   const _hitPt = new THREE.Vector3();
 
-  let lastMask = -1;
+  let lastM0 = -1;
+  let lastM1 = -1;
+  let lastM2 = -1;
   let lastSwappedId: string | null | undefined = undefined;
   let lastVisibleActiveCount = 0;
   let lastCulledActiveCount = 0;
@@ -893,20 +938,26 @@ export function buildGachaStoreWorld(options: {
       ws.mesh.visible = frustum.intersectsSphere(ws.sphere);
     }
 
-    // 2. Compute visibility bitmask for all active + decorative units (max 30 bits)
-    let mask = 0;
+    // 2. Compute 3x30-bit visibility bitmask for all active + decorative units
+    let m0 = 0;
+    let m1 = 0;
+    let m2 = 0;
     for (let i = 0; i < slotCount; i++) {
       const u = unifiedSlots[i];
       if (u.isActive && u.machineId === activeSwappedMachineId) continue;
       if (frustum.intersectsSphere(unitSpheres[i])) {
-        mask |= 1 << i;
+        if (i < 30) m0 |= 1 << i;
+        else if (i < 60) m1 |= 1 << (i - 30);
+        else m2 |= 1 << (i - 60);
       }
     }
 
-    if (mask === lastMask && activeSwappedMachineId === lastSwappedId) {
+    if (m0 === lastM0 && m1 === lastM1 && m2 === lastM2 && activeSwappedMachineId === lastSwappedId) {
       return { visibleBasicCount: lastVisibleActiveCount, culledCount: lastCulledActiveCount };
     }
-    lastMask = mask;
+    lastM0 = m0;
+    lastM1 = m1;
+    lastM2 = m2;
     lastSwappedId = activeSwappedMachineId;
 
     let modIdx = 0;
@@ -916,7 +967,14 @@ export function buildGachaStoreWorld(options: {
     let visActiveCount = 0;
 
     for (let i = 0; i < slotCount; i++) {
-      if ((mask & (1 << i)) === 0) continue;
+      const visible =
+        i < 30
+          ? (m0 & (1 << i)) !== 0
+          : i < 60
+            ? (m1 & (1 << (i - 30))) !== 0
+            : (m2 & (1 << (i - 60))) !== 0;
+      if (!visible) continue;
+
       const u = unifiedSlots[i];
       if (u.isActive) visActiveCount++;
 
@@ -953,8 +1011,9 @@ export function buildGachaStoreWorld(options: {
       _mMarquee.premultiply(_mRoot);
       marqueeInst.setMatrixAt(marIdx, _mMarquee);
 
-      const col = i % ATLAS_COLS;
-      const row = Math.floor(i / ATLAS_COLS);
+      const cell = u.atlasCell;
+      const col = cell % ATLAS_COLS;
+      const row = Math.floor(cell / ATLAS_COLS);
       const uScale = 1 / ATLAS_COLS;
       const vScale = 1 / ATLAS_ROWS;
       atlasRectArr[marIdx * 4 + 0] = col * uScale;

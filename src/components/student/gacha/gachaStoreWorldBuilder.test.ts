@@ -7,6 +7,7 @@ import {
   buildGachaStoreLayout,
   PLAYER_EYE_HEIGHT,
   PLAYER_SPAWN,
+  STORE_STACK_STEP_Y,
 } from './gachaStoreLayout';
 import { buildGachaStoreWorld } from './gachaStoreWorldBuilder';
 
@@ -70,7 +71,6 @@ function countTrueDrawCalls(root: THREE.Object3D): number {
   let calls = 0;
   root.traverse((obj) => {
     if (!obj.visible) return;
-    // Skip descendants of invisible ancestors
     let cur: THREE.Object3D | null = obj.parent;
     while (cur) {
       if (!cur.visible) return;
@@ -78,10 +78,9 @@ function countTrueDrawCalls(root: THREE.Object3D): number {
     }
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const mat = mesh.material;
-    // Ignore invisible hit-test meshes (visible:false already skipped, also check opacity===0? No, keep honest count of visible renderable meshes)
     const inst = mesh as THREE.InstancedMesh;
     if (inst.isInstancedMesh && inst.count <= 0) return;
+    const mat = mesh.material;
     if (Array.isArray(mat)) {
       calls += mesh.geometry.groups.length || mat.length;
     } else {
@@ -101,9 +100,12 @@ function makeCameraFrustum(pos: [number, number, number], lookAt: [number, numbe
   return new THREE.Frustum().setFromProjectionMatrix(mat);
 }
 
-test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, hot-swap & raycast', () => {
+test('buildGachaStoreWorld builds 21 active + 52 decorative units with zero NaN, frustum culling, hot-swap & middle-row-only raycast', () => {
   withCanvasStub(() => {
     const layout = buildGachaStoreLayout(GACHA_MACHINES);
+    assert.equal(layout.placements.length, 21);
+    assert.equal(layout.decorativeSlots.length, 52);
+
     const world = buildGachaStoreWorld({ layout });
 
     // Zero NaN vertices across entire store
@@ -117,16 +119,16 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
       }
     });
 
-    // Facing North from spawn eye height -> sees machines across wings
+    // Facing North from spawn eye height -> sees active machines
     const northFrustum = makeCameraFrustum(
       [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
-      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, 0]
+      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, 0]
     );
     const visNorth = world.updateVisibility(northFrustum, null);
     assert.ok(visNorth.visibleBasicCount > 0, 'North camera should see machines');
 
-    // Facing South from near South end -> culls machines behind camera
-    const southFrustum = makeCameraFrustum([0, PLAYER_EYE_HEIGHT, 1.5], [0, PLAYER_EYE_HEIGHT - 0.06, 6.0]);
+    // Facing South from entrance foyer -> culls machines behind camera
+    const southFrustum = makeCameraFrustum([0, PLAYER_EYE_HEIGHT, 1.5], [0, PLAYER_EYE_HEIGHT, 6.0]);
     const visSouth = world.updateVisibility(southFrustum, null);
     assert.ok(visSouth.culledCount > 0, 'South camera must cull out-of-view machines');
     assert.ok(
@@ -134,11 +136,11 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
       `Expected fewer machines facing South (${visSouth.visibleBasicCount}) than North (${visNorth.visibleBasicCount})`
     );
 
-    // Hot-swap removes exactly 1 basic LOD0 machine
+    // Hot-swap removes exactly 1 basic LOD0 active machine (never hides decorative window dressing)
     const target = layout.placements.find((p) => p.machineId === 'tomica_jdm')!;
     assert.ok(target, 'Expected tomica_jdm placement');
     const inspectFrustum = makeCameraFrustum(
-      [target.x + target.forwardX * 1.8, target.y + 0.42, target.z + target.forwardZ * 1.8],
+      [target.x + target.forwardX * 1.4, target.y + 0.39, target.z + target.forwardZ * 1.4],
       [target.x, target.y + 0.34, target.z]
     );
     const beforeSwap = world.updateVisibility(inspectFrustum, null);
@@ -146,15 +148,20 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
     assert.equal(
       afterSwap.visibleBasicCount,
       beforeSwap.visibleBasicCount - 1,
-      'Hot-swapping active machine must hide exactly 1 LOD0 instance'
+      'Hot-swapping active machine must hide exactly 1 LOD0 active instance'
     );
 
-    // Raycast hits target machine center at its exact stacked tier height
+    // Raycast hits active middle-row machine at target.y + 0.34
     const rayOrigin = new THREE.Vector3(target.interactX, target.y + 0.34, target.interactZ);
     const rayDir = new THREE.Vector3(target.x - rayOrigin.x, 0, target.z - rayOrigin.z).normalize();
     const hit = world.raycastMachine(new THREE.Ray(rayOrigin, rayDir));
-    assert.ok(hit, 'Raycast should hit tomica_jdm');
+    assert.ok(hit, 'Raycast should hit middle-row tomica_jdm');
     assert.equal(hit.machineId, target.machineId);
+
+    // Raycast aimed at the decorative top-row unit above tomica_jdm must NOT hit any interactive machine
+    const topOrigin = new THREE.Vector3(target.interactX, target.y + STORE_STACK_STEP_Y + 0.34, target.interactZ);
+    const topHit = world.raycastMachine(new THREE.Ray(topOrigin, rayDir));
+    assert.equal(topHit, null, 'Top-row decorative window-dressing unit must not be raycast-interactive');
 
     assert.doesNotThrow(() => world.dispose());
   });
@@ -165,25 +172,25 @@ test('Draw-call budget: First-Person Walk Mode < 25 and Inspect Mode (Modern & R
     const layout = buildGachaStoreLayout(GACHA_MACHINES);
     const world = buildGachaStoreWorld({ layout });
 
-    // First-Person Walk Mode: store looking North from spawn eye level (no avatar!)
+    // First-Person Walk Mode: store looking North from spawn eye level
     const walkFrustum = makeCameraFrustum(
       [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, PLAYER_SPAWN.z],
-      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT - 0.06, 0]
+      [PLAYER_SPAWN.x, PLAYER_EYE_HEIGHT, 0]
     );
     world.updateVisibility(walkFrustum, null);
     const walkCalls = countTrueDrawCalls(world.group);
     assert.ok(walkCalls < 25, `Walk Mode draw calls must be < 25, got ${walkCalls}`);
 
-    // Inspect Mode: zoomed in to tomica_jdm at its stacked tier height, Hero Modern & Retro rigs mounted
+    // Inspect Mode: zoomed in to tomica_jdm across the East Aisle (z offset <= 1.06)
     const target = layout.placements.find((p) => p.machineId === 'tomica_jdm')!;
     const camPos: [number, number, number] = [
-      target.x + target.forwardX * 1.16,
-      target.y + 0.41,
-      target.z + target.forwardZ * 1.16,
+      target.x + target.forwardX * 1.06,
+      target.y + 0.39,
+      target.z + target.forwardZ * 1.06,
     ];
     const camLook: [number, number, number] = [
       target.x,
-      target.y + 0.35,
+      target.y + 0.34,
       target.z,
     ];
     const inspectFrustum = makeCameraFrustum(camPos, camLook);

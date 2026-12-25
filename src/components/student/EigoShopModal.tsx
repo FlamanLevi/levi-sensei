@@ -35,9 +35,12 @@ import { useAudio } from '@/context/AudioContext';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
 import type { GachaPhase } from './gacha/ThreeGachaStage';
 import type { GachaCapsuleCategory, GachaMachineStyle } from './gacha/gachaMachineBuilder';
+import type { GachaHallMachineSlot } from './gacha/gachaHallRowBuilder';
 import {
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Coins,
   Gift,
   Lock,
@@ -211,6 +214,33 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       accentHex: activeMachine.accentHex,
     }),
     [activeMachine.nameEn, activeMachine.shortJa, activeMachine.costGold, activeMachine.accentHex]
+  );
+
+  const activeWingMeta = useMemo(
+    () => GACHA_WINGS.find((w) => w.id === selectedWing) ?? GACHA_WINGS[0],
+    [selectedWing]
+  );
+
+  const stageWingMachines = useMemo<GachaHallMachineSlot[]>(
+    () =>
+      wingMachines.map((m) => {
+        const stats = getMachinePoolStats(profile, m.id);
+        return {
+          id: m.id,
+          style: m.id === activeMachine.id ? effectiveMachineStyle : m.cabinetStyle,
+          titleEn: m.shortEn,
+          titleJa: m.shortJa,
+          costGold: m.costGold,
+          accentHex: m.accentHex,
+          isComplete: stats.isComplete,
+        };
+      }),
+    [wingMachines, profile, activeMachine.id, effectiveMachineStyle]
+  );
+
+  const activeWingIndex = Math.max(
+    0,
+    wingMachines.findIndex((m) => m.id === activeMachine.id)
   );
 
   // Locker datasets
@@ -743,6 +773,12 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                         machineStyle={effectiveMachineStyle}
                         machineKey={activeMachine.id}
                         machineBranding={machineBranding}
+                        wingId={selectedWing}
+                        wingTitleEn={activeWingMeta.nameEn}
+                        wingTitleJa={activeWingMeta.nameJa}
+                        wingAccentHex={activeMachine.accentHex}
+                        wingMachines={stageWingMachines}
+                        onSelectMachine={handleSelectMachine}
                         phase={gachaPhase}
                         wonCategory={wonCategory}
                         wonCapsuleStyle={wonCapsuleStyle}
@@ -762,10 +798,45 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                     </Suspense>
                   </Gacha3DErrorBoundary>
 
+                  {/* Left / Right Aisle Rail Glide Buttons */}
+                  {wingMachines.length > 1 && gachaPhase === 'idle' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isGachaBusy || activeWingIndex <= 0}
+                        onClick={() => {
+                          if (activeWingIndex > 0) {
+                            handleSelectMachine(wingMachines[activeWingIndex - 1].id);
+                          }
+                        }}
+                        aria-label={t('Previous machine', 'まえの台へ')}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 dark:bg-slate-900/85 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white shadow-lg backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      >
+                        <ChevronLeft size={20} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isGachaBusy || activeWingIndex >= wingMachines.length - 1}
+                        onClick={() => {
+                          if (activeWingIndex < wingMachines.length - 1) {
+                            handleSelectMachine(wingMachines[activeWingIndex + 1].id);
+                          }
+                        }}
+                        aria-label={t('Next machine', 'つぎの台へ')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 dark:bg-slate-900/85 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white shadow-lg backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      >
+                        <ChevronRight size={20} />
+                      </button>
+                    </>
+                  )}
+
                   {/* Bottom Hint Pill */}
                   <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-1 rounded-full bg-slate-900/80 text-white backdrop-blur-md text-[11px] font-black whitespace-nowrap shadow-lg">
                     {gachaPhase === 'idle' &&
-                      t('Drag to rotate • Tap coin slot or button', 'ドラッグで回転 • コイン投入口かボタンをタップ')}
+                      t(
+                        'Tap ◀▶ or neighbor • Tap dome • Spin below',
+                        '◀▶で移動 • ドームをタップ • ボタンで回そう'
+                      )}
                     {gachaPhase === 'coin_inserting' &&
                       t(`Inserting ${activeMachine.costGold} Gold...`, `${activeMachine.costGold} Gold 投入中...`)}
                     {gachaPhase === 'ready_to_crank' &&

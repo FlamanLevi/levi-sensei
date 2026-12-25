@@ -16,6 +16,16 @@ import {
   type GachaMachineBranding,
   type GachaMachineStyle,
 } from './gachaMachineBuilder';
+import {
+  GachaCapsulePhysicsWorld,
+  loadGachaRapier,
+  type RapierModule,
+} from './gachaCapsulePhysics';
+import {
+  buildGachaHallRow,
+  type GachaHallMachineSlot,
+  type GachaHallRowRig,
+} from './gachaHallRowBuilder';
 import { createSingleSuzukaKart, type SingleSuzukaKartHandle } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { buildChoroQVehicle, type ChoroQVehicleHandle } from '@/games/choroq/choroQBuilder';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
@@ -36,6 +46,12 @@ export interface ThreeGachaStageProps {
   machineStyle: GachaMachineStyle;
   machineKey?: string;
   machineBranding?: GachaMachineBranding;
+  wingId?: string;
+  wingTitleEn?: string;
+  wingTitleJa?: string;
+  wingAccentHex?: number;
+  wingMachines?: GachaHallMachineSlot[];
+  onSelectMachine?: (machineId: string) => void;
   phase: GachaPhase;
   wonCategory: GachaCapsuleCategory;
   wonCapsuleStyle?: GachaCapsuleVisualStyle;
@@ -74,6 +90,12 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
   machineStyle,
   machineKey = 'default',
   machineBranding,
+  wingId,
+  wingTitleEn,
+  wingTitleJa,
+  wingAccentHex,
+  wingMachines,
+  onSelectMachine,
   phase,
   wonCategory,
   wonCapsuleStyle = 'standard',
@@ -99,6 +121,12 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     machineStyle,
     machineKey,
     machineBranding,
+    wingId,
+    wingTitleEn,
+    wingTitleJa,
+    wingAccentHex,
+    wingMachines,
+    onSelectMachine,
     phase,
     wonCategory,
     wonCapsuleStyle,
@@ -119,6 +147,12 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     machineStyle,
     machineKey,
     machineBranding,
+    wingId,
+    wingTitleEn,
+    wingTitleJa,
+    wingAccentHex,
+    wingMachines,
+    onSelectMachine,
     phase,
     wonCategory,
     wonCapsuleStyle,
@@ -142,6 +176,11 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     env: RoomEnvironmentHandle | null;
     scene: THREE.Scene | null;
     rig: GachaMachineRig | null;
+    hallRow: GachaHallRowRig | null;
+    rapier: RapierModule | null;
+    physics: GachaCapsulePhysicsWorld | null;
+    activeX: number;
+    lastWingId: string;
     prizeRoot: THREE.Group | null;
     kartHandle: SingleSuzukaKartHandle | null;
     choroQHandle: ChoroQVehicleHandle | null;
@@ -151,6 +190,11 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     env: null,
     scene: null,
     rig: null,
+    hallRow: null,
+    rapier: null,
+    physics: null,
+    activeX: 0,
+    lastWingId: '',
     prizeRoot: null,
     kartHandle: null,
     choroQHandle: null,
@@ -182,7 +226,9 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     lastPointerX: 0,
     lastDragAngle: 0,
     flapAngle: 0,
-    cameraPos: new THREE.Vector3(0.16, 0.46, 1.58),
+    railX: 0,
+    targetRailX: 0,
+    cameraPos: new THREE.Vector3(0.16, 0.46, 1.72),
     cameraLook: new THREE.Vector3(0, 0.35, 0),
     prizeBuiltKey: '',
   });
@@ -283,7 +329,11 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       root.add(medallion);
     }
 
-    root.position.copy(rig.chuteAnchors.revealCenter).add(new THREE.Vector3(0, 0.03, 0));
+    root.position.set(
+      eng.activeX + rig.chuteAnchors.revealCenter.x,
+      rig.chuteAnchors.revealCenter.y + 0.03,
+      rig.chuteAnchors.revealCenter.z
+    );
     root.scale.setScalar(0.01);
     root.visible = false;
     eng.prizeRoot = root;
@@ -293,9 +343,49 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
 
   const mountRigForStyle = (style: GachaMachineStyle, key: string, branding?: GachaMachineBranding) => {
     const eng = engineRef.current;
-    const compositeKey = `${style}:${key}`;
+    const p = propsRef.current;
+    const wId = p.wingId || '';
+    const wMachines = p.wingMachines;
+    const rowSig = wMachines ? wMachines.map((m) => `${m.id}:${m.style}:${m.isComplete ? 1 : 0}`).join('|') : '';
+    const compositeKey = `${style}:${key}:${wId}:${rowSig}`;
     if (!eng.scene || eng.mountedKey === compositeKey) return;
 
+    // Rebuild batched Hall Row when wing machines are provided
+    if (eng.hallRow) {
+      eng.scene.remove(eng.hallRow.group);
+      eng.hallRow.dispose();
+      eng.hallRow = null;
+    }
+
+    let nextActiveX = 0;
+    if (wMachines && wMachines.length > 0) {
+      const row = buildGachaHallRow({
+        machines: wMachines,
+        activeMachineId: key,
+        wingTitleEn: p.wingTitleEn || 'GACHAPON HALL',
+        wingTitleJa: p.wingTitleJa || 'ガチャポンホール',
+        wingAccentHex: p.wingAccentHex ?? branding?.accentHex ?? 0xe11d48,
+      });
+      eng.hallRow = row;
+      eng.scene.add(row.group);
+      nextActiveX = row.activeX;
+    }
+
+    const wingChanged = eng.lastWingId !== wId;
+    eng.lastWingId = wId;
+    eng.activeX = nextActiveX;
+
+    // Rail camera smoothly glides within the same wing, or snaps cleanly across wings
+    const anim = animRef.current;
+    anim.targetRailX = nextActiveX;
+    if (wingChanged || !eng.rig) {
+      anim.railX = nextActiveX;
+      anim.cameraPos.x = nextActiveX + 0.16;
+      anim.cameraLook.x = nextActiveX;
+    }
+
+    const prevStyle = eng.rig?.style;
+    const prevKey = eng.mountedKey?.split(':')[1] ?? '';
     if (eng.rig) {
       eng.scene.remove(eng.rig.group);
       eng.rig.dispose();
@@ -303,10 +393,20 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     }
 
     const rig = buildGachaMachineRig(style, branding);
-    rig.dispensedCapsule.setCategory(propsRef.current.wonCategory, propsRef.current.wonCapsuleStyle);
+    rig.group.position.x = nextActiveX;
+    rig.dispensedCapsule.setCategory(p.wonCategory, p.wonCapsuleStyle);
     eng.rig = rig;
     eng.mountedKey = compositeKey;
     eng.scene.add(rig.group);
+
+    // Rebuild Rapier physics world when machine style or active machine changes
+    if (eng.rapier && (prevStyle !== style || !eng.physics || key !== prevKey)) {
+      if (eng.physics) {
+        eng.physics.dispose();
+        eng.physics = null;
+      }
+      eng.physics = new GachaCapsulePhysicsWorld(eng.rapier, style);
+    }
   };
 
   // Trigger button-driven auto-crank whenever autoCrankSignal increments
@@ -325,12 +425,12 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     anim.targetOrbitYaw = 0;
   }, [autoCrankSignal]);
 
-  // Swap machine style/branding cleanly without recreating WebGL context
+  // Swap machine style/branding/hall row cleanly without recreating WebGL context
   useEffect(() => {
     if (engineRef.current.scene) {
       mountRigForStyle(machineStyle, machineKey, machineBranding);
     }
-  }, [machineStyle, machineKey, machineBranding]);
+  }, [machineStyle, machineKey, machineBranding, wingId, wingTitleEn, wingTitleJa, wingAccentHex, wingMachines]);
 
   // Keep dispensed capsule palette & rarity finish synced
   useEffect(() => {
@@ -375,6 +475,16 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     engineRef.current.scene = scene;
 
     mountRigForStyle(propsRef.current.machineStyle, propsRef.current.machineKey, propsRef.current.machineBranding);
+
+    let isDisposed = false;
+    void loadGachaRapier().then((R) => {
+      if (isDisposed || !R) return;
+      const eng = engineRef.current;
+      eng.rapier = R;
+      if (eng.rig && !eng.physics) {
+        eng.physics = new GachaCapsulePhysicsWorld(R, eng.rig.style);
+      }
+    });
 
     // Pointer helpers (raycasting & screen-space crank center projection)
     const raycaster = new THREE.Raycaster();
@@ -509,14 +619,45 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
         ctx.renderer.domElement.releasePointerCapture(e.pointerId);
       } catch {}
 
-      // If it was a short tap (not a drag) on idle/opened, check coin slot raycast
+      // If it was a short tap (not a drag) on idle/opened, check coin slot, neighbors, then dome nudge
       if (rig && wasOrbit && movedDist < 9) {
         const curPhase = propsRef.current.phase;
-        if ((curPhase === 'idle' || curPhase === 'opened') && propsRef.current.canAfford) {
+        if (curPhase === 'idle' || curPhase === 'opened') {
           updateNdc(e.clientX, e.clientY);
           raycaster.setFromCamera(pointerNdc, ctx.camera);
-          if (raycaster.intersectObject(rig.coinSlotHitMesh, false).length > 0) {
+
+          // 1. Coin slot tap -> insert coin
+          if (propsRef.current.canAfford && raycaster.intersectObject(rig.coinSlotHitMesh, false).length > 0) {
             propsRef.current.onCoinSlotTap();
+            return;
+          }
+
+          // 2. Neighbor machine tap -> glide aisle rail camera (zero-draw-call Box3 raycast)
+          const row = engineRef.current.hallRow;
+          if (curPhase === 'idle' && row && row.neighborHitBoxes.length > 0 && propsRef.current.onSelectMachine) {
+            const hitPt = tempWorld;
+            let closestDistSq = Infinity;
+            let hitMachineId: string | null = null;
+            for (let i = 0; i < row.neighborHitBoxes.length; i++) {
+              const entry = row.neighborHitBoxes[i];
+              if (raycaster.ray.intersectBox(entry.box, hitPt)) {
+                const dSq = raycaster.ray.origin.distanceToSquared(hitPt);
+                if (dSq < closestDistSq) {
+                  closestDistSq = dSq;
+                  hitMachineId = entry.machineId;
+                }
+              }
+            }
+            if (hitMachineId) {
+              propsRef.current.onSelectMachine(hitMachineId);
+              return;
+            }
+          }
+
+          // 3. Active machine dome tap -> playful physics nudge
+          if (engineRef.current.physics && raycaster.intersectObject(rig.chamberHitMesh, false).length > 0) {
+            engineRef.current.physics.nudgePile();
+            soundEffects.playTick();
           }
         }
       }
@@ -583,6 +724,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
           rig.coinMesh.visible = false;
           anim.targetOrbitYaw = 0;
         } else if (curPhase === 'dropping') {
+          engineRef.current.physics?.triggerDispenseCollapse();
           rig.dispensedCapsule.setCategory(propsRef.current.wonCategory, propsRef.current.wonCapsuleStyle);
           rig.dispensedCapsule.root.visible = true;
           rig.dispensedCapsule.topHalf.position.set(0, 0, 0);
@@ -740,6 +882,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
             const popScale = Math.max(0.01, easeOutBack(Math.min(1, openU * 1.18)));
             engineRef.current.prizeRoot.scale.setScalar(popScale);
             engineRef.current.prizeRoot.position.copy(rig.chuteAnchors.revealCenter);
+            engineRef.current.prizeRoot.position.x += engineRef.current.activeX;
             engineRef.current.prizeRoot.position.y += 0.012 + openEase * 0.012;
             engineRef.current.prizeRoot.position.z += openEase * 0.048;
             engineRef.current.prizeRoot.rotation.y = (1 - openEase) * Math.PI * 1.6;
@@ -766,6 +909,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
           engineRef.current.prizeRoot.visible = true;
           engineRef.current.prizeRoot.scale.setScalar(1);
           engineRef.current.prizeRoot.position.copy(rig.chuteAnchors.revealCenter);
+          engineRef.current.prizeRoot.position.x += engineRef.current.activeX;
           engineRef.current.prizeRoot.position.y += 0.024 + Math.sin(elapsedSec * 2.8) * 0.01;
           engineRef.current.prizeRoot.position.z += 0.048;
           engineRef.current.prizeRoot.rotation.y += dt * 1.1;
@@ -777,7 +921,18 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       // Apply crank angle (negative Z rotation = clockwise when viewed from +Z)
       rig.crankPivot.rotation.z = -anim.crankAngle;
       rig.flapPivot.rotation.x = anim.flapAngle;
-      rig.updateCapsules(elapsedSec, anim.tumbleIntensity, anim.crankAngle);
+      const phys = engineRef.current.physics;
+      if (phys) {
+        phys.step(dt, anim.crankAngle);
+        rig.applyPhysicsCapsules(
+          phys.positions,
+          phys.quaternions,
+          phys.capsuleCount,
+          phys.getHiddenIndex()
+        );
+      } else {
+        rig.updateCapsules(elapsedSec, anim.tumbleIntensity, anim.crankAngle);
+      }
       rig.dispensedCapsule.updateVisualPulse(elapsedSec);
 
       // Update live spinning miniature kart / Choro-Q wheels if present
@@ -794,16 +949,25 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
         });
       }
 
-      // Smoothly damp camera framing per phase
+      // Smoothly glide camera rail along the aisle X axis
+      anim.railX += (anim.targetRailX - anim.railX) * (1 - Math.exp(-dt * 8.5));
+      const hasHallNeighbors = Boolean(
+        propsRef.current.wingMachines && propsRef.current.wingMachines.length > 1
+      );
+
+      // Smoothly damp camera framing per phase (wider in idle when aisle neighbors exist)
       if (curPhase === 'dropping' || curPhase === 'capsule_ready') {
-        goalCamPos.set(0.08, 0.29, 0.96);
-        goalCamLook.set(0, 0.16, 0.14);
+        goalCamPos.set(anim.railX + 0.08, 0.29, 0.96);
+        goalCamLook.set(anim.railX, 0.16, 0.14);
       } else if (curPhase === 'opening' || curPhase === 'opened') {
-        goalCamPos.set(0.0, 0.35, 0.90);
-        goalCamLook.set(0, 0.31, 0.24);
+        goalCamPos.set(anim.railX, 0.35, 0.90);
+        goalCamLook.set(anim.railX, 0.31, 0.24);
+      } else if (curPhase === 'ready_to_crank') {
+        goalCamPos.set(anim.railX + 0.12, 0.42, 1.42);
+        goalCamLook.set(anim.railX, 0.33, 0);
       } else {
-        goalCamPos.set(0.16, 0.46, 1.58);
-        goalCamLook.set(0, 0.35, 0);
+        goalCamPos.set(anim.railX + 0.16, 0.46, hasHallNeighbors ? 1.72 : 1.58);
+        goalCamLook.set(anim.railX, 0.35, 0);
       }
       const camLerp = Math.min(1, dt * 4.5);
       anim.cameraPos.lerp(goalCamPos, camLerp);
@@ -817,12 +981,23 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      isDisposed = true;
       cancelAnimationFrame(rafId);
       dom.removeEventListener('pointerdown', onPointerDown);
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerUp);
       clearPrizeObject();
+      if (engineRef.current.physics) {
+        engineRef.current.physics.dispose();
+        engineRef.current.physics = null;
+      }
+      engineRef.current.rapier = null;
+      if (engineRef.current.hallRow) {
+        scene.remove(engineRef.current.hallRow.group);
+        engineRef.current.hallRow.dispose();
+        engineRef.current.hallRow = null;
+      }
       if (engineRef.current.rig) {
         scene.remove(engineRef.current.rig.group);
         engineRef.current.rig.dispose();

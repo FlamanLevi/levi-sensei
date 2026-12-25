@@ -103,12 +103,19 @@ export interface GachaMachineRig {
   crankPivot: THREE.Group;
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
+  chamberHitMesh: THREE.Mesh;
   coinMesh: THREE.Group;
   flapPivot: THREE.Group;
   dispensedCapsule: GachaDispensedCapsule;
   sparkleBurst: GachaSparkleBurst;
   chuteAnchors: GachaChuteAnchors;
   updateCapsules: (elapsedSec: number, tumbleIntensity: number, crankAngleRad: number) => void;
+  applyPhysicsCapsules: (
+    positions: Float32Array,
+    quaternions: Float32Array,
+    count: number,
+    hiddenIndex?: number
+  ) => void;
   setLedState: (mode: 'idle' | 'ready' | 'spinning' | 'win', elapsedSec: number) => void;
   dispose: () => void;
 }
@@ -122,9 +129,9 @@ interface InternalCapsuleSeed {
   paletteKey: GachaCapsuleCategory;
 }
 
-const CAPSULE_RADIUS = 0.036;
+export const CAPSULE_RADIUS = 0.036;
 const DISPENSED_CAPSULE_RADIUS = 0.042;
-const INTERNAL_CAPSULE_COUNT = 26;
+export const INTERNAL_CAPSULE_COUNT = 26;
 const SPARKLE_COUNT = 24;
 
 function seededRandom(seed: number): () => number {
@@ -412,6 +419,12 @@ function buildCoinMesh(): THREE.Group {
 function buildInternalCapsules(style: GachaMachineStyle): {
   group: THREE.Group;
   update: (elapsedSec: number, tumbleIntensity: number, crankAngleRad: number) => void;
+  applyPhysicsTransforms: (
+    positions: Float32Array,
+    quaternions: Float32Array,
+    count: number,
+    hiddenIndex?: number
+  ) => void;
 } {
   const group = new THREE.Group();
   group.renderOrder = 2;
@@ -559,11 +572,43 @@ function buildInternalCapsules(style: GachaMachineStyle): {
     topInst.instanceMatrix.needsUpdate = true;
   };
 
+  const applyPhysicsTransforms = (
+    positions: Float32Array,
+    quaternions: Float32Array,
+    count: number,
+    hiddenIndex = -1
+  ) => {
+    const n = Math.min(INTERNAL_CAPSULE_COUNT, count);
+    for (let i = 0; i < INTERNAL_CAPSULE_COUNT; i++) {
+      if (i < n) {
+        dummy.position.set(
+          positions[i * 3 + 0],
+          positions[i * 3 + 1],
+          positions[i * 3 + 2]
+        );
+        dummy.quaternion.set(
+          quaternions[i * 4 + 0],
+          quaternions[i * 4 + 1],
+          quaternions[i * 4 + 2],
+          quaternions[i * 4 + 3]
+        );
+        dummy.scale.setScalar(i === hiddenIndex ? 0.0001 : 1);
+      } else {
+        dummy.scale.setScalar(0.0001);
+      }
+      dummy.updateMatrix();
+      bottomInst.setMatrixAt(i, dummy.matrix);
+      topInst.setMatrixAt(i, dummy.matrix);
+    }
+    bottomInst.instanceMatrix.needsUpdate = true;
+    topInst.instanceMatrix.needsUpdate = true;
+  };
+
   // Seed initial matrices immediately
   update(0, 0, 0);
 
   group.add(bottomInst, topInst);
-  return { group, update };
+  return { group, update, applyPhysicsTransforms };
 }
 
 function buildDispensedCapsule(): GachaDispensedCapsule {
@@ -768,6 +813,7 @@ function buildModernCabinet(
   crankPivot: THREE.Group;
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
+  chamberHitMesh: THREE.Mesh;
   flapPivot: THREE.Group;
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
@@ -1020,10 +1066,19 @@ function buildModernCabinet(
   crestPlate.position.set(0, 0.738, 0.105);
   root.add(crestPlate);
 
+  const chamberHitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.315, 0.29, 0.245),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  chamberHitMesh.position.set(0, 0.52, 0);
+  chamberHitMesh.name = 'gacha_chamber_hit';
+  root.add(chamberHitMesh);
+
   return {
     crankPivot,
     crankHitMesh,
     coinSlotHitMesh,
+    chamberHitMesh,
     flapPivot,
     ledMaterials: [ledReadyMat, ledStripMat],
     anchors: {
@@ -1046,6 +1101,7 @@ function buildRetroDomeCabinet(
   crankPivot: THREE.Group;
   crankHitMesh: THREE.Mesh;
   coinSlotHitMesh: THREE.Mesh;
+  chamberHitMesh: THREE.Mesh;
   flapPivot: THREE.Group;
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
@@ -1261,10 +1317,19 @@ function buildRetroDomeCabinet(
   plaque.rotation.x = -0.24;
   root.add(plaque);
 
+  const chamberHitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.178, 12, 10),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  chamberHitMesh.position.set(0, 0.518, 0);
+  chamberHitMesh.name = 'gacha_chamber_hit';
+  root.add(chamberHitMesh);
+
   return {
     crankPivot,
     crankHitMesh,
     coinSlotHitMesh,
+    chamberHitMesh,
     flapPivot,
     ledMaterials: [ledReadyMat],
     anchors: {
@@ -1343,12 +1408,14 @@ export function buildGachaMachineRig(
     crankPivot: built.crankPivot,
     crankHitMesh: built.crankHitMesh,
     coinSlotHitMesh: built.coinSlotHitMesh,
+    chamberHitMesh: built.chamberHitMesh,
     coinMesh,
     flapPivot: built.flapPivot,
     dispensedCapsule,
     sparkleBurst,
     chuteAnchors: built.anchors,
     updateCapsules: internalCapsules.update,
+    applyPhysicsCapsules: internalCapsules.applyPhysicsTransforms,
     setLedState,
     dispose: () => disposeObject3D(group),
   };

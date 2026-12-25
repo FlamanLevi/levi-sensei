@@ -140,6 +140,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   // Walkable 3D Gachapon Store state
   const [inspectedMachineId, setInspectedMachineId] = useState<string | null>(null);
   const [nearbyMachineId, setNearbyMachineId] = useState<string | null>(null);
+  const [nearbyColumnIds, setNearbyColumnIds] = useState<string[]>([]);
   const [jumpToWingSignal, setJumpToWingSignal] = useState<{ wingId: GachaWingId; seq: number } | null>(null);
   const [jumpToMachineSignal, setJumpToMachineSignal] = useState<{ machineId: string; autoInspect?: boolean; seq: number } | null>(null);
   const moveInputRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -195,6 +196,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     if (!isOpen) {
       setInspectedMachineId(null);
       setNearbyMachineId(null);
+      setNearbyColumnIds([]);
       moveInputRef.current.x = 0;
       moveInputRef.current.y = 0;
     }
@@ -740,6 +742,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                     jumpToWingSignal={jumpToWingSignal}
                     jumpToMachineSignal={jumpToMachineSignal}
                     onNearbyMachineChange={setNearbyMachineId}
+                    onNearbyColumnChange={setNearbyColumnIds}
                     onEnterInspect={handleEnterInspect}
                     onCoinSlotTap={handleStartGachaCoin}
                     onCoinInsertComplete={handleCoinInsertComplete}
@@ -874,35 +877,86 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 </div>
               </div>
 
-              {/* Bottom-Center Nearby Machine Interact Card */}
+              {/* Bottom-Center Nearby Column / Machine Interact Card */}
               {nearbyMachine && nearbyMachineStats && (
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150">
-                  <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-2 border-amber-400 dark:border-amber-500 shadow-2xl">
-                    <span className="text-3xl leading-none shrink-0">{nearbyMachine.icon}</span>
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate max-w-[170px] sm:max-w-[220px]">
-                        {language === "ja" ? nearbyMachine.nameJa : nearbyMachine.nameEn}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-black">
-                        <span className="text-amber-600 dark:text-amber-400">
-                          {nearbyMachine.costGold}G
-                        </span>
-                        <span className="text-slate-400">•</span>
-                        <span className="text-slate-600 dark:text-slate-300">
-                          {nearbyMachineStats.isComplete
-                            ? t("COMPLETE", "コンプ済")
-                            : `${nearbyMachineStats.owned}/${nearbyMachineStats.total}`}
-                        </span>
-                      </div>
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150 max-w-[calc(100vw-2rem)]">
+                  {nearbyColumnIds.length > 1 ? (
+                    <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-2 rounded-2xl bg-white/94 dark:bg-slate-900/94 backdrop-blur-md border-2 border-amber-400 dark:border-amber-500 shadow-2xl">
+                      {nearbyColumnIds.map((mId, idx) => {
+                        const colMachine = getMachineById(mId);
+                        const colStats = getMachinePoolStats(profile, mId);
+                        const isPrimary = mId === nearbyMachine.id;
+                        const tierLabel =
+                          idx === 0
+                            ? t("Top", "上")
+                            : idx === 1
+                              ? t("Mid", "中")
+                              : t("Low", "下");
+                        return (
+                          <button
+                            key={mId}
+                            type="button"
+                            onClick={() => handleEnterInspect(mId)}
+                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left border-2 transition-all active:scale-95 cursor-pointer shrink-0 ${
+                              isPrimary
+                                ? "bg-amber-50 dark:bg-amber-950/60 border-amber-400 dark:border-amber-500 shadow-sm"
+                                : "bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 hover:border-amber-400"
+                            }`}
+                          >
+                            <div className="flex flex-col items-center leading-none shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950 text-[9px] font-black mb-0.5">
+                                {tierLabel}
+                              </span>
+                              <span className="text-xl leading-none">{colMachine.icon}</span>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-black text-slate-900 dark:text-white truncate max-w-[100px] sm:max-w-[130px]">
+                                {language === "ja" ? colMachine.shortJa : colMachine.shortEn}
+                              </div>
+                              <div className="flex items-center gap-1 text-[10px] font-black">
+                                <span className="text-amber-600 dark:text-amber-400">
+                                  {colMachine.costGold}G
+                                </span>
+                                <span className="text-slate-400">•</span>
+                                <span className="text-slate-600 dark:text-slate-300">
+                                  {colStats.isComplete
+                                    ? t("DONE", "済")
+                                    : `${colStats.owned}/${colStats.total}`}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleEnterInspect(nearbyMachine.id)}
-                      className="h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white text-xs sm:text-sm font-black shadow-lg active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {t("Interact (Space)", "みる・回す")}
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-2 border-amber-400 dark:border-amber-500 shadow-2xl">
+                      <span className="text-3xl leading-none shrink-0">{nearbyMachine.icon}</span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate max-w-[170px] sm:max-w-[220px]">
+                          {language === "ja" ? nearbyMachine.nameJa : nearbyMachine.nameEn}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] font-black">
+                          <span className="text-amber-600 dark:text-amber-400">
+                            {nearbyMachine.costGold}G
+                          </span>
+                          <span className="text-slate-400">•</span>
+                          <span className="text-slate-600 dark:text-slate-300">
+                            {nearbyMachineStats.isComplete
+                              ? t("COMPLETE", "コンプ済")
+                              : `${nearbyMachineStats.owned}/${nearbyMachineStats.total}`}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleEnterInspect(nearbyMachine.id)}
+                        className="h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white text-xs sm:text-sm font-black shadow-lg active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {t("Interact (Space)", "みる・回す")}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </>

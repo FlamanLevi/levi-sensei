@@ -168,91 +168,211 @@ function hexToCss(hex?: number, fallback = '#e11d48'): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
 }
 
-function createModernMarqueeTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
-  const titleEn = (branding?.titleEn || 'LEVI-SENSEI GACHA').toUpperCase().slice(0, 18);
-  const cost = branding?.costGold ?? 100;
-  const subLabel = branding?.titleJa
-    ? `${branding.titleJa.slice(0, 9)} • ${cost}G`
-    : `ガチャポン • ${cost}G`;
-  const accentCss = hexToCss(branding?.accentHex, '#e11d48');
-
-  return makeCanvasTexture(512, 256, (ctx, w, h) => {
-    const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.55, '#fef9c3');
-    grad.addColorStop(1, '#e0f2fe');
-    ctx.fillStyle = grad;
+export function createBandaiControlPanelTexture(costGold = 100): THREE.CanvasTexture | null {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    // Clean matte-white modular front panel base
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, w, h);
 
-    // Bold themed header banner
-    ctx.fillStyle = accentCss;
-    ctx.fillRect(10, 10, w - 20, 88);
+    // Subtle molded outer frame seam
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
 
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 7;
-    ctx.strokeRect(10, 10, w - 20, 88);
+    // Signature royal-blue & bright yellow concentric dial ring (aligned to crankY = 0.236)
+    const cx = 128;
+    const cy = 98;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = 6;
+    ctx.stroke();
 
+    ctx.beginPath();
+    ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Subtle inner crank recess ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 43, 0, Math.PI * 2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+
+    // Top curved royal-blue "COIN IN" oval pill directly above dial ring
+    ctx.fillStyle = '#1d4ed8';
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(cx - 42, 16, 84, 24, 12);
+    } else {
+      ctx.rect(cx - 42, 16, 84, 24);
+    }
+    ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = titleEn.length > 14 ? '900 34px sans-serif' : '900 42px sans-serif';
-    ctx.fillText(titleEn, w / 2, 55);
+    ctx.font = '900 13px sans-serif';
+    ctx.fillText('COIN IN', cx, 29);
 
-    // Solid deep-navy pill behind Japanese subtitle for razor-sharp readability
+    // Upper-left coin indicator & green LED counter bar
     ctx.fillStyle = '#0f172a';
+    ctx.fillRect(14, 18, 54, 20);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(18, 22, 16, 12);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText(`${costGold}G`, 51, 29);
+
+    // Mid-left red ガシャポン wordmark pill
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(14, 126, 48, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 10px sans-serif';
+    ctx.fillText('ガシャポン', 38, 134);
+
+    // Upper-right coin slot label & small blue return button circle
+    ctx.fillStyle = '#1d4ed8';
     ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(38, 112, w - 76, 56, 28);
-    } else {
-      ctx.rect(38, 112, w - 76, 56);
-    }
+    ctx.arc(212, 108, 13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 4;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 8px sans-serif';
+    ctx.fillText('返却', 212, 108);
+
+    // Subtle divider line above chute / caution area
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(12, 152);
+    ctx.lineTo(w - 12, 152);
     ctx.stroke();
 
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 30px sans-serif';
-    ctx.fillText(subLabel, w / 2, 141);
+    // Bottom-right authentic yellow caution sticker block
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(144, 168, 96, 72);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(144, 168, 96, 18);
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(144, 168, 96, 72);
 
-    // Colorful miniature capsule dots
-    const dotColors = ['#f59e0b', '#ec4899', '#ef4444', '#7c3aed', '#10b981'];
-    const startX = w / 2 - 120;
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText('⚠ 注意', 192, 177);
+
+    // Clean micro-instruction lines on caution sticker
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(152, 194, 78, 4);
+    ctx.fillRect(152, 204, 68, 4);
+    ctx.fillRect(152, 214, 74, 4);
+    ctx.fillRect(152, 224, 58, 4);
+
+    // Punch transparent cutout over bottom-left chute pocket (x: 20..126, y: 160..250)
+    ctx.clearRect(20, 160, 106, 90);
+  });
+}
+
+function createModernMarqueeTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
+  const titleEn = (branding?.titleEn || 'LEVI GASHAPON').toUpperCase().slice(0, 16);
+  const titleJa = (branding?.titleJa || 'ガチャポン').slice(0, 10);
+  const cost = branding?.costGold ?? 100;
+  const accentCss = hexToCss(branding?.accentHex, '#e11d48');
+
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    // Vibrant Bandai-style full-window DP poster backdrop
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, accentCss);
+    grad.addColorStop(0.42, '#fef08a');
+    grad.addColorStop(1, '#ffffff');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Diagonal starburst stripe
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, 74);
+    ctx.lineTo(w, 34);
+    ctx.lineTo(w, 128);
+    ctx.lineTo(0, 168);
+    ctx.closePath();
+    ctx.fill();
+
+    // Top white brand header bar
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, 34);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(10, 6, 82, 22);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText('GASHAPON', 51, 17);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 11px sans-serif';
+    ctx.fillText('★ NEW ★', 206, 17);
+
+    // Big bold Japanese & English poster headline
+    ctx.fillStyle = '#0f172a';
+    ctx.font = titleJa.length > 7 ? '900 24px sans-serif' : '900 30px sans-serif';
+    ctx.fillText(titleJa, w / 2, 74);
+
+    ctx.fillStyle = accentCss;
+    ctx.fillRect(14, 98, w - 28, 36);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(14, 98, w - 28, 36);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = titleEn.length > 12 ? '900 16px sans-serif' : '900 20px sans-serif';
+    ctx.fillText(titleEn, w / 2, 117);
+
+    // Showcase prize capsule trio graphics
+    const dotColors = ['#ef4444', '#3b82f6', '#f59e0b'];
     dotColors.forEach((col, i) => {
-      const cx = startX + i * 60;
-      const cy = 208;
+      const cx = 64 + i * 64;
+      const cy = 178;
       ctx.beginPath();
       ctx.arc(cx, cy, 24, 0, Math.PI * 2);
       ctx.fillStyle = col;
       ctx.fill();
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-
       ctx.beginPath();
-      ctx.arc(cx, cy, 21, Math.PI, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.arc(cx, cy, 22, Math.PI, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
       ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.stroke();
     });
+
+    // Bottom crisp white Bandai-style price pill
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 218, w, 38);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(10, 224, 78, 26);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 15px sans-serif';
+    ctx.fillText(`${cost}G`, 49, 237);
+
+    ctx.fillStyle = '#334155';
+    ctx.font = '900 12px sans-serif';
+    ctx.fillText('100% NEW ITEM', 172, 237);
   });
 }
 
-function createModernCrestTexture(branding?: GachaMachineBranding): THREE.CanvasTexture | null {
-  const cost = branding?.costGold ?? 100;
-  const accentCss = hexToCss(branding?.accentHex, '#e11d48');
-  return makeCanvasTexture(512, 96, (ctx, w, h) => {
-    ctx.fillStyle = accentCss;
+function createModernCrestTexture(): THREE.CanvasTexture | null {
+  return makeCanvasTexture(256, 48, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
-
-    ctx.fillStyle = '#fef9c3';
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(8, 6, 92, 36);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 42px sans-serif';
-    ctx.fillText(`★ GACHAPON • ${cost}G ★`, w / 2, h / 2 + 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 18px sans-serif';
+    ctx.fillText('LEVI', 54, h / 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 18px sans-serif';
+    ctx.fillText('GASHAPON', 178, h / 2);
   });
 }
 
@@ -853,126 +973,95 @@ function buildModernCabinet(
   ledMaterials: THREE.MeshStandardMaterial[];
   anchors: GachaChuteAnchors;
 } {
-  const accentColor = branding?.accentHex ?? 0xe11d48;
-  const whiteAbs = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.26, metalness: 0.05 });
-  const redTrim = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.22, metalness: 0.14 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.88 });
-  const darkCavity = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.1 });
-  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9, metalness: 0.05 });
+  const accentColor = branding?.accentHex ?? 0x1d4ed8;
+  const whiteAbs = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.24, metalness: 0.04 });
+  const softGray = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.34, metalness: 0.12 });
+  const darkCavity = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.88, metalness: 0.08 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.86 });
 
   const ledReadyMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.6,
-    roughness: 0.2,
-  });
-  const ledStripMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 0.45,
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 0.55,
     roughness: 0.2,
   });
 
-  // 4 rubber feet at y = 0..0.014
-  const footGeo = new THREE.CylinderGeometry(0.018, 0.02, 0.014, 16);
-  for (const fx of [-0.135, 0.135]) {
-    for (const fz of [-0.105, 0.105]) {
-      const foot = new THREE.Mesh(footGeo, rubberMat);
-      foot.position.set(fx, 0.007, fz);
-      root.add(foot);
-    }
-  }
+  // Flush stackable matte-white lower modular housing (y = 0..0.376m, 0.326w x 0.268d)
+  // Upper section above chute (y = 0.150..0.376)
+  const upperBox = new THREE.Mesh(new THREE.BoxGeometry(0.326, 0.226, 0.268), whiteAbs);
+  upperBox.position.set(0, 0.263, 0);
+  root.add(upperBox);
 
-  // Lower crimson plinth (y = 0.014..0.050)
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.036, 0.275), redTrim);
-  plinth.position.set(0, 0.032, 0);
-  root.add(plinth);
+  // Lower right solid pillar beside chute (x: -0.004..0.163, y: 0..0.150)
+  const lowerRight = new THREE.Mesh(new THREE.BoxGeometry(0.167, 0.150, 0.268), whiteAbs);
+  lowerRight.position.set(0.0795, 0.075, 0);
+  root.add(lowerRight);
 
-  // Lower pickup tray floor extending slightly forward
-  const trayFloor = new THREE.Mesh(new THREE.BoxGeometry(0.326, 0.018, 0.305), whiteAbs);
-  trayFloor.position.set(0, 0.059, 0.022);
-  root.add(trayFloor);
+  // Lower left outer frame rail (x: -0.163..-0.132, y: 0..0.150)
+  const lowerLeftRail = new THREE.Mesh(new THREE.BoxGeometry(0.031, 0.150, 0.268), whiteAbs);
+  lowerLeftRail.position.set(-0.1475, 0.075, 0);
+  root.add(lowerLeftRail);
 
-  // Front retention lip so capsule sits neatly in tray
-  const trayLip = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.028, 0.018), redTrim);
-  trayLip.position.set(0, 0.078, 0.165);
-  root.add(trayLip);
+  // Bottom lip floor under pickup chute pocket (x: -0.132..-0.004, y: 0..0.024)
+  const chuteFloor = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.024, 0.268), whiteAbs);
+  chuteFloor.position.set(-0.068, 0.012, 0);
+  root.add(chuteFloor);
 
-  // Lower pickup bay side cheeks (opening x ∈ [-0.088, 0.088], y ∈ [0.068, 0.210])
-  const cheekGeo = new THREE.BoxGeometry(0.076, 0.144, 0.262);
-  const leftCheek = new THREE.Mesh(cheekGeo, whiteAbs);
-  leftCheek.position.set(-0.126, 0.14, 0);
-  const rightCheek = new THREE.Mesh(cheekGeo, whiteAbs);
-  rightCheek.position.set(0.126, 0.14, 0);
-  root.add(leftCheek, rightCheek);
+  // Dark recessed pickup pocket back liner (bottom-left)
+  const chuteBack = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.126, 0.14), darkCavity);
+  chuteBack.position.set(-0.068, 0.087, -0.064);
+  root.add(chuteBack);
 
-  // Dark inner pickup bay back wall + side liners
-  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(0.178, 0.144, 0.13), darkCavity);
-  bayBack.position.set(0, 0.14, -0.062);
-  root.add(bayBack);
-
-  // Hinged clear PUSH flap
+  // Hinged smoked-dark translucent pickup door (tucked bottom-left, matching photo)
   const flapPivot = new THREE.Group();
-  flapPivot.position.set(0, 0.198, 0.072);
+  flapPivot.position.set(-0.068, 0.146, 0.122);
   const flapTex = createFlapTexture(false);
   const flapMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0x334155,
     map: flapTex ?? undefined,
     transparent: true,
     opacity: 0.72,
     roughness: 0.14,
-    metalness: 0.08,
+    metalness: 0.12,
     depthWrite: false,
   });
-  const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.114, 0.006), flapMat);
-  flapMesh.position.set(0, -0.057, 0);
+  const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.116, 0.006), flapMat);
+  flapMesh.position.set(0, -0.058, 0);
   flapMesh.renderOrder = 8;
   flapPivot.add(flapMesh);
   root.add(flapPivot);
 
-  // Mid control panel housing (y = 0.210..0.354)
-  const midBody = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.146, 0.264), whiteAbs);
-  midBody.position.set(0, 0.283, 0);
-  root.add(midBody);
+  // Authentic Bandai Gashapon Station front control panel decal (with transparent bottom-left chute cutout!)
+  const panelTex = createBandaiControlPanelTexture(branding?.costGold ?? 100);
+  const panelMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: panelTex ?? undefined,
+    alphaTest: 0.5,
+    roughness: 0.28,
+    metalness: 0.04,
+  });
+  const frontPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.316, 0.354), panelMat);
+  frontPanel.position.set(0, 0.194, 0.1355);
+  root.add(frontPanel);
 
-  // Red collar band between control panel & chamber (y = 0.354..0.372)
-  const midBand = new THREE.Mesh(new THREE.BoxGeometry(0.342, 0.02, 0.278), redTrim);
-  midBand.position.set(0, 0.362, 0);
-  root.add(midBand);
-
-  // LED accent bar along upper front edge of control panel
-  const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.009, 0.008), ledStripMat);
-  ledStrip.position.set(0, 0.342, 0.135);
-  root.add(ledStrip);
-
-  // Recessed Crank Dial Ring (centered x = -0.042, y = 0.281, z = 0.134)
-  const crankX = -0.042;
-  const crankY = 0.281;
-  const crankZ = 0.134;
-  const bezelRing = new THREE.Mesh(new THREE.TorusGeometry(0.060, 0.009, 12, 32), chrome);
-  bezelRing.position.set(crankX, crankY, crankZ);
-  root.add(bezelRing);
-
+  // Centered white turn-dial crank (x = 0.0, y = 0.236, z = 0.137)
+  const crankX = 0.0;
+  const crankY = 0.236;
+  const crankZ = 0.137;
   const crankPivot = new THREE.Group();
   crankPivot.position.set(crankX, crankY, crankZ);
-  const dialTex = createDialDecalTexture();
-  const dialPlateMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: dialTex ?? undefined,
-    roughness: 0.25,
-    metalness: 0.08,
-  });
-  const dialDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.016, 28), [whiteAbs, dialPlateMat, whiteAbs]);
+
+  const dialDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.015, 28), whiteAbs);
   dialDisc.rotation.x = Math.PI / 2;
-  dialDisc.position.z = 0.004;
+  dialDisc.position.z = 0.005;
   crankPivot.add(dialDisc);
 
-  // Raised molded grip bar across dial
-  const gripBar = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.024, 0.028), whiteAbs);
-  gripBar.position.set(0, 0, 0.022);
-  const gripAccent = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.01, 0.006), redTrim);
-  gripAccent.position.set(0, 0, 0.036);
-  crankPivot.add(gripBar, gripAccent);
+  // Raised molded white grip bar with subtle recessed gray stripe
+  const gripBar = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.022, 0.026), whiteAbs);
+  gripBar.position.set(0, 0, 0.021);
+  const gripGroove = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.006, 0.005), softGray);
+  gripGroove.position.set(0, 0, 0.034);
+  crankPivot.add(gripBar, gripGroove);
   root.add(crankPivot);
 
   // Invisible generous hit cylinder for iPad crank dragging
@@ -985,149 +1074,104 @@ function buildModernCabinet(
   crankHitMesh.name = 'gacha_crank_hit';
   root.add(crankHitMesh);
 
-  // Coin Slot Plate (right side x = 0.095, y = 0.285, z = 0.135)
-  const coinX = 0.095;
-  const coinY = 0.285;
-  const coinZ = 0.135;
-  const coinPlate = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.102, 0.014), chrome);
+  // Coin Slot Plate (upper-right x = 0.104, y = 0.292, z = 0.137)
+  const coinX = 0.104;
+  const coinY = 0.292;
+  const coinZ = 0.137;
+  const coinPlate = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.068, 0.010), chrome);
   coinPlate.position.set(coinX, coinY, coinZ);
   root.add(coinPlate);
 
-  const coinSlit = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.042, 0.008), darkCavity);
-  coinSlit.position.set(coinX, coinY - 0.008, coinZ + 0.006);
+  const coinSlit = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.036, 0.008), darkCavity);
+  coinSlit.position.set(coinX, coinY, coinZ + 0.004);
   root.add(coinSlit);
 
-  const priceTex = createPriceBadgeTexture(branding?.costGold ?? 100);
-  const priceBadge = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.046, 0.022),
-    new THREE.MeshBasicMaterial({ map: priceTex ?? undefined, color: 0xffffff })
-  );
-  priceBadge.position.set(coinX, coinY + 0.026, coinZ + 0.009);
-  root.add(priceBadge);
-
-  const coinLed = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 12, 10), ledReadyMat);
-  coinLed.position.set(coinX, coinY - 0.039, coinZ + 0.008);
+  // Status LED indicator on upper-left coin counter area
+  const coinLed = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.012, 0.006), ledReadyMat);
+  coinLed.position.set(-0.118, 0.332, 0.137);
   root.add(coinLed);
 
   const coinSlotHitMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.096, 0.125, 0.08),
+    new THREE.BoxGeometry(0.092, 0.115, 0.08),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
   coinSlotHitMesh.position.set(coinX, coinY, coinZ + 0.02);
   coinSlotHitMesh.name = 'gacha_coin_hit';
   root.add(coinSlotHitMesh);
 
-  // Upper Clear Acrylic Chamber (y = 0.372..0.664)
-  const chamberBase = new THREE.Mesh(new THREE.BoxGeometry(0.312, 0.014, 0.244), whiteAbs);
-  chamberBase.position.set(0, 0.379, 0);
+  // Upper Clear Polycarbonate Chamber (y = 0.376..0.658m — matches Rapier3D bounds!)
+  const chamberBase = new THREE.Mesh(new THREE.BoxGeometry(0.320, 0.012, 0.256), whiteAbs);
+  chamberBase.position.set(0, 0.382, 0);
   root.add(chamberBase);
 
-  // Opaque light back wall inside chamber so capsules pop cleanly
-  const chamberBack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.31, 0.288, 0.014),
-    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 })
-  );
-  chamberBack.position.set(0, 0.52, -0.118);
+  const chamberBack = new THREE.Mesh(new THREE.BoxGeometry(0.318, 0.282, 0.014), whiteAbs);
+  chamberBack.position.set(0, 0.517, -0.122);
   root.add(chamberBack);
 
-  // 4 chrome corner pillars
-  const pillarGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.296, 12);
+  // Subtle white molded side pillars framing the curved front window
+  const pillarGeo = new THREE.BoxGeometry(0.014, 0.282, 0.018);
   for (const px of [-0.156, 0.156]) {
-    for (const pz of [-0.118, 0.118]) {
-      const pillar = new THREE.Mesh(pillarGeo, chrome);
-      pillar.position.set(px, 0.52, pz);
-      root.add(pillar);
-    }
+    const frontPillar = new THREE.Mesh(pillarGeo, whiteAbs);
+    frontPillar.position.set(px, 0.517, 0.120);
+    const backPillar = new THREE.Mesh(pillarGeo, whiteAbs);
+    backPillar.position.set(px, 0.517, -0.118);
+    root.add(frontPillar, backPillar);
   }
 
-  // Front Display Marquee Card (DP paper inside upper front window)
+  // Huge Full-Window Vibrant DP Poster (leaves ~6cm lower window to watch Rapier3D capsules & paddle!)
   const marqueeTex = createModernMarqueeTexture(branding);
   const marqueeCard = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.268, 0.118),
+    new THREE.PlaneGeometry(0.278, 0.205),
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: marqueeTex ?? undefined,
-      roughness: 0.35,
+      roughness: 0.30,
       emissive: 0xffffff,
       emissiveMap: marqueeTex ?? undefined,
-      emissiveIntensity: 0.18,
+      emissiveIntensity: 0.12,
     })
   );
-  marqueeCard.position.set(0, 0.598, 0.109);
+  marqueeCard.position.set(0, 0.550, 0.118);
   marqueeCard.renderOrder = 5;
   root.add(marqueeCard);
 
-  // Clear acrylic front & side enclosure (depthWrite: false, renderOrder: 10)
+  // Clear polycarbonate front & side enclosure (depthWrite: false, renderOrder: 10)
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     roughness: 0.06,
-    metalness: 0.12,
+    metalness: 0.10,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.20,
     depthWrite: false,
   });
-  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.312, 0.286, 0.238), glassMat);
-  frontGlass.position.set(0, 0.52, 0);
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.320, 0.282, 0.252), glassMat);
+  frontGlass.position.set(0, 0.517, 0);
   frontGlass.renderOrder = 10;
   root.add(frontGlass);
 
-  // Top crimson cap (y = 0.664..0.728)
-  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.344, 0.044, 0.278), redTrim);
-  topCap.position.set(0, 0.686, 0);
+  // Flush Stackable White Top Lid (y = 0.658..0.685m — zero protruding crest!)
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.328, 0.027, 0.270), whiteAbs);
+  topCap.position.set(0, 0.6715, 0);
   root.add(topCap);
 
-  const topCrown = new THREE.Mesh(new THREE.BoxGeometry(0.312, 0.02, 0.244), whiteAbs);
-  topCrown.position.set(0, 0.718, 0);
-  root.add(topCrown);
-
-  // Top key lock cylinder
-  const keyLock = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 16), chrome);
-  keyLock.position.set(0.11, 0.73, 0.06);
-  root.add(keyLock);
-
-  // Front top crest plate (total height ~0.76m)
-  const crestTex = createModernCrestTexture(branding);
-  const crestPlate = new THREE.Mesh(
-    new THREE.BoxGeometry(0.284, 0.044, 0.012),
-    [
-      redTrim,
-      redTrim,
-      redTrim,
-      redTrim,
-      new THREE.MeshBasicMaterial({ map: crestTex ?? undefined, color: 0xffffff }),
-      redTrim,
-    ]
+  // Small flat red-and-white header badge on front lid edge
+  const crestTex = createModernCrestTexture();
+  const crestBadge = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.12, 0.020),
+    new THREE.MeshBasicMaterial({ map: crestTex ?? undefined, color: 0xffffff })
   );
-  crestPlate.position.set(0, 0.738, 0.105);
-  root.add(crestPlate);
+  crestBadge.position.set(0, 0.672, 0.137);
+  root.add(crestBadge);
 
   // Visible mechanical agitator paddle synchronized with Rapier3D physics collider
   const agitatorPivot = buildAgitatorPaddle(0.408, accentColor);
   root.add(agitatorPivot);
 
-  // Warm 5-dot chase LED accent bar along upper header (1 InstancedMesh = 1 draw call)
-  const dotLedGeo = new THREE.SphereGeometry(0.008, 10, 8);
-  const dotLedMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.75,
-    roughness: 0.2,
-  });
-  const chaseDots = new THREE.InstancedMesh(dotLedGeo, dotLedMat, 5);
-  const dotDummy = new THREE.Object3D();
-  for (let i = 0; i < 5; i++) {
-    dotDummy.position.set(-0.11 + i * 0.055, 0.686, 0.141);
-    dotDummy.updateMatrix();
-    chaseDots.setMatrixAt(i, dotDummy.matrix);
-  }
-  chaseDots.instanceMatrix.needsUpdate = true;
-  root.add(chaseDots);
-
   const chamberHitMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.315, 0.29, 0.245),
+    new THREE.BoxGeometry(0.32, 0.285, 0.255),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
-  chamberHitMesh.position.set(0, 0.52, 0);
+  chamberHitMesh.position.set(0, 0.517, 0);
   chamberHitMesh.name = 'gacha_chamber_hit';
   root.add(chamberHitMesh);
 
@@ -1138,16 +1182,16 @@ function buildModernCabinet(
     chamberHitMesh,
     agitatorPivot,
     flapPivot,
-    ledMaterials: [ledReadyMat, ledStripMat, dotLedMat],
+    ledMaterials: [ledReadyMat],
     anchors: {
-      coinStart: new THREE.Vector3(coinX, coinY + 0.065, coinZ + 0.068),
-      coinEnd: new THREE.Vector3(coinX, coinY - 0.008, coinZ - 0.002),
-      crankCenter: new THREE.Vector3(crankX, crankY, crankZ + 0.02),
-      dropStart: new THREE.Vector3(0, 0.30, 0.02),
-      chuteBend: new THREE.Vector3(0, 0.145, 0.045),
-      flapExit: new THREE.Vector3(0, 0.125, 0.088),
-      trayRest: new THREE.Vector3(0, 0.112, 0.128),
-      revealCenter: new THREE.Vector3(0, 0.305, 0.255),
+      coinStart: new THREE.Vector3(coinX, coinY + 0.066, coinZ + 0.068),
+      coinEnd: new THREE.Vector3(coinX, coinY, coinZ - 0.002),
+      crankCenter: new THREE.Vector3(crankX, crankY, crankZ + 0.021),
+      dropStart: new THREE.Vector3(-0.068, 0.30, 0.02),
+      chuteBend: new THREE.Vector3(-0.068, 0.11, 0.06),
+      flapExit: new THREE.Vector3(-0.068, 0.09, 0.115),
+      trayRest: new THREE.Vector3(-0.068, 0.082, 0.145),
+      revealCenter: new THREE.Vector3(0, 0.28, 0.265),
     },
   };
 }

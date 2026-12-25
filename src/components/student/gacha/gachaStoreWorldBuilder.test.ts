@@ -7,7 +7,6 @@ import {
   buildGachaStoreLayout,
   PLAYER_EYE_HEIGHT,
   PLAYER_SPAWN,
-  STORE_COUNTER_HEIGHT,
 } from './gachaStoreLayout';
 import { buildGachaStoreWorld } from './gachaStoreWorldBuilder';
 
@@ -139,8 +138,8 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
     const target = layout.placements.find((p) => p.machineId === 'tomica_jdm')!;
     assert.ok(target, 'Expected tomica_jdm placement');
     const inspectFrustum = makeCameraFrustum(
-      [target.x + target.forwardX * 1.8, PLAYER_EYE_HEIGHT, target.z + target.forwardZ * 1.8],
-      [target.x, 0.86, target.z]
+      [target.x + target.forwardX * 1.8, target.y + 0.42, target.z + target.forwardZ * 1.8],
+      [target.x, target.y + 0.34, target.z]
     );
     const beforeSwap = world.updateVisibility(inspectFrustum, null);
     const afterSwap = world.updateVisibility(inspectFrustum, target.machineId);
@@ -150,8 +149,8 @@ test('buildGachaStoreWorld builds 21 machines with zero NaN, frustum culling, ho
       'Hot-swapping active machine must hide exactly 1 LOD0 instance'
     );
 
-    // Raycast hits target machine center
-    const rayOrigin = new THREE.Vector3(target.interactX, target.y + 0.35, target.interactZ);
+    // Raycast hits target machine center at its exact stacked tier height
+    const rayOrigin = new THREE.Vector3(target.interactX, target.y + 0.34, target.interactZ);
     const rayDir = new THREE.Vector3(target.x - rayOrigin.x, 0, target.z - rayOrigin.z).normalize();
     const hit = world.raycastMachine(new THREE.Ray(rayOrigin, rayDir));
     assert.ok(hit, 'Raycast should hit tomica_jdm');
@@ -175,16 +174,16 @@ test('Draw-call budget: First-Person Walk Mode < 25 and Inspect Mode (Modern & R
     const walkCalls = countTrueDrawCalls(world.group);
     assert.ok(walkCalls < 25, `Walk Mode draw calls must be < 25, got ${walkCalls}`);
 
-    // Inspect Mode: zoomed in to tomica_jdm, Hero Modern & Retro rigs mounted
+    // Inspect Mode: zoomed in to tomica_jdm at its stacked tier height, Hero Modern & Retro rigs mounted
     const target = layout.placements.find((p) => p.machineId === 'tomica_jdm')!;
     const camPos: [number, number, number] = [
       target.x + target.forwardX * 1.16,
-      STORE_COUNTER_HEIGHT + 0.41,
+      target.y + 0.41,
       target.z + target.forwardZ * 1.16,
     ];
     const camLook: [number, number, number] = [
       target.x,
-      STORE_COUNTER_HEIGHT + 0.35,
+      target.y + 0.35,
       target.z,
     ];
     const inspectFrustum = makeCameraFrustum(camPos, camLook);

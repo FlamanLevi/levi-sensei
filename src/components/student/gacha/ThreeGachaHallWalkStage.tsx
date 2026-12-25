@@ -43,11 +43,11 @@ import {
 } from './gachaCapsulePhysics';
 import {
   buildGachaStoreLayout,
+  findNearbyColumnMachines,
   findNearestInteractableMachine,
   PLAYER_EYE_HEIGHT,
   PLAYER_SPAWN,
   resolvePlayerWalkStep,
-  STORE_COUNTER_HEIGHT,
   type GachaStoreMachinePlacement,
 } from './gachaStoreLayout';
 import { buildGachaStoreWorld, type GachaStoreWorldRig } from './gachaStoreWorldBuilder';
@@ -71,6 +71,7 @@ export interface ThreeGachaHallWalkStageProps {
   jumpToWingSignal: { wingId: GachaWingId; seq: number } | null;
   jumpToMachineSignal: { machineId: string; autoInspect?: boolean; seq: number } | null;
   onNearbyMachineChange: (machineId: string | null) => void;
+  onNearbyColumnChange?: (machineIds: string[]) => void;
   onEnterInspect: (machineId: string) => void;
   onCoinSlotTap: () => void;
   onCoinInsertComplete: () => void;
@@ -116,6 +117,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   jumpToWingSignal,
   jumpToMachineSignal,
   onNearbyMachineChange,
+  onNearbyColumnChange,
   onEnterInspect,
   onCoinSlotTap,
   onCoinInsertComplete,
@@ -142,6 +144,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     bonusXp,
     canAfford,
     onNearbyMachineChange,
+    onNearbyColumnChange,
     onEnterInspect,
     onCoinSlotTap,
     onCoinInsertComplete,
@@ -165,6 +168,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     bonusXp,
     canAfford,
     onNearbyMachineChange,
+    onNearbyColumnChange,
     onEnterInspect,
     onCoinSlotTap,
     onCoinInsertComplete,
@@ -215,6 +219,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     autoWalkTarget: null as { x: number; z: number } | null,
     autoInspectMachineId: null as string | null,
     lastNearbyId: null as string | null,
+    lastNearbyColumnKey: '',
     walkRingAge: 0,
     keys: new Set<string>(),
     // Hero machine animation state
@@ -358,7 +363,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
 
     const anchor = new THREE.Group();
     anchor.name = `hero_anchor_${machineId}`;
-    anchor.position.set(slot.x, STORE_COUNTER_HEIGHT, slot.z);
+    anchor.position.set(slot.x, slot.y, slot.z);
     anchor.rotation.y = slot.rotY;
     eng.scene.add(anchor);
 
@@ -832,8 +837,9 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
           storeWorld.walkTargetRing.scale.setScalar(pulse);
         }
 
-        // Proximity detection -> glowing highlight ring & nearby button
-        const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 1.35);
+        // Proximity detection -> glowing highlight ring & nearby column buttons
+        const colMachines = findNearbyColumnMachines(st.px, st.pz, layout.placements, 1.25);
+        const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 1.25);
         const nearbyId = nearest ? nearest.placement.machineId : null;
         if (nearest) {
           storeWorld.highlightRing.visible = true;
@@ -850,6 +856,11 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         if (nearbyId !== st.lastNearbyId) {
           st.lastNearbyId = nearbyId;
           propsRef.current.onNearbyMachineChange(nearbyId);
+        }
+        const colKey = colMachines.map((m) => m.machineId).join(',');
+        if (colKey !== st.lastNearbyColumnKey) {
+          st.lastNearbyColumnKey = colKey;
+          propsRef.current.onNearbyColumnChange?.(colMachines.map((m) => m.machineId));
         }
 
         // Smooth first-person eye camera

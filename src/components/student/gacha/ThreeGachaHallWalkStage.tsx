@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Full-Screen First-Person 3D Japanese Gachapon Shop Stage.
- * - Explore all 5 wings & 21 machines in cozy first-person view
+ * - Explore all 6 wings & 30 machines in cozy first-person view
  *   (WASD/Arrows, Q/E turn, virtual touch joystick, drag to look, tap-floor, or tap-any-machine!).
- * - True THREE.Frustum culling keeps Walk Mode << 25 draw calls.
+ * - True THREE.Frustum culling keeps Walk Mode << 35 draw calls.
  * - Seamless LOD0 -> Hero hot-swap: interacting with a machine swoops the camera in
  *   and replaces the basic instanced cabinet with the full upgraded Hero rig +
  *   visible spinning mechanical agitator paddle + Rapier3D capsule physics!
@@ -44,6 +44,7 @@ import {
 import {
   buildGachaStoreLayout,
   findNearestInteractableMachine,
+  isPlayerNearVipGate,
   PLAYER_EYE_HEIGHT,
   PLAYER_SPAWN,
   resolvePlayerWalkStep,
@@ -55,6 +56,7 @@ import type { GachaPhase } from './ThreeGachaStage';
 export interface ThreeGachaHallWalkStageProps {
   machines: GachaMachineDef[];
   completionMap?: Record<string, boolean>;
+  isVipShowroomUnlocked: boolean;
   inspectedMachineId: string | null;
   inspectedStyle: GachaMachineStyle;
   inspectedBranding?: GachaMachineBranding;
@@ -70,6 +72,8 @@ export interface ThreeGachaHallWalkStageProps {
   jumpToWingSignal: { wingId: GachaWingId; seq: number } | null;
   jumpToMachineSignal: { machineId: string; autoInspect?: boolean; seq: number } | null;
   onNearbyMachineChange: (machineId: string | null) => void;
+  onVipGateBlocked?: () => void;
+  onNearVipGateChange?: (near: boolean) => void;
   onEnterInspect: (machineId: string) => void;
   onCoinSlotTap: () => void;
   onCoinInsertComplete: () => void;
@@ -100,6 +104,7 @@ function easeOutBack(t: number): number {
 export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = ({
   machines,
   completionMap,
+  isVipShowroomUnlocked,
   inspectedMachineId,
   inspectedStyle,
   inspectedBranding,
@@ -115,6 +120,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   jumpToWingSignal,
   jumpToMachineSignal,
   onNearbyMachineChange,
+  onVipGateBlocked,
+  onNearVipGateChange,
   onEnterInspect,
   onCoinSlotTap,
   onCoinInsertComplete,
@@ -130,6 +137,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   const propsRef = useRef({
     machines,
     completionMap,
+    isVipShowroomUnlocked,
     inspectedMachineId,
     inspectedStyle,
     inspectedBranding,
@@ -141,6 +149,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     bonusXp,
     canAfford,
     onNearbyMachineChange,
+    onVipGateBlocked,
+    onNearVipGateChange,
     onEnterInspect,
     onCoinSlotTap,
     onCoinInsertComplete,
@@ -153,6 +163,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   propsRef.current = {
     machines,
     completionMap,
+    isVipShowroomUnlocked,
     inspectedMachineId,
     inspectedStyle,
     inspectedBranding,
@@ -164,6 +175,8 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     bonusXp,
     canAfford,
     onNearbyMachineChange,
+    onVipGateBlocked,
+    onNearVipGateChange,
     onEnterInspect,
     onCoinSlotTap,
     onCoinInsertComplete,
@@ -214,6 +227,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     autoWalkTarget: null as { x: number; z: number } | null,
     autoInspectMachineId: null as string | null,
     lastNearbyId: null as string | null,
+    lastNearVipGate: false,
     walkRingAge: 0,
     keys: new Set<string>(),
     // Hero machine animation state
@@ -409,6 +423,17 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     engineRef.current.heroRig?.dispensedCapsule.setCategory(wonCategory, wonCapsuleStyle);
   }, [wonCategory, wonCapsuleStyle]);
 
+  // Keep VIP Showroom velvet-rope barrier synced with student unlock state
+  useEffect(() => {
+    const world = engineRef.current.storeWorld;
+    if (!world) return;
+    world.setVipGateUnlocked(isVipShowroomUnlocked);
+    if (isVipShowroomUnlocked && stateRef.current.lastNearVipGate) {
+      stateRef.current.lastNearVipGate = false;
+      propsRef.current.onNearVipGateChange?.(false);
+    }
+  }, [isVipShowroomUnlocked]);
+
   // Handle quick-jump wing signal
   const lastWingSeqRef = useRef(0);
   useEffect(() => {
@@ -416,9 +441,22 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     lastWingSeqRef.current = jumpToWingSignal.seq;
     const world = engineRef.current.storeWorld;
     if (!world) return;
+    const st = stateRef.current;
+    if (jumpToWingSignal.wingId === 'showroom' && !propsRef.current.isVipShowroomUnlocked) {
+      const spot = world.layout.vipGatePreviewSpot;
+      st.px = spot.x;
+      st.pz = spot.z;
+      st.camYaw = spot.yaw;
+      st.targetCamYaw = spot.yaw;
+      st.targetCamPitch = 0.0;
+      st.autoWalkTarget = null;
+      st.autoInspectMachineId = null;
+      world.walkTargetRing.visible = false;
+      propsRef.current.onVipGateBlocked?.();
+      return;
+    }
     const bay = world.layout.wingBays.find((b) => b.wingId === jumpToWingSignal.wingId);
     if (!bay) return;
-    const st = stateRef.current;
     st.px = bay.walkTargetX;
     st.pz = bay.walkTargetZ;
     st.camYaw = bay.walkTargetYaw;
@@ -434,9 +472,23 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
   useEffect(() => {
     if (!jumpToMachineSignal || jumpToMachineSignal.seq === lastMachineSeqRef.current) return;
     lastMachineSeqRef.current = jumpToMachineSignal.seq;
+    const world = engineRef.current.storeWorld;
     const slot = engineRef.current.placementMap.get(jumpToMachineSignal.machineId);
-    if (!slot) return;
+    if (!slot || !world) return;
     const st = stateRef.current;
+    if (slot.requiredLevel && !propsRef.current.isVipShowroomUnlocked) {
+      const spot = world.layout.vipGatePreviewSpot;
+      st.px = spot.x;
+      st.pz = spot.z;
+      st.camYaw = spot.yaw;
+      st.targetCamYaw = spot.yaw;
+      st.targetCamPitch = 0.0;
+      st.autoWalkTarget = null;
+      st.autoInspectMachineId = null;
+      world.walkTargetRing.visible = false;
+      propsRef.current.onVipGateBlocked?.();
+      return;
+    }
     st.px = slot.interactX;
     st.pz = slot.interactZ;
     const faceYaw = Math.atan2(slot.x - slot.interactX, slot.z - slot.interactZ);
@@ -445,9 +497,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     st.targetCamPitch = 0.0;
     st.autoWalkTarget = null;
     st.autoInspectMachineId = null;
-    if (engineRef.current.storeWorld) {
-      engineRef.current.storeWorld.walkTargetRing.visible = false;
-    }
+    world.walkTargetRing.visible = false;
     if (jumpToMachineSignal.autoInspect) {
       propsRef.current.onEnterInspect(slot.machineId);
     }
@@ -491,6 +541,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       layout,
       completionMap: propsRef.current.completionMap,
     });
+    storeWorld.setVipGateUnlocked(propsRef.current.isVipShowroomUnlocked);
     scene.add(storeWorld.group);
 
     const placementMap = new Map<string, GachaStoreMachinePlacement>();
@@ -693,6 +744,16 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       // First-person short tap: machine -> inspect immediately if close, else walk & inspect
       const hitMachine = storeWorld.raycastMachine(raycaster.ray);
       if (hitMachine) {
+        if (hitMachine.requiredLevel && !propsRef.current.isVipShowroomUnlocked) {
+          const spot = layout.vipGatePreviewSpot;
+          st.autoWalkTarget = { x: spot.x, z: spot.z };
+          st.autoInspectMachineId = null;
+          st.walkRingAge = 0;
+          storeWorld.walkTargetRing.position.set(spot.x, 0.018, spot.z);
+          storeWorld.walkTargetRing.visible = true;
+          propsRef.current.onVipGateBlocked?.();
+          return;
+        }
         const distToMachine = Math.hypot(hitMachine.x - st.px, hitMachine.z - st.pz);
         if (distToMachine <= 1.85) {
           st.autoWalkTarget = null;
@@ -713,7 +774,18 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       }
 
       if (raycaster.ray.intersectPlane(floorPlane, tmpWorld)) {
-        const clamped = resolvePlayerWalkStep(tmpWorld.x, tmpWorld.z, 0, 0, layout.obstacles);
+        const clamped = resolvePlayerWalkStep(
+          tmpWorld.x,
+          tmpWorld.z,
+          0,
+          0,
+          layout.obstacles,
+          undefined,
+          {
+            isVipShowroomUnlocked: propsRef.current.isVipShowroomUnlocked,
+            vipGateObstacle: layout.vipGateObstacle,
+          }
+        );
         st.autoWalkTarget = { x: clamped.x, z: clamped.z };
         st.autoInspectMachineId = null;
         st.walkRingAge = 0;
@@ -801,12 +873,16 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
             storeWorld.walkTargetRing.visible = false;
             if (autoId) {
               const slot = eng.placementMap.get(autoId);
-              if (slot) {
-                const faceYaw = Math.atan2(slot.x - st.px, slot.z - st.pz);
-                st.targetCamYaw = faceYaw;
-                st.targetCamPitch = 0.0;
+              if (slot?.requiredLevel && !propsRef.current.isVipShowroomUnlocked) {
+                propsRef.current.onVipGateBlocked?.();
+              } else {
+                if (slot) {
+                  const faceYaw = Math.atan2(slot.x - st.px, slot.z - st.pz);
+                  st.targetCamYaw = faceYaw;
+                  st.targetCamPitch = 0.0;
+                }
+                propsRef.current.onEnterInspect(autoId);
               }
-              propsRef.current.onEnterInspect(autoId);
             }
           } else {
             moveX = (dx / dist) * WALK_SPEED;
@@ -817,7 +893,18 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         }
 
         if (isMoving) {
-          const next = resolvePlayerWalkStep(st.px, st.pz, moveX * dt, moveZ * dt, layout.obstacles);
+          const next = resolvePlayerWalkStep(
+            st.px,
+            st.pz,
+            moveX * dt,
+            moveZ * dt,
+            layout.obstacles,
+            undefined,
+            {
+              isVipShowroomUnlocked: propsRef.current.isVipShowroomUnlocked,
+              vipGateObstacle: layout.vipGateObstacle,
+            }
+          );
           st.px = next.x;
           st.pz = next.z;
           st.walkBobPhase += dt * 9.5;
@@ -831,15 +918,26 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
           storeWorld.walkTargetRing.scale.setScalar(pulse);
         }
 
+        // Level 5 VIP Gate proximity detection
+        const nearVipGate = !propsRef.current.isVipShowroomUnlocked && isPlayerNearVipGate(st.px, st.pz);
+        if (nearVipGate !== st.lastNearVipGate) {
+          st.lastNearVipGate = nearVipGate;
+          propsRef.current.onNearVipGateChange?.(nearVipGate);
+        }
+
         // Proximity detection -> facing-aware single middle-row machine highlight ring & interact card
         const nearest = findNearestInteractableMachine(st.px, st.pz, layout.placements, 0.95, st.camYaw);
-        const nearbyId = nearest ? nearest.placement.machineId : null;
-        if (nearest) {
+        const nearbyPlacement =
+          nearest && (!nearest.placement.requiredLevel || propsRef.current.isVipShowroomUnlocked)
+            ? nearest.placement
+            : null;
+        const nearbyId = nearbyPlacement ? nearbyPlacement.machineId : null;
+        if (nearbyPlacement) {
           storeWorld.highlightRing.visible = true;
           storeWorld.highlightRing.position.set(
-            nearest.placement.interactX,
+            nearbyPlacement.interactX,
             0.016,
-            nearest.placement.interactZ
+            nearbyPlacement.interactZ
           );
           const s = 1 + Math.sin(elapsedSec * 5.2) * 0.08;
           storeWorld.highlightRing.scale.setScalar(s);
@@ -868,6 +966,10 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         // -------------------------------------------------------------------
         storeWorld.highlightRing.visible = false;
         storeWorld.walkTargetRing.visible = false;
+        if (st.lastNearVipGate) {
+          st.lastNearVipGate = false;
+          propsRef.current.onNearVipGateChange?.(false);
+        }
 
         const rig = eng.heroRig;
         const anchor = eng.heroAnchor;

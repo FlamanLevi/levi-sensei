@@ -100,11 +100,11 @@ function makeCameraFrustum(pos: [number, number, number], lookAt: [number, numbe
   return new THREE.Frustum().setFromProjectionMatrix(mat);
 }
 
-test('buildGachaStoreWorld builds 21 active + 52 decorative units with zero NaN, frustum culling, hot-swap & middle-row-only raycast', () => {
+test('buildGachaStoreWorld builds 30 active + 76 decorative units with zero NaN, frustum culling, VIP barrier toggle, hot-swap & middle-row-only raycast', () => {
   withCanvasStub(() => {
     const layout = buildGachaStoreLayout(GACHA_MACHINES);
-    assert.equal(layout.placements.length, 21);
-    assert.equal(layout.decorativeSlots.length, 52);
+    assert.equal(layout.placements.length, 30);
+    assert.equal(layout.decorativeSlots.length, 76);
 
     const world = buildGachaStoreWorld({ layout });
 
@@ -119,7 +119,7 @@ test('buildGachaStoreWorld builds 21 active + 52 decorative units with zero NaN,
       }
     });
 
-    // Verify cozy storefront exterior, glass, and live-vs-inactive cabinet layers exist
+    // Verify cozy storefront exterior, glass, live-vs-inactive cabinet layers, showroom signs & barrier exist
     const requiredNames = [
       'store_town_exterior',
       'store_storefront_glass',
@@ -128,10 +128,23 @@ test('buildGachaStoreWorld builds 21 active + 52 decorative units with zero NaN,
       'basic_modern_panel_inactive',
       'store_grand_arch_sign',
       'store_wing_sign_vip',
+      'store_wing_sign_showroom',
+      'store_showroom_sign_0',
+      'store_showroom_sign_1',
+      'vip_showroom_barrier',
     ];
     for (const name of requiredNames) {
       assert.ok(world.group.getObjectByName(name), `Expected mesh ${name} in store world`);
     }
+
+    // Verify setVipGateUnlocked toggles barrier visibility
+    const barrier = world.group.getObjectByName('vip_showroom_barrier')!;
+    world.setVipGateUnlocked(false);
+    assert.equal(barrier.visible, true, 'Locked VIP barrier must be visible');
+    world.setVipGateUnlocked(true);
+    assert.equal(barrier.visible, false, 'Unlocked VIP barrier must be hidden');
+    world.setVipGateUnlocked(false);
+    assert.equal(barrier.visible, true, 'Re-locking VIP barrier must restore visibility');
 
     // Regression guard: Grand Header bottom (y > 2.60) sits strictly above North VIP sign top (y < 2.40)
     const archMesh = world.group.getObjectByName('store_grand_arch_sign') as THREE.Mesh;
@@ -193,7 +206,7 @@ test('buildGachaStoreWorld builds 21 active + 52 decorative units with zero NaN,
   });
 });
 
-test('Draw-call budget: First-Person Walk Mode < 25 and Inspect Mode (Modern & Retro) < 60', () => {
+test('Draw-call budget: First-Person Walk Mode <= 35 and Inspect Mode (Main Hall & VIP Showroom) < 60', () => {
   withCanvasStub(() => {
     const layout = buildGachaStoreLayout(GACHA_MACHINES);
     const world = buildGachaStoreWorld({ layout });
@@ -205,38 +218,42 @@ test('Draw-call budget: First-Person Walk Mode < 25 and Inspect Mode (Modern & R
     );
     world.updateVisibility(walkFrustum, null);
     const walkCalls = countTrueDrawCalls(world.group);
-    assert.ok(walkCalls < 25, `Walk Mode draw calls must be < 25, got ${walkCalls}`);
+    assert.ok(walkCalls <= 35, `Walk Mode draw calls must be <= 35, got ${walkCalls}`);
 
-    // Inspect Mode: zoomed in to tomica_jdm across the East Aisle (z offset <= 1.06)
-    const target = layout.placements.find((p) => p.machineId === 'tomica_jdm')!;
-    const camPos: [number, number, number] = [
-      target.x + target.forwardX * 1.06,
-      target.y + 0.39,
-      target.z + target.forwardZ * 1.06,
+    // Inspect Mode: Main Hall tomica_jdm + VIP Showroom vip_scitizia_c1
+    const targets = [
+      layout.placements.find((p) => p.machineId === 'tomica_jdm')!,
+      layout.placements.find((p) => p.machineId === 'vip_scitizia_c1')!,
     ];
-    const camLook: [number, number, number] = [
-      target.x,
-      target.y + 0.34,
-      target.z,
-    ];
-    const inspectFrustum = makeCameraFrustum(camPos, camLook);
-    world.updateVisibility(inspectFrustum, target.machineId);
-    const storeCallsInInspect = countTrueDrawCalls(world.group);
 
-    for (const style of ['modern', 'retro'] as const) {
-      const hero = buildGachaMachineRig(style, {
-        titleEn: target.titleEn,
-        titleJa: target.titleJa,
-        costGold: target.costGold,
-        accentHex: target.accentHex,
-      });
-      const heroCalls = countTrueDrawCalls(hero.group);
-      const totalCalls = storeCallsInInspect + heroCalls;
-      assert.ok(
-        totalCalls < 60,
-        `Inspect Mode (${style}) draw calls must be < 60, got ${totalCalls} (store=${storeCallsInInspect}, hero=${heroCalls})`
-      );
-      hero.dispose();
+    for (const target of targets) {
+      assert.ok(target, 'Expected inspect target placement');
+      const camPos: [number, number, number] = [
+        target.x + target.forwardX * 1.06,
+        target.y + 0.39,
+        target.z + target.forwardZ * 1.06,
+      ];
+      const camLook: [number, number, number] = [target.x, target.y + 0.34, target.z];
+      const inspectFrustum = makeCameraFrustum(camPos, camLook);
+      world.setVipGateUnlocked(target.wingId === 'showroom');
+      world.updateVisibility(inspectFrustum, target.machineId);
+      const storeCallsInInspect = countTrueDrawCalls(world.group);
+
+      for (const style of ['modern', 'retro'] as const) {
+        const hero = buildGachaMachineRig(style, {
+          titleEn: target.titleEn,
+          titleJa: target.titleJa,
+          costGold: target.costGold,
+          accentHex: target.accentHex,
+        });
+        const heroCalls = countTrueDrawCalls(hero.group);
+        const totalCalls = storeCallsInInspect + heroCalls;
+        assert.ok(
+          totalCalls < 60,
+          `Inspect Mode (${target.machineId}/${style}) draw calls must be < 60, got ${totalCalls} (store=${storeCallsInInspect}, hero=${heroCalls})`
+        );
+        hero.dispose();
+      }
     }
 
     world.dispose();

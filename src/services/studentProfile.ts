@@ -1281,6 +1281,14 @@ export async function spinMachineGacha(
 
     if (!existing) return { success: false, error: 'Student profile not found' };
 
+    const isTeacherTester = existing.attendanceNumber === 0 && !existing.isGuest;
+    if (machine.requiredLevel && !isTeacherTester) {
+      const currentLevel = calculateLevel(existing.xp || 0).level;
+      if (currentLevel < machine.requiredLevel) {
+        return { success: false, error: `Requires Level ${machine.requiredLevel}` };
+      }
+    }
+
     if ((existing.gold || 0) < machine.costGold) {
       return { success: false, error: 'Not enough Gold' };
     }

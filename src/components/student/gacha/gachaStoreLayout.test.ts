@@ -4,6 +4,7 @@ import { GACHA_MACHINES } from '@/services/rewardCatalog';
 import {
   buildGachaStoreLayout,
   findNearestInteractableMachine,
+  isPlayerNearVipGate,
   PLAYER_RADIUS,
   PLAYER_SPAWN,
   resolvePlayerWalkStep,
@@ -11,25 +12,28 @@ import {
   STORE_INNER_MAX_Z,
   STORE_INNER_MIN_X,
   STORE_INNER_MIN_Z,
+  VIP_ROOM_INNER_MAX_X,
+  VIP_ROOM_MAX_Z,
+  VIP_ROOM_MIN_X,
+  VIP_ROOM_MIN_Z,
 } from './gachaStoreLayout';
 
-test('buildGachaStoreLayout places all 21 active machines strictly on middle row with central gondola aisles and window dressing', () => {
+test('buildGachaStoreLayout places all 30 active machines strictly on middle row with central gondola aisles, VIP showroom, and window dressing', () => {
   const layout = buildGachaStoreLayout(GACHA_MACHINES);
 
-  assert.equal(layout.wingBays.length, 5, 'Should arrange 5 wing bays');
-  assert.equal(layout.placements.length, GACHA_MACHINES.length, 'Should place all 21 active machines');
+  assert.equal(layout.wingBays.length, 6, 'Should arrange 6 wing bays including VIP Showroom');
+  assert.equal(layout.placements.length, 30, 'Should place all 30 active machines');
+  assert.equal(layout.placements.length, GACHA_MACHINES.length, 'Should place every machine in GACHA_MACHINES');
+  assert.equal(layout.obstacles.length, 10, 'Should create 10 obstacles across Main Hall and VIP Showroom');
+  assert.equal(layout.showroomSigns.length, 2, 'Should include 2 interior VIP Showroom signs');
   assert.equal(
-    layout.obstacles.length,
-    5,
-    'Should create 5 obstacles: West Wall, Central Island, East Wall, North VIP Bank, Retro Pedestal'
+    layout.decorativeSlots.length,
+    76,
+    `Expected 76 top/bottom window-dressing machines, got ${layout.decorativeSlots.length}`
   );
   assert.ok(
-    layout.decorativeSlots.length >= 40,
-    `Expected >= 40 top/bottom window-dressing machines, got ${layout.decorativeSlots.length}`
-  );
-  assert.ok(
-    layout.placements.length + layout.decorativeSlots.length <= 90,
-    'Active + decorative slots must fit inside 3x30-bit frustum bitmask'
+    layout.placements.length + layout.decorativeSlots.length <= 120,
+    'Active + decorative slots must fit inside 4x30-bit frustum bitmask'
   );
 
   // Verify central gondola island obstacle exists around x = 0
@@ -47,14 +51,24 @@ test('buildGachaStoreLayout places all 21 active machines strictly on middle row
     const fwdLen = Math.hypot(p.forwardX, p.forwardZ);
     assert.ok(Math.abs(fwdLen - 1) < 1e-4, `Forward vector for ${p.machineId} should be unit length, got ${fwdLen}`);
 
-    // Interact pad must be inside room walls
-    assert.ok(
-      p.interactX >= STORE_INNER_MIN_X &&
-        p.interactX <= STORE_INNER_MAX_X &&
-        p.interactZ >= STORE_INNER_MIN_Z &&
-        p.interactZ <= STORE_INNER_MAX_Z,
-      `Interact pad for ${p.machineId} out of bounds: (${p.interactX}, ${p.interactZ})`
-    );
+    // Interact pad must be inside its room walls
+    if (p.wingId === 'showroom') {
+      assert.ok(
+        p.interactX >= VIP_ROOM_MIN_X &&
+          p.interactX <= VIP_ROOM_INNER_MAX_X &&
+          p.interactZ >= VIP_ROOM_MIN_Z &&
+          p.interactZ <= VIP_ROOM_MAX_Z,
+        `Showroom interact pad for ${p.machineId} out of bounds: (${p.interactX}, ${p.interactZ})`
+      );
+    } else {
+      assert.ok(
+        p.interactX >= STORE_INNER_MIN_X &&
+          p.interactX <= STORE_INNER_MAX_X &&
+          p.interactZ >= STORE_INNER_MIN_Z &&
+          p.interactZ <= STORE_INNER_MAX_Z,
+        `Interact pad for ${p.machineId} out of bounds: (${p.interactX}, ${p.interactZ})`
+      );
+    }
 
     // Interact pad must be outside every obstacle AABB (with player clearance)
     for (const box of layout.obstacles) {
@@ -81,7 +95,7 @@ test('buildGachaStoreLayout places all 21 active machines strictly on middle row
   }
 });
 
-test('resolvePlayerWalkStep slides smoothly along wall & island AABBs and clamps to room walls', () => {
+test('resolvePlayerWalkStep slides smoothly along wall & island AABBs, clamps to room walls, and gates VIP archway', () => {
   const layout = buildGachaStoreLayout(GACHA_MACHINES);
   const westBank = layout.obstacles.find((o) => o.maxX < -1.5);
   assert.ok(westBank, 'Expected West Wall bank obstacle');
@@ -101,6 +115,24 @@ test('resolvePlayerWalkStep slides smoothly along wall & island AABBs and clamps
   const clampedSE = resolvePlayerWalkStep(100, 100, 10, 10, layout.obstacles);
   assert.equal(clampedSE.x, STORE_INNER_MAX_X);
   assert.equal(clampedSE.z, STORE_INNER_MAX_Z);
+
+  // Locked player is blocked at the East archway
+  const blocked = resolvePlayerWalkStep(1.6, -1.6, 2.0, 0, layout.obstacles, PLAYER_RADIUS, {
+    isVipShowroomUnlocked: false,
+    vipGateObstacle: layout.vipGateObstacle,
+  });
+  assert.ok(blocked.x <= 1.83, `Locked player should be blocked before archway, got x=${blocked.x}`);
+
+  // Unlocked player walks cleanly through the East archway into the VIP Showroom
+  const entered = resolvePlayerWalkStep(1.6, -1.6, 2.0, 0, layout.obstacles, PLAYER_RADIUS, {
+    isVipShowroomUnlocked: true,
+    vipGateObstacle: layout.vipGateObstacle,
+  });
+  assert.ok(entered.x > 3.2, `Unlocked player should pass through archway into VIP Showroom, got x=${entered.x}`);
+
+  // Gate proximity check
+  assert.equal(isPlayerNearVipGate(1.5, -1.6), true);
+  assert.equal(isPlayerNearVipGate(0, 2.0), false);
 });
 
 test('findNearestInteractableMachine resolves uniquely per pad, returns null at spawn, and respects facing direction in aisles', () => {

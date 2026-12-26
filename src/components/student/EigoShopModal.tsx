@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { StudentProfile } from '@/types/roster';
+import { calculateLevel, StudentProfile } from '@/types/roster';
 import {
   ALL_REWARDS,
   TOMICA_STARTER_BODY,
@@ -15,12 +15,15 @@ import {
   STARTER_KART_RIM,
   STARTER_PLATE_ITEM,
   STARTER_RIM_ITEM,
+  VIP_SHOWROOM_MIN_LEVEL,
+  VIP_SHOWROOM_MIN_XP,
   getHallCollectionStats,
   getMachineById,
   getMachinePoolStats,
   getMachinesForWing,
   getRarityBadgeMeta,
   isRewardOwned,
+  isVipShowroomUnlocked,
   type GachaWingId,
   type RewardItem,
 } from '@/services/rewardCatalog';
@@ -100,6 +103,7 @@ class Gacha3DErrorBoundary extends React.Component<
 type ModalMainTab = 'hall' | 'locker';
 type LockerSubTab = 'avatars' | 'garage' | 'auras' | 'titles';
 type GarageFilter = 'body' | 'paint' | 'plate' | 'rim';
+type BodySubFilter = 'all' | 'tomica' | 'kenney' | 'scitizia';
 
 interface PendingGachaResult {
   wonReward?: RewardItem;
@@ -140,6 +144,9 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   // Walkable 3D Gachapon Store state
   const [inspectedMachineId, setInspectedMachineId] = useState<string | null>(null);
   const [nearbyMachineId, setNearbyMachineId] = useState<string | null>(null);
+  const [nearVipGate, setNearVipGate] = useState<boolean>(false);
+  const [showVipBlockedBanner, setShowVipBlockedBanner] = useState<boolean>(false);
+  const vipBlockedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [jumpToWingSignal, setJumpToWingSignal] = useState<{ wingId: GachaWingId; seq: number } | null>(null);
   const [jumpToMachineSignal, setJumpToMachineSignal] = useState<{ machineId: string; autoInspect?: boolean; seq: number } | null>(null);
   const moveInputRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -150,6 +157,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   // Locker state
   const [lockerTab, setLockerTab] = useState<LockerSubTab>('garage');
   const [garageFilter, setGarageFilter] = useState<GarageFilter>('body');
+  const [bodySubFilter, setBodySubFilter] = useState<BodySubFilter>('all');
   const [garagePreview, setGaragePreview] = useState<{
     bodyId?: string;
     paintKey?: string;
@@ -195,6 +203,12 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     if (!isOpen) {
       setInspectedMachineId(null);
       setNearbyMachineId(null);
+      setNearVipGate(false);
+      setShowVipBlockedBanner(false);
+      if (vipBlockedTimerRef.current) {
+        clearTimeout(vipBlockedTimerRef.current);
+        vipBlockedTimerRef.current = null;
+      }
       moveInputRef.current.x = 0;
       moveInputRef.current.y = 0;
     }
@@ -202,6 +216,10 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
 
   useEffect(() => {
     return () => {
+      if (vipBlockedTimerRef.current) {
+        clearTimeout(vipBlockedTimerRef.current);
+        vipBlockedTimerRef.current = null;
+      }
       if (pendingGachaRef.current) {
         const pending = pendingGachaRef.current;
         pendingGachaRef.current = null;
@@ -268,9 +286,44 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     return all.filter((r) => r.machineId === avatarFilter);
   }, [avatarFilter, profile]);
 
+  const studentLevelInfo = useMemo(() => calculateLevel(profile.xp || 0), [profile.xp]);
+  const vipUnlocked = useMemo(() => isVipShowroomUnlocked(profile), [profile]);
+  const vipXpRemaining = Math.max(0, VIP_SHOWROOM_MIN_XP - (profile.xp || 0));
+
+  const triggerVipBlockedBanner = useCallback(() => {
+    setShowVipBlockedBanner(true);
+    if (vipBlockedTimerRef.current) clearTimeout(vipBlockedTimerRef.current);
+    vipBlockedTimerRef.current = setTimeout(() => {
+      setShowVipBlockedBanner(false);
+      vipBlockedTimerRef.current = null;
+    }, 4500);
+  }, []);
+
+  const allBodyItems = useMemo(
+    () => [TOMICA_STARTER_BODY, ...ALL_REWARDS.filter((r) => r.type === 'kart_body')],
+    []
+  );
+
+  const bodyCounts = useMemo(() => {
+    let tomica = 0;
+    let kenney = 0;
+    let scitizia = 0;
+    for (const item of allBodyItems) {
+      if (item.payload.startsWith('kenney_')) kenney++;
+      else if (item.payload.startsWith('scitizia:')) scitizia++;
+      else tomica++;
+    }
+    return { all: allBodyItems.length, tomica, kenney, scitizia };
+  }, [allBodyItems]);
+
   const lockerGarageItems = useMemo(() => {
     if (garageFilter === 'body') {
-      return [TOMICA_STARTER_BODY, ...ALL_REWARDS.filter((r) => r.type === 'kart_body')];
+      if (bodySubFilter === 'kenney') return allBodyItems.filter((i) => i.payload.startsWith('kenney_'));
+      if (bodySubFilter === 'scitizia') return allBodyItems.filter((i) => i.payload.startsWith('scitizia:'));
+      if (bodySubFilter === 'tomica') {
+        return allBodyItems.filter((i) => !i.payload.startsWith('kenney_') && !i.payload.startsWith('scitizia:'));
+      }
+      return allBodyItems;
     }
     if (garageFilter === 'paint') {
       return [starterPaintItem, ...ALL_REWARDS.filter((r) => r.type === 'kart_paint')];
@@ -279,7 +332,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       return [STARTER_PLATE_ITEM, ...ALL_REWARDS.filter((r) => r.type === 'kart_plate')];
     }
     return [STARTER_RIM_ITEM, ...ALL_REWARDS.filter((r) => r.type === 'kart_rim')];
-  }, [garageFilter, starterPaintItem]);
+  }, [allBodyItems, bodySubFilter, garageFilter, starterPaintItem]);
 
   const lockerAuraItems = useMemo(() => ALL_REWARDS.filter((r) => r.type === 'aura'), []);
   const lockerTitleItems = useMemo(() => ALL_REWARDS.filter((r) => r.type === 'title'), []);
@@ -305,6 +358,10 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       } else if ((e.key === ' ' || e.key === 'Enter') && !inspectedMachineId && nearbyMachineId) {
         e.preventDefault();
         const m = getMachineById(nearbyMachineId);
+        if (m.requiredLevel && !vipUnlocked) {
+          triggerVipBlockedBanner();
+          return;
+        }
         setSelectedWing(m.wingId);
         setSelectedMachineId(m.id);
         setStyleOverride(null);
@@ -317,7 +374,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, mainTab, inspectedMachineId, nearbyMachineId, flushPendingGacha, onClose]);
+  }, [isOpen, mainTab, inspectedMachineId, nearbyMachineId, vipUnlocked, triggerVipBlockedBanner, flushPendingGacha, onClose]);
 
   if (!isOpen) return null;
 
@@ -330,7 +387,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
 
   const actualGold = profile.gold || 0;
   const currentGold = Math.max(0, actualGold + optimisticGoldDelta);
-  const currentLevel = profile.level || 1;
+  const currentLevel = studentLevelInfo.level;
   const equipped = profile.equipped || {};
   const equippedLoadout = equipped.kartLoadout || {};
   const activeBodyId = equippedLoadout.bodyId || STARTER_KART_BODY;
@@ -360,6 +417,10 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const handleEnterInspect = (machineId: string) => {
     playPop();
     const m = getMachineById(machineId);
+    if (m.requiredLevel && !vipUnlocked) {
+      triggerVipBlockedBanner();
+      return;
+    }
     setSelectedWing(m.wingId);
     setSelectedMachineId(m.id);
     setStyleOverride(null);
@@ -386,8 +447,17 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     if (isGachaBusy) return;
     playPop();
     flushPendingGacha();
-    setSelectedWing(wingId);
     setInspectedMachineId(null);
+    if (wingId === 'showroom' && !vipUnlocked) {
+      setGachaPhase('idle');
+      setGachaResult(null);
+      setGachaError(null);
+      setCrankProgress(0);
+      setJumpToWingSignal((prev) => ({ wingId, seq: (prev?.seq ?? 0) + 1 }));
+      triggerVipBlockedBanner();
+      return;
+    }
+    setSelectedWing(wingId);
     const machines = getMachinesForWing(wingId);
     if (machines.length > 0) {
       setSelectedMachineId(machines[0].id);
@@ -404,6 +474,12 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     if (isGachaBusy) return;
     playPop();
     const m = getMachineById(machineId);
+    if (m.requiredLevel && !vipUnlocked) {
+      setInspectedMachineId(null);
+      setJumpToMachineSignal((prev) => ({ machineId: m.id, autoInspect: false, seq: (prev?.seq ?? 0) + 1 }));
+      triggerVipBlockedBanner();
+      return;
+    }
     setSelectedWing(m.wingId);
     setSelectedMachineId(m.id);
     setStyleOverride(null);
@@ -422,15 +498,21 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     if (isGachaBusy) return;
     playPop();
     const m = getMachineById(machineId);
-    setSelectedWing(m.wingId);
-    setSelectedMachineId(m.id);
-    setStyleOverride(null);
     setMainTab('hall');
     setGaragePreview(null);
     setGachaPhase('idle');
     setGachaResult(null);
     setGachaError(null);
     setCrankProgress(0);
+    if (m.requiredLevel && !vipUnlocked) {
+      setInspectedMachineId(null);
+      setJumpToMachineSignal((prev) => ({ machineId: m.id, autoInspect: false, seq: (prev?.seq ?? 0) + 1 }));
+      triggerVipBlockedBanner();
+      return;
+    }
+    setSelectedWing(m.wingId);
+    setSelectedMachineId(m.id);
+    setStyleOverride(null);
     setInspectedMachineId(m.id);
     setJumpToMachineSignal((prev) => ({ machineId: m.id, autoInspect: true, seq: (prev?.seq ?? 0) + 1 }));
   };
@@ -671,6 +753,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                     {GACHA_MACHINES.map((m) => {
                       const stats = getMachinePoolStats(profile, m.id);
                       const isActive = inspectedMachineId === m.id;
+                      const isLocked = Boolean(m.requiredLevel && !vipUnlocked);
                       return (
                         <button
                           key={m.id}
@@ -679,22 +762,26 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                           className={`p-3 rounded-2xl text-left border-2 transition-all cursor-pointer ${
                             isActive
                               ? "bg-purple-600 border-amber-300 text-white shadow-lg"
-                              : "bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 hover:border-purple-400"
+                              : isLocked
+                                ? "bg-slate-100/90 dark:bg-slate-900/70 border-amber-400/60 opacity-85 hover:opacity-100"
+                                : "bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 hover:border-purple-400"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1 mb-1">
                             <span className="text-2xl">{m.icon}</span>
-                            <span className="px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-700 dark:text-amber-300 text-[10px] font-black">
-                              {m.costGold}G
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-700 dark:text-amber-300 text-[10px] font-black whitespace-nowrap">
+                              {isLocked ? `🔒 Lv.${m.requiredLevel}` : `${m.costGold}G`}
                             </span>
                           </div>
                           <div className="text-xs font-black truncate">
                             {language === "ja" ? m.shortJa : m.nameEn}
                           </div>
                           <div className="text-[10px] font-bold opacity-75">
-                            {stats.isComplete
-                              ? t("COMPLETE", "コンプ済")
-                              : `${stats.owned}/${stats.total}`}
+                            {isLocked
+                              ? t(`${VIP_SHOWROOM_MIN_XP.toLocaleString()} XP`, `${VIP_SHOWROOM_MIN_XP.toLocaleString()} XP`)
+                              : stats.isComplete
+                                ? t("COMPLETE", "コンプ済")
+                                : `${stats.owned}/${stats.total}`}
                           </div>
                         </button>
                       );
@@ -725,6 +812,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                   <ThreeGachaHallWalkStage
                     machines={GACHA_MACHINES}
                     completionMap={completionMap}
+                    isVipShowroomUnlocked={vipUnlocked}
                     inspectedMachineId={inspectedMachineId}
                     inspectedStyle={effectiveMachineStyle}
                     inspectedBranding={machineBranding}
@@ -740,6 +828,8 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                     jumpToWingSignal={jumpToWingSignal}
                     jumpToMachineSignal={jumpToMachineSignal}
                     onNearbyMachineChange={setNearbyMachineId}
+                    onVipGateBlocked={triggerVipBlockedBanner}
+                    onNearVipGateChange={setNearVipGate}
                     onEnterInspect={handleEnterInspect}
                     onCoinSlotTap={handleStartGachaCoin}
                     onCoinInsertComplete={handleCoinInsertComplete}
@@ -789,24 +879,32 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               </button>
             </div>
 
-            {/* Center Glass Pill: 5-Wing Quick Jump (Desktop / Large Landscape iPad) */}
-            <div className="hidden lg:flex pointer-events-auto items-center gap-1 px-1.5 py-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg shrink-0">
+            {/* Center Glass Pill: 6-Wing Quick Jump (Desktop / Large Landscape iPad) */}
+            <div className="hidden lg:flex pointer-events-auto items-center gap-0.5 xl:gap-1 px-1.5 py-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg shrink-0">
               {GACHA_WINGS.map((w) => {
                 const isActive = selectedWing === w.id && !inspectedMachineId;
+                const isLocked = Boolean(w.requiredLevel && !vipUnlocked);
                 return (
                   <button
                     key={w.id}
                     type="button"
                     disabled={isGachaBusy}
                     onClick={() => handleSelectWing(w.id)}
-                    className={`h-8 px-2.5 rounded-xl text-[11px] font-black flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer disabled:opacity-50 ${
+                    className={`h-8 px-2 xl:px-2.5 rounded-xl text-[10px] xl:text-[11px] font-black flex items-center gap-1 whitespace-nowrap transition-all cursor-pointer disabled:opacity-50 ${
                       isActive
                         ? "bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
-                        : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        : isLocked
+                          ? "text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/60"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                     }`}
                   >
                     <span>{w.icon}</span>
                     <span>{language === "ja" ? w.nameJa : w.nameEn}</span>
+                    {isLocked && (
+                      <span className="px-1 py-0.5 rounded-md bg-amber-500/20 text-[9px] leading-none font-black">
+                        🔒 Lv.{w.requiredLevel}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -829,6 +927,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/70 dark:border-slate-700/70 shadow-md overflow-x-auto max-w-full">
                 {GACHA_WINGS.map((w) => {
                   const isActive = selectedWing === w.id;
+                  const isLocked = Boolean(w.requiredLevel && !vipUnlocked);
                   return (
                     <button
                       key={w.id}
@@ -837,11 +936,18 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                       className={`h-7 px-2 rounded-xl text-[10px] font-black flex items-center gap-1 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         isActive
                           ? "bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950"
-                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          : isLocked
+                            ? "text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/60"
+                            : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
                       <span>{w.icon}</span>
                       <span>{language === "ja" ? w.nameJa : w.nameEn}</span>
+                      {isLocked && (
+                        <span className="px-1 py-0.5 rounded bg-amber-500/20 text-[9px] leading-none font-black">
+                          🔒 Lv.{w.requiredLevel}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -849,7 +955,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
             </div>
           )}
 
-          {/* WALK MODE OVERLAYS: Virtual Joystick + Nearby Machine Interact Card */}
+          {/* WALK MODE OVERLAYS: Virtual Joystick + Nearby Machine / VIP Barrier Banner */}
           {!inspectedMachineId && !is3DFailed && (
             <>
               {/* Bottom-Left Virtual Touch Joystick */}
@@ -873,6 +979,34 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                   {t("WASD / Drag to look / Tap machine", "WASD・ドラッグで見わたす・台をタップ")}
                 </div>
               </div>
+
+              {/* Bottom-Center Level 5 VIP Barrier HUD Banner */}
+              {(nearVipGate || showVipBlockedBanner) && !vipUnlocked && !nearbyMachine && (
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150 max-w-[92vw]">
+                  <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-900/92 text-white backdrop-blur-md border-2 border-amber-400 shadow-2xl">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-xl shrink-0">
+                      🔒
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-black text-amber-300 whitespace-nowrap">
+                        {t(
+                          `VIP Showroom · Level ${VIP_SHOWROOM_MIN_LEVEL} Required`,
+                          `VIP名車館 · レベル${VIP_SHOWROOM_MIN_LEVEL}以上で解放`
+                        )}
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-200 whitespace-nowrap">
+                        {t(
+                          `Lv.${currentLevel} · ${vipXpRemaining.toLocaleString()} XP to go!`,
+                          `現在 Lv.${currentLevel} · あと ${vipXpRemaining.toLocaleString()} XP！`
+                        )}
+                      </div>
+                    </div>
+                    <div className="hidden sm:flex items-center px-2.5 py-1 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-200 text-[10px] font-black whitespace-nowrap">
+                      {t('Kenney 200G · Scitizia 300G', 'Kenney 200G · Scitizia 300G')}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Bottom-Center Nearby Middle-Row Machine Interact Card */}
               {nearbyMachine && nearbyMachineStats && (
@@ -1470,6 +1604,33 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                           </button>
                         ))}
                       </div>
+
+                      {garageFilter === 'body' && (
+                        <div className="grid grid-cols-4 gap-1">
+                          {[
+                            { id: 'all' as const, label: t(`All (${bodyCounts.all})`, `すべて (${bodyCounts.all})`) },
+                            { id: 'tomica' as const, label: t(`Tomica (${bodyCounts.tomica})`, `トミカ (${bodyCounts.tomica})`) },
+                            { id: 'kenney' as const, label: `Kenney (${bodyCounts.kenney})` },
+                            { id: 'scitizia' as const, label: `Scitizia (${bodyCounts.scitizia})` },
+                          ].map((bf) => (
+                            <button
+                              key={bf.id}
+                              type="button"
+                              onClick={() => {
+                                playPop();
+                                setBodySubFilter(bf.id);
+                              }}
+                              className={`h-7 rounded-lg text-[10px] font-black whitespace-nowrap transition-all cursor-pointer ${
+                                bodySubFilter === bf.id
+                                  ? 'bg-slate-900 dark:bg-sky-500 text-white shadow-sm'
+                                  : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              {bf.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
                         {lockerGarageItems.map((item) => {

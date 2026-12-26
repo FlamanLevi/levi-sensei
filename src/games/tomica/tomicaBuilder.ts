@@ -13,12 +13,35 @@ import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPre
 import { GARAGE_PAINT_SWATCHES } from '@/services/rewardCatalog';
 import type { PaintFinishId } from '@/types/roster';
 import { createContactShadowMesh, disposeObject3D } from '@/utils/classroom3d';
+import { mountCc0VehicleGlb } from '@/games/asset_catalog/cc0VehicleLoader';
 import {
   compileTomicaBodyGeometry,
   getTomicaWheelLayout,
   TOMICA_BLUEPRINTS,
 } from './tomicaBlueprints';
 import { createTomicaLicensePlateTexture, createTomicaRimTexture } from './tomicaTextures';
+
+export interface ShowroomVehicleGlbSpec {
+  url: string;
+  paintStrategy: 'kenney_palette' | 'scitizia';
+}
+
+export function resolveShowroomVehicleGlb(bodyId?: string): ShowroomVehicleGlbSpec | null {
+  if (!bodyId) return null;
+  if (bodyId.startsWith('kenney_car:')) {
+    const id = bodyId.slice('kenney_car:'.length).trim();
+    return id ? { url: `/models/cc0_vehicles/kenney_car/${id}.glb`, paintStrategy: 'kenney_palette' } : null;
+  }
+  if (bodyId.startsWith('kenney_toy:')) {
+    const id = bodyId.slice('kenney_toy:'.length).trim();
+    return id ? { url: `/models/cc0_vehicles/kenney_toy/${id}.glb`, paintStrategy: 'kenney_palette' } : null;
+  }
+  if (bodyId.startsWith('scitizia:')) {
+    const id = bodyId.slice('scitizia:'.length).trim();
+    return id ? { url: `/models/cc0_vehicles/scitizia/${id}.glb`, paintStrategy: 'scitizia' } : null;
+  }
+  return null;
+}
 
 export interface ResolvedTomicaPaint {
   liveryId: string;
@@ -342,6 +365,71 @@ export interface TomicaVehicleHandle {
  * is scaled so the exported root always satisfies `scale = (1, 1, 1)`.
  */
 export function buildTomicaVehicle(options: TomicaVehicleOptions = {}): TomicaVehicleHandle {
+  const glbSpec = resolveShowroomVehicleGlb(options.bodyId);
+  if (glbSpec) {
+    const resolvedPaint = resolveTomicaPaintColors(options.paintId, options.finish);
+    const visualScale = options.scale ?? 1.0;
+
+    const root = new THREE.Group();
+    root.name = `TomicaGLB_${(options.bodyId || 'showroom').replace(/[^a-z0-9_]+/gi, '_')}`;
+    root.scale.set(1, 1, 1);
+
+    const inner = new THREE.Group();
+    inner.name = 'TomicaGLBContent';
+    if (visualScale !== 1.0) {
+      inner.scale.setScalar(visualScale);
+    }
+    root.add(inner);
+
+    const mounted = mountCc0VehicleGlb(glbSpec.url, {
+      defaultScaleMode: 'tomica',
+      enableCleanPaint: true,
+      paintStrategy: glbSpec.paintStrategy,
+      defaultPaintMode: 'clean',
+      defaultFinish: resolvedPaint.finish,
+      defaultLivery: resolvedPaint.liveryId,
+    });
+    inner.add(mounted.group);
+
+    if (options.includeContactShadow) {
+      const shadow = createContactShadowMesh(0.84, 1.48, 0.56);
+      shadow.position.y = 0.004;
+      inner.add(shadow);
+    }
+
+    const wheelNodes: THREE.Object3D[] = [];
+    mounted.onContentReady?.(() => {
+      wheelNodes.length = 0;
+      mounted.group.traverse((obj) => {
+        if (obj.name.toLowerCase().includes('wheel')) {
+          // Only collect top-level wheel node (avoid spinning both parent group and child mesh twice)
+          if (!obj.parent || !obj.parent.name.toLowerCase().includes('wheel')) {
+            wheelNodes.push(obj);
+          }
+        }
+      });
+    });
+
+    let spinAngle = 0;
+    const update = (dt: number, params: TomicaVehicleUpdateParams = {}) => {
+      const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+      const speedMs = params.speedMs ?? 0;
+      if (Math.abs(speedMs) > 0.001 && wheelNodes.length > 0) {
+        spinAngle += (speedMs / 0.28) * safeDt;
+        for (let i = 0; i < wheelNodes.length; i++) {
+          wheelNodes[i].rotation.x = spinAngle;
+        }
+      }
+    };
+
+    const dispose = () => {
+      mounted.dispose();
+      disposeObject3D(root);
+    };
+
+    return { root, bodyId: options.bodyId || 'formula_kart', update, dispose };
+  }
+
   const bodyId =
     options.bodyId && TOMICA_BLUEPRINTS[options.bodyId] ? options.bodyId : 'jdm_gtr';
   const resolvedPaint = resolveTomicaPaintColors(options.paintId, options.finish);

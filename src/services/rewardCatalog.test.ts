@@ -9,6 +9,8 @@ import {
   STARTER_KART_PAINT_ID,
   STARTER_PLATE_ITEM,
   STARTER_RIM_ITEM,
+  VIP_SHOWROOM_MIN_LEVEL,
+  VIP_SHOWROOM_MIN_XP,
   getHallCollectionStats,
   getItemsForMachine,
   getMachinePoolStats,
@@ -16,6 +18,7 @@ import {
   isAvatarUnlocked,
   isKartPaintOwned,
   isRewardOwned,
+  isVipShowroomUnlocked,
 } from './rewardCatalog';
 
 function makeEmptyProfile(overrides: Partial<StudentProfile> = {}): StudentProfile {
@@ -51,6 +54,9 @@ test('rewardCatalog has 400+ unique items with zero duplicate avatar/flag emojis
 });
 
 test('Every Gachapon machine belongs to a valid wing, has positive cost, and has non-empty pool', () => {
+  assert.equal(GACHA_WINGS.length, 6, 'Expected 6 Gachapon wings including VIP Showroom');
+  assert.equal(GACHA_MACHINES.length, 30, 'Expected 30 Gachapon machines (21 Main Hall + 9 VIP Showroom)');
+
   const validWings = new Set(GACHA_WINGS.map((w) => w.id));
   const seenMachineIds = new Set<string>();
 
@@ -61,6 +67,60 @@ test('Every Gachapon machine belongs to a valid wing, has positive cost, and has
     assert.ok(machine.costGold > 0, `Machine ${machine.id} must have costGold > 0`);
     const pool = getItemsForMachine(machine.id);
     assert.ok(pool.length > 0, `Machine ${machine.id} has an empty pool`);
+  }
+});
+
+test('VIP Showroom enforces Level 5 gate, prestige pricing (200G/300G), 122 GLB vehicles, and wildcard exclusion', () => {
+  const showroomMachines = GACHA_MACHINES.filter((m) => m.wingId === 'showroom');
+  assert.equal(showroomMachines.length, 9, 'Expected 9 VIP Showroom machines');
+
+  let kenneyCount = 0;
+  let scitiziaCount = 0;
+  const showroomRewardIds = new Set<string>();
+  for (const m of showroomMachines) {
+    assert.equal(m.requiredLevel, VIP_SHOWROOM_MIN_LEVEL);
+    const pool = getItemsForMachine(m.id);
+    for (const item of pool) {
+      assert.equal(item.type, 'kart_body');
+      assert.ok(!showroomRewardIds.has(item.id), `Duplicate showroom reward ${item.id}`);
+      showroomRewardIds.add(item.id);
+    }
+    if (m.id.startsWith('vip_kenney_')) {
+      assert.equal(m.costGold, 200, `Kenney machine ${m.id} must cost 200G`);
+      kenneyCount += pool.length;
+    } else if (m.id.startsWith('vip_scitizia_')) {
+      assert.equal(m.costGold, 300, `Scitizia machine ${m.id} must cost 300G`);
+      scitiziaCount += pool.length;
+    } else {
+      assert.fail(`Unexpected showroom machine id: ${m.id}`);
+    }
+  }
+  assert.equal(kenneyCount, 33, 'Expected 33 Kenney GLB vehicles');
+  assert.equal(scitiziaCount, 89, 'Expected 89 Scitizia GLB vehicles');
+  assert.equal(showroomRewardIds.size, 122, 'Expected 122 total VIP Showroom GLB vehicles');
+
+  // Main Hall Tomica starter machines remain 120G
+  const mainTomica = GACHA_MACHINES.filter((m) => m.wingId === 'tomica');
+  assert.ok(mainTomica.length > 0);
+  for (const m of mainTomica) {
+    assert.equal(m.costGold, 120, `Main Hall Tomica machine ${m.id} must remain 120G`);
+  }
+
+  // Unlock predicate checks
+  assert.equal(isVipShowroomUnlocked(makeEmptyProfile({ xp: 0 })), false);
+  assert.equal(isVipShowroomUnlocked(makeEmptyProfile({ xp: VIP_SHOWROOM_MIN_XP - 1 })), false);
+  assert.equal(isVipShowroomUnlocked(makeEmptyProfile({ xp: VIP_SHOWROOM_MIN_XP })), true);
+  assert.equal(isVipShowroomUnlocked(makeEmptyProfile({ attendanceNumber: 0, isGuest: false, xp: 0 })), true);
+  assert.equal(isVipShowroomUnlocked(makeEmptyProfile({ attendanceNumber: 0, isGuest: true, xp: 0 })), false);
+
+  // Retro wildcard pool must exclude all Level-5-gated showroom rewards
+  const gatedMachineIds = new Set(GACHA_MACHINES.filter((m) => m.requiredLevel).map((m) => m.id));
+  const retroPool = getItemsForMachine('vip_retro_mystery');
+  for (const item of retroPool) {
+    assert.ok(
+      !gatedMachineIds.has(item.machineId),
+      `vip_retro_mystery must not bypass Level 5 gate via ${item.id} (${item.machineId})`
+    );
   }
 });
 

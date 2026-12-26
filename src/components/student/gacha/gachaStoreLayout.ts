@@ -39,6 +39,24 @@ export const STORE_INNER_MAX_X = 1.82;
 export const STORE_INNER_MIN_Z = -2.26;
 export const STORE_INNER_MAX_Z = 2.26;
 
+export const VIP_ROOM_MIN_X = 2.20;
+export const VIP_ROOM_MAX_X = 5.40;
+export const VIP_ROOM_MIN_Z = -2.65;
+export const VIP_ROOM_MAX_Z = 1.45;
+export const VIP_GATE_Z_MIN = -2.20;
+export const VIP_GATE_Z_MAX = -1.00;
+export const VIP_ROOM_INNER_MAX_X = 5.02;
+
+export interface GachaStoreShowroomSign {
+  titleEn: string;
+  titleJa: string;
+  accentHex: number;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+}
+
 export interface DecorativeWindowTheme {
   en: string;
   ja: string;
@@ -83,6 +101,7 @@ export interface GachaStoreMachinePlacement {
   titleJa: string;
   costGold: number;
   icon: string;
+  requiredLevel?: number;
 }
 
 export interface GachaStoreDecorativeSlot {
@@ -145,6 +164,9 @@ export interface GachaStoreLayout {
   centralSpine: GachaStoreCentralSpine;
   retroPedestal: { x: number; z: number; sizeX: number; sizeZ: number; height: number };
   wingBays: GachaStoreWingBay[];
+  showroomSigns: GachaStoreShowroomSign[];
+  vipGateObstacle: GachaStoreObstacleAABB;
+  vipGatePreviewSpot: { x: number; z: number; yaw: number };
   obstacles: GachaStoreObstacleAABB[];
 }
 
@@ -154,6 +176,7 @@ const WING_DEFAULT_ACCENTS: Record<GachaWingId, number> = {
   tomica: 0xdc2626,
   garage: 0xf59e0b,
   vip: 0x7c3aed,
+  showroom: 0xd97706,
 };
 
 function tierY(tier: 0 | 1 | 2): number {
@@ -204,6 +227,7 @@ export function buildGachaStoreLayout(
       titleJa: m.shortJa,
       costGold: m.costGold,
       icon: m.icon,
+      requiredLevel: m.requiredLevel,
     });
   };
 
@@ -474,6 +498,124 @@ export function buildGachaStoreLayout(
     walkTargetYaw: Math.PI,
   });
 
+  // =========================================================================
+  // EAST ANNEX — Level 5 VIP MOTOR SHOWROOM (9 active + 24 decorative)
+  // =========================================================================
+  const showroomMachines = getWingMachines('showroom');
+  const showroomMeta = getWingMeta('showroom');
+  const showroomAccent = showroomMachines[0]?.accentHex ?? WING_DEFAULT_ACCENTS.showroom;
+
+  // Structural East divider wall (leaving open archway z in [VIP_GATE_Z_MIN, VIP_GATE_Z_MAX])
+  // and Showroom South exterior wall
+  obstacles.push(
+    { minX: 2.09, maxX: 2.31, minZ: VIP_GATE_Z_MAX, maxZ: STORE_ROOM_HALF_D },
+    { minX: 2.09, maxX: 2.31, minZ: -STORE_ROOM_HALF_D, maxZ: VIP_GATE_Z_MIN },
+    { minX: 2.09, maxX: VIP_ROOM_MAX_X + 0.15, minZ: VIP_ROOM_MAX_Z - 0.11, maxZ: STORE_ROOM_HALF_D }
+  );
+
+  const vipGateObstacle: GachaStoreObstacleAABB = {
+    minX: 2.09,
+    maxX: 2.31,
+    minZ: VIP_GATE_Z_MIN,
+    maxZ: VIP_GATE_Z_MAX,
+  };
+  const vipGatePreviewSpot = { x: 1.42, z: -1.60, yaw: Math.PI / 2 };
+
+  const kenneyMachines = showroomMachines.filter((m) => m.id.startsWith('vip_kenney_'));
+  const scitiziaMachines = showroomMachines.filter((m) => m.id.startsWith('vip_scitizia_'));
+
+  // Showroom North Wall — Kenney Motor Collection (4 cols, middle 2 active on Tier 1 + 10 decorative)
+  const srNorthZ = -2.32;
+  const srNorthRotY = 0;
+  const kenneyColsX = [3.29, 3.63, 3.97, 4.31];
+  const kenneyActiveIndices = [1, 2];
+
+  kenneyColsX.forEach((x, idx) => {
+    columnFeet.push({ x, z: srNorthZ, rotY: srNorthRotY });
+    pushFiller(x, 2, srNorthZ, srNorthRotY);
+    const mIdx = kenneyActiveIndices.indexOf(idx);
+    const m = mIdx >= 0 ? kenneyMachines[mIdx] : undefined;
+    if (m) {
+      pushPlacement(m, x, tierY(1), srNorthZ, srNorthRotY, 0.72);
+    } else {
+      pushFiller(x, 1, srNorthZ, srNorthRotY);
+    }
+    pushFiller(x, 0, srNorthZ, srNorthRotY);
+  });
+  dividerPanels.push(
+    { x: 3.10, z: srNorthZ, rotY: srNorthRotY },
+    { x: 4.50, z: srNorthZ, rotY: srNorthRotY }
+  );
+  obstacles.push({
+    minX: 3.10,
+    maxX: 4.50,
+    minZ: -2.49,
+    maxZ: -2.15,
+  });
+
+  // Showroom East Wall — Scitizia C1–C7 Collection (7 cols, all 7 active on Tier 1 + 14 decorative)
+  const srEastX = 5.08;
+  const srEastRotY = -Math.PI / 2;
+  const scitiziaColsZ = [-1.62, -1.28, -0.94, -0.60, -0.26, 0.08, 0.42];
+
+  scitiziaColsZ.forEach((z, idx) => {
+    columnFeet.push({ x: srEastX, z, rotY: srEastRotY });
+    pushFiller(srEastX, 2, z, srEastRotY);
+    const m = scitiziaMachines[idx];
+    if (m) {
+      pushPlacement(m, srEastX, tierY(1), z, srEastRotY, 0.72);
+    } else {
+      pushFiller(srEastX, 1, z, srEastRotY);
+    }
+    pushFiller(srEastX, 0, z, srEastRotY);
+  });
+  dividerPanels.push(
+    { x: srEastX, z: -1.81, rotY: srEastRotY },
+    { x: srEastX, z: 0.61, rotY: srEastRotY }
+  );
+  obstacles.push({
+    minX: 4.91,
+    maxX: 5.25,
+    minZ: -1.81,
+    maxZ: 0.61,
+  });
+
+  const showroomSigns: GachaStoreShowroomSign[] = [
+    {
+      titleEn: 'KENNEY MOTOR · 200G',
+      titleJa: 'Kenney モーター (200G)',
+      accentHex: 0x0284c7,
+      x: 3.80,
+      y: 2.38,
+      z: -2.30,
+      rotY: 0,
+    },
+    {
+      titleEn: 'SCITIZIA RALLY · 300G',
+      titleJa: 'Scitizia 名車館 (300G)',
+      accentHex: 0xd97706,
+      x: 4.94,
+      y: 2.38,
+      z: -0.60,
+      rotY: -Math.PI / 2,
+    },
+  ];
+
+  // Archway Wing Sign facing West into the Main Hall above the velvet-rope gate
+  wingBays.push({
+    wingId: 'showroom',
+    nameEn: showroomMeta?.nameEn ?? 'VIP Showroom',
+    nameJa: showroomMeta?.nameJa ?? 'VIP名車館',
+    accentHex: showroomAccent,
+    signX: 2.06,
+    signY: 2.58,
+    signZ: -1.60,
+    signRotY: -Math.PI / 2,
+    walkTargetX: 3.55,
+    walkTargetZ: -0.95,
+    walkTargetYaw: Math.PI / 2,
+  });
+
   return {
     placements,
     decorativeSlots,
@@ -482,6 +624,9 @@ export function buildGachaStoreLayout(
     centralSpine,
     retroPedestal,
     wingBays,
+    showroomSigns,
+    vipGateObstacle,
+    vipGatePreviewSpot,
     obstacles,
   };
 }
@@ -519,9 +664,15 @@ function resolveCircleAABB(
   return [px, box.maxZ + radius];
 }
 
+export interface PlayerWalkStepOptions {
+  isVipShowroomUnlocked?: boolean;
+  vipGateObstacle?: GachaStoreObstacleAABB;
+}
+
 /**
  * Resolves smooth sub-stepped sliding collision against all cabinet banks,
- * the central gondola island, and the Retro pedestal, clamped inside the perimeter walls.
+ * the central gondola island, the Retro pedestal, and the Level-5 VIP gate
+ * when locked, clamped inside the Main Hall (+ VIP Showroom when unlocked).
  */
 export function resolvePlayerWalkStep(
   curX: number,
@@ -529,7 +680,8 @@ export function resolvePlayerWalkStep(
   dx: number,
   dz: number,
   obstacles: readonly GachaStoreObstacleAABB[],
-  radius = PLAYER_RADIUS
+  radius = PLAYER_RADIUS,
+  options?: PlayerWalkStepOptions
 ): { x: number; z: number } {
   const dist = Math.hypot(dx, dz);
   const maxStep = Math.max(0.05, radius * 0.4);
@@ -537,23 +689,34 @@ export function resolvePlayerWalkStep(
   const sdx = dx / steps;
   const sdz = dz / steps;
 
+  const unlocked = options?.isVipShowroomUnlocked === true;
+  const maxX = unlocked ? VIP_ROOM_INNER_MAX_X : STORE_INNER_MAX_X;
+  const gateBox = !unlocked && options?.vipGateObstacle ? options.vipGateObstacle : null;
+
   let nx = curX;
   let nz = curZ;
 
   for (let s = 0; s < steps; s++) {
-    nx = Math.max(STORE_INNER_MIN_X, Math.min(STORE_INNER_MAX_X, nx + sdx));
+    nx = Math.max(STORE_INNER_MIN_X, Math.min(maxX, nx + sdx));
     nz = Math.max(STORE_INNER_MIN_Z, Math.min(STORE_INNER_MAX_Z, nz + sdz));
 
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < obstacles.length; i++) {
         [nx, nz] = resolveCircleAABB(nx, nz, radius, obstacles[i]);
       }
-      nx = Math.max(STORE_INNER_MIN_X, Math.min(STORE_INNER_MAX_X, nx));
+      if (gateBox) {
+        [nx, nz] = resolveCircleAABB(nx, nz, radius, gateBox);
+      }
+      nx = Math.max(STORE_INNER_MIN_X, Math.min(maxX, nx));
       nz = Math.max(STORE_INNER_MIN_Z, Math.min(STORE_INNER_MAX_Z, nz));
     }
   }
 
   return { x: nx, z: nz };
+}
+
+export function isPlayerNearVipGate(px: number, pz: number): boolean {
+  return px >= 1.28 && px <= 2.10 && pz >= VIP_GATE_Z_MIN - 0.15 && pz <= VIP_GATE_Z_MAX + 0.15;
 }
 
 /**

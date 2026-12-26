@@ -1,12 +1,23 @@
 import {
   AVATAR_CATEGORIES,
   FLAG_REGIONS,
+  calculateLevel,
   getRandomAvatarEmoji,
   type PaintFinishId,
   type StudentProfile,
 } from '@/types/roster';
 import { SHOP_ITEMS } from '@/services/shopCatalog';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
+import { CC0_VEHICLE_PACKS } from '@/games/asset_catalog/cc0VehicleManifest';
+
+export const VIP_SHOWROOM_MIN_LEVEL = 5;
+export const VIP_SHOWROOM_MIN_XP = 1800;
+
+export function isVipShowroomUnlocked(profile?: StudentProfile | null): boolean {
+  if (!profile) return false;
+  if (profile.attendanceNumber === 0 && !profile.isGuest) return true;
+  return calculateLevel(profile.xp || 0).level >= VIP_SHOWROOM_MIN_LEVEL;
+}
 
 export type RewardRarity = 'common' | 'rare' | 'super_rare' | 'ultra_rare';
 export type CapsuleVisualStyle = 'standard' | 'chrome_silver' | 'gold_foil' | 'rainbow_pearl';
@@ -19,7 +30,7 @@ export type RewardItemType =
   | 'kart_paint'
   | 'kart_plate'
   | 'kart_rim';
-export type GachaWingId = 'flags' | 'avatars' | 'tomica' | 'garage' | 'vip';
+export type GachaWingId = 'flags' | 'avatars' | 'tomica' | 'garage' | 'vip' | 'showroom';
 
 export interface RewardItem {
   id: string;
@@ -57,6 +68,7 @@ export interface GachaMachineDef {
   accentBg: string;
   badgeColor: string;
   isWildcardAllPool?: boolean;
+  requiredLevel?: number;
 }
 
 export interface GachaWingDef {
@@ -67,6 +79,7 @@ export interface GachaWingDef {
   accentBg: string;
   descriptionEn: string;
   descriptionJa: string;
+  requiredLevel?: number;
 }
 
 // =============================================================================
@@ -181,6 +194,16 @@ export const GACHA_WINGS: GachaWingDef[] = [
     accentBg: 'from-purple-600 to-fuchsia-600',
     descriptionEn: 'Glowing avatar auras, titles, and the Retro Showa Mystery Dome!',
     descriptionJa: '光るオーラ・称号・そして何でも当たるレトロドーム！',
+  },
+  {
+    id: 'showroom',
+    nameEn: 'VIP Showroom',
+    nameJa: 'VIP名車館',
+    icon: '🏁',
+    accentBg: 'from-amber-500 to-yellow-600',
+    descriptionEn: 'Level 5+ exclusive showroom featuring Kenney Motor & Clean-Painted Scitizia Rally legends!',
+    descriptionJa: 'レベル5以上で解放！Kenney＆Scitiziaのプレミアム3D名車ショールーム！',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
   },
 ];
 
@@ -489,6 +512,143 @@ export const GACHA_MACHINES: GachaMachineDef[] = [
     badgeColor: '#b91c1c',
     isWildcardAllPool: true,
   },
+
+  // Wing 6: VIP Motor Showroom (Lv.5+ gated, Kenney 200G · Scitizia 300G)
+  {
+    id: 'vip_kenney_city',
+    wingId: 'showroom',
+    nameEn: 'Kenney City & Working',
+    nameJa: 'Kenney 街のくるま',
+    shortEn: 'Kenney City',
+    shortJa: 'Kenney街',
+    icon: '🚓',
+    costGold: 200,
+    cabinetStyle: 'modern',
+    accentHex: 0x0284c7,
+    accentBg: 'from-sky-500 to-blue-700',
+    badgeColor: '#0284c7',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_kenney_toy',
+    wingId: 'showroom',
+    nameEn: 'Kenney Toy Racers',
+    nameJa: 'Kenney トイレーサー',
+    shortEn: 'Toy Racers',
+    shortJa: 'トイカー',
+    icon: '🏁',
+    costGold: 200,
+    cabinetStyle: 'modern',
+    accentHex: 0xf97316,
+    accentBg: 'from-orange-500 to-amber-600',
+    badgeColor: '#f97316',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c1',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C1 Rookie',
+    nameJa: 'Scitizia C1 ルーキー',
+    shortEn: 'C1 Rookie',
+    shortJa: 'C1ルーキー',
+    icon: '🚗',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0x16a34a,
+    accentBg: 'from-green-600 to-emerald-700',
+    badgeColor: '#16a34a',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c2',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C2 Kit Car',
+    nameJa: 'Scitizia C2 キットカー',
+    shortEn: 'C2 Kit Car',
+    shortJa: 'C2キット',
+    icon: '🚙',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0x0ea5e9,
+    accentBg: 'from-sky-500 to-cyan-700',
+    badgeColor: '#0ea5e9',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c3',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C3 Classic',
+    nameJa: 'Scitizia C3 クラシック',
+    shortEn: 'C3 Classic',
+    shortJa: 'C3クラシック',
+    icon: '🚘',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0xd97706,
+    accentBg: 'from-amber-500 to-orange-700',
+    badgeColor: '#d97706',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c4',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C4 Production',
+    nameJa: 'Scitizia C4 プロダクション',
+    shortEn: 'C4 Prod.',
+    shortJa: 'C4量産',
+    icon: '🏎️',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0x7c3aed,
+    accentBg: 'from-violet-600 to-purple-800',
+    badgeColor: '#7c3aed',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c5',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C5 Elite',
+    nameJa: 'Scitizia C5 エリート',
+    shortEn: 'C5 Elite',
+    shortJa: 'C5エリート',
+    icon: '⚡',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0xe11d48,
+    accentBg: 'from-rose-600 to-pink-700',
+    badgeColor: '#e11d48',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c6',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C6 Open Group',
+    nameJa: 'Scitizia C6 オープン',
+    shortEn: 'C6 Open',
+    shortJa: 'C6オープン',
+    icon: '🔥',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0xdc2626,
+    accentBg: 'from-red-600 to-rose-800',
+    badgeColor: '#dc2626',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_scitizia_c7',
+    wingId: 'showroom',
+    nameEn: 'Scitizia C7 Off-Road',
+    nameJa: 'Scitizia C7 オフロード',
+    shortEn: 'C7 Off-Road',
+    shortJa: 'C7オフロード',
+    icon: '🏔️',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0xb45309,
+    accentBg: 'from-amber-700 to-yellow-800',
+    badgeColor: '#b45309',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
 ];
 
 // =============================================================================
@@ -753,6 +913,88 @@ function buildAllRewards(): RewardItem[] {
     });
   }
 
+  // 3B. VIP Motor Showroom GLB Vehicles (Kenney 33 + Scitizia 89 = 122 unlockable bodies)
+  const SHOWROOM_PACK_MAP: Record<
+    string,
+    { machineId: string; prefix: string; labelJa: string; defaultIcon: string }
+  > = {
+    cc0_kenney_car: {
+      machineId: 'vip_kenney_city',
+      prefix: 'kenney_car',
+      labelJa: 'Kenney プレミアムカー',
+      defaultIcon: '🚗',
+    },
+    cc0_kenney_toy: {
+      machineId: 'vip_kenney_toy',
+      prefix: 'kenney_toy',
+      labelJa: 'Kenney トイレーサー',
+      defaultIcon: '🏎️',
+    },
+    cc0_scitizia_c1: { machineId: 'vip_scitizia_c1', prefix: 'scitizia', labelJa: 'Scitizia C1 ルーキー', defaultIcon: '🏁' },
+    cc0_scitizia_c2: { machineId: 'vip_scitizia_c2', prefix: 'scitizia', labelJa: 'Scitizia C2 キットカー', defaultIcon: '🏁' },
+    cc0_scitizia_c3: { machineId: 'vip_scitizia_c3', prefix: 'scitizia', labelJa: 'Scitizia C3 クラシック', defaultIcon: '🏁' },
+    cc0_scitizia_c4: { machineId: 'vip_scitizia_c4', prefix: 'scitizia', labelJa: 'Scitizia C4 量産モデル', defaultIcon: '🏁' },
+    cc0_scitizia_c5: { machineId: 'vip_scitizia_c5', prefix: 'scitizia', labelJa: 'Scitizia C5 エリート', defaultIcon: '🏁' },
+    cc0_scitizia_c6: { machineId: 'vip_scitizia_c6', prefix: 'scitizia', labelJa: 'Scitizia C6 オープン', defaultIcon: '🏁' },
+    cc0_scitizia_c7: { machineId: 'vip_scitizia_c7', prefix: 'scitizia', labelJa: 'Scitizia C7 オフロード', defaultIcon: '🏁' },
+  };
+
+  for (const pack of CC0_VEHICLE_PACKS) {
+    const spec = SHOWROOM_PACK_MAP[pack.id];
+    if (!spec) continue;
+    for (const v of pack.variants) {
+      const payload = `${spec.prefix}:${v.id}`;
+      let rarity: RewardRarity = 'rare';
+      let icon = spec.defaultIcon;
+
+      if (pack.id === 'cc0_kenney_car') {
+        if (/^(firetruck|race-future|police|ambulance|suv-luxury)$/.test(v.id)) {
+          rarity = 'super_rare';
+        }
+        if (v.id.includes('fire')) icon = '🚒';
+        else if (v.id.includes('police')) icon = '🚓';
+        else if (v.id.includes('ambulance')) icon = '🚑';
+        else if (v.id.includes('taxi')) icon = '🚕';
+        else if (v.id.includes('race')) icon = '🏎️';
+        else if (v.id.includes('truck') || v.id.includes('tractor')) icon = '🚚';
+      } else if (pack.id === 'cc0_kenney_toy') {
+        rarity = /^(vehicle-monster-truck|vehicle-drag-racer)$/.test(v.id)
+          ? 'ultra_rare'
+          : 'super_rare';
+      } else if (pack.id === 'cc0_scitizia_c1' || pack.id === 'cc0_scitizia_c2') {
+        rarity = 'rare';
+      } else if (
+        pack.id === 'cc0_scitizia_c3' ||
+        pack.id === 'cc0_scitizia_c4' ||
+        pack.id === 'cc0_scitizia_c5'
+      ) {
+        rarity = 'super_rare';
+      } else {
+        rarity = 'ultra_rare';
+      }
+
+      items.push({
+        id: `kart_body_${payload.replace(/[^a-z0-9]+/gi, '_')}`,
+        type: 'kart_body',
+        machineId: spec.machineId,
+        nameEn: v.label,
+        nameJa: `${v.label}（${spec.labelJa}）`,
+        descriptionEn:
+          pack.id.startsWith('cc0_scitizia_')
+            ? 'Clean-painted Scitizia 3D vehicle — supports Gloss, Metallic & Pearlescent finishes!'
+            : 'Kenney 3D Showroom vehicle — supports Gloss, Metallic & Pearlescent finishes!',
+        descriptionJa:
+          pack.id.startsWith('cc0_scitizia_')
+            ? 'デカールなしのクリーン塗装Scitizia 3D名車！グロス・メタリック・パール対応！'
+            : 'Kenney 3Dプレミアム車両！グロス・メタリック・パール塗装対応！',
+        icon,
+        rarity,
+        capsuleStyle: capsuleStyleForRarity(rarity),
+        payload,
+      });
+    }
+  }
+
   // 4. Garage Paints & Finishes (18 liveries × 3 finishes, minus starter RED_COMET:gloss = 53 items)
   const finishes: Array<{ id: PaintFinishId; labelEn: string; labelJa: string; rarity: RewardRarity; capsule: CapsuleVisualStyle }> = [
     { id: 'gloss', labelEn: 'Gloss', labelJa: 'グロス', rarity: 'common', capsule: 'standard' },
@@ -917,7 +1159,9 @@ export function getRewardById(rewardId: string): RewardItem | undefined {
 
 export function getItemsForMachine(machineId: string): RewardItem[] {
   const machine = MACHINE_BY_ID.get(machineId);
-  if (machine?.isWildcardAllPool) return ALL_REWARDS;
+  if (machine?.isWildcardAllPool) {
+    return ALL_REWARDS.filter((r) => !MACHINE_BY_ID.get(r.machineId)?.requiredLevel);
+  }
   return REWARDS_BY_MACHINE.get(machineId) || [];
 }
 

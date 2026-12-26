@@ -16,10 +16,27 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { resolveTomicaPaintColors } from '@/games/tomica/tomicaBuilder';
+import type { PaintFinishId } from '@/types/roster';
 import { disposeObject3D } from '@/utils/classroom3d';
 import type { MountedCatalogAsset } from './catalogRegistry';
 
 export type Cc0ScaleMode = 'tomica' | 'native';
+export type Cc0PaintMode = 'original' | 'clean';
+
+export interface Cc0VehicleMountOptions {
+  defaultScaleMode?: Cc0ScaleMode;
+  enableCleanPaint?: boolean;
+  defaultPaintMode?: Cc0PaintMode;
+  defaultFinish?: PaintFinishId;
+  defaultLivery?: string;
+}
+
+interface OriginalMeshState {
+  mesh: THREE.Mesh;
+  originalMaterial: THREE.Material | THREE.Material[];
+  isShadow: boolean;
+}
 
 const bufferCache = new Map<string, Promise<ArrayBuffer>>();
 
@@ -46,10 +63,62 @@ function getResourcePath(url: string): string {
   return idx >= 0 ? url.slice(0, idx + 1) : '/';
 }
 
+function hasMaterialNamed(mesh: THREE.Mesh, targetName: string): boolean {
+  const target = targetName.toLowerCase();
+  if (Array.isArray(mesh.material)) {
+    return mesh.material.some((m) => (m.name || '').toLowerCase() === target);
+  }
+  return ((mesh.material as THREE.Material | undefined)?.name || '').toLowerCase() === target;
+}
+
+function createCleanPaintMaterial(
+  colorHex: number,
+  finish: PaintFinishId,
+  side: THREE.Side,
+  wireframe = false
+): THREE.MeshStandardMaterial {
+  const roughness = finish === 'metallic' ? 0.1 : finish === 'pearlescent' ? 0.14 : 0.2;
+  const metalness = finish === 'metallic' ? 0.86 : finish === 'pearlescent' ? 0.52 : 0.16;
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness,
+    metalness,
+    side,
+    wireframe,
+  });
+
+  if (finish === 'pearlescent') {
+    mat.customProgramCacheKey = () => 'cc0-pearl-paint-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec3 pearlN = normalize(normal);
+          vec3 pearlV = normalize(vViewPosition);
+          float pearlF = pow(1.0 - max(dot(pearlN, pearlV), 0.0), 2.2);
+          vec3 pearlShift = 0.5 + 0.5 * cos(6.28318 * (pearlF * 1.15 + vec3(0.0, 0.33, 0.67)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, pearlShift, clamp(pearlF * 0.62, 0.0, 0.62));
+        }`
+      );
+    };
+  }
+
+  return mat;
+}
+
 export function mountCc0VehicleGlb(
   url: string,
-  defaultScaleMode: Cc0ScaleMode = 'tomica'
+  optionsOrScaleMode: Cc0ScaleMode | Cc0VehicleMountOptions = 'tomica'
 ): MountedCatalogAsset {
+  const opts: Cc0VehicleMountOptions =
+    typeof optionsOrScaleMode === 'string'
+      ? { defaultScaleMode: optionsOrScaleMode }
+      : optionsOrScaleMode;
+
+  const enableCleanPaint = opts.enableCleanPaint === true;
+
   const root = new THREE.Group();
   root.name = `cc0_preview_${url.split('/').pop()?.replace('.glb', '') || 'vehicle'}`;
   root.scale.set(1, 1, 1);
@@ -69,12 +138,17 @@ export function mountCc0VehicleGlb(
   root.add(placeholderMesh);
 
   let isDisposed = false;
-  let scaleMode: Cc0ScaleMode = defaultScaleMode;
+  let scaleMode: Cc0ScaleMode = opts.defaultScaleMode ?? 'tomica';
+  let paintMode: Cc0PaintMode = opts.defaultPaintMode ?? 'original';
+  let finish: PaintFinishId = opts.defaultFinish ?? 'gloss';
+  let livery = opts.defaultLivery ?? 'RED_COMET';
   let innerGroup: THREE.Group | null = null;
   let rawMinY = 0;
   let rawCenterX = 0;
   let rawCenterZ = 0;
   let rawMaxHoriz = 1;
+  const originalMeshStates: OriginalMeshState[] = [];
+  const allocatedCleanMaterials: THREE.Material[] = [];
   const readyListeners = new Set<() => void>();
 
   const notifyReady = () => {
@@ -85,6 +159,125 @@ export function mountCc0VehicleGlb(
         // Guard listener errors
       }
     });
+  };
+
+  const restoreOriginalMaterials = () => {
+    for (const entry of originalMeshStates) {
+      entry.mesh.material = entry.originalMaterial;
+      entry.mesh.visible = true;
+    }
+  };
+
+  const disposeCleanMaterials = () => {
+    for (const mat of allocatedCleanMaterials) {
+      mat.dispose();
+    }
+    allocatedCleanMaterials.length = 0;
+  };
+
+  const applyPaintAppearance = () => {
+    if (!enableCleanPaint || !innerGroup) return;
+
+    const getWireframeFlag = (mat: THREE.Material | undefined) =>
+      Boolean(mat && 'wireframe' in mat && (mat as THREE.MeshStandardMaterial).wireframe);
+
+    // Capture live wireframe state before restoring original materials
+    const currentWireframeByMesh = new Map<THREE.Mesh, boolean | boolean[]>();
+    for (const entry of originalMeshStates) {
+      const cur = entry.mesh.material;
+      currentWireframeByMesh.set(
+        entry.mesh,
+        Array.isArray(cur) ? cur.map(getWireframeFlag) : getWireframeFlag(cur)
+      );
+    }
+
+    restoreOriginalMaterials();
+    disposeCleanMaterials();
+
+    if (paintMode !== 'clean') {
+      return;
+    }
+
+    const { primaryHex, stripeHex } = resolveTomicaPaintColors(livery, finish);
+    const roleMaterialCache = new Map<string, THREE.Material>();
+
+    const getOrCreateRoleMat = (
+      role: 'primary' | 'secondary' | 'chrome' | 'glass',
+      side: THREE.Side,
+      wireframe: boolean
+    ): THREE.Material => {
+      const key = `${role}_${side}_${wireframe ? 1 : 0}`;
+      const existing = roleMaterialCache.get(key);
+      if (existing) return existing;
+
+      let created: THREE.Material;
+      if (role === 'primary') {
+        created = createCleanPaintMaterial(primaryHex, finish, side, wireframe);
+      } else if (role === 'secondary') {
+        created = createCleanPaintMaterial(stripeHex, finish, side, wireframe);
+      } else if (role === 'chrome') {
+        created = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          metalness: 0.9,
+          roughness: 0.14,
+          side,
+          wireframe,
+        });
+      } else {
+        created = new THREE.MeshStandardMaterial({
+          color: 0x0b1628,
+          roughness: 0.08,
+          metalness: 0.25,
+          transparent: true,
+          opacity: 0.84,
+          side,
+          wireframe,
+        });
+      }
+
+      roleMaterialCache.set(key, created);
+      allocatedCleanMaterials.push(created);
+      return created;
+    };
+
+    const mapMaterial = (origMat: THREE.Material, liveWireframe: boolean): THREE.Material => {
+      const name = (origMat.name || '').trim().toLowerCase();
+      const side = origMat.side ?? THREE.FrontSide;
+      const wf = liveWireframe || getWireframeFlag(origMat);
+
+      if (name === 'body' || name === 'paint') {
+        return getOrCreateRoleMat('primary', side, wf);
+      }
+      if (name === 'secondary') {
+        return getOrCreateRoleMat('secondary', side, wf);
+      }
+      if (name === 'chrome' || name === 'chromed') {
+        return getOrCreateRoleMat('chrome', side, wf);
+      }
+      if (name === 'glass') {
+        return getOrCreateRoleMat('glass', side, wf);
+      }
+      return origMat;
+    };
+
+    for (const entry of originalMeshStates) {
+      if (entry.isShadow) {
+        entry.mesh.visible = false;
+        continue;
+      }
+
+      const wfState = currentWireframeByMesh.get(entry.mesh);
+      if (Array.isArray(entry.originalMaterial)) {
+        entry.mesh.material = entry.originalMaterial.map((m, idx) =>
+          mapMaterial(m, Array.isArray(wfState) ? Boolean(wfState[idx]) : false)
+        );
+      } else {
+        entry.mesh.material = mapMaterial(
+          entry.originalMaterial,
+          typeof wfState === 'boolean' ? wfState : false
+        );
+      }
+    }
   };
 
   const applyScaleMode = (mode: Cc0ScaleMode) => {
@@ -144,6 +337,13 @@ export function mountCc0VehicleGlb(
                   mesh.material = cloned;
                 }
               }
+
+              originalMeshStates.push({
+                mesh,
+                originalMaterial: mesh.material,
+                isShadow:
+                  mesh.name.toLowerCase() === 'shadow' || hasMaterialNamed(mesh, 'shadow'),
+              });
             });
 
             const rawBox = new THREE.Box3().setFromObject(inner);
@@ -159,6 +359,7 @@ export function mountCc0VehicleGlb(
             innerGroup = inner;
             root.add(inner);
             applyScaleMode(scaleMode);
+            applyPaintAppearance();
             notifyReady();
           },
           (err) => {
@@ -191,12 +392,27 @@ export function mountCc0VehicleGlb(
       if (actionId === 'scale_mode' && (value === 'tomica' || value === 'native')) {
         applyScaleMode(value);
         notifyReady();
+      } else if (actionId === 'paint_mode' && (value === 'clean' || value === 'original')) {
+        paintMode = value;
+        applyPaintAppearance();
+      } else if (
+        actionId === 'finish' &&
+        (value === 'gloss' || value === 'metallic' || value === 'pearlescent')
+      ) {
+        finish = value;
+        applyPaintAppearance();
+      } else if (actionId === 'livery' && value.trim().length > 0) {
+        livery = value;
+        applyPaintAppearance();
       }
     },
     dispose: () => {
       isDisposed = true;
       readyListeners.clear();
+      restoreOriginalMaterials();
+      disposeCleanMaterials();
       disposeObject3D(root);
+      originalMeshStates.length = 0;
       innerGroup = null;
     },
   };

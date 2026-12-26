@@ -227,4 +227,41 @@ test('CC0 Vehicle Previews category ships 10 packs / 130 valid glTF 2.0 GLB file
   ]) {
     assert.ok(fs.existsSync(path.resolve(process.cwd(), texRel)), `Missing Kenney texture: ${texRel}`);
   }
+
+  const scitiziaAssets = cc0Assets.filter((a) => a.id.startsWith('cc0_scitizia_'));
+  assert.equal(scitiziaAssets.length, 7, `Expected 7 Scitizia packs, got ${scitiziaAssets.length}`);
+  for (const asset of scitiziaAssets) {
+    const actionIds = (asset.actions ?? []).map((a) => a.id);
+    assert.ok(actionIds.includes('paint_mode'), `Missing paint_mode on ${asset.id}`);
+    assert.ok(actionIds.includes('finish'), `Missing finish on ${asset.id}`);
+    assert.ok(actionIds.includes('livery'), `Missing livery on ${asset.id}`);
+    assert.ok(actionIds.includes('scale_mode'), `Missing scale_mode on ${asset.id}`);
+    const paintAction = asset.actions!.find((a) => a.id === 'paint_mode')!;
+    assert.equal(
+      paintAction.defaultValue,
+      'clean',
+      `Expected paint_mode defaultValue 'clean' on ${asset.id}`
+    );
+  }
+
+  const { GARAGE_PAINT_SWATCHES } = await import('@/services/rewardCatalog');
+  for (const asset of ASSET_CATALOG) {
+    const liveryAction = asset.actions?.find((a) => a.id === 'livery');
+    if (liveryAction) {
+      for (const opt of liveryAction.options) {
+        assert.ok(
+          GARAGE_PAINT_SWATCHES[opt.value],
+          `Unknown livery swatch "${opt.value}" on ${asset.id}`
+        );
+      }
+    }
+  }
+
+  const sampleScitizia = scitiziaAssets[0];
+  const mounted = sampleScitizia.mount(sampleScitizia.variants[0].id);
+  mounted.onAction?.('paint_mode', 'clean');
+  mounted.onAction?.('finish', 'pearlescent');
+  mounted.onAction?.('livery', 'BLUE_LIGHTNING');
+  mounted.onAction?.('paint_mode', 'original');
+  mounted.dispose();
 });

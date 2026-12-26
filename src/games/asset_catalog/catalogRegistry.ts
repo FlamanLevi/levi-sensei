@@ -1181,7 +1181,7 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
         defaultValue: 'RED_COMET',
         options: [
           { value: 'RED_COMET', labelEn: 'Red Comet', labelJa: 'レッドコメット' },
-          { value: 'BLUE_THUNDER', labelEn: 'Blue Thunder', labelJa: 'ブルーサンダー' },
+          { value: 'BLUE_LIGHTNING', labelEn: 'Blue Thunder', labelJa: 'ブルーサンダー' },
           { value: 'GOLD_CHAMPION', labelEn: 'Gold Champion', labelJa: 'ゴールドチャンピオン' },
           { value: 'EMERALD_DRAGON', labelEn: 'Emerald Dragon', labelJa: 'エメラルドドラゴン' },
           { value: 'TOKYO_MIDNIGHT', labelEn: 'Tokyo Midnight', labelJa: '東京ミッドナイト' },
@@ -1411,36 +1411,83 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
 // CC0 VEHICLE PREVIEW PACKS (10 packs / 130 GLB models)
 // =============================================================================
 
-const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pack) => ({
-  id: pack.id,
-  category: 'cc0_vehicles',
-  nameEn: pack.nameEn,
-  nameJa: pack.nameJa,
-  subtitle: pack.subtitle,
-  sourceFile: pack.sourceFile,
-  variants: pack.variants.map((v) => ({
-    id: v.id,
-    label: v.label,
-    swatch: '#38bdf8',
-  })),
-  actions: [
-    {
-      id: 'scale_mode',
-      labelEn: 'Scale',
-      labelJa: 'サイズ',
-      defaultValue: 'tomica',
-      options: [
-        { value: 'tomica', labelEn: 'Tomica 2.35m', labelJa: 'トミカ標準' },
-        { value: 'native', labelEn: 'Native GLB', labelJa: '原寸GLB' },
-      ],
-    },
-  ],
-  defaultCameraAngles: { azimuthDeg: 40, elevationDeg: 18, distanceMult: 1.12 },
-  mount: (variantId) => {
-    const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
-    return mountCc0VehicleGlb(variant.url, 'tomica');
+const SCITIZIA_CLEAN_PAINT_ACTIONS: AssetActionControl[] = [
+  {
+    id: 'paint_mode',
+    labelEn: 'Surface',
+    labelJa: '表面',
+    defaultValue: 'clean',
+    options: [
+      { value: 'clean', labelEn: 'Clean Paint', labelJa: 'クリーン塗装' },
+      { value: 'original', labelEn: 'Original Decals', labelJa: '元デカール' },
+    ],
   },
-}));
+  {
+    id: 'finish',
+    labelEn: 'Paint Finish',
+    labelJa: '塗装仕上げ',
+    defaultValue: 'gloss',
+    options: [
+      { value: 'gloss', labelEn: 'Gloss', labelJa: 'グロス' },
+      { value: 'metallic', labelEn: 'Metallic', labelJa: 'メタリック' },
+      { value: 'pearlescent', labelEn: 'Pearlescent', labelJa: 'パール' },
+    ],
+  },
+  {
+    id: 'livery',
+    labelEn: 'Livery Color',
+    labelJa: 'カラー',
+    defaultValue: 'RED_COMET',
+    options: [
+      { value: 'RED_COMET', labelEn: 'Red', labelJa: 'レッド' },
+      { value: 'BLUE_LIGHTNING', labelEn: 'Blue', labelJa: 'ブルー' },
+      { value: 'GOLD_CHAMPION', labelEn: 'Gold', labelJa: 'ゴールド' },
+      { value: 'EMERALD_DRAGON', labelEn: 'Emerald', labelJa: 'エメラルド' },
+      { value: 'TOKYO_MIDNIGHT', labelEn: 'Midnight', labelJa: 'ミッドナイト' },
+      { value: 'PEARL_WHITE', labelEn: 'Pearl White', labelJa: 'パール白' },
+    ],
+  },
+];
+
+const CC0_SCALE_ACTION: AssetActionControl = {
+  id: 'scale_mode',
+  labelEn: 'Scale',
+  labelJa: 'サイズ',
+  defaultValue: 'tomica',
+  options: [
+    { value: 'tomica', labelEn: 'Tomica 2.35m', labelJa: 'トミカ標準' },
+    { value: 'native', labelEn: 'Native GLB', labelJa: '原寸GLB' },
+  ],
+};
+
+const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pack) => {
+  const isScitizia = pack.id.startsWith('cc0_scitizia_');
+  return {
+    id: pack.id,
+    category: 'cc0_vehicles',
+    nameEn: pack.nameEn,
+    nameJa: pack.nameJa,
+    subtitle: pack.subtitle,
+    sourceFile: pack.sourceFile,
+    variants: pack.variants.map((v) => ({
+      id: v.id,
+      label: v.label,
+      swatch: '#38bdf8',
+    })),
+    actions: isScitizia
+      ? [...SCITIZIA_CLEAN_PAINT_ACTIONS, CC0_SCALE_ACTION]
+      : [CC0_SCALE_ACTION],
+    defaultCameraAngles: { azimuthDeg: 40, elevationDeg: 18, distanceMult: 1.12 },
+    mount: (variantId) => {
+      const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
+      return mountCc0VehicleGlb(variant.url, {
+        defaultScaleMode: 'tomica',
+        enableCleanPaint: isScitizia,
+        defaultPaintMode: isScitizia ? 'clean' : 'original',
+      });
+    },
+  };
+});
 
 // =============================================================================
 // UNIFIED CATALOG EXPORT

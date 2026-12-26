@@ -213,11 +213,15 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
       (preferredVariant && asset.variants.find((v) => v.id === preferredVariant)?.id) ||
       asset.variants[0].id;
     setSelectedVariantId(nextVariant);
-    const defaults: Record<string, string> = {};
-    asset.actions?.forEach((a) => {
-      defaults[a.id] = a.defaultValue;
+    setActionValues((prev) => {
+      const next: Record<string, string> = {};
+      asset.actions?.forEach((a) => {
+        const prevVal = prev[a.id];
+        const hasMatch = prevVal !== undefined && a.options.some((o) => o.value === prevVal);
+        next[a.id] = hasMatch ? prevVal : a.defaultValue;
+      });
+      return next;
     });
-    setActionValues(defaults);
   }, []);
 
   // Keep URL query params cleanly synced (?lab=3d-catalog&asset=...&variant=...)
@@ -1005,7 +1009,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
                     </div>
                     <div
                       className="grid gap-1"
-                      style={{ gridTemplateColumns: `repeat(${action.options.length}, minmax(0, 1fr))` }}
+                      style={{ gridTemplateColumns: `repeat(${Math.min(action.options.length, 3)}, minmax(0, 1fr))` }}
                     >
                       {action.options.map((opt) => (
                         <button

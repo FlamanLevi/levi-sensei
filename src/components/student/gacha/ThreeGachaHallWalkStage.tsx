@@ -101,6 +101,47 @@ function easeOutBack(t: number): number {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+export interface GachaInspectCameraPose {
+  pos: [number, number, number];
+  look: [number, number, number];
+}
+
+/**
+ * Computes canonical close-up camera framing for inspecting/spinning a gacha machine.
+ * Landscape keeps the exact side-offset pose clear of the floating right-hand card;
+ * portrait centers horizontally, pulls back proportionally, and aims lower so the
+ * full cabinet & floating prize stay clearly above the mobile bottom sheet.
+ */
+export function computeGachaInspectCameraPose(
+  phase: GachaPhase,
+  aspect: number
+): GachaInspectCameraPose {
+  const isDrop = phase === 'dropping' || phase === 'capsule_ready';
+  const isReveal = phase === 'opening' || phase === 'opened';
+  const isCrank = phase === 'ready_to_crank';
+
+  if (aspect >= 1.0) {
+    if (isDrop) return { pos: [0.13, 0.27, 0.76], look: [0.08, 0.16, 0.14] };
+    if (isReveal) return { pos: [0.12, 0.34, 0.74], look: [0.07, 0.30, 0.24] };
+    if (isCrank) return { pos: [0.15, 0.38, 1.02], look: [0.09, 0.32, 0] };
+    return { pos: [0.16, 0.39, 1.06], look: [0.09, 0.34, 0] };
+  }
+
+  const safeAspect = Math.max(0.42, aspect);
+  const pull = Math.min(1.5, Math.max(1.15, 0.82 / safeAspect));
+
+  if (isDrop) {
+    return { pos: [0, 0.24, 0.76 * pull], look: [0, 0.16 - 0.11, 0.14] };
+  }
+  if (isReveal) {
+    return { pos: [0, 0.30, 0.74 * pull], look: [0, 0.30 - 0.12, 0.24] };
+  }
+  if (isCrank) {
+    return { pos: [0, 0.34, 1.02 * pull], look: [0, 0.32 - 0.14, 0] };
+  }
+  return { pos: [0, 0.36, 1.06 * pull], look: [0, 0.34 - 0.14, 0] };
+}
+
 export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = ({
   machines,
   completionMap,
@@ -1180,20 +1221,10 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
             eng.tomicaHandle.update(dt, { speedMs: 1.8, elapsedSec });
           }
 
-          // Canonical closeup framing (tuned for fov 56, shifted slightly right of floating Spin Card)
-          if (curPhase === 'dropping' || curPhase === 'capsule_ready') {
-            localCamPos.set(0.13, 0.27, 0.76);
-            localCamLook.set(0.08, 0.16, 0.14);
-          } else if (curPhase === 'opening' || curPhase === 'opened') {
-            localCamPos.set(0.12, 0.34, 0.74);
-            localCamLook.set(0.07, 0.30, 0.24);
-          } else if (curPhase === 'ready_to_crank') {
-            localCamPos.set(0.15, 0.38, 1.02);
-            localCamLook.set(0.09, 0.32, 0);
-          } else {
-            localCamPos.set(0.16, 0.39, 1.06);
-            localCamLook.set(0.09, 0.34, 0);
-          }
+          // Canonical closeup framing (aspect-aware: centered & pulled back above bottom sheet on portrait)
+          const pose = computeGachaInspectCameraPose(curPhase, ctx.camera.aspect);
+          localCamPos.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+          localCamLook.set(pose.look[0], pose.look[1], pose.look[2]);
           goalCamPos.copy(localCamPos);
           goalCamLook.copy(localCamLook);
           anchor.localToWorld(goalCamPos);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Layers,
@@ -28,6 +28,15 @@ export const DemoCaseStudyModal: React.FC<DemoCaseStudyModalProps> = ({ isOpen, 
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabId>('OVERVIEW');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const displayWordCount = wordCount && wordCount > 0 ? wordCount.toLocaleString() : '1,100+';
@@ -48,7 +57,7 @@ export const DemoCaseStudyModal: React.FC<DemoCaseStudyModalProps> = ({ isOpen, 
         role="dialog"
         aria-modal="true"
         aria-label={t('Product & Engineering Case Study', 'プロダクト・技術ケーススタディ')}
-        className="w-full sm:max-w-2xl h-[76dvh] sm:h-[580px] max-h-[90dvh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-2xl h-[82dvh] sm:h-[min(580px,88dvh)] max-h-[88dvh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -336,7 +345,7 @@ export const DemoCaseStudyModal: React.FC<DemoCaseStudyModalProps> = ({ isOpen, 
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0 demo-safe-bottom">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
             {t('All demos run locally — zero classroom data touched.', '全デモはローカル完結・授業データに影響なし')}
           </span>

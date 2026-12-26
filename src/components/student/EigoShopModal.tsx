@@ -46,6 +46,7 @@ import {
   Check,
   Coins,
   Gift,
+  LayoutGrid,
   Lock,
   RotateCw,
   Sparkles,
@@ -119,6 +120,8 @@ interface EigoShopModalProps {
   profile: StudentProfile;
   /** When true, runs all spins and equips strictly in memory with zero RTDB/localStorage I/O. */
   sandboxMode?: boolean;
+  /** Optional quick demo switcher button (only rendered when sandboxMode is true). */
+  onOpenDemoSwitcher?: () => void;
   onClose: () => void;
   onProfileUpdated: (updated: StudentProfile) => void;
 }
@@ -135,6 +138,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   isOpen,
   profile,
   sandboxMode = false,
+  onOpenDemoSwitcher,
   onClose,
   onProfileUpdated,
 }) => {
@@ -862,24 +866,33 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
           </div>
 
           {/* Floating Single-Row Top HUD */}
-          <div className="absolute top-2.5 inset-x-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+          <div
+            className="absolute inset-x-0 z-30 flex items-center justify-between gap-2 pointer-events-none demo-safe-x"
+            style={{ top: 'max(0.625rem, var(--demo-safe-top))' }}
+          >
             {/* Left Glass Pill: Avatar + Gold + Progress + Locker */}
-            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2 py-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg shrink-0">
+            <div
+              className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2 py-1 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg min-w-0 ${
+                sandboxMode && onOpenDemoSwitcher
+                  ? 'max-w-[calc(100%-96px)]'
+                  : 'max-w-[calc(100%-52px)]'
+              }`}
+            >
               <AvatarDisplay
                 avatar={profile.avatar || "🐼"}
                 frameId={equipped.frame}
                 sizeClassName="w-8 h-8 text-xl"
               />
               {sandboxMode && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black whitespace-nowrap shrink-0">
+                <span className="hidden min-[390px]:inline-flex px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black whitespace-nowrap shrink-0">
                   DEMO
                 </span>
               )}
-              <div className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-700/80 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
+              <div className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-700/80 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap shrink-0">
                 <Coins size={13} className="shrink-0" />
                 <span>{currentGold.toLocaleString()}G</span>
               </div>
-              <span className="hidden sm:inline-flex items-center px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black whitespace-nowrap">
+              <span className="hidden sm:inline-flex items-center px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black whitespace-nowrap shrink-0">
                 {hallStats.owned}/{hallStats.total}
               </span>
               <button
@@ -891,7 +904,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                   setInspectedMachineId(null);
                   setMainTab("locker");
                 }}
-                className="h-8 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1 whitespace-nowrap shadow-sm active:scale-95 transition-all cursor-pointer"
+                className="h-8 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1 whitespace-nowrap shadow-sm active:scale-95 transition-all cursor-pointer shrink-0"
               >
                 <span>🎒</span>
                 <span className="hidden sm:inline">
@@ -932,21 +945,36 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               })}
             </div>
 
-            {/* Right Circular Close Button */}
-            <button
-              type="button"
-              onClick={handleCloseModal}
-              aria-label={t("Close Shop", "ショップをとじる")}
-              className="pointer-events-auto w-10 h-10 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-100 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
-            >
-              <X size={20} strokeWidth={2.5} />
-            </button>
+            {/* Right Action Cluster: Optional Demo Switcher + Close */}
+            <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+              {sandboxMode && onOpenDemoSwitcher && (
+                <button
+                  type="button"
+                  onClick={onOpenDemoSwitcher}
+                  aria-label={t("Switch Demo", "デモ切替")}
+                  className="w-10 h-10 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-indigo-600 hover:text-white text-slate-700 dark:text-slate-100 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
+                >
+                  <LayoutGrid size={18} strokeWidth={2.5} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                aria-label={t("Close Shop", "ショップをとじる")}
+                className="w-10 h-10 rounded-full bg-white/90 dark:bg-slate-900/90 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-100 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-lg flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer"
+              >
+                <X size={20} strokeWidth={2.5} />
+              </button>
+            </div>
           </div>
 
           {/* Slim < lg Wing Quick-Jump Strip (Walk Mode only) */}
           {!inspectedMachineId && !is3DFailed && (
-            <div className="lg:hidden absolute top-14 inset-x-3 z-20 flex justify-center pointer-events-none">
-              <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/70 dark:border-slate-700/70 shadow-md overflow-x-auto max-w-full">
+            <div
+              className="lg:hidden absolute inset-x-0 z-20 flex justify-center pointer-events-none demo-safe-x"
+              style={{ top: 'calc(3.5rem + var(--demo-safe-top))' }}
+            >
+              <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/70 dark:border-slate-700/70 shadow-md overflow-x-auto no-scrollbar max-w-full">
                 {GACHA_WINGS.map((w) => {
                   const isActive = selectedWing === w.id;
                   const isLocked = Boolean(w.requiredLevel && !vipUnlocked);
@@ -955,7 +983,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                       key={w.id}
                       type="button"
                       onClick={() => handleSelectWing(w.id)}
-                      className={`h-7 px-2 rounded-xl text-[10px] font-black flex items-center gap-1 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      className={`h-8 px-2.5 rounded-xl text-[11px] font-black flex items-center gap-1 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         isActive
                           ? "bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950"
                           : isLocked
@@ -981,30 +1009,30 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
           {!inspectedMachineId && !is3DFailed && (
             <>
               {/* Bottom-Left Virtual Touch Joystick */}
-              <div className="absolute left-3.5 bottom-3.5 z-20 flex flex-col items-start gap-1.5 pointer-events-none">
+              <div className="absolute left-[max(0.75rem,var(--demo-safe-left))] bottom-[max(0.75rem,var(--demo-safe-bottom))] z-20 flex flex-col items-start gap-1.5 pointer-events-none">
                 <div
                   ref={joystickBaseRef}
                   onPointerDown={handleJoystickDown}
                   onPointerMove={handleJoystickMove}
                   onPointerUp={handleJoystickUp}
                   onPointerCancel={handleJoystickUp}
-                  className="pointer-events-auto relative w-28 h-28 rounded-full bg-white/35 dark:bg-slate-900/45 backdrop-blur-md border-2 border-white/70 dark:border-slate-600/70 shadow-xl flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
+                  className="pointer-events-auto relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white/35 dark:bg-slate-900/45 backdrop-blur-md border-2 border-white/70 dark:border-slate-600/70 shadow-xl flex items-center justify-center touch-none select-none cursor-grab active:cursor-grabbing"
                   aria-label={t("Move Joystick", "移動スティック")}
                 >
-                  <div className="w-10 h-10 rounded-full border border-dashed border-slate-500/40 dark:border-slate-300/30 pointer-events-none" />
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-dashed border-slate-500/40 dark:border-slate-300/30 pointer-events-none" />
                   <div
                     ref={joystickKnobRef}
-                    className="absolute w-12 h-12 rounded-full bg-white/90 dark:bg-amber-400/90 border-2 border-indigo-400 dark:border-amber-200 shadow-lg pointer-events-none"
+                    className="absolute w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/90 dark:bg-amber-400/90 border-2 border-indigo-400 dark:border-amber-200 shadow-lg pointer-events-none"
                   />
                 </div>
-                <div className="px-2.5 py-1 rounded-full bg-slate-900/70 text-white text-[10px] font-bold backdrop-blur-sm whitespace-nowrap">
+                <div className="hidden sm:block px-2.5 py-1 rounded-full bg-slate-900/70 text-white text-[10px] font-bold backdrop-blur-sm whitespace-nowrap">
                   {t("WASD / Drag to look / Tap machine", "WASD・ドラッグで見わたす・台をタップ")}
                 </div>
               </div>
 
-              {/* Bottom-Center Level 5 VIP Barrier HUD Banner */}
+              {/* Bottom-Center Level 5 VIP Barrier HUD Banner (sits cleanly above joystick on phones) */}
               {(nearVipGate || showVipBlockedBanner) && !vipUnlocked && !nearbyMachine && (
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150 max-w-[92vw]">
+                <div className="absolute bottom-[calc(max(0.75rem,var(--demo-safe-bottom))+7rem)] sm:bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150 max-w-[92vw]">
                   <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-900/92 text-white backdrop-blur-md border-2 border-amber-400 shadow-2xl">
                     <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-xl shrink-0">
                       🔒
@@ -1030,13 +1058,13 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 </div>
               )}
 
-              {/* Bottom-Center Nearby Middle-Row Machine Interact Card */}
+              {/* Nearby Machine Interact Card (sits beside joystick on < sm, centered on sm+) */}
               {nearbyMachine && nearbyMachineStats && (
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150">
-                  <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-2 border-amber-400 dark:border-amber-500 shadow-2xl">
-                    <span className="text-3xl leading-none shrink-0">{nearbyMachine.icon}</span>
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate max-w-[170px] sm:max-w-[220px]">
+                <div className="absolute left-[calc(max(0.75rem,var(--demo-safe-left))+6.5rem)] right-[max(0.75rem,var(--demo-safe-right))] bottom-[max(0.75rem,var(--demo-safe-bottom))] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:bottom-4 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-3 duration-150">
+                  <div className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border-2 border-amber-400 dark:border-amber-500 shadow-2xl">
+                    <span className="text-2xl sm:text-3xl leading-none shrink-0">{nearbyMachine.icon}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate sm:max-w-[220px]">
                         {language === "ja" ? nearbyMachine.nameJa : nearbyMachine.nameEn}
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] font-black">
@@ -1054,9 +1082,10 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleEnterInspect(nearbyMachine.id)}
-                      className="h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white text-xs sm:text-sm font-black shadow-lg active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                      className="h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-105 text-white text-xs sm:text-sm font-black shadow-lg active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      {t("Interact (Space)", "みる・回す")}
+                      <span className="sm:hidden">{t("Spin", "回す")}</span>
+                      <span className="hidden sm:inline">{t("Interact (Space)", "みる・回す")}</span>
                     </button>
                   </div>
                 </div>
@@ -1064,11 +1093,11 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
             </>
           )}
 
-          {/* INSPECT / SPIN MODE: Floating Right-Side Glass Action Card */}
+          {/* INSPECT / SPIN MODE: Portrait Bottom Sheet (<md) / Floating Right-Side Card (md+) */}
           {inspectedMachineId && (
-            <div className="absolute right-3 top-16 bottom-3 w-72 sm:w-80 z-30 flex flex-col rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-2xl overflow-hidden pointer-events-auto animate-in fade-in slide-in-from-right-4 duration-200">
+            <div className="absolute inset-x-2.5 bottom-2.5 max-h-[44dvh] md:inset-x-auto md:left-auto md:right-3 md:top-16 md:bottom-3 md:w-80 md:max-h-none z-30 flex flex-col rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-2xl overflow-hidden pointer-events-auto animate-in fade-in slide-in-from-bottom-4 md:slide-in-from-right-4 duration-200">
               {/* Card Top Bar: Back + Modern/Retro Toggle */}
-              <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
+              <div className="px-2.5 md:px-3 py-2 md:py-2.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleExitInspect}
@@ -1100,7 +1129,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               </div>
 
               {/* Scrollable Card Body */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
+              <div className="flex-1 min-h-0 overflow-y-auto p-2.5 md:p-3 flex flex-col gap-2 md:gap-3">
                 {/* Machine Summary & Completion Bar */}
                 <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1332,7 +1361,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               </div>
 
               {/* Sticky Primary Action CTA Button */}
-              <div className="p-3 border-t border-slate-200/80 dark:border-slate-700/80 shrink-0 bg-white/60 dark:bg-slate-900/60">
+              <div className="p-2.5 md:p-3 border-t border-slate-200/80 dark:border-slate-700/80 shrink-0 bg-white/80 dark:bg-slate-900/80 demo-safe-bottom">
                 <button
                   type="button"
                   disabled={
@@ -1350,7 +1379,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                       handleCapsuleTap();
                     }
                   }}
-                  className={`w-full h-12 rounded-2xl font-black text-sm sm:text-base shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:active:scale-100 disabled:cursor-not-allowed ${
+                  className={`w-full h-11 md:h-12 rounded-2xl font-black text-sm sm:text-base shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:active:scale-100 disabled:cursor-not-allowed ${
                     gachaPhase === "ready_to_crank"
                       ? "bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:brightness-105 text-white shadow-rose-500/30"
                       : gachaPhase === "capsule_ready"
@@ -1411,7 +1440,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       {mainTab === "locker" && (
         <div className="w-full h-full flex flex-col bg-white dark:bg-slate-900">
           {/* Slim Single-Row Locker Header */}
-          <div className="px-3 sm:px-4 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="demo-safe-header sm:px-4 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
@@ -1420,48 +1449,59 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                   setGaragePreview(null);
                   setMainTab("hall");
                 }}
-                className="h-9 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
+                className="h-9 px-2.5 sm:px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer"
               >
                 <ArrowLeft size={15} />
-                <span>{t("Back to 3D Hall", "3Dホールにもどる")}</span>
+                <span className="sm:hidden">{t("Hall", "ホール")}</span>
+                <span className="hidden sm:inline">{t("Back to 3D Hall", "3Dホールにもどる")}</span>
               </button>
-              <span className="text-sm sm:text-base font-black truncate text-slate-900 dark:text-white">
+              <span className="hidden sm:inline text-sm sm:text-base font-black truncate text-slate-900 dark:text-white">
                 {t("My Locker & Tomica Garage", "持ち物＆トミカガレージ")}
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
               {sandboxMode && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black whitespace-nowrap shrink-0">
+                <span className="hidden min-[400px]:inline-flex px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black whitespace-nowrap shrink-0">
                   DEMO
                 </span>
               )}
-              <div className="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
+              <div className="px-2 sm:px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
                 <Coins size={13} />
                 <span>{currentGold.toLocaleString()}G</span>
               </div>
               <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-black whitespace-nowrap">
                 {hallStats.owned}/{hallStats.total}
               </span>
+              {sandboxMode && onOpenDemoSwitcher && (
+                <button
+                  type="button"
+                  onClick={onOpenDemoSwitcher}
+                  aria-label={t("Switch Demo", "デモ切替")}
+                  className="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-indigo-600 hover:text-white dark:bg-slate-800 dark:hover:bg-indigo-500 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                >
+                  <LayoutGrid size={16} strokeWidth={2.5} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCloseModal}
                 aria-label={t("Close Shop", "ショップをとじる")}
-                className="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-rose-500 hover:text-white dark:bg-slate-800 dark:hover:bg-rose-500 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer"
+                className="w-9 h-9 rounded-full bg-slate-200/80 hover:bg-rose-500 hover:text-white dark:bg-slate-800 dark:hover:bg-rose-500 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all cursor-pointer shrink-0"
               >
                 <X size={18} strokeWidth={2.5} />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 max-w-6xl w-full mx-auto">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 max-w-6xl w-full mx-auto demo-safe-bottom">
             <div className="space-y-3">
               {/* Sub-tab Switcher */}
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { id: 'garage' as const, icon: '🚗', en: 'Tomica Garage', ja: 'トミカガレージ' },
-                  { id: 'avatars' as const, icon: '🎭', en: 'Avatars & Flags', ja: 'アイコン・国旗' },
-                  { id: 'auras' as const, icon: '✨', en: 'Auras', ja: 'オーラ' },
-                  { id: 'titles' as const, icon: '🏷️', en: 'Titles', ja: '称号' },
+                  { id: 'garage' as const, icon: '🚗', en: 'Tomica Garage', shortEn: 'Garage', ja: 'トミカガレージ', shortJa: 'ガレージ' },
+                  { id: 'avatars' as const, icon: '🎭', en: 'Avatars & Flags', shortEn: 'Avatars', ja: 'アイコン・国旗', shortJa: 'アイコン' },
+                  { id: 'auras' as const, icon: '✨', en: 'Auras', shortEn: 'Auras', ja: 'オーラ', shortJa: 'オーラ' },
+                  { id: 'titles' as const, icon: '🏷️', en: 'Titles', shortEn: 'Titles', ja: '称号', shortJa: '称号' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -1471,14 +1511,15 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                       setLockerTab(tab.id);
                       if (tab.id !== 'garage') setGaragePreview(null);
                     }}
-                    className={`h-9 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                    className={`h-9 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1 sm:gap-1.5 px-1 whitespace-nowrap transition-all cursor-pointer ${
                       lockerTab === tab.id
                         ? 'bg-slate-900 dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
-                    <span>{tab.icon}</span>
-                    <span className="truncate">{language === 'ja' ? tab.ja : tab.en}</span>
+                    <span className="shrink-0">{tab.icon}</span>
+                    <span className="sm:hidden truncate">{language === 'ja' ? tab.shortJa : tab.shortEn}</span>
+                    <span className="hidden sm:inline truncate">{language === 'ja' ? tab.ja : tab.en}</span>
                   </button>
                 ))}
               </div>
@@ -1659,7 +1700,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 lg:max-h-[340px] lg:overflow-y-auto pr-0.5">
                         {lockerGarageItems.map((item) => {
                           const owned =
                             item.payload === STARTER_KART_BODY ||

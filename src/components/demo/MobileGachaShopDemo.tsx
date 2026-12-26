@@ -25,6 +25,7 @@ export function createDemoGachaProfile(): StudentProfile {
 
 interface MobileGachaShopDemoProps {
   onExit: () => void;
+  onOpenSwitcher?: () => void;
 }
 
 /**
@@ -32,7 +33,10 @@ interface MobileGachaShopDemoProps {
  * All spins, unlocks, and equips live strictly in React component state and reset
  * completely on close — never reading or writing Firebase RTDB or local storage.
  */
-export const MobileGachaShopDemo: React.FC<MobileGachaShopDemoProps> = ({ onExit }) => {
+export const MobileGachaShopDemo: React.FC<MobileGachaShopDemoProps> = ({
+  onExit,
+  onOpenSwitcher,
+}) => {
   const [demoProfile, setDemoProfile] = useState<StudentProfile>(() => createDemoGachaProfile());
 
   const handleClose = useCallback(() => {
@@ -45,6 +49,7 @@ export const MobileGachaShopDemo: React.FC<MobileGachaShopDemoProps> = ({ onExit
       isOpen={true}
       profile={demoProfile}
       sandboxMode={true}
+      onOpenDemoSwitcher={onOpenSwitcher}
       onProfileUpdated={setDemoProfile}
       onClose={handleClose}
     />

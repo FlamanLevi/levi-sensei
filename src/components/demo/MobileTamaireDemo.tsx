@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Camera,
   Flame,
+  LayoutGrid,
   RotateCcw,
   Sparkles,
   Timer,
@@ -24,6 +25,7 @@ import {
 
 interface MobileTamaireDemoProps {
   onExit: () => void;
+  onOpenSwitcher?: () => void;
 }
 
 interface QuizQuestion {
@@ -58,7 +60,10 @@ type ViewPreset = 'THIRD_PERSON' | 'FIRST_PERSON' | 'DIRECTOR';
 
 const ROUND_SECONDS = 40;
 
-export const MobileTamaireDemo: React.FC<MobileTamaireDemoProps> = ({ onExit }) => {
+export const MobileTamaireDemo: React.FC<MobileTamaireDemoProps> = ({
+  onExit,
+  onOpenSwitcher,
+}) => {
   const { activeGrade } = useClassroom();
   const { gradeWords, allWords } = useVocabulary();
   const { playWordAudio } = useAudio();
@@ -237,16 +242,26 @@ export const MobileTamaireDemo: React.FC<MobileTamaireDemoProps> = ({ onExit }) 
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-950 text-white flex flex-col overflow-hidden select-none">
       {/* Compact Zero-Shift Header */}
-      <header className="h-12 px-2.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <header className="min-h-12 py-1.5 demo-safe-header bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onExit}
-            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 whitespace-nowrap"
           >
             <ArrowLeft size={14} />
             <span>{t('Demos', '戻る')}</span>
           </button>
+          {onOpenSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          )}
           <span className="text-xs sm:text-sm font-black truncate">
             🏮 {t('Tamaire', '玉入れ')}
           </span>
@@ -347,7 +362,7 @@ export const MobileTamaireDemo: React.FC<MobileTamaireDemoProps> = ({ onExit }) 
 
         {/* Bottom / Right Rapid-Fire Toss Pad */}
         {!matchEnded && (
-          <div className="h-[53%] md:h-full md:w-[390px] lg:w-[430px] bg-slate-900 border-t md:border-t-0 md:border-l border-slate-800 p-3 flex flex-col gap-2.5 min-h-0 overflow-hidden shrink-0">
+          <div className="h-[53%] md:h-full md:w-[390px] lg:w-[430px] bg-slate-900 border-t md:border-t-0 md:border-l border-slate-800 p-3 flex flex-col gap-2.5 min-h-0 overflow-hidden shrink-0 demo-safe-bottom">
             {question ? (
               <>
                 <div

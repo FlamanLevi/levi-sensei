@@ -8,6 +8,7 @@ import {
   Flame,
   Grid2x2,
   Layers,
+  LayoutGrid,
   RotateCcw,
   Sparkles,
   Volume2,
@@ -24,6 +25,7 @@ import type { VocabularyItem } from '@data/types';
 
 interface DemoProps {
   onExit: () => void;
+  onOpenSwitcher?: () => void;
 }
 
 function useImageWordPool(): VocabularyItem[] {
@@ -53,7 +55,7 @@ function pickUniqueWords(pool: VocabularyItem[], count: number): VocabularyItem[
 // ============================================================================
 // 1. PIXEL REVEAL MOBILE DEMO
 // ============================================================================
-export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
+export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit, onOpenSwitcher }) => {
   const { activeGrade } = useClassroom();
   const { playWordAudio } = useAudio();
   const { t } = useLanguage();
@@ -137,17 +139,27 @@ export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
 
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
-      <header className="h-12 px-2.5 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="min-h-12 py-1.5 demo-safe-header bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft size={14} />
             <span>{t('Demos', '戻る')}</span>
           </button>
-          <span className="text-sm font-black truncate">✨ {t('Pixel Reveal', 'ピクセル・リビール')}</span>
+          {onOpenSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          )}
+          <span className="text-xs sm:text-sm font-black truncate">✨ {t('Pixel Reveal', 'ピクセル・リビール')}</span>
         </div>
         <div className="flex items-center gap-1.5 text-xs font-black shrink-0">
           {streak >= 2 && (
@@ -188,7 +200,7 @@ export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-3 p-3 max-w-4xl w-full mx-auto overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-3 p-3 max-w-4xl w-full mx-auto overflow-hidden demo-safe-bottom">
         {/* Mystery Card Viewport */}
         <div className="w-full max-w-sm flex-1 md:flex-none md:h-full max-h-[46dvh] md:max-h-[420px] aspect-square bg-white dark:bg-slate-900 rounded-3xl border-4 border-amber-400 shadow-xl relative overflow-hidden flex items-center justify-center p-4">
           {imgUrl && roundSet && (
@@ -337,7 +349,7 @@ export const MobilePixelRevealDemo: React.FC<DemoProps> = ({ onExit }) => {
 // ============================================================================
 // 2. WHAT'S MISSING? MOBILE DEMO
 // ============================================================================
-export const MobileWhatsMissingDemo: React.FC<DemoProps> = ({ onExit }) => {
+export const MobileWhatsMissingDemo: React.FC<DemoProps> = ({ onExit, onOpenSwitcher }) => {
   const { activeGrade } = useClassroom();
   const { playWordAudio } = useAudio();
   const { t } = useLanguage();
@@ -395,17 +407,27 @@ export const MobileWhatsMissingDemo: React.FC<DemoProps> = ({ onExit }) => {
 
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
-      <header className="h-12 px-2.5 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="min-h-12 py-1.5 demo-safe-header bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft size={14} />
             <span>{t('Demos', '戻る')}</span>
           </button>
-          <span className="text-sm font-black truncate">🎭 {t("What's Missing?", '何が消えた？')}</span>
+          {onOpenSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          )}
+          <span className="text-xs sm:text-sm font-black truncate">🎭 {t("What's Missing?", '何が消えた？')}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -425,7 +447,7 @@ export const MobileWhatsMissingDemo: React.FC<DemoProps> = ({ onExit }) => {
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 flex flex-col justify-between p-3 gap-3 max-w-2xl w-full mx-auto overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col justify-between p-3 gap-3 max-w-2xl w-full mx-auto overflow-hidden demo-safe-bottom">
         {/* Card Stage with Theatrical Curtain */}
         <div className="relative flex-1 min-h-0 rounded-3xl bg-slate-200/70 dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-800 p-2.5 overflow-hidden flex items-center justify-center">
           <div
@@ -566,7 +588,7 @@ interface DemoFlipCard {
   matched: boolean;
 }
 
-export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
+export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit, onOpenSwitcher }) => {
   const { activeGrade } = useClassroom();
   const { playWordAudio } = useAudio();
   const { t } = useLanguage();
@@ -641,17 +663,27 @@ export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
 
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
-      <header className="h-12 px-2.5 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="min-h-12 py-1.5 demo-safe-header bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft size={14} />
             <span>{t('Demos', '戻る')}</span>
           </button>
-          <span className="text-sm font-black truncate">🃏 {t('Concentration', '神経衰弱')}</span>
+          {onOpenSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          )}
+          <span className="text-xs sm:text-sm font-black truncate">🃏 {t('Concentration', '神経衰弱')}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -681,7 +713,7 @@ export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 flex flex-col p-3 gap-2.5 max-w-2xl w-full mx-auto overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col p-3 gap-2.5 max-w-2xl w-full mx-auto overflow-hidden demo-safe-bottom">
         <div className="flex items-center justify-between text-xs font-black text-slate-500 dark:text-slate-400 shrink-0 px-1">
           <span>
             {t('Matched', 'ペア')}: {deck.filter((c) => c.matched).length / 2} / {pairCount}
@@ -784,7 +816,7 @@ export const MobileConcentrationDemo: React.FC<DemoProps> = ({ onExit }) => {
 // ============================================================================
 // 4. CLOCK MASTER MOBILE DEMO
 // ============================================================================
-export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit }) => {
+export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit, onOpenSwitcher }) => {
   const { t, language } = useLanguage();
   const { isMuted } = useAudio();
   const [hour, setHour] = useState(7);
@@ -844,24 +876,34 @@ export const MobileClockMasterDemo: React.FC<DemoProps> = ({ onExit }) => {
 
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col overflow-hidden select-none">
-      <header className="h-12 px-2.5 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="min-h-12 py-1.5 demo-safe-header bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={onExit}
-            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+            className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black flex items-center gap-1 cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft size={14} />
             <span>{t('Demos', '戻る')}</span>
           </button>
-          <span className="text-sm font-black truncate">⏰ {t('Clock Master', '時計マスター')}</span>
+          {onOpenSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          )}
+          <span className="text-xs sm:text-sm font-black truncate">⏰ {t('Clock Master', '時計マスター')}</span>
         </div>
         <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-black tabular-nums">
           ★ {score}
         </span>
       </header>
 
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-4 p-4 max-w-3xl w-full mx-auto overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-4 p-4 max-w-3xl w-full mx-auto overflow-y-auto demo-safe-bottom">
         {/* Interactive Draggable SVG Analog Clock */}
         <div className="flex flex-col items-center gap-2 shrink-0">
           <AnalogClock

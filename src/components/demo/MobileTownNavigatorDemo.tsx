@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   Compass,
+  LayoutGrid,
   MapPin,
   RefreshCw,
   RotateCcw,
@@ -25,9 +26,13 @@ import { speakDirectionSuite, stopDirectionVoice } from '@/games/town_navigator/
 
 interface MobileTownNavigatorDemoProps {
   onExit: () => void;
+  onOpenSwitcher?: () => void;
 }
 
-export const MobileTownNavigatorDemo: React.FC<MobileTownNavigatorDemoProps> = ({ onExit }) => {
+export const MobileTownNavigatorDemo: React.FC<MobileTownNavigatorDemoProps> = ({
+  onExit,
+  onOpenSwitcher,
+}) => {
   const { activeSchool } = useClassroom();
   const { isMuted } = useAudio();
   const { t, language } = useLanguage();
@@ -154,16 +159,26 @@ export const MobileTownNavigatorDemo: React.FC<MobileTownNavigatorDemoProps> = (
   return (
     <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-950 text-white flex flex-col overflow-hidden select-none">
       {/* Compact Zero-Shift Header */}
-      <header className="h-12 px-2.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <header className="min-h-12 py-1.5 demo-safe-header bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onExit}
-            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 whitespace-nowrap"
           >
             <ArrowLeft size={14} />
             <span>{t('Demos', '戻る')}</span>
           </button>
+          {onOpenSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          )}
           <span className="text-xs sm:text-sm font-black truncate">🧭 {t('3D Town', '3Dタウン')}</span>
         </div>
 
@@ -248,7 +263,7 @@ export const MobileTownNavigatorDemo: React.FC<MobileTownNavigatorDemoProps> = (
         </div>
 
         {/* Bottom / Right Directions & Touch Controls */}
-        <div className="h-[50%] md:h-full md:w-[370px] lg:w-[410px] bg-slate-900 border-t md:border-t-0 md:border-l border-slate-800 p-3 flex flex-col justify-between gap-2.5 min-h-0 overflow-hidden shrink-0">
+        <div className="h-[50%] md:h-full md:w-[370px] lg:w-[410px] bg-slate-900 border-t md:border-t-0 md:border-l border-slate-800 p-3 flex flex-col justify-between gap-2.5 min-h-0 overflow-hidden shrink-0 demo-safe-bottom">
           {missionStatus === 'SUCCESS' ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-2">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg">

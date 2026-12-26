@@ -7,6 +7,7 @@ import {
   Dices,
   Edit3,
   Eye,
+  LayoutGrid,
   Lock,
   LogOut,
   Mic,
@@ -85,6 +86,8 @@ interface ParfaitPizzaStudentContainerProps {
   room?: QuizRoomState;
   player?: QuizPlayer;
   playerId?: string;
+  demoMode?: boolean;
+  onOpenDemoSwitcher?: () => void;
   onLeave: () => void;
 }
 
@@ -92,6 +95,8 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   room,
   player,
   playerId,
+  demoMode = false,
+  onOpenDemoSwitcher,
   onLeave,
 }) => {
   const { language, setLanguage } = useLanguage();
@@ -1014,9 +1019,37 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
   return (
     <div className="fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-[#E8E2D8] dark:bg-slate-950 flex flex-col select-none">
       {/* Compact Zero-Shift Header */}
-      <header className="h-14 px-3 sm:px-4 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-20">
+      <header className="min-h-12 sm:min-h-14 py-1.5 sm:px-4 demo-safe-header bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-20">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <span className="text-base sm:text-xl shrink-0">🍨🍕🍔</span>
+          {demoMode && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onLeave}
+                className="h-8 sm:h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-black flex items-center gap-1 whitespace-nowrap active:scale-95 cursor-pointer"
+              >
+                <ArrowLeft size={14} />
+                <span>{isJa ? '戻る' : 'Demos'}</span>
+              </button>
+              {onOpenDemoSwitcher && (
+                <button
+                  type="button"
+                  onClick={onOpenDemoSwitcher}
+                  aria-label={isJa ? 'デモ切替' : 'Switch Demo'}
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 active:scale-95 cursor-pointer"
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              )}
+            </div>
+          )}
+          <span
+            className={`text-base sm:text-xl shrink-0 ${
+              demoMode && stageMode === 'customize' ? 'hidden sm:inline' : ''
+            }`}
+          >
+            🍨🍕🍔
+          </span>
           <span className={`font-black text-xs sm:text-base text-slate-900 dark:text-white truncate ${stageMode === 'customize' ? 'hidden sm:inline' : ''}`}>
             {isJa ? (
               <>
@@ -1045,7 +1078,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              🍨 <span className="hidden xs:inline">{isJa ? 'パフェ' : 'Parfait'}</span>
+              🍨 <span className="hidden min-[400px]:inline">{isJa ? 'パフェ' : 'Parfait'}</span>
             </button>
             <button
               type="button"
@@ -1056,7 +1089,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              🍕 <span className="hidden xs:inline">{isJa ? 'ピザ' : 'Pizza'}</span>
+              🍕 <span className="hidden min-[400px]:inline">{isJa ? 'ピザ' : 'Pizza'}</span>
             </button>
             <button
               type="button"
@@ -1067,7 +1100,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              🍔 <span className="hidden xs:inline">{isJa ? 'バーガー' : 'Burger'}</span>
+              🍔 <span className="hidden min-[400px]:inline">{isJa ? 'バーガー' : 'Burger'}</span>
             </button>
           </div>
         )}
@@ -1080,19 +1113,21 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
           <button
             type="button"
             onClick={() => setLanguage(isJa ? 'en' : 'ja')}
-            className="h-9 px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100"
+            className="h-8 sm:h-9 px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer"
           >
             {isJa ? 'EN' : '日'}
           </button>
-          <button
-            type="button"
-            onClick={onLeave}
-            aria-label={isJa ? 'でる' : 'Exit Studio'}
-            className="h-9 px-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-200 flex items-center gap-1 text-xs font-black"
-          >
-            <LogOut size={14} />
-            <span className="hidden sm:inline">{isJa ? 'でる' : 'Exit'}</span>
-          </button>
+          {!demoMode && (
+            <button
+              type="button"
+              onClick={onLeave}
+              aria-label={isJa ? 'でる' : 'Exit Studio'}
+              className="h-9 px-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-200 flex items-center gap-1 text-xs font-black"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">{isJa ? 'でる' : 'Exit'}</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -1228,12 +1263,12 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
 
           {/* Dish Picker Overlay (Select Mode — 3-Column Landscape) */}
           {stageMode === 'select' && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4 sm:p-6">
-              <div className="pointer-events-auto mx-auto text-center bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 rounded-2xl px-5 py-3 shadow-md max-w-2xl">
-                <p className="text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-4 md:p-6 demo-safe-bottom">
+              <div className="pointer-events-auto mx-auto text-center bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3 shadow-md max-w-2xl">
+                <p className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
                   What do you want? / What would you like?
                 </p>
-                <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white mt-0.5">
+                <h1 className="text-base sm:text-2xl md:text-3xl font-black text-slate-900 dark:text-white mt-0.5 leading-tight">
                   {isJa ? (
                     <>
                       すきなりょうりをえらんで<ruby>作<rt>つく</rt></ruby>ろう！
@@ -1244,24 +1279,24 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                 </h1>
               </div>
 
-              <div className="pointer-events-auto mx-auto grid w-full max-w-5xl grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+              <div className="pointer-events-auto mx-auto grid w-full max-w-5xl grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 md:gap-4">
                 <button
                   type="button"
                   onClick={() => handleSelectDish('parfait')}
                   onMouseEnter={() => setHoverDish('parfait')}
                   onMouseLeave={() => setHoverDish(null)}
-                  className="group rounded-2xl border-3 border-rose-300 dark:border-rose-700 bg-white/95 dark:bg-slate-900/95 p-4 text-left shadow-xl hover:-translate-y-1 hover:border-rose-500 transition-all"
+                  className="group rounded-2xl border-2 sm:border-3 border-rose-300 dark:border-rose-700 bg-white/95 dark:bg-slate-900/95 p-2.5 sm:p-3.5 md:p-4 text-left shadow-xl hover:-translate-y-1 hover:border-rose-500 transition-all cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                    <span className="text-sm sm:text-lg md:text-xl font-black text-slate-900 dark:text-white">
                       🍨 {isJa ? 'パフェをつくる' : 'Make a Parfait'}
                     </span>
                     <ArrowRight
-                      size={20}
+                      size={18}
                       className="text-rose-600 group-hover:translate-x-1 transition-transform shrink-0"
                     />
                   </div>
-                  <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+                  <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs md:text-sm font-bold text-slate-600 dark:text-slate-300 leading-snug">
                     {isJa
                       ? 'すきなアイス1〜3こ＋くだもの1〜9こ！'
                       : 'Choose 1–3 ice cream scoops + 1–9 fresh fruits!'}
@@ -1273,18 +1308,18 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   onClick={() => handleSelectDish('pizza')}
                   onMouseEnter={() => setHoverDish('pizza')}
                   onMouseLeave={() => setHoverDish(null)}
-                  className="group rounded-2xl border-3 border-emerald-300 dark:border-emerald-700 bg-white/95 dark:bg-slate-900/95 p-4 text-left shadow-xl hover:-translate-y-1 hover:border-emerald-500 transition-all"
+                  className="group rounded-2xl border-2 sm:border-3 border-emerald-300 dark:border-emerald-700 bg-white/95 dark:bg-slate-900/95 p-2.5 sm:p-3.5 md:p-4 text-left shadow-xl hover:-translate-y-1 hover:border-emerald-500 transition-all cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                    <span className="text-sm sm:text-lg md:text-xl font-black text-slate-900 dark:text-white">
                       🍕 {isJa ? 'ピザをつくる' : 'Make a Pizza'}
                     </span>
                     <ArrowRight
-                      size={20}
+                      size={18}
                       className="text-emerald-600 group-hover:translate-x-1 transition-transform shrink-0"
                     />
                   </div>
-                  <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+                  <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs md:text-sm font-bold text-slate-600 dark:text-slate-300 leading-snug">
                     {isJa
                       ? 'トマト＆チーズ＋すきなトッピングを1〜20こ！'
                       : 'Tomato & mozzarella base + 1 to 20 toppings!'}
@@ -1296,18 +1331,18 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
                   onClick={() => handleSelectDish('burger')}
                   onMouseEnter={() => setHoverDish('burger')}
                   onMouseLeave={() => setHoverDish(null)}
-                  className="group rounded-2xl border-3 border-red-300 dark:border-red-700 bg-white/95 dark:bg-slate-900/95 p-4 text-left shadow-xl hover:-translate-y-1 hover:border-red-500 transition-all"
+                  className="group rounded-2xl border-2 sm:border-3 border-red-300 dark:border-red-700 bg-white/95 dark:bg-slate-900/95 p-2.5 sm:p-3.5 md:p-4 text-left shadow-xl hover:-translate-y-1 hover:border-red-500 transition-all cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                    <span className="text-sm sm:text-lg md:text-xl font-black text-slate-900 dark:text-white">
                       🍔 {isJa ? 'バーガーをつくる' : 'Make a Burger'}
                     </span>
                     <ArrowRight
-                      size={20}
+                      size={18}
                       className="text-red-600 group-hover:translate-x-1 transition-transform shrink-0"
                     />
                   </div>
-                  <p className="mt-1 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+                  <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs md:text-sm font-bold text-slate-600 dark:text-slate-300 leading-snug">
                     {isJa
                       ? 'パティ1〜3枚・やさい・ソース＋自由なサイド＆ドリンク！'
                       : 'Stack 1–3 patties, extras, veggies, sauce + optional combo!'}
@@ -1487,7 +1522,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
             </div>
 
             {/* Validation + Step CTA */}
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 space-y-2 demo-safe-bottom">
               {validationError && (
                 <div className="rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 px-3 py-2 text-xs font-black text-rose-700 dark:text-rose-200">
                   {validationError}
@@ -1667,7 +1702,7 @@ export const ParfaitPizzaStudentContainer: React.FC<ParfaitPizzaStudentContainer
             </div>
 
             {/* Edit / Locked Footer */}
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 flex items-center gap-2">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 shrink-0 flex items-center gap-2 demo-safe-bottom">
               {kitchenLocked ? (
                 <div className="h-12 w-full rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-black text-xs sm:text-sm flex items-center justify-center gap-2">
                   <Lock size={16} />

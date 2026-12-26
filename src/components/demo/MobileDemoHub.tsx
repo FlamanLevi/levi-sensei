@@ -1,11 +1,15 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Box,
   ChevronDown,
   ChevronUp,
   Compass,
   ExternalLink,
   Info,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
   Moon,
   Play,
   Smartphone,
@@ -18,9 +22,17 @@ import { useClassroom } from '@/context/ClassroomContext';
 import { useVocabulary } from '@/context/VocabularyContext';
 import { useAudio } from '@/context/AudioContext';
 import { useLanguage, LanguageToggle } from '@/context/LanguageContext';
-import type { GradeLevel } from '@data/types';
 import { DemoCaseStudyModal } from './DemoCaseStudyModal';
+import { DemoQuickSwitcher } from './DemoQuickSwitcher';
 import { LandscapeAutoFitStage } from './LandscapeAutoFitStage';
+import {
+  DEMO_GRADES,
+  FALLBACK_ACTIVITIES,
+  FEATURED_2D_DEMOS,
+  FEATURED_3D_DEMOS,
+  isValidDemoId,
+  type ActiveDemoId,
+} from './demoCatalog';
 
 // Lazy-loaded Native Mobile Flagship Demos (zero bundle impact on classroom iPads)
 const MobileSuzukaDemo = React.lazy(() =>
@@ -104,195 +116,7 @@ const PictureDictionaryBrowser = React.lazy(() =>
   import('@/components/dictionary/PictureDictionaryBrowser').then((m) => ({ default: m.PictureDictionaryBrowser }))
 );
 
-type NativeDemoId =
-  | 'suzuka_demo'
-  | 'tamaire_demo'
-  | 'parfait_demo'
-  | 'asset_catalog_demo'
-  | 'town_demo'
-  | 'gacha_demo'
-  | 'pixel_demo'
-  | 'missing_demo'
-  | 'concentration_demo'
-  | 'clock_demo';
-
-type FallbackGameId =
-  | 'anticipation_solo'
-  | 'dream_town'
-  | 'typhoon'
-  | 'speed_flash'
-  | 'three_hints'
-  | 'mystery_pencil_case'
-  | 'eigo_step'
-  | 'katakana_breaker'
-  | 'timebomb'
-  | 'criss_cross'
-  | 'challenge_60s'
-  | 'keyword_game'
-  | 'live_bingo'
-  | 'monster_maker'
-  | 'alphabet_studio'
-  | 'picture_dictionary';
-
-type ActiveDemoId = NativeDemoId | FallbackGameId | null;
-
-const DEMO_GRADES: { id: GradeLevel; label: string }[] = [
-  { id: 'ES_G3', label: 'G3' },
-  { id: 'ES_G4', label: 'G4' },
-  { id: 'ES_G5', label: 'G5' },
-  { id: 'ES_G6', label: 'G6' },
-];
-
-const FEATURED_3D_DEMOS: {
-  id: NativeDemoId;
-  emoji: string;
-  titleEn: string;
-  titleJa: string;
-  tagEn: string;
-  tagJa: string;
-  descEn: string;
-  descJa: string;
-  gradient: string;
-}[] = [
-  {
-    id: 'suzuka_demo',
-    emoji: '🏎️',
-    titleEn: '3D Suzuka Grand Prix',
-    titleJa: '3D 鈴鹿グランプリ',
-    tagEn: '3D RACE · BOTS',
-    tagJa: '3Dレース・CPU対戦',
-    descEn: 'Live 3D F1 circuit with 5 CPU karts, 24h Le Mans weather & vocab turbo boosts.',
-    descJa: '5台のCPUカートと対戦！天候変化や2.5秒ピットストップ付きの3D英単語レース。',
-    gradient: 'from-rose-600 via-red-600 to-amber-500',
-  },
-  {
-    id: 'parfait_demo',
-    emoji: '🍨',
-    titleEn: '3D Parfait, Pizza & Burger',
-    titleJa: '3D パフェ＆ピザ工房',
-    tagEn: '3D PHYSICS STUDIO',
-    tagJa: '3D物理ビルド',
-    descEn: 'Drop physics-driven toppings, squish 3D burgers, spin & inspect gourmet builds.',
-    descJa: 'トッピングを落として3D料理を作成！シェイク・つぶし物理やカメラ回転を体験。',
-    gradient: 'from-pink-500 via-rose-500 to-amber-500',
-  },
-  {
-    id: 'tamaire_demo',
-    emoji: '🏮',
-    titleEn: '3D Undokai Tamaire',
-    titleJa: '3D 運動会 玉入れ',
-    tagEn: '3D TEAM BATTLE',
-    tagJa: '3D紅白バトル',
-    descEn: 'Japanese Sports Day bean-bag toss with 12 instanced avatars & counting ceremony.',
-    descJa: '12体の3Dアバターが紅白対決！「ひとーつ、ふたーつ」の玉かぞえ演出も即体験。',
-    gradient: 'from-red-600 via-indigo-600 to-amber-500',
-  },
-  {
-    id: 'asset_catalog_demo',
-    emoji: '📦',
-    titleEn: '3D Procedural Asset Catalog',
-    titleJa: '3D プロシージャル図鑑',
-    tagEn: 'WEBGL TELEMETRY',
-    tagJa: '描画負荷ライブ表示',
-    descEn: 'Spin every procedural 3D building, vehicle & prop with live draw-call & tri stats.',
-    descJa: '建物・カート・料理の全3Dモデルを回転観察。ドローコール数や実寸をリアルタイム表示。',
-    gradient: 'from-sky-500 via-blue-600 to-indigo-600',
-  },
-  {
-    id: 'town_demo',
-    emoji: '🧭',
-    titleEn: '3D Town Navigator',
-    titleJa: '3D タウン道案内',
-    tagEn: '3D DIRECTIONS',
-    tagJa: '3D街探索',
-    descEn: 'Navigate a procedural Japanese town in 3D using English turn-by-turn directions.',
-    descJa: '英語の道案内を聞いて3Dの街を探索（Go straight / Turn right）。',
-    gradient: 'from-emerald-500 via-teal-600 to-cyan-600',
-  },
-  {
-    id: 'gacha_demo',
-    emoji: '🎰',
-    titleEn: '3D Gachapon Hall & VIP Showroom',
-    titleJa: '3D ガチャ横丁＆VIP名車館',
-    tagEn: '3D SHOP · 15,000G SANDBOX',
-    tagJa: '3Dショップ・15,000G体験',
-    descEn: 'Walk a 30-machine 3D capsule shop & unlocked Lv.5 VIP Showroom with 15,000G to spin (resets on close).',
-    descJa: '30台の3Dガチャ＆解放済VIP名車館を15,000Gで体験！（閉じると残高・景品はリセット）',
-    gradient: 'from-amber-500 via-orange-500 to-rose-600',
-  },
-];
-
-const FEATURED_2D_DEMOS: {
-  id: NativeDemoId;
-  emoji: string;
-  titleEn: string;
-  titleJa: string;
-  descEn: string;
-  descJa: string;
-  accent: string;
-}[] = [
-  {
-    id: 'pixel_demo',
-    emoji: '✨',
-    titleEn: 'Pixel Reveal',
-    titleJa: 'ピクセル・リビール',
-    descEn: 'Blur, tile-peel & silhouette mystery cards',
-    descJa: 'モザイク・タイル・シルエット当て',
-    accent: 'from-amber-400 to-orange-500',
-  },
-  {
-    id: 'missing_demo',
-    emoji: '🎭',
-    titleEn: "What's Missing?",
-    titleJa: '何が消えた？',
-    descEn: 'Velvet curtain drop memory game',
-    descJa: 'カーテン演出つき記憶ゲーム',
-    accent: 'from-teal-500 to-emerald-600',
-  },
-  {
-    id: 'concentration_demo',
-    emoji: '🃏',
-    titleEn: 'Concentration 3D',
-    titleJa: '神経衰弱 3D',
-    descEn: '3D CSS flip card memory match',
-    descJa: '3Dフリップ絵あわせカード',
-    accent: 'from-indigo-500 to-purple-600',
-  },
-  {
-    id: 'clock_demo',
-    emoji: '⏰',
-    titleEn: 'Clock Master',
-    titleJa: '時計マスター',
-    descEn: 'Draggable analog clock + voice quiz',
-    descJa: '針を動かせる時計＆音声クイズ',
-    accent: 'from-sky-500 to-blue-600',
-  },
-];
-
-const FALLBACK_ACTIVITIES: {
-  id: FallbackGameId;
-  emoji: string;
-  titleEn: string;
-  titleJa: string;
-  badge: string;
-}[] = [
-  { id: 'anticipation_solo', emoji: '🎨', titleEn: 'Anticipation Sketch & Spiral Board', titleJa: 'お絵かき推測ボード (CPU対戦)', badge: 'Solo + CPU' },
-  { id: 'dream_town', emoji: '🏙️', titleEn: 'Dream Town Architects (3D)', titleJa: 'ドリーム・タウン設計士', badge: '3D Builder' },
-  { id: 'typhoon', emoji: '🌀', titleEn: 'Typhoon Team Battle', titleJa: 'タイフーン・チームバトル', badge: 'Team Classic' },
-  { id: 'speed_flash', emoji: '⚡', titleEn: 'Speed Flashcard Race', titleJa: 'スピードフラッシュ', badge: 'Choral Warmup' },
-  { id: 'three_hints', emoji: '🔎', titleEn: 'Three-Hint Master', titleJa: '3ヒントクイズ', badge: 'Listening' },
-  { id: 'mystery_pencil_case', emoji: '✏️', titleEn: 'Mystery Pencil Case', titleJa: '不思議な筆箱', badge: 'Q&A Chant' },
-  { id: 'eigo_step', emoji: '🌈', titleEn: 'Eigo Step (Colors, Shapes & Counting)', titleJa: 'Eigo Step (色・形・かず)', badge: 'G1–G2 Board' },
-  { id: 'katakana_breaker', emoji: '🍌', titleEn: 'Katakana Breaker Chant', titleJa: 'カタカナ・ブレイカー', badge: 'Phonics' },
-  { id: 'timebomb', emoji: '💣', titleEn: 'Hot Potato & Pop Relay', titleJa: 'ホットポテト・リレー', badge: 'Circle Game' },
-  { id: 'criss_cross', emoji: '🧍', titleEn: 'Criss-Cross Q&A', titleJa: 'クリスクロスQ&A', badge: 'Speaking' },
-  { id: 'challenge_60s', emoji: '⏱️', titleEn: '60-Second Class Sprint', titleJa: '60秒チャレンジ', badge: 'Speed' },
-  { id: 'keyword_game', emoji: '✋', titleEn: 'Keyword Grab Game', titleJa: 'キーワードゲーム', badge: 'Listening' },
-  { id: 'live_bingo', emoji: '🎱', titleEn: 'Live Classroom Bingo', titleJa: '電子クラスビンゴ', badge: 'Bingo' },
-  { id: 'monster_maker', emoji: '👾', titleEn: 'Monster Lab & Worksheets', titleJa: 'モンスター・ラボ', badge: 'Body Parts' },
-  { id: 'alphabet_studio', emoji: '🔤', titleEn: 'Alphabet Comparison Studio', titleJa: 'アルファベット比較ラボ', badge: 'A–Z Studio' },
-  { id: 'picture_dictionary', emoji: '📖', titleEn: 'MEXT Picture Dictionary (857 words)', titleJa: 'ピクチャー辞書 (857語)', badge: 'Dictionary' },
-];
+type CategoryFilter = 'all' | '3d' | '2d' | 'classroom';
 
 const DemoLoadingFallback: React.FC = () => (
   <div className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
@@ -303,6 +127,12 @@ const DemoLoadingFallback: React.FC = () => (
   </div>
 );
 
+function stripStrayCatalogParams(url: URL) {
+  url.searchParams.delete('lab');
+  url.searchParams.delete('asset');
+  url.searchParams.delete('variant');
+}
+
 export const MobileDemoHub: React.FC = () => {
   const { activeGrade, setActiveGrade, theme, toggleTheme } = useClassroom();
   const { allWords, isLoading } = useVocabulary();
@@ -312,23 +142,91 @@ export const MobileDemoHub: React.FC = () => {
   const [activeDemo, setActiveDemo] = useState<ActiveDemoId>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const q = params.get('game') as ActiveDemoId | null;
-      return q || null;
+      const q = params.get('game');
+      return isValidDemoId(q) ? q : null;
     } catch {
       return null;
     }
   });
   const [isCaseStudyOpen, setIsCaseStudyOpen] = useState(false);
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
   const [showAllClassroom, setShowAllClassroom] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const hubScrollYRef = useRef<number>(0);
+  const pushedHistoryRef = useRef<boolean>(false);
+  const prevActiveDemoRef = useRef<ActiveDemoId>(activeDemo);
+
+  // Ensure PWA manifest & iOS title point to the dedicated demo manifest even on client-side entry
+  useEffect(() => {
+    try {
+      const m = document.getElementById('app-manifest');
+      if (m) m.setAttribute('href', '/manifest-demo.json');
+      const titleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+      if (titleMeta) titleMeta.setAttribute('content', 'Levi Demo');
+    } catch {}
+  }, []);
+
+  // Sync fullscreen state
+  useEffect(() => {
+    const syncFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element };
+      setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    syncFs();
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+    };
+  }, []);
+
+  const toggleFullscreen = () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    playPop();
+    if (!(doc.fullscreenElement || doc.webkitFullscreenElement)) {
+      el.requestFullscreen?.().catch(() => {});
+      el.webkitRequestFullscreen?.();
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+      doc.webkitExitFullscreen?.();
+    }
+  };
+
+  // Restore hub scroll position smoothly when returning from any demo
+  useEffect(() => {
+    if (prevActiveDemoRef.current !== null && activeDemo === null) {
+      const targetY = hubScrollYRef.current;
+      requestAnimationFrame(() => {
+        window.scrollTo(0, targetY);
+      });
+    }
+    prevActiveDemoRef.current = activeDemo;
+  }, [activeDemo]);
 
   // Sync Android hardware back / browser Back button cleanly to return from a demo to /demo hub
   useEffect(() => {
     const onPopState = () => {
+      setIsSwitcherOpen(false);
       try {
         const params = new URLSearchParams(window.location.search);
-        const q = params.get('game') as ActiveDemoId | null;
-        setActiveDemo(q || null);
+        const q = params.get('game');
+        if (isValidDemoId(q)) {
+          setActiveDemo(q);
+        } else {
+          pushedHistoryRef.current = false;
+          setActiveDemo(null);
+        }
       } catch {
+        pushedHistoryRef.current = false;
         setActiveDemo(null);
       }
     };
@@ -336,28 +234,57 @@ export const MobileDemoHub: React.FC = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const openDemo = (id: ActiveDemoId) => {
+  const openDemo = (id: Exclude<ActiveDemoId, null>) => {
     playPop();
+    setIsSwitcherOpen(false);
+    if (!activeDemo) {
+      hubScrollYRef.current = window.scrollY;
+      try {
+        const url = new URL(window.location.href);
+        stripStrayCatalogParams(url);
+        url.searchParams.set('game', id);
+        window.history.pushState({ demo: id }, '', url.pathname + url.search);
+        pushedHistoryRef.current = true;
+      } catch {}
+    } else {
+      try {
+        const url = new URL(window.location.href);
+        stripStrayCatalogParams(url);
+        url.searchParams.set('game', id);
+        window.history.replaceState({ demo: id }, '', url.pathname + url.search);
+      } catch {}
+    }
     setActiveDemo(id);
-    try {
-      const url = new URL(window.location.href);
-      if (id) url.searchParams.set('game', id);
-      else url.searchParams.delete('game');
-      window.history.pushState({ demo: id }, '', url.pathname + (url.search ? url.search : ''));
-    } catch {}
   };
 
   const exitDemo = () => {
     playPop();
-    setActiveDemo(null);
+    setIsSwitcherOpen(false);
     try {
       const url = new URL(window.location.href);
-      if (url.searchParams.has('game')) {
+      stripStrayCatalogParams(url);
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        window.history.back();
+        return;
+      }
+      if (url.searchParams.has('game') || window.location.search.includes('lab=')) {
         url.searchParams.delete('game');
         window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
       }
     } catch {}
+    setActiveDemo(null);
   };
+
+  const openSwitcher = () => {
+    playPop();
+    setIsSwitcherOpen(true);
+  };
+
+  const show3DSection = categoryFilter === 'all' || categoryFilter === '3d';
+  const show2DSection = categoryFilter === 'all' || categoryFilter === '2d';
+  const showClassroomSection = categoryFilter === 'all' || categoryFilter === 'classroom';
+  const isClassroomExpanded = categoryFilter === 'classroom' || showAllClassroom;
 
   // Render active native mobile demo or landscape auto-fit classroom game
   if (activeDemo) {
@@ -365,42 +292,54 @@ export const MobileDemoHub: React.FC = () => {
       switch (activeDemo) {
         // --- Native Mobile-First Demos ---
         case 'suzuka_demo':
-          return <MobileSuzukaDemo onExit={exitDemo} />;
+          return <MobileSuzukaDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'tamaire_demo':
-          return <MobileTamaireDemo onExit={exitDemo} />;
+          return <MobileTamaireDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'parfait_demo':
-          return <ParfaitPizzaStudentContainer onLeave={exitDemo} />;
+          return (
+            <ParfaitPizzaStudentContainer
+              demoMode={true}
+              onOpenDemoSwitcher={openSwitcher}
+              onLeave={exitDemo}
+            />
+          );
         case 'asset_catalog_demo':
-          return <AssetCatalog3D onExit={exitDemo} />;
+          return (
+            <AssetCatalog3D
+              demoMode={true}
+              onOpenDemoSwitcher={openSwitcher}
+              onExit={exitDemo}
+            />
+          );
         case 'town_demo':
-          return <MobileTownNavigatorDemo onExit={exitDemo} />;
+          return <MobileTownNavigatorDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'gacha_demo':
-          return <MobileGachaShopDemo onExit={exitDemo} />;
+          return <MobileGachaShopDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'pixel_demo':
-          return <MobilePixelRevealDemo onExit={exitDemo} />;
+          return <MobilePixelRevealDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'missing_demo':
-          return <MobileWhatsMissingDemo onExit={exitDemo} />;
+          return <MobileWhatsMissingDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'concentration_demo':
-          return <MobileConcentrationDemo onExit={exitDemo} />;
+          return <MobileConcentrationDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
         case 'clock_demo':
-          return <MobileClockMasterDemo onExit={exitDemo} />;
+          return <MobileClockMasterDemo onExit={exitDemo} onOpenSwitcher={openSwitcher} />;
 
         // --- Universal Landscape Auto-Fit Classroom Games ---
         case 'anticipation_solo':
           return (
-            <LandscapeAutoFitStage title="Anticipation Sketch & Board" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Anticipation Sketch & Board" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <AnticipationSoloContainer onExit={exitDemo} />
             </LandscapeAutoFitStage>
           );
         case 'dream_town':
           return (
-            <LandscapeAutoFitStage title="Dream Town Architects (3D)" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Dream Town Architects (3D)" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <DreamTownContainer onExit={exitDemo} />
             </LandscapeAutoFitStage>
           );
         case 'typhoon':
           return (
-            <LandscapeAutoFitStage title="Typhoon Team Battle" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Typhoon Team Battle" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-950 p-3 flex flex-col">
                 <TyphoonGame onExit={exitDemo} />
               </div>
@@ -408,7 +347,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'speed_flash':
           return (
-            <LandscapeAutoFitStage title="Speed Flashcard Race" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Speed Flashcard Race" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <SpeedFlashGame onExit={exitDemo} />
               </div>
@@ -416,7 +355,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'three_hints':
           return (
-            <LandscapeAutoFitStage title="Three-Hint Master" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Three-Hint Master" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <ThreeHintsGame onExit={exitDemo} />
               </div>
@@ -424,7 +363,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'mystery_pencil_case':
           return (
-            <LandscapeAutoFitStage title="Mystery Pencil Case" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Mystery Pencil Case" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <MysteryPencilCaseGame onExit={exitDemo} />
               </div>
@@ -432,7 +371,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'eigo_step':
           return (
-            <LandscapeAutoFitStage title="Eigo Step" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Eigo Step" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <EigoStepGame onExit={exitDemo} />
               </div>
@@ -440,7 +379,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'katakana_breaker':
           return (
-            <LandscapeAutoFitStage title="Katakana Breaker Chant" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Katakana Breaker Chant" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <KatakanaBreakerGame onExit={exitDemo} />
               </div>
@@ -448,7 +387,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'timebomb':
           return (
-            <LandscapeAutoFitStage title="Hot Potato & Pop Relay" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Hot Potato & Pop Relay" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <TimebombGame onExit={exitDemo} />
               </div>
@@ -456,7 +395,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'criss_cross':
           return (
-            <LandscapeAutoFitStage title="Criss-Cross Q&A" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Criss-Cross Q&A" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <CrissCrossGame onExit={exitDemo} />
               </div>
@@ -464,7 +403,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'challenge_60s':
           return (
-            <LandscapeAutoFitStage title="60-Second Class Sprint" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="60-Second Class Sprint" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <Challenge60sGame onExit={exitDemo} />
               </div>
@@ -472,7 +411,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'keyword_game':
           return (
-            <LandscapeAutoFitStage title="Keyword Grab Game" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Keyword Grab Game" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <KeywordGame onExit={exitDemo} />
               </div>
@@ -480,7 +419,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'live_bingo':
           return (
-            <LandscapeAutoFitStage title="Live Classroom Bingo" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Live Classroom Bingo" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <LiveBingoGame onExit={exitDemo} />
               </div>
@@ -488,7 +427,7 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'monster_maker':
           return (
-            <LandscapeAutoFitStage title="Monster Lab" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Monster Lab" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <div className="w-full h-full bg-slate-50 dark:bg-slate-950 p-3 flex flex-col">
                 <MonsterMakerGame onExit={exitDemo} />
               </div>
@@ -496,27 +435,38 @@ export const MobileDemoHub: React.FC = () => {
           );
         case 'alphabet_studio':
           return (
-            <LandscapeAutoFitStage title="Alphabet Comparison Studio" onExit={exitDemo}>
+            <LandscapeAutoFitStage title="Alphabet Comparison Studio" onExit={exitDemo} onOpenSwitcher={openSwitcher}>
               <AlphabetComparisonStudio onExit={exitDemo} />
             </LandscapeAutoFitStage>
           );
         case 'picture_dictionary':
           return (
             <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-slate-50 dark:bg-slate-950 flex flex-col overflow-hidden">
-              <header className="h-12 px-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-                <button
-                  type="button"
-                  onClick={exitDemo}
-                  className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100 cursor-pointer"
-                >
-                  ← {t('Demos', '戻る')}
-                </button>
-                <span className="text-sm font-black text-slate-900 dark:text-white">
+              <header className="min-h-12 py-1.5 demo-safe-header bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={exitDemo}
+                    className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>{t('Demos', '戻る')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openSwitcher}
+                    aria-label={t('Switch Demo', 'デモ切替')}
+                    className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer active:scale-95"
+                  >
+                    <LayoutGrid size={14} />
+                  </button>
+                </div>
+                <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
                   📖 {t('MEXT Picture Dictionary', 'ピクチャー辞書')}
                 </span>
-                <div className="w-12" />
+                <div className="w-8 shrink-0" />
               </header>
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto demo-safe-bottom">
                 <PictureDictionaryBrowser />
               </div>
             </div>
@@ -526,13 +476,24 @@ export const MobileDemoHub: React.FC = () => {
       }
     };
 
-    return <Suspense fallback={<DemoLoadingFallback />}>{renderActiveDemo()}</Suspense>;
+    return (
+      <>
+        <Suspense fallback={<DemoLoadingFallback />}>{renderActiveDemo()}</Suspense>
+        <DemoQuickSwitcher
+          isOpen={isSwitcherOpen}
+          activeDemo={activeDemo}
+          onClose={() => setIsSwitcherOpen(false)}
+          onSelectDemo={openDemo}
+          onReturnHub={exitDemo}
+        />
+      </>
+    );
   }
 
   return (
     <div className="min-h-[100dvh] w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col">
       {/* Zero-Shift Sticky Mobile Header */}
-      <header className="sticky top-0 z-30 h-14 px-3 sm:px-5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 min-h-14 py-2 sm:px-5 demo-safe-header bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 text-white flex items-center justify-center shrink-0 shadow-sm">
             <Smartphone size={17} />
@@ -549,6 +510,14 @@ export const MobileDemoHub: React.FC = () => {
 
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <LanguageToggle />
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={t('Toggle Fullscreen', '全画面切替')}
+            className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer active:scale-95"
+          >
+            {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -574,22 +543,22 @@ export const MobileDemoHub: React.FC = () => {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-5 py-4 space-y-5 pb-10">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-5 py-3 sm:py-4 space-y-4 sm:space-y-5 pb-10 demo-safe-bottom">
         {/* Hero Portfolio Banner + Interactive PM Case Study Trigger */}
-        <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-5 border border-indigo-500/30 shadow-xl space-y-3.5">
+        <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-3.5 sm:p-5 border border-indigo-500/30 shadow-xl space-y-2.5 sm:space-y-3.5">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-black uppercase tracking-wider text-indigo-200">
                 <Sparkles size={11} />
                 <span>{t('Solo PM & Full-Stack Showcase', '企画・PM・開発一貫プロダクト')}</span>
               </div>
-              <h2 className="text-lg sm:text-2xl font-black tracking-tight leading-snug">
+              <h2 className="text-base sm:text-2xl font-black tracking-tight leading-snug">
                 {t(
                   'Bilingual 3D Classroom Platform for Japanese Elementary Schools',
                   '日本の小学校向け 3Dバイリンガル英語授業プラットフォーム'
                 )}
               </h2>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed">
                 {t(
                   'Tap any card below to play live on your phone — zero login, zero classroom Wi-Fi needed.',
                   '下のカードをタップするだけですぐ体験できます（ログイン・初期設定不要）。'
@@ -600,18 +569,18 @@ export const MobileDemoHub: React.FC = () => {
 
           {/* KPI Strip + Case Study CTA */}
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 items-stretch">
-            <div className="rounded-2xl bg-white/8 border border-white/10 p-2 text-center">
-              <div className="text-base font-black text-amber-300 tabular-nums">25+</div>
+            <div className="rounded-2xl bg-white/8 border border-white/10 p-1.5 sm:p-2 text-center">
+              <div className="text-sm sm:text-base font-black text-amber-300 tabular-nums">25+</div>
               <div className="text-[10px] font-bold text-slate-300">{t('Activities', 'アプリ数')}</div>
             </div>
-            <div className="rounded-2xl bg-white/8 border border-white/10 p-2 text-center">
-              <div className="text-base font-black text-emerald-300 tabular-nums">
+            <div className="rounded-2xl bg-white/8 border border-white/10 p-1.5 sm:p-2 text-center">
+              <div className="text-sm sm:text-base font-black text-emerald-300 tabular-nums">
                 {(allWords.length > 0 ? allWords.length : 1111).toLocaleString()}
               </div>
               <div className="text-[10px] font-bold text-slate-300">{t('MEXT Cards', '教材カード')}</div>
             </div>
-            <div className="rounded-2xl bg-white/8 border border-white/10 p-2 text-center">
-              <div className="text-base font-black text-sky-300 tabular-nums">40</div>
+            <div className="rounded-2xl bg-white/8 border border-white/10 p-1.5 sm:p-2 text-center">
+              <div className="text-sm sm:text-base font-black text-sky-300 tabular-nums">40</div>
               <div className="text-[10px] font-bold text-slate-300">{t('iPad Sync', 'iPad連動')}</div>
             </div>
             <button
@@ -620,7 +589,7 @@ export const MobileDemoHub: React.FC = () => {
                 playPop();
                 setIsCaseStudyOpen(true);
               }}
-              className="col-span-3 sm:col-span-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:brightness-110 text-white px-3 py-2.5 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg cursor-pointer active:scale-95 transition-all"
+              className="col-span-3 sm:col-span-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:brightness-110 text-white px-3 py-2 sm:py-2.5 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg cursor-pointer active:scale-95 transition-all"
             >
               <Info size={15} />
               <span>{t('Architecture & PM Case Study', '技術設計 & PMケーススタディ')}</span>
@@ -628,12 +597,40 @@ export const MobileDemoHub: React.FC = () => {
           </div>
         </section>
 
-        {/* Compact Grade Deck Selector */}
-        <section className="flex items-center justify-between gap-2 px-1">
-          <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {t('Vocabulary Deck', '出題レベル')}
-          </span>
-          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+        {/* Compact Category Filter Pills + Grade Deck Selector */}
+        <section className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+            {(
+              [
+                { id: 'all', label: t('All', 'すべて') },
+                { id: '3d', label: t(`3D (${FEATURED_3D_DEMOS.length})`, `3D (${FEATURED_3D_DEMOS.length})`) },
+                { id: '2d', label: t(`2D (${FEATURED_2D_DEMOS.length})`, `2D (${FEATURED_2D_DEMOS.length})`) },
+                {
+                  id: 'classroom',
+                  label: t(`Classroom (${FALLBACK_ACTIVITIES.length})`, `授業 (${FALLBACK_ACTIVITIES.length})`),
+                },
+              ] as const
+            ).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setCategoryFilter(cat.id);
+                  if (cat.id === 'classroom') setShowAllClassroom(true);
+                }}
+                className={`h-8 px-2.5 rounded-xl text-[11px] font-black whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  categoryFilter === cat.id
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-xs'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
             {DEMO_GRADES.map((g) => (
               <button
                 key={g.id}
@@ -642,7 +639,7 @@ export const MobileDemoHub: React.FC = () => {
                   playPop();
                   setActiveGrade(g.id);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                className={`px-2 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
                   activeGrade === g.id
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -655,145 +652,154 @@ export const MobileDemoHub: React.FC = () => {
         </section>
 
         {/* Section 1: Flagship 3D Showpieces (Mobile-Native) */}
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-              <Box size={15} className="text-indigo-500" />
-              <span>{t('Flagship 3D Demos (Phone Ready)', '注目3Dデモ（スマホ最適化）')}</span>
-            </h3>
-            {isLoading && (
-              <span className="text-[10px] font-bold text-amber-500 animate-pulse">
-                {t('Loading deck...', 'カード読込中...')}
-              </span>
-            )}
-          </div>
+        {show3DSection && (
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Box size={15} className="text-indigo-500" />
+                <span>{t('Flagship 3D Demos (Phone Ready)', '注目3Dデモ（スマホ最適化）')}</span>
+              </h3>
+              {isLoading && (
+                <span className="text-[10px] font-bold text-amber-500 animate-pulse">
+                  {t('Loading deck...', 'カード読込中...')}
+                </span>
+              )}
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {FEATURED_3D_DEMOS.map((demo) => (
-              <button
-                key={demo.id}
-                type="button"
-                onClick={() => openDemo(demo.id)}
-                className="group text-left rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-xl hover:border-indigo-400/70 transition-all cursor-pointer active:scale-[0.98] flex flex-col"
-              >
-                <div className={`px-4 py-3 bg-gradient-to-r ${demo.gradient} text-white flex items-center justify-between gap-2`}>
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-2xl shrink-0">{demo.emoji}</span>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-white/85">
-                        {t(demo.tagEn, demo.tagJa)}
-                      </p>
-                      <h4 className="text-sm sm:text-base font-black leading-tight truncate">
-                        {t(demo.titleEn, demo.titleJa)}
-                      </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {FEATURED_3D_DEMOS.map((demo) => (
+                <button
+                  key={demo.id}
+                  type="button"
+                  onClick={() => openDemo(demo.id)}
+                  className="group text-left rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-xl hover:border-indigo-400/70 transition-all cursor-pointer active:scale-[0.98] flex flex-col"
+                >
+                  <div className={`px-4 py-3 bg-gradient-to-r ${demo.gradient} text-white flex items-center justify-between gap-2`}>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-2xl shrink-0">{demo.emoji}</span>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-white/85">
+                          {t(demo.tagEn, demo.tagJa)}
+                        </p>
+                        <h4 className="text-sm sm:text-base font-black leading-tight truncate">
+                          {t(demo.titleEn, demo.titleJa)}
+                        </h4>
+                      </div>
+                    </div>
+                    <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                      <Play size={14} fill="currentColor" />
                     </div>
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                    <Play size={14} fill="currentColor" />
-                  </div>
-                </div>
-                <p className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex-1">
-                  {t(demo.descEn, demo.descJa)}
-                </p>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Section 2: Fast 2D Classroom Classics (Portrait-Native) */}
-        <section className="space-y-2.5">
-          <h3 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5 px-1">
-            <Sparkles size={15} className="text-amber-500" />
-            <span>{t('Fast 2D Classroom Games (Portrait Native)', '定番2D授業ゲーム（縦画面対応）')}</span>
-          </h3>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-            {FEATURED_2D_DEMOS.map((demo) => (
-              <button
-                key={demo.id}
-                type="button"
-                onClick={() => openDemo(demo.id)}
-                className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 shadow-xs hover:shadow-md hover:border-indigo-400/70 transition-all cursor-pointer active:scale-95 flex flex-col gap-2"
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <div
-                    className={`w-10 h-10 rounded-xl bg-gradient-to-br ${demo.accent} text-white text-xl flex items-center justify-center shadow-sm`}
-                  >
-                    {demo.emoji}
-                  </div>
-                  <Play size={14} className="text-slate-400" />
-                </div>
-                <div>
-                  <h4 className="text-xs sm:text-sm font-black leading-tight">
-                    {t(demo.titleEn, demo.titleJa)}
-                  </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  <p className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex-1">
                     {t(demo.descEn, demo.descJa)}
                   </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Section 3: Universal Landscape Auto-Fit Library (All Other Built Games) */}
-        <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-          <button
-            type="button"
-            onClick={() => {
-              playPop();
-              setShowAllClassroom((s) => !s);
-            }}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Compass size={16} className="text-emerald-500 shrink-0" />
-                <h3 className="text-sm font-black truncate">
-                  {t(
-                    `All Classroom Activities (${FALLBACK_ACTIVITIES.length} more)`,
-                    `その他の授業アプリ（全${FALLBACK_ACTIVITIES.length}種）`
-                  )}
-                </h3>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {t(
-                  'Auto-scales full 16:9 TV/iPad games cleanly onto your phone (best in landscape).',
-                  '16:9の教室画面をスマホ幅に自動フィット表示（横画面推奨・重なりゼロ）。'
-                )}
-              </p>
-            </div>
-            <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-              {showAllClassroom ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </div>
-          </button>
-
-          {showAllClassroom && (
-            <div className="p-3 pt-0 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 border-t border-slate-100 dark:border-slate-800/80">
-              {FALLBACK_ACTIVITIES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => openDemo(item.id)}
-                  className="mt-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-lg shrink-0">{item.emoji}</span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-black truncate">
-                        {language === 'ja' ? item.titleJa : item.titleEn}
-                      </p>
-                      <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                        {item.badge}
-                      </span>
-                    </div>
-                  </div>
-                  <Play size={13} className="text-slate-400 shrink-0" />
                 </button>
               ))}
             </div>
-          )}
-        </section>
+          </section>
+        )}
+
+        {/* Section 2: Fast 2D Classroom Classics (Portrait-Native) */}
+        {show2DSection && (
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5 px-1">
+              <Sparkles size={15} className="text-amber-500" />
+              <span>{t('Fast 2D Classroom Games (Portrait Native)', '定番2D授業ゲーム（縦画面対応）')}</span>
+            </h3>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+              {FEATURED_2D_DEMOS.map((demo) => (
+                <button
+                  key={demo.id}
+                  type="button"
+                  onClick={() => openDemo(demo.id)}
+                  className="text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 shadow-xs hover:shadow-md hover:border-indigo-400/70 transition-all cursor-pointer active:scale-95 flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <div
+                      className={`w-10 h-10 rounded-xl bg-gradient-to-br ${demo.accent} text-white text-xl flex items-center justify-center shadow-sm`}
+                    >
+                      {demo.emoji}
+                    </div>
+                    <Play size={14} className="text-slate-400" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-black leading-tight">
+                      {t(demo.titleEn, demo.titleJa)}
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                      {t(demo.descEn, demo.descJa)}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Section 3: Universal Landscape Auto-Fit Library (All Other Built Games) */}
+        {showClassroomSection && (
+          <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+            <button
+              type="button"
+              onClick={() => {
+                playPop();
+                if (categoryFilter === 'classroom') return;
+                setShowAllClassroom((s) => !s);
+              }}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Compass size={16} className="text-emerald-500 shrink-0" />
+                  <h3 className="text-sm font-black truncate">
+                    {t(
+                      `All Classroom Activities (${FALLBACK_ACTIVITIES.length} more)`,
+                      `その他の授業アプリ（全${FALLBACK_ACTIVITIES.length}種）`
+                    )}
+                  </h3>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t(
+                    'Auto-scales full 16:9 TV/iPad games cleanly onto your phone (best in landscape).',
+                    '16:9の教室画面をスマホ幅に自動フィット表示（横画面推奨・重なりゼロ）。'
+                  )}
+                </p>
+              </div>
+              {categoryFilter !== 'classroom' && (
+                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                  {isClassroomExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                </div>
+              )}
+            </button>
+
+            {isClassroomExpanded && (
+              <div className="p-3 pt-0 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 border-t border-slate-100 dark:border-slate-800/80">
+                {FALLBACK_ACTIVITIES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openDemo(item.id)}
+                    className="mt-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.98] transition-all"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-lg shrink-0">{item.emoji}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black truncate">
+                          {language === 'ja' ? item.titleJa : item.titleEn}
+                        </p>
+                        <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                          {item.badge}
+                        </span>
+                      </div>
+                    </div>
+                    <Play size={13} className="text-slate-400 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Subtle Footer Link back to Full Classroom Portal */}
         <footer className="flex flex-wrap items-center justify-between gap-2 pt-2 px-1 text-[11px] text-slate-500 dark:text-slate-400">

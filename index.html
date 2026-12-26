@@ -21,10 +21,23 @@
       (function () {
         try {
           var p = window.location.pathname.toLowerCase();
-          if (p.indexOf('/teacher') !== -1 || p.indexOf('/admin') !== -1) {
-            var m = document.getElementById('app-manifest');
+          var s = window.location.search.toLowerCase();
+          var m = document.getElementById('app-manifest');
+          var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+          var isDemo =
+            p === '/demo' ||
+            p.indexOf('/demo/') === 0 ||
+            p === '/showcase' ||
+            p.indexOf('/showcase/') === 0 ||
+            p === '/mobile' ||
+            p.indexOf('/mobile/') === 0 ||
+            s.indexOf('demo=1') !== -1 ||
+            s.indexOf('mode=demo') !== -1;
+          if (isDemo) {
+            if (m) m.setAttribute('href', '/manifest-demo.json');
+            if (t) t.setAttribute('content', 'Levi Demo');
+          } else if (p.indexOf('/teacher') !== -1 || p.indexOf('/admin') !== -1) {
             if (m) m.setAttribute('href', '/manifest-teacher.json');
-            var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
             if (t) t.setAttribute('content', '先生用英語');
           }
         } catch (e) {}

@@ -11,6 +11,7 @@ import {
   Compass,
   Grid3x3,
   Layers,
+  LayoutGrid,
   Link2,
   Moon,
   RotateCw,
@@ -44,6 +45,8 @@ import {
 
 export interface AssetCatalog3DProps {
   onExit: () => void;
+  demoMode?: boolean;
+  onOpenDemoSwitcher?: () => void;
 }
 
 type StudioLighting = 'STUDIO' | 'DAYLIGHT' | 'SUNSET' | 'NIGHT';
@@ -149,7 +152,11 @@ function readInitialUrlSelection(): { assetId: string; variantId: string } {
   }
 }
 
-export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
+export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({
+  onExit,
+  demoMode = false,
+  onOpenDemoSwitcher,
+}) => {
   const { t, language } = useLanguage();
 
   const initialSel = useMemo(() => readInitialUrlSelection(), []);
@@ -263,8 +270,9 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
     [sourceTab, selectAsset]
   );
 
-  // Keep URL query params cleanly synced (?lab=3d-catalog&asset=...&variant=...)
+  // Keep URL query params cleanly synced (?lab=3d-catalog&asset=...&variant=...), skipped in /demo mode
   useEffect(() => {
+    if (demoMode) return;
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('lab', '3d-catalog');
@@ -274,7 +282,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
     } catch {
       // Ignore history API restrictions
     }
-  }, [activeAsset.id, selectedVariantId]);
+  }, [demoMode, activeAsset.id, selectedVariantId]);
 
   // Refs for persistent Three.js stage
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -779,27 +787,38 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
   };
 
   return (
-    <div className="h-dvh w-full overflow-hidden flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 select-none">
+    <div className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 select-none">
       {/* Compact Zero-Shift Bilingual Top Header */}
-      <header className="h-12 shrink-0 px-3 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <header className="min-h-12 py-1.5 sm:px-3 demo-safe-header shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
+            type="button"
             onClick={handleExit}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
           >
             <ArrowLeft size={14} />
-            <span>{t('Hub', '戻る')}</span>
+            <span>{demoMode ? t('Demos', '戻る') : t('Hub', '戻る')}</span>
           </button>
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+          {demoMode && onOpenDemoSwitcher && (
+            <button
+              type="button"
+              onClick={onOpenDemoSwitcher}
+              aria-label={t('Switch Demo', 'デモ切替')}
+              className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-950 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              <LayoutGrid size={15} />
+            </button>
+          )}
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 text-white hidden sm:flex items-center justify-center shrink-0 shadow-xs">
             <Box size={15} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
-              <h1 className="text-sm font-black tracking-tight truncate">
+              <h1 className="text-xs sm:text-sm font-black tracking-tight truncate">
                 {t('3D Asset Catalogue', '3Dアセットカタログ')}
               </h1>
               <span
-                className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                className={`hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                   sourceTab === 'custom'
                     ? 'bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300'
                     : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
@@ -811,9 +830,9 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
           </div>
         </div>
 
-        {/* Dedicated Source Tabs: Built-In (Custom) vs External CC0 (Imported) */}
+        {/* Dedicated Source Tabs (md+ inline in header; <md renders clean row directly below) */}
         <div
-          className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+          className="hidden md:inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
           role="tablist"
           aria-label={t('Asset source', 'アセット区分')}
         >
@@ -847,19 +866,55 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
 
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <button
+            type="button"
             onClick={handleCopyLink}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+            aria-label={copiedLink ? t('Copied!', 'コピー済') : t('Copy Link', 'リンク')}
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs shrink-0"
           >
             {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
-            <span>{copiedLink ? t('Copied!', 'コピー済') : t('Copy Link', 'リンク')}</span>
+            <span className="hidden sm:inline">{copiedLink ? t('Copied!', 'コピー済') : t('Copy Link', 'リンク')}</span>
           </button>
         </div>
       </header>
 
+      {/* Mobile-Only Source Tab Bar (<md) so Row 1 never overflows on narrow phones */}
+      <div
+        className="md:hidden grid grid-cols-2 gap-1.5 demo-safe-x py-1.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0"
+        role="tablist"
+        aria-label={t('Asset source', 'アセット区分')}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sourceTab === 'custom'}
+          onClick={() => handleSwitchSourceTab('custom')}
+          className={`h-8 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+            sourceTab === 'custom'
+              ? 'bg-sky-600 text-white shadow-xs'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {t('Built-In', '自作3D')} ({customAssetsCount})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={sourceTab === 'imported'}
+          onClick={() => handleSwitchSourceTab('imported')}
+          className={`h-8 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+            sourceTab === 'imported'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {t('External CC0', '外部CC0素材')} ({importedAssetsCount})
+        </button>
+      </div>
+
       {/* Main 3-Pane Landscape Studio Workspace (Mobile-priority 3D + Tabbed Drawer on <md) */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row">
         {/* LEFT SIDEBAR: Search, Categories & Asset List */}
-        <aside className={`order-3 md:order-1 w-full md:w-68 lg:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 ${mobilePane === 'MODELS' ? 'flex' : 'hidden md:flex'}`}>
+        <aside className={`order-3 md:order-1 w-full md:w-56 lg:w-68 xl:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 ${mobilePane === 'MODELS' ? 'flex' : 'hidden md:flex'}`}>
           {/* Search Input */}
           <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
             <div className="relative">
@@ -918,7 +973,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
           </div>
 
           {/* Scrollable Asset List */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 demo-safe-bottom">
             {filteredAssets.length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-6">
                 {t('No matching 3D assets.', '一致する3Dアセットがありません。')}
@@ -976,14 +1031,14 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
         </aside>
 
         {/* CENTER 3D VIEWPORT */}
-        <main className="order-1 md:order-2 flex-1 min-w-0 min-h-[44dvh] md:min-h-0 relative bg-slate-900">
+        <main className="order-1 md:order-2 flex-1 min-w-0 min-h-[40dvh] md:min-h-0 relative bg-slate-900">
           <div ref={mountRef} className="w-full h-full" />
 
           {/* Top-Left Live WebGL Telemetry HUD */}
-          <div className="absolute top-3 left-3 pointer-events-none flex flex-wrap items-center gap-1.5">
-            <div className="px-2.5 py-1 rounded-xl bg-slate-950/75 text-white backdrop-blur border border-white/10 text-[11px] font-mono flex items-center gap-2.5 shadow-sm">
+          <div className="absolute top-2.5 left-2.5 right-2.5 pointer-events-none flex flex-wrap items-center gap-1.5">
+            <div className="px-2.5 py-1 rounded-xl bg-slate-950/75 text-white backdrop-blur border border-white/10 text-[11px] font-mono flex items-center gap-2 shadow-sm max-w-full overflow-x-auto no-scrollbar">
               <span
-                className={`px-1.5 py-0.5 rounded-md border font-bold ${
+                className={`px-1.5 py-0.5 rounded-md border font-bold whitespace-nowrap ${
                   telemetry.drawCalls < 30
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
                     : telemetry.drawCalls < 60
@@ -994,16 +1049,16 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
                 {telemetry.drawCalls} calls
               </span>
               {batchPreview && telemetry.rawMeshes > telemetry.drawCalls + 5 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-violet-500/25 text-violet-200 border border-violet-400/30 font-bold text-[10px]">
+                <span className="px-1.5 py-0.5 rounded-md bg-violet-500/25 text-violet-200 border border-violet-400/30 font-bold text-[10px] whitespace-nowrap">
                   BATCHED ({telemetry.rawMeshes} raw)
                 </span>
               )}
               <span className="text-slate-500">|</span>
-              <span>
+              <span className="whitespace-nowrap">
                 <strong className="text-emerald-400">{telemetry.triangles.toLocaleString()}</strong> tris
               </span>
               <span className="text-slate-500 hidden sm:inline">|</span>
-              <span className="hidden sm:inline">
+              <span className="hidden sm:inline whitespace-nowrap">
                 {telemetry.dims[0]}×{telemetry.dims[1]}×{telemetry.dims[2]}m
               </span>
               {gpuProfile && (
@@ -1016,8 +1071,8 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
           </div>
 
           {/* Bottom-Center Quick Camera Presets Bar */}
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-slate-950/80 text-white backdrop-blur border border-white/10 shadow-lg max-w-[94%]">
-            <Camera size={13} className="text-sky-400 mx-1 hidden sm:block" />
+          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-slate-950/80 text-white backdrop-blur border border-white/10 shadow-lg max-w-[94%] overflow-x-auto no-scrollbar">
+            <Camera size={13} className="text-sky-400 mx-1 hidden sm:block shrink-0" />
             {(
               [
                 ['ISO', t('3/4 Fit', '斜め')],
@@ -1030,7 +1085,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
               <button
                 key={preset}
                 onClick={() => frameCamera(preset, activeAsset)}
-                className="px-2 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                className="px-2 py-1 rounded-lg text-[11px] font-bold hover:bg-white/15 active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 {label}
               </button>
@@ -1039,11 +1094,15 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
         </main>
 
         {/* MOBILE-ONLY TAB BAR (<md) */}
-        <div className="order-2 md:hidden grid grid-cols-3 gap-1 p-1.5 bg-slate-100 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shrink-0">
+        <div
+          className={`order-2 md:hidden grid grid-cols-3 gap-1 p-1.5 bg-slate-100 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shrink-0 ${
+            mobilePane === 'NONE' ? 'demo-safe-bottom' : ''
+          }`}
+        >
           <button
             type="button"
             onClick={() => setMobilePane('MODELS')}
-            className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
               mobilePane === 'MODELS'
                 ? 'bg-sky-600 text-white shadow-xs'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
@@ -1054,7 +1113,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
           <button
             type="button"
             onClick={() => setMobilePane('INSPECTOR')}
-            className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
               mobilePane === 'INSPECTOR'
                 ? 'bg-sky-600 text-white shadow-xs'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
@@ -1065,7 +1124,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
           <button
             type="button"
             onClick={() => setMobilePane(mobilePane === 'NONE' ? 'MODELS' : 'NONE')}
-            className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
               mobilePane === 'NONE'
                 ? 'bg-indigo-600 text-white shadow-xs'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
@@ -1076,7 +1135,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
         </div>
 
         {/* RIGHT INSPECTOR PANEL: Variants, Interactive States, Lighting & Debug */}
-        <aside className={`order-3 md:order-3 w-full md:w-64 lg:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 overflow-y-auto p-3 space-y-4 ${mobilePane === 'INSPECTOR' ? 'flex' : 'hidden md:flex'}`}>
+        <aside className={`order-3 md:order-3 w-full md:w-56 lg:w-68 xl:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 overflow-y-auto p-3 space-y-4 demo-safe-bottom ${mobilePane === 'INSPECTOR' ? 'flex' : 'hidden md:flex'}`}>
           {/* Asset Metadata */}
           <div className="space-y-1.5">
             <div>

@@ -93,6 +93,7 @@ test('All 25 Tomica diecast blueprints build with zero NaN vertices, metric grou
         if (obj.isMesh && obj.geometry) {
           meshCount++;
           const pos = obj.geometry.attributes?.position;
+          const norm = obj.geometry.attributes?.normal;
           if (pos) {
             for (let i = 0; i < pos.count; i++) {
               assert.ok(
@@ -100,6 +101,23 @@ test('All 25 Tomica diecast blueprints build with zero NaN vertices, metric grou
                   Number.isFinite(pos.getY(i)) &&
                   Number.isFinite(pos.getZ(i)),
                 `NaN/Infinity vertex in ${bodyId}`
+              );
+            }
+          }
+          if (obj.name === 'TomicaBody' && pos && norm) {
+            const triCount = pos.count / 3;
+            assert.ok(
+              triCount >= 120 && triCount <= 2800,
+              `${bodyId} sculpted body tri count out of budget [120..2800], got ${triCount}`
+            );
+            for (let i = 0; i < norm.count; i++) {
+              const nx = norm.getX(i);
+              const ny = norm.getY(i);
+              const nz = norm.getZ(i);
+              const nLen = Math.hypot(nx, ny, nz);
+              assert.ok(
+                Number.isFinite(nLen) && nLen >= 0.95 && nLen <= 1.05,
+                `Invalid normal length ${nLen} in ${bodyId} at vertex ${i}`
               );
             }
           }

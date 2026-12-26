@@ -376,13 +376,23 @@ export function buildTomicaVehicle(options: TomicaVehicleOptions = {}): TomicaVe
   bodyMesh.name = 'TomicaBody';
   chassisGroup.add(bodyMesh);
 
-  // 2. Sleek proportional Tomica wheels (0.18m width)
-  const tireGeo = new THREE.CylinderGeometry(
-    wheelLayout.wheelRadius,
-    wheelLayout.wheelRadius,
-    0.18,
-    18
-  );
+  // 2. Sleek proportional Tomica tires with beveled sidewalls & rim lip barrel (LatheGeometry)
+  const tireR = wheelLayout.wheelRadius;
+  const halfW = 0.09;
+  const rimR = tireR * 0.68;
+  const bevel = Math.min(0.018, tireR * 0.08);
+  const tireProfile = [
+    new THREE.Vector2(rimR * 0.90, -halfW * 0.62),
+    new THREE.Vector2(rimR, -halfW * 0.92),
+    new THREE.Vector2(tireR - bevel, -halfW),
+    new THREE.Vector2(tireR, -halfW + bevel),
+    new THREE.Vector2(tireR, halfW - bevel),
+    new THREE.Vector2(tireR - bevel, halfW),
+    new THREE.Vector2(rimR, halfW * 0.92),
+    new THREE.Vector2(rimR * 0.90, halfW * 0.62),
+    new THREE.Vector2(rimR * 0.90, -halfW * 0.62),
+  ];
+  const tireGeo = new THREE.LatheGeometry(tireProfile, 20);
   tireGeo.rotateZ(Math.PI / 2);
 
   const tireMat = new THREE.MeshStandardMaterial({
@@ -440,12 +450,13 @@ export function buildTomicaVehicle(options: TomicaVehicleOptions = {}): TomicaVe
 
     const sideSign = wd.x < 0 ? -1 : 1;
     const rimMesh = new THREE.Mesh(rimDiscGeo, rimMat);
-    rimMesh.position.x = sideSign * 0.092;
+    rimMesh.position.x = sideSign * 0.088;
     rimMesh.rotation.y = sideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
     spinner.add(rimMesh);
   }
 
-  // 3. Rear Canvas License Plate (flush on rear bumper)
+  // 3. Rear Canvas License Plate (flush on rear bumper at blueprint-specific height)
+  const bp = TOMICA_BLUEPRINTS[bodyId];
   const plateTex = createTomicaLicensePlateTexture({
     plateId: options.plateId || 'racing_white',
     number: options.number ?? 1,
@@ -461,7 +472,7 @@ export function buildTomicaVehicle(options: TomicaVehicleOptions = {}): TomicaVe
   });
   const plateMesh = new THREE.Mesh(plateGeo, plateMat);
   plateMesh.name = 'TomicaLicensePlate';
-  plateMesh.position.set(0, 0.34, rearZ - 0.014);
+  plateMesh.position.set(0, bp?.plateY ?? 0.34, rearZ - 0.014);
   plateMesh.rotation.y = Math.PI;
   chassisGroup.add(plateMesh);
 

@@ -28,6 +28,8 @@ import {
   type RewardItem,
 } from '@/services/rewardCatalog';
 import {
+  applyEquipProfileItem,
+  applySpinMachineGacha,
   equipProfileItem,
   spinMachineGacha,
   type EquipProfileSlot,
@@ -115,6 +117,8 @@ interface PendingGachaResult {
 interface EigoShopModalProps {
   isOpen: boolean;
   profile: StudentProfile;
+  /** When true, runs all spins and equips strictly in memory with zero RTDB/localStorage I/O. */
+  sandboxMode?: boolean;
   onClose: () => void;
   onProfileUpdated: (updated: StudentProfile) => void;
 }
@@ -130,6 +134,7 @@ function mapRewardToCapsuleCategory(reward?: RewardItem): GachaCapsuleCategory {
 export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   isOpen,
   profile,
+  sandboxMode = false,
   onClose,
   onProfileUpdated,
 }) => {
@@ -566,6 +571,16 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const handleEquip = async (slot: EquipProfileSlot, itemId: string | null) => {
     soundEffects.playTick();
     setGaragePreview(null);
+    if (sandboxMode) {
+      const updatedProfile = applyEquipProfileItem(profile, slot, itemId);
+      onProfileUpdated(updatedProfile);
+      showToast(
+        language === 'ja'
+          ? itemId ? 'そうびを変更しました！' : 'そうびを外しました'
+          : itemId ? 'Equipped!' : 'Unequipped'
+      );
+      return;
+    }
     const res = await equipProfileItem(
       profile.schoolId,
       profile.classId,
@@ -598,12 +613,14 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     setOptimisticGoldDelta(-activeMachine.costGold);
     setGachaPhase('coin_inserting');
 
-    const res = await spinMachineGacha(
-      profile.schoolId,
-      profile.classId,
-      profile.attendanceNumber,
-      activeMachine.id
-    );
+    const res = sandboxMode
+      ? applySpinMachineGacha(profile, activeMachine.id)
+      : await spinMachineGacha(
+          profile.schoolId,
+          profile.classId,
+          profile.attendanceNumber,
+          activeMachine.id
+        );
 
     if (res.success && res.profile) {
       pendingGachaRef.current = {
@@ -853,6 +870,11 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 frameId={equipped.frame}
                 sizeClassName="w-8 h-8 text-xl"
               />
+              {sandboxMode && (
+                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black whitespace-nowrap shrink-0">
+                  DEMO
+                </span>
+              )}
               <div className="px-2 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300/80 dark:border-amber-700/80 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
                 <Coins size={13} className="shrink-0" />
                 <span>{currentGold.toLocaleString()}G</span>
@@ -1408,6 +1430,11 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+              {sandboxMode && (
+                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-black whitespace-nowrap shrink-0">
+                  DEMO
+                </span>
+              )}
               <div className="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700 flex items-center gap-1 text-amber-800 dark:text-amber-300 font-black text-xs whitespace-nowrap">
                 <Coins size={13} />
                 <span>{currentGold.toLocaleString()}G</span>

@@ -1145,6 +1145,74 @@ function getNormalizedLoadout(existing: StudentProfile) {
 }
 
 /**
+ * Pure, side-effect-free equip/unequip transformation used by both persisted
+ * student profiles and ephemeral demo sandbox mode.
+ */
+export function applyEquipProfileItem(
+  existing: StudentProfile,
+  slot: EquipProfileSlot,
+  itemId: string | null
+): StudentProfile {
+  const updatedEquipped = { ...(existing.equipped || {}) };
+  let nextAvatar = existing.avatar;
+  if (slot === 'avatar') {
+    if (itemId) nextAvatar = itemId;
+  } else if (slot === 'kartBody') {
+    updatedEquipped.kartLoadout = {
+      ...getNormalizedLoadout(existing),
+      bodyId: itemId || STARTER_KART_BODY,
+    };
+  } else if (slot === 'kartPaint') {
+    const [paintId, rawFinish] = (itemId || `${STARTER_KART_PAINT_ID}:${STARTER_KART_FINISH}`).split(':');
+    const finish: PaintFinishId =
+      rawFinish === 'metallic' || rawFinish === 'pearlescent' ? rawFinish : 'gloss';
+    updatedEquipped.kartTheme = paintId || STARTER_KART_PAINT_ID;
+    updatedEquipped.kartLoadout = {
+      ...getNormalizedLoadout(existing),
+      paintId: paintId || STARTER_KART_PAINT_ID,
+      finish,
+    };
+  } else if (slot === 'kartPlate') {
+    updatedEquipped.kartLoadout = {
+      ...getNormalizedLoadout(existing),
+      plateId: itemId || STARTER_KART_PLATE,
+    };
+  } else if (slot === 'kartRim') {
+    updatedEquipped.kartLoadout = {
+      ...getNormalizedLoadout(existing),
+      rimId: itemId || STARTER_KART_RIM,
+    };
+  } else if (slot === 'kartTheme') {
+    if (!itemId) {
+      delete updatedEquipped.kartTheme;
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        paintId: STARTER_KART_PAINT_ID,
+        finish: STARTER_KART_FINISH,
+      };
+    } else {
+      updatedEquipped.kartTheme = itemId;
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        paintId: itemId,
+        finish: 'gloss',
+      };
+    }
+  } else if (!itemId) {
+    delete updatedEquipped[slot];
+  } else {
+    updatedEquipped[slot] = itemId;
+  }
+
+  return {
+    ...existing,
+    avatar: nextAvatar,
+    equipped: updatedEquipped,
+    lastPlayedAt: Date.now()
+  };
+}
+
+/**
  * Equip or unequip an inventory item (including Tomica vehicle loadout slots)
  */
 export async function equipProfileItem(
@@ -1173,63 +1241,7 @@ export async function equipProfileItem(
 
     if (!existing) return { success: false };
 
-    const updatedEquipped = { ...(existing.equipped || {}) };
-    let nextAvatar = existing.avatar;
-    if (slot === 'avatar') {
-      if (itemId) nextAvatar = itemId;
-    } else if (slot === 'kartBody') {
-      updatedEquipped.kartLoadout = {
-        ...getNormalizedLoadout(existing),
-        bodyId: itemId || STARTER_KART_BODY,
-      };
-    } else if (slot === 'kartPaint') {
-      const [paintId, rawFinish] = (itemId || `${STARTER_KART_PAINT_ID}:${STARTER_KART_FINISH}`).split(':');
-      const finish: PaintFinishId =
-        rawFinish === 'metallic' || rawFinish === 'pearlescent' ? rawFinish : 'gloss';
-      updatedEquipped.kartTheme = paintId || STARTER_KART_PAINT_ID;
-      updatedEquipped.kartLoadout = {
-        ...getNormalizedLoadout(existing),
-        paintId: paintId || STARTER_KART_PAINT_ID,
-        finish,
-      };
-    } else if (slot === 'kartPlate') {
-      updatedEquipped.kartLoadout = {
-        ...getNormalizedLoadout(existing),
-        plateId: itemId || STARTER_KART_PLATE,
-      };
-    } else if (slot === 'kartRim') {
-      updatedEquipped.kartLoadout = {
-        ...getNormalizedLoadout(existing),
-        rimId: itemId || STARTER_KART_RIM,
-      };
-    } else if (slot === 'kartTheme') {
-      if (!itemId) {
-        delete updatedEquipped.kartTheme;
-        updatedEquipped.kartLoadout = {
-          ...getNormalizedLoadout(existing),
-          paintId: STARTER_KART_PAINT_ID,
-          finish: STARTER_KART_FINISH,
-        };
-      } else {
-        updatedEquipped.kartTheme = itemId;
-        updatedEquipped.kartLoadout = {
-          ...getNormalizedLoadout(existing),
-          paintId: itemId,
-          finish: 'gloss',
-        };
-      }
-    } else if (!itemId) {
-      delete updatedEquipped[slot];
-    } else {
-      updatedEquipped[slot] = itemId;
-    }
-
-    const updatedProfile: StudentProfile = {
-      ...existing,
-      avatar: nextAvatar,
-      equipped: updatedEquipped,
-      lastPlayedAt: Date.now()
-    };
+    const updatedProfile = applyEquipProfileItem(existing, slot, itemId);
 
     if (attendanceNumber > 0 && !existing.isGuest) {
       await safeSet(studentPath, updatedProfile);
@@ -1253,6 +1265,123 @@ export interface SpinMachineGachaResult {
 }
 
 /**
+ * Pure, side-effect-free Gachapon spin transformation without mutating `existing`
+ * or writing to RTDB / local storage.
+ */
+export function applySpinMachineGacha(
+  existing: StudentProfile,
+  machineId: string
+): SpinMachineGachaResult {
+  const machine = getMachineById(machineId);
+
+  const isTeacherTester = existing.attendanceNumber === 0 && !existing.isGuest;
+  if (machine.requiredLevel && !isTeacherTester) {
+    const currentLevel = calculateLevel(existing.xp || 0).level;
+    if (currentLevel < machine.requiredLevel) {
+      return { success: false, error: `Requires Level ${machine.requiredLevel}` };
+    }
+  }
+
+  if ((existing.gold || 0) < machine.costGold) {
+    return { success: false, error: 'Not enough Gold' };
+  }
+
+  const stats = getMachinePoolStats(existing, machine.id);
+  const updatedInventory = { ...(existing.inventory || {}) };
+  const updatedEquipped = { ...(existing.equipped || {}) };
+  let wonReward: RewardItem | undefined;
+  let bonusXp: number | undefined;
+  let machineCompleted = false;
+  let newXp = existing.xp || 0;
+
+  if (stats.remaining.length > 0) {
+    wonReward = pickWeightedUnownedReward(stats.remaining);
+
+    if (wonReward.type === 'aura') {
+      updatedInventory.frames = Array.from(new Set([...(updatedInventory.frames || []), wonReward.payload]));
+      updatedEquipped.frame = wonReward.payload;
+    } else if (wonReward.type === 'title') {
+      updatedInventory.titles = Array.from(new Set([...(updatedInventory.titles || []), wonReward.payload]));
+      updatedEquipped.title = wonReward.payload;
+    } else if (wonReward.type === 'avatar' || wonReward.type === 'flag') {
+      updatedInventory.unlockedAvatars = Array.from(
+        new Set([...(updatedInventory.unlockedAvatars || []), wonReward.payload])
+      );
+    } else if (wonReward.type === 'kart_body') {
+      updatedInventory.kartBodies = Array.from(
+        new Set([...(updatedInventory.kartBodies || []), wonReward.payload])
+      );
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        bodyId: wonReward.payload,
+      };
+    } else if (wonReward.type === 'kart_paint') {
+      const [paintId, rawFinish] = wonReward.payload.split(':');
+      const finish: PaintFinishId =
+        rawFinish === 'metallic' || rawFinish === 'pearlescent' ? rawFinish : 'gloss';
+      updatedInventory.paintFinishes = Array.from(
+        new Set([...(updatedInventory.paintFinishes || []), wonReward.payload])
+      );
+      if (paintId) {
+        updatedInventory.kartThemes = Array.from(new Set([...(updatedInventory.kartThemes || []), paintId]));
+        updatedEquipped.kartTheme = paintId;
+      }
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        paintId: paintId || STARTER_KART_PAINT_ID,
+        finish,
+      };
+    } else if (wonReward.type === 'kart_plate') {
+      updatedInventory.kartPlates = Array.from(
+        new Set([...(updatedInventory.kartPlates || []), wonReward.payload])
+      );
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        plateId: wonReward.payload,
+      };
+    } else if (wonReward.type === 'kart_rim') {
+      updatedInventory.kartRims = Array.from(
+        new Set([...(updatedInventory.kartRims || []), wonReward.payload])
+      );
+      updatedEquipped.kartLoadout = {
+        ...getNormalizedLoadout(existing),
+        rimId: wonReward.payload,
+      };
+    }
+
+    if (stats.remaining.length === 1) {
+      machineCompleted = true;
+      updatedInventory.completedMachines = Array.from(
+        new Set([...(updatedInventory.completedMachines || []), machine.id])
+      );
+    }
+  } else {
+    // Machine already 100% cleared! Award 300 Master XP
+    bonusXp = 300;
+    newXp += bonusXp;
+  }
+
+  const { level } = calculateLevel(newXp);
+  const updatedProfile: StudentProfile = {
+    ...existing,
+    gold: (existing.gold || 0) - machine.costGold,
+    xp: newXp,
+    level,
+    inventory: updatedInventory,
+    equipped: updatedEquipped,
+    lastPlayedAt: Date.now(),
+  };
+
+  return {
+    success: true,
+    wonReward,
+    bonusXp,
+    machineCompleted,
+    profile: updatedProfile,
+  };
+}
+
+/**
  * Spin any themed Gachapon Hall machine with strict zero-duplicate protection
  */
 export async function spinMachineGacha(
@@ -1262,7 +1391,6 @@ export async function spinMachineGacha(
   machineId: string
 ): Promise<SpinMachineGachaResult> {
   try {
-    const machine = getMachineById(machineId);
     await ensureAnonymousAuth();
     const studentPath = `schools/${schoolId}/classes/${classId}/students/${attendanceNumber}`;
     const localExisting = getSavedStudentProfile();
@@ -1281,116 +1409,15 @@ export async function spinMachineGacha(
 
     if (!existing) return { success: false, error: 'Student profile not found' };
 
-    const isTeacherTester = existing.attendanceNumber === 0 && !existing.isGuest;
-    if (machine.requiredLevel && !isTeacherTester) {
-      const currentLevel = calculateLevel(existing.xp || 0).level;
-      if (currentLevel < machine.requiredLevel) {
-        return { success: false, error: `Requires Level ${machine.requiredLevel}` };
-      }
-    }
-
-    if ((existing.gold || 0) < machine.costGold) {
-      return { success: false, error: 'Not enough Gold' };
-    }
-
-    const stats = getMachinePoolStats(existing, machine.id);
-    const updatedInventory = { ...(existing.inventory || {}) };
-    const updatedEquipped = { ...(existing.equipped || {}) };
-    let wonReward: RewardItem | undefined;
-    let bonusXp: number | undefined;
-    let machineCompleted = false;
-    let newXp = existing.xp || 0;
-
-    if (stats.remaining.length > 0) {
-      wonReward = pickWeightedUnownedReward(stats.remaining);
-
-      if (wonReward.type === 'aura') {
-        updatedInventory.frames = Array.from(new Set([...(updatedInventory.frames || []), wonReward.payload]));
-        updatedEquipped.frame = wonReward.payload;
-      } else if (wonReward.type === 'title') {
-        updatedInventory.titles = Array.from(new Set([...(updatedInventory.titles || []), wonReward.payload]));
-        updatedEquipped.title = wonReward.payload;
-      } else if (wonReward.type === 'avatar' || wonReward.type === 'flag') {
-        updatedInventory.unlockedAvatars = Array.from(
-          new Set([...(updatedInventory.unlockedAvatars || []), wonReward.payload])
-        );
-      } else if (wonReward.type === 'kart_body') {
-        updatedInventory.kartBodies = Array.from(
-          new Set([...(updatedInventory.kartBodies || []), wonReward.payload])
-        );
-        updatedEquipped.kartLoadout = {
-          ...getNormalizedLoadout(existing),
-          bodyId: wonReward.payload,
-        };
-      } else if (wonReward.type === 'kart_paint') {
-        const [paintId, rawFinish] = wonReward.payload.split(':');
-        const finish: PaintFinishId =
-          rawFinish === 'metallic' || rawFinish === 'pearlescent' ? rawFinish : 'gloss';
-        updatedInventory.paintFinishes = Array.from(
-          new Set([...(updatedInventory.paintFinishes || []), wonReward.payload])
-        );
-        if (paintId) {
-          updatedInventory.kartThemes = Array.from(new Set([...(updatedInventory.kartThemes || []), paintId]));
-          updatedEquipped.kartTheme = paintId;
-        }
-        updatedEquipped.kartLoadout = {
-          ...getNormalizedLoadout(existing),
-          paintId: paintId || STARTER_KART_PAINT_ID,
-          finish,
-        };
-      } else if (wonReward.type === 'kart_plate') {
-        updatedInventory.kartPlates = Array.from(
-          new Set([...(updatedInventory.kartPlates || []), wonReward.payload])
-        );
-        updatedEquipped.kartLoadout = {
-          ...getNormalizedLoadout(existing),
-          plateId: wonReward.payload,
-        };
-      } else if (wonReward.type === 'kart_rim') {
-        updatedInventory.kartRims = Array.from(
-          new Set([...(updatedInventory.kartRims || []), wonReward.payload])
-        );
-        updatedEquipped.kartLoadout = {
-          ...getNormalizedLoadout(existing),
-          rimId: wonReward.payload,
-        };
-      }
-
-      if (stats.remaining.length === 1) {
-        machineCompleted = true;
-        updatedInventory.completedMachines = Array.from(
-          new Set([...(updatedInventory.completedMachines || []), machine.id])
-        );
-      }
-    } else {
-      // Machine already 100% cleared! Award 300 Master XP
-      bonusXp = 300;
-      newXp += bonusXp;
-    }
-
-    const { level } = calculateLevel(newXp);
-    const updatedProfile: StudentProfile = {
-      ...existing,
-      gold: (existing.gold || 0) - machine.costGold,
-      xp: newXp,
-      level,
-      inventory: updatedInventory,
-      equipped: updatedEquipped,
-      lastPlayedAt: Date.now(),
-    };
+    const result = applySpinMachineGacha(existing, machineId);
+    if (!result.success || !result.profile) return result;
 
     if (attendanceNumber > 0 && !existing.isGuest) {
-      await safeSet(studentPath, updatedProfile);
+      await safeSet(studentPath, result.profile);
     }
-    setLocalStudentProfile(updatedProfile);
+    setLocalStudentProfile(result.profile);
 
-    return {
-      success: true,
-      wonReward,
-      bonusXp,
-      machineCompleted,
-      profile: updatedProfile,
-    };
+    return result;
   } catch (err: any) {
     console.error('Error spinning machine gacha:', err);
     return { success: false, error: err.message || 'Gacha failed' };

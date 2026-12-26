@@ -32,6 +32,9 @@ const MobileTamaireDemo = React.lazy(() =>
 const MobileTownNavigatorDemo = React.lazy(() =>
   import('./MobileTownNavigatorDemo').then((m) => ({ default: m.MobileTownNavigatorDemo }))
 );
+const MobileGachaShopDemo = React.lazy(() =>
+  import('./MobileGachaShopDemo').then((m) => ({ default: m.MobileGachaShopDemo }))
+);
 const MobilePixelRevealDemo = React.lazy(() =>
   import('./Mobile2DClassroomDemos').then((m) => ({ default: m.MobilePixelRevealDemo }))
 );
@@ -107,6 +110,7 @@ type NativeDemoId =
   | 'parfait_demo'
   | 'asset_catalog_demo'
   | 'town_demo'
+  | 'gacha_demo'
   | 'pixel_demo'
   | 'missing_demo'
   | 'concentration_demo'
@@ -204,6 +208,17 @@ const FEATURED_3D_DEMOS: {
     descEn: 'Navigate a procedural Japanese town in 3D using English turn-by-turn directions.',
     descJa: '英語の道案内を聞いて3Dの街を探索（Go straight / Turn right）。',
     gradient: 'from-emerald-500 via-teal-600 to-cyan-600',
+  },
+  {
+    id: 'gacha_demo',
+    emoji: '🎰',
+    titleEn: '3D Gachapon Hall & VIP Showroom',
+    titleJa: '3D ガチャ横丁＆VIP名車館',
+    tagEn: '3D SHOP · 15,000G SANDBOX',
+    tagJa: '3Dショップ・15,000G体験',
+    descEn: 'Walk a 30-machine 3D capsule shop & unlocked Lv.5 VIP Showroom with 15,000G to spin (resets on close).',
+    descJa: '30台の3Dガチャ＆解放済VIP名車館を15,000Gで体験！（閉じると残高・景品はリセット）',
+    gradient: 'from-amber-500 via-orange-500 to-rose-600',
   },
 ];
 
@@ -359,6 +374,8 @@ export const MobileDemoHub: React.FC = () => {
           return <AssetCatalog3D onExit={exitDemo} />;
         case 'town_demo':
           return <MobileTownNavigatorDemo onExit={exitDemo} />;
+        case 'gacha_demo':
+          return <MobileGachaShopDemo onExit={exitDemo} />;
         case 'pixel_demo':
           return <MobilePixelRevealDemo onExit={exitDemo} />;
         case 'missing_demo':

@@ -27,6 +27,7 @@ export type Cc0PaintMode = 'original' | 'clean';
 export interface Cc0VehicleMountOptions {
   defaultScaleMode?: Cc0ScaleMode;
   enableCleanPaint?: boolean;
+  paintStrategy?: 'scitizia' | 'kenney_palette';
   defaultPaintMode?: Cc0PaintMode;
   defaultFinish?: PaintFinishId;
   defaultLivery?: string;
@@ -36,6 +37,12 @@ interface OriginalMeshState {
   mesh: THREE.Mesh;
   originalMaterial: THREE.Material | THREE.Material[];
   isShadow: boolean;
+  isWheel: boolean;
+}
+
+interface KenneyPaintCell {
+  col: number;
+  row: number;
 }
 
 const bufferCache = new Map<string, Promise<ArrayBuffer>>();
@@ -69,6 +76,152 @@ function hasMaterialNamed(mesh: THREE.Mesh, targetName: string): boolean {
     return mesh.material.some((m) => (m.name || '').toLowerCase() === target);
   }
   return ((mesh.material as THREE.Material | undefined)?.name || '').toLowerCase() === target;
+}
+
+function detectKenneyPrimaryPaintCell(inner: THREE.Group, url: string): KenneyPaintCell {
+  let neutralSet: Set<string>;
+  let whiteCell: string;
+
+  if (url.includes('/kenney_car/')) {
+    neutralSet = new Set(['3,2', '2,2', '5,2', '0,3', '1,3', '2,3', '3,3']);
+    whiteCell = '6,2';
+  } else if (url.includes('/kenney_toy/')) {
+    neutralSet = new Set(['1,3', '2,3', '4,3', '6,2']);
+    whiteCell = '4,3';
+  } else {
+    // kenney_train
+    neutralSet = new Set(['5,3', '7,3', '4,3', '0,3']);
+    whiteCell = '1,3';
+  }
+
+  const counts = new Map<string, number>();
+
+  inner.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.name.toLowerCase().includes('wheel')) return;
+    const uvAttr = mesh.geometry?.attributes?.uv;
+    if (!uvAttr) return;
+
+    for (let i = 0; i < uvAttr.count; i++) {
+      const u = uvAttr.getX(i);
+      const v = uvAttr.getY(i);
+      const col = Math.min(7, Math.max(0, Math.floor(u * 8)));
+      const row = Math.min(3, Math.max(0, Math.floor(v * 4)));
+      const key = `${col},${row}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  });
+
+  let topChromaticKey: string | null = null;
+  let topChromaticCount = 0;
+
+  for (const [key, count] of counts.entries()) {
+    if (key === whiteCell || neutralSet.has(key)) continue;
+    if (count > topChromaticCount) {
+      topChromaticKey = key;
+      topChromaticCount = count;
+    }
+  }
+
+  const whiteCellCount = counts.get(whiteCell) ?? 0;
+  const chosenKey =
+    !topChromaticKey || topChromaticCount < 60 || whiteCellCount > topChromaticCount * 1.4
+      ? whiteCell
+      : topChromaticKey;
+
+  const [colStr, rowStr] = chosenKey.split(',');
+  const col = Number.parseInt(colStr, 10);
+  const row = Number.parseInt(rowStr, 10);
+  if (Number.isFinite(col) && Number.isFinite(row)) {
+    return { col, row };
+  }
+  return { col: 6, row: 1 };
+}
+
+function createKenneyPalettePaintMaterial(
+  origMat: THREE.Material,
+  paintCell: KenneyPaintCell,
+  primaryHex: number,
+  finish: PaintFinishId,
+  wireframe: boolean
+): THREE.MeshStandardMaterial {
+  const stdOrig = origMat as THREE.MeshStandardMaterial;
+  const mat =
+    'isMeshStandardMaterial' in stdOrig && stdOrig.isMeshStandardMaterial
+      ? stdOrig.clone()
+      : new THREE.MeshStandardMaterial({
+          map: stdOrig.map ?? null,
+          side: origMat.side ?? THREE.FrontSide,
+        });
+
+  mat.wireframe = wireframe;
+
+  const finishVal = finish === 'pearlescent' ? 2.0 : finish === 'metallic' ? 1.0 : 0.0;
+  const uniforms = {
+    uKenneyPaintCell: { value: new THREE.Vector2(paintCell.col, paintCell.row) },
+    uKenneyPrimary: { value: new THREE.Color(primaryHex) },
+    uKenneyFinish: { value: finishVal },
+  };
+  mat.userData.kenneyPaintUniforms = uniforms;
+  mat.customProgramCacheKey = () => 'cc0-kenney-palette-paint-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uKenneyPaintCell = uniforms.uKenneyPaintCell;
+    shader.uniforms.uKenneyPrimary = uniforms.uKenneyPrimary;
+    shader.uniforms.uKenneyFinish = uniforms.uKenneyFinish;
+
+    shader.vertexShader =
+      `varying vec2 vKenneyUv;\n` +
+      shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>\nvKenneyUv = uv;`
+      );
+
+    shader.fragmentShader =
+      `uniform vec2 uKenneyPaintCell;\n` +
+      `uniform vec3 uKenneyPrimary;\n` +
+      `uniform float uKenneyFinish;\n` +
+      `varying vec2 vKenneyUv;\n` +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec2 kCell = floor(vKenneyUv * vec2(8.0, 4.0));
+          float kIsPaint = (abs(kCell.x - uKenneyPaintCell.x) < 0.5 && abs(kCell.y - uKenneyPaintCell.y) < 0.5) ? 1.0 : 0.0;
+          if (kIsPaint > 0.5) {
+            float kCellV = clamp(fract(vKenneyUv.y * 4.0), 0.0, 1.0);
+            float kGrad = mix(1.08, 0.86, kCellV);
+            diffuseColor.rgb = uKenneyPrimary * kGrad;
+          }`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          if (kIsPaint > 0.5 && uKenneyFinish > 1.5) {
+            vec3 pearlN = normalize(normal);
+            vec3 pearlV = normalize(vViewPosition);
+            float pearlF = pow(1.0 - max(dot(pearlN, pearlV), 0.0), 2.2);
+            vec3 pearlShift = 0.5 + 0.5 * cos(6.28318 * (pearlF * 1.15 + vec3(0.0, 0.33, 0.67)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, pearlShift, clamp(pearlF * 0.62, 0.0, 0.62));
+          }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          if (kIsPaint > 0.5) {
+            roughnessFactor = uKenneyFinish > 1.5 ? 0.14 : (uKenneyFinish > 0.5 ? 0.10 : 0.20);
+          }`
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          `#include <metalnessmap_fragment>
+          if (kIsPaint > 0.5) {
+            metalnessFactor = uKenneyFinish > 1.5 ? 0.52 : (uKenneyFinish > 0.5 ? 0.86 : 0.16);
+          }`
+        );
+  };
+
+  return mat;
 }
 
 function createCleanPaintMaterial(
@@ -118,6 +271,7 @@ export function mountCc0VehicleGlb(
       : optionsOrScaleMode;
 
   const enableCleanPaint = opts.enableCleanPaint === true;
+  const paintStrategy = opts.paintStrategy ?? (enableCleanPaint ? 'scitizia' : undefined);
 
   const root = new THREE.Group();
   root.name = `cc0_preview_${url.split('/').pop()?.replace('.glb', '') || 'vehicle'}`;
@@ -143,6 +297,7 @@ export function mountCc0VehicleGlb(
   let finish: PaintFinishId = opts.defaultFinish ?? 'gloss';
   let livery = opts.defaultLivery ?? 'RED_COMET';
   let innerGroup: THREE.Group | null = null;
+  let kenneyPaintCell: KenneyPaintCell | null = null;
   let rawMinY = 0;
   let rawCenterX = 0;
   let rawCenterZ = 0;
@@ -170,13 +325,14 @@ export function mountCc0VehicleGlb(
 
   const disposeCleanMaterials = () => {
     for (const mat of allocatedCleanMaterials) {
+      // Material.dispose() frees shader programs without disposing shared textures owned by original materials.
       mat.dispose();
     }
     allocatedCleanMaterials.length = 0;
   };
 
   const applyPaintAppearance = () => {
-    if (!enableCleanPaint || !innerGroup) return;
+    if (!enableCleanPaint || !innerGroup || !paintStrategy) return;
 
     const getWireframeFlag = (mat: THREE.Material | undefined) =>
       Boolean(mat && 'wireframe' in mat && (mat as THREE.MeshStandardMaterial).wireframe);
@@ -199,6 +355,42 @@ export function mountCc0VehicleGlb(
     }
 
     const { primaryHex, stripeHex } = resolveTomicaPaintColors(livery, finish);
+
+    if (paintStrategy === 'kenney_palette') {
+      if (!kenneyPaintCell) {
+        kenneyPaintCell = detectKenneyPrimaryPaintCell(innerGroup, url);
+      }
+      const cell = kenneyPaintCell;
+      const matCache = new Map<string, THREE.Material>();
+
+      const getKenneyMat = (origMat: THREE.Material, liveWireframe: boolean): THREE.Material => {
+        const wf = liveWireframe || getWireframeFlag(origMat);
+        const key = `${origMat.uuid}_${wf ? 1 : 0}`;
+        const existing = matCache.get(key);
+        if (existing) return existing;
+        const created = createKenneyPalettePaintMaterial(origMat, cell, primaryHex, finish, wf);
+        matCache.set(key, created);
+        allocatedCleanMaterials.push(created);
+        return created;
+      };
+
+      for (const entry of originalMeshStates) {
+        if (entry.isWheel) continue;
+        const wfState = currentWireframeByMesh.get(entry.mesh);
+        if (Array.isArray(entry.originalMaterial)) {
+          entry.mesh.material = entry.originalMaterial.map((m, idx) =>
+            getKenneyMat(m, Array.isArray(wfState) ? Boolean(wfState[idx]) : false)
+          );
+        } else {
+          entry.mesh.material = getKenneyMat(
+            entry.originalMaterial,
+            typeof wfState === 'boolean' ? wfState : false
+          );
+        }
+      }
+      return;
+    }
+
     const roleMaterialCache = new Map<string, THREE.Material>();
 
     const getOrCreateRoleMat = (
@@ -343,6 +535,7 @@ export function mountCc0VehicleGlb(
                 originalMaterial: mesh.material,
                 isShadow:
                   mesh.name.toLowerCase() === 'shadow' || hasMaterialNamed(mesh, 'shadow'),
+                isWheel: mesh.name.toLowerCase().includes('wheel'),
               });
             });
 

@@ -1,0 +1,6 @@
+CC0 1.0 Universal (Public Domain Dedication) — Kenney 3D Kit Preview Assets
+
+Source: https://kenney.nl / https://github.com/shorepine/kenney
+License: CC0 1.0 Universal (Public Domain) — attribution appreciated, not required.
+Included curated previews: Food, Nature, Racing, Mini Arcade, Mini Market,
+Furniture, Cube Pets, Mini Characters, City Kit (Commercial), City Kit (Suburban).

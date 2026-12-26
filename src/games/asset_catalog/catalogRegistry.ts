@@ -76,6 +76,7 @@ import {
   type GachaMachineStyle,
 } from '@/components/student/gacha/gachaMachineBuilder';
 import { CC0_VEHICLE_PACKS } from './cc0VehicleManifest';
+import { KENNEY_KIT_PACKS } from './kenneyKitsManifest';
 import { mountCc0VehicleGlb } from './cc0VehicleLoader';
 
 export type AssetCategoryId =
@@ -84,7 +85,8 @@ export type AssetCategoryId =
   | 'town_buildings'
   | 'culinary'
   | 'sports'
-  | 'cc0_vehicles';
+  | 'cc0_vehicles'
+  | 'kenney_kits';
 
 export interface AssetCategoryDef {
   id: AssetCategoryId;
@@ -99,6 +101,7 @@ export const ASSET_CATEGORIES: readonly AssetCategoryDef[] = [
   { id: 'culinary', labelEn: 'Culinary 3D', labelJa: 'フード3D' },
   { id: 'sports', labelEn: 'Suzuka GP & Sports', labelJa: 'レース・運動会' },
   { id: 'cc0_vehicles', labelEn: 'CC0 Vehicle Previews', labelJa: 'CC0車両プレビュー' },
+  { id: 'kenney_kits', labelEn: 'Kenney 3D Kits', labelJa: 'Kenney 3Dキット' },
 ];
 
 export interface AssetVariantDef {
@@ -1411,6 +1414,33 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
 // CC0 VEHICLE PREVIEW PACKS (10 packs / 130 GLB models)
 // =============================================================================
 
+const PAINT_FINISH_ACTION: AssetActionControl = {
+  id: 'finish',
+  labelEn: 'Paint Finish',
+  labelJa: '塗装仕上げ',
+  defaultValue: 'gloss',
+  options: [
+    { value: 'gloss', labelEn: 'Gloss', labelJa: 'グロス' },
+    { value: 'metallic', labelEn: 'Metallic', labelJa: 'メタリック' },
+    { value: 'pearlescent', labelEn: 'Pearlescent', labelJa: 'パール' },
+  ],
+};
+
+const PAINT_LIVERY_ACTION: AssetActionControl = {
+  id: 'livery',
+  labelEn: 'Livery Color',
+  labelJa: 'カラー',
+  defaultValue: 'RED_COMET',
+  options: [
+    { value: 'RED_COMET', labelEn: 'Red', labelJa: 'レッド' },
+    { value: 'BLUE_LIGHTNING', labelEn: 'Blue', labelJa: 'ブルー' },
+    { value: 'GOLD_CHAMPION', labelEn: 'Gold', labelJa: 'ゴールド' },
+    { value: 'EMERALD_DRAGON', labelEn: 'Emerald', labelJa: 'エメラルド' },
+    { value: 'TOKYO_MIDNIGHT', labelEn: 'Midnight', labelJa: 'ミッドナイト' },
+    { value: 'PEARL_WHITE', labelEn: 'Pearl White', labelJa: 'パール白' },
+  ],
+};
+
 const SCITIZIA_CLEAN_PAINT_ACTIONS: AssetActionControl[] = [
   {
     id: 'paint_mode',
@@ -1422,31 +1452,23 @@ const SCITIZIA_CLEAN_PAINT_ACTIONS: AssetActionControl[] = [
       { value: 'original', labelEn: 'Original Decals', labelJa: '元デカール' },
     ],
   },
+  PAINT_FINISH_ACTION,
+  PAINT_LIVERY_ACTION,
+];
+
+const KENNEY_VEHICLE_PAINT_ACTIONS: AssetActionControl[] = [
   {
-    id: 'finish',
-    labelEn: 'Paint Finish',
-    labelJa: '塗装仕上げ',
-    defaultValue: 'gloss',
+    id: 'paint_mode',
+    labelEn: 'Surface',
+    labelJa: '表面',
+    defaultValue: 'original',
     options: [
-      { value: 'gloss', labelEn: 'Gloss', labelJa: 'グロス' },
-      { value: 'metallic', labelEn: 'Metallic', labelJa: 'メタリック' },
-      { value: 'pearlescent', labelEn: 'Pearlescent', labelJa: 'パール' },
+      { value: 'original', labelEn: 'Original', labelJa: 'オリジナル' },
+      { value: 'clean', labelEn: 'Custom Paint', labelJa: 'カスタム塗装' },
     ],
   },
-  {
-    id: 'livery',
-    labelEn: 'Livery Color',
-    labelJa: 'カラー',
-    defaultValue: 'RED_COMET',
-    options: [
-      { value: 'RED_COMET', labelEn: 'Red', labelJa: 'レッド' },
-      { value: 'BLUE_LIGHTNING', labelEn: 'Blue', labelJa: 'ブルー' },
-      { value: 'GOLD_CHAMPION', labelEn: 'Gold', labelJa: 'ゴールド' },
-      { value: 'EMERALD_DRAGON', labelEn: 'Emerald', labelJa: 'エメラルド' },
-      { value: 'TOKYO_MIDNIGHT', labelEn: 'Midnight', labelJa: 'ミッドナイト' },
-      { value: 'PEARL_WHITE', labelEn: 'Pearl White', labelJa: 'パール白' },
-    ],
-  },
+  PAINT_FINISH_ACTION,
+  PAINT_LIVERY_ACTION,
 ];
 
 const CC0_SCALE_ACTION: AssetActionControl = {
@@ -1460,8 +1482,20 @@ const CC0_SCALE_ACTION: AssetActionControl = {
   ],
 };
 
+const KENNEY_KIT_SCALE_ACTION: AssetActionControl = {
+  id: 'scale_mode',
+  labelEn: 'Scale',
+  labelJa: 'サイズ',
+  defaultValue: 'native',
+  options: [
+    { value: 'native', labelEn: 'Native GLB', labelJa: '原寸GLB' },
+    { value: 'tomica', labelEn: 'Fit 2.35m', labelJa: '2.35m統一' },
+  ],
+};
+
 const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pack) => {
   const isScitizia = pack.id.startsWith('cc0_scitizia_');
+  const isKenney = pack.id.startsWith('cc0_kenney_');
   return {
     id: pack.id,
     category: 'cc0_vehicles',
@@ -1476,18 +1510,58 @@ const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pa
     })),
     actions: isScitizia
       ? [...SCITIZIA_CLEAN_PAINT_ACTIONS, CC0_SCALE_ACTION]
-      : [CC0_SCALE_ACTION],
+      : isKenney
+        ? [...KENNEY_VEHICLE_PAINT_ACTIONS, CC0_SCALE_ACTION]
+        : [CC0_SCALE_ACTION],
     defaultCameraAngles: { azimuthDeg: 40, elevationDeg: 18, distanceMult: 1.12 },
     mount: (variantId) => {
       const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
+      if (isScitizia) {
+        return mountCc0VehicleGlb(variant.url, {
+          defaultScaleMode: 'tomica',
+          enableCleanPaint: true,
+          paintStrategy: 'scitizia',
+          defaultPaintMode: 'clean',
+        });
+      }
+      if (isKenney) {
+        return mountCc0VehicleGlb(variant.url, {
+          defaultScaleMode: 'tomica',
+          enableCleanPaint: true,
+          paintStrategy: 'kenney_palette',
+          defaultPaintMode: 'original',
+        });
+      }
       return mountCc0VehicleGlb(variant.url, {
         defaultScaleMode: 'tomica',
-        enableCleanPaint: isScitizia,
-        defaultPaintMode: isScitizia ? 'clean' : 'original',
       });
     },
   };
 });
+
+// =============================================================================
+// CURATED KENNEY 3D CC0 KITS (10 packs / 191 GLB models)
+// =============================================================================
+
+const KENNEY_KIT_ASSETS: readonly CatalogAssetDef[] = KENNEY_KIT_PACKS.map((pack) => ({
+  id: pack.id,
+  category: 'kenney_kits',
+  nameEn: pack.nameEn,
+  nameJa: pack.nameJa,
+  subtitle: pack.subtitle,
+  sourceFile: pack.sourceFile,
+  variants: pack.variants.map((v) => ({
+    id: v.id,
+    label: v.label,
+    swatch: '#22c55e',
+  })),
+  actions: [KENNEY_KIT_SCALE_ACTION],
+  defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 22, distanceMult: 1.2 },
+  mount: (variantId) => {
+    const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
+    return mountCc0VehicleGlb(variant.url, { defaultScaleMode: 'native' });
+  },
+}));
 
 // =============================================================================
 // UNIFIED CATALOG EXPORT
@@ -1500,6 +1574,7 @@ export const ASSET_CATALOG: readonly CatalogAssetDef[] = [
   ...CULINARY_ASSETS,
   ...SPORTS_ASSETS,
   ...CC0_VEHICLE_ASSETS,
+  ...KENNEY_KIT_ASSETS,
 ];
 
 export function findCatalogAsset(assetId?: string | null): CatalogAssetDef {

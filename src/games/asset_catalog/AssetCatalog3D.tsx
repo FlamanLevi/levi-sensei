@@ -484,7 +484,8 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
       activeAsset.id === 'tamaire_basket' ||
       activeAsset.id.startsWith('suzuka_') ||
       activeAsset.category === 'culinary' ||
-      activeAsset.category === 'cc0_vehicles';
+      activeAsset.category === 'cc0_vehicles' ||
+      activeAsset.category === 'kenney_kits';
 
     if (batchPreview && !skipAutoBatch && (mounted.group as THREE.Group).isGroup) {
       batchStaticMeshes(

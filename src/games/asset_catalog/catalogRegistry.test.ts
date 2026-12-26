@@ -264,4 +264,67 @@ test('CC0 Vehicle Previews category ships 10 packs / 130 valid glTF 2.0 GLB file
   mounted.onAction?.('livery', 'BLUE_LIGHTNING');
   mounted.onAction?.('paint_mode', 'original');
   mounted.dispose();
+
+  const kenneyVehicleAssets = cc0Assets.filter((a) => a.id.startsWith('cc0_kenney_'));
+  assert.equal(
+    kenneyVehicleAssets.length,
+    3,
+    `Expected 3 Kenney vehicle packs, got ${kenneyVehicleAssets.length}`
+  );
+  for (const asset of kenneyVehicleAssets) {
+    const actionIds = (asset.actions ?? []).map((a) => a.id);
+    assert.ok(actionIds.includes('paint_mode'), `Missing paint_mode on ${asset.id}`);
+    assert.ok(actionIds.includes('finish'), `Missing finish on ${asset.id}`);
+    assert.ok(actionIds.includes('livery'), `Missing livery on ${asset.id}`);
+    assert.ok(actionIds.includes('scale_mode'), `Missing scale_mode on ${asset.id}`);
+    const paintAction = asset.actions!.find((a) => a.id === 'paint_mode')!;
+    assert.equal(
+      paintAction.defaultValue,
+      'original',
+      `Expected paint_mode defaultValue 'original' on ${asset.id}`
+    );
+  }
+  const sampleKenney = kenneyVehicleAssets[0];
+  const mountedKenney = sampleKenney.mount(sampleKenney.variants[0].id);
+  mountedKenney.onAction?.('paint_mode', 'clean');
+  mountedKenney.onAction?.('finish', 'pearlescent');
+  mountedKenney.onAction?.('livery', 'BLUE_LIGHTNING');
+  mountedKenney.dispose();
+});
+
+test('Kenney 3D Kits category ships 10 packs / 191 valid glTF 2.0 GLB files & textures on disk', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { KENNEY_KIT_PACKS } = await import('./kenneyKitsManifest');
+
+  const kitAssets = ASSET_CATALOG.filter((a) => a.category === 'kenney_kits');
+  assert.equal(kitAssets.length, 10, `Expected 10 Kenney 3D kit packs, got ${kitAssets.length}`);
+
+  const totalVariants = kitAssets.reduce((sum, a) => sum + a.variants.length, 0);
+  assert.equal(totalVariants, 191, `Expected 191 Kenney 3D kit variants, got ${totalVariants}`);
+
+  for (const pack of KENNEY_KIT_PACKS) {
+    for (const v of pack.variants) {
+      const filePath = path.resolve(process.cwd(), 'public', v.url.replace(/^\//, ''));
+      assert.ok(fs.existsSync(filePath), `Missing Kenney kit GLB file: ${filePath}`);
+      const fd = fs.openSync(filePath, 'r');
+      const header = Buffer.alloc(8);
+      fs.readSync(fd, header, 0, 8, 0);
+      fs.closeSync(fd);
+      assert.equal(header.readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${v.url}`);
+      assert.equal(header.readUInt32LE(4), 2, `Expected glTF v2 in ${v.url}`);
+    }
+  }
+
+  for (const texRel of [
+    'public/models/kenney_kits/food/Textures/colormap.png',
+    'public/models/kenney_kits/mini_arcade/Textures/colormap.png',
+    'public/models/kenney_kits/mini_market/Textures/colormap.png',
+    'public/models/kenney_kits/cube_pets/Textures/colormap.png',
+    'public/models/kenney_kits/mini_characters/Textures/colormap.png',
+    'public/models/kenney_kits/city_commercial/Textures/colormap.png',
+    'public/models/kenney_kits/city_suburban/Textures/colormap.png',
+  ]) {
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), texRel)), `Missing Kenney kit texture: ${texRel}`);
+  }
 });

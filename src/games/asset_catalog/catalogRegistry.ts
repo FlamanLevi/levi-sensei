@@ -75,13 +75,16 @@ import {
   buildGachaMachineRig,
   type GachaMachineStyle,
 } from '@/components/student/gacha/gachaMachineBuilder';
+import { CC0_VEHICLE_PACKS } from './cc0VehicleManifest';
+import { mountCc0VehicleGlb } from './cc0VehicleLoader';
 
 export type AssetCategoryId =
   | 'railway'
   | 'town_props'
   | 'town_buildings'
   | 'culinary'
-  | 'sports';
+  | 'sports'
+  | 'cc0_vehicles';
 
 export interface AssetCategoryDef {
   id: AssetCategoryId;
@@ -95,6 +98,7 @@ export const ASSET_CATEGORIES: readonly AssetCategoryDef[] = [
   { id: 'town_buildings', labelEn: 'Town Buildings', labelJa: '街の建物 (32種)' },
   { id: 'culinary', labelEn: 'Culinary 3D', labelJa: 'フード3D' },
   { id: 'sports', labelEn: 'Suzuka GP & Sports', labelJa: 'レース・運動会' },
+  { id: 'cc0_vehicles', labelEn: 'CC0 Vehicle Previews', labelJa: 'CC0車両プレビュー' },
 ];
 
 export interface AssetVariantDef {
@@ -115,6 +119,7 @@ export interface MountedCatalogAsset {
   group: THREE.Object3D;
   update?: (dt: number, elapsedSec: number) => void;
   onAction?: (actionId: string, value: string) => void;
+  onContentReady?: (listener: () => void) => void;
   dispose: () => void;
 }
 
@@ -1403,6 +1408,41 @@ const SPORTS_ASSETS: CatalogAssetDef[] = [
 ];
 
 // =============================================================================
+// CC0 VEHICLE PREVIEW PACKS (10 packs / 130 GLB models)
+// =============================================================================
+
+const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pack) => ({
+  id: pack.id,
+  category: 'cc0_vehicles',
+  nameEn: pack.nameEn,
+  nameJa: pack.nameJa,
+  subtitle: pack.subtitle,
+  sourceFile: pack.sourceFile,
+  variants: pack.variants.map((v) => ({
+    id: v.id,
+    label: v.label,
+    swatch: '#38bdf8',
+  })),
+  actions: [
+    {
+      id: 'scale_mode',
+      labelEn: 'Scale',
+      labelJa: 'サイズ',
+      defaultValue: 'tomica',
+      options: [
+        { value: 'tomica', labelEn: 'Tomica 2.35m', labelJa: 'トミカ標準' },
+        { value: 'native', labelEn: 'Native GLB', labelJa: '原寸GLB' },
+      ],
+    },
+  ],
+  defaultCameraAngles: { azimuthDeg: 40, elevationDeg: 18, distanceMult: 1.12 },
+  mount: (variantId) => {
+    const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
+    return mountCc0VehicleGlb(variant.url, 'tomica');
+  },
+}));
+
+// =============================================================================
 // UNIFIED CATALOG EXPORT
 // =============================================================================
 
@@ -1412,6 +1452,7 @@ export const ASSET_CATALOG: readonly CatalogAssetDef[] = [
   ...TOWN_BUILDING_ASSETS,
   ...CULINARY_ASSETS,
   ...SPORTS_ASSETS,
+  ...CC0_VEHICLE_ASSETS,
 ];
 
 export function findCatalogAsset(assetId?: string | null): CatalogAssetDef {

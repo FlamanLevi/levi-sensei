@@ -195,3 +195,36 @@ test('Every catalog asset mounts cleanly with zero NaN vertices, valid bounding 
     (globalThis as any).document = prevDoc;
   }
 });
+
+test('CC0 Vehicle Previews category ships 10 packs / 130 valid glTF 2.0 GLB files & Kenney textures on disk', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { CC0_VEHICLE_PACKS } = await import('./cc0VehicleManifest');
+
+  const cc0Assets = ASSET_CATALOG.filter((a) => a.category === 'cc0_vehicles');
+  assert.equal(cc0Assets.length, 10, `Expected 10 CC0 preview packs, got ${cc0Assets.length}`);
+
+  const totalVariants = cc0Assets.reduce((sum, a) => sum + a.variants.length, 0);
+  assert.equal(totalVariants, 130, `Expected 130 CC0 preview variants, got ${totalVariants}`);
+
+  for (const pack of CC0_VEHICLE_PACKS) {
+    for (const v of pack.variants) {
+      const filePath = path.resolve(process.cwd(), 'public', v.url.replace(/^\//, ''));
+      assert.ok(fs.existsSync(filePath), `Missing CC0 GLB file: ${filePath}`);
+      const fd = fs.openSync(filePath, 'r');
+      const header = Buffer.alloc(8);
+      fs.readSync(fd, header, 0, 8, 0);
+      fs.closeSync(fd);
+      assert.equal(header.readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${v.url}`);
+      assert.equal(header.readUInt32LE(4), 2, `Expected glTF v2 in ${v.url}`);
+    }
+  }
+
+  for (const texRel of [
+    'public/models/cc0_vehicles/kenney_car/Textures/colormap.png',
+    'public/models/cc0_vehicles/kenney_toy/Textures/colormap.png',
+    'public/models/cc0_vehicles/kenney_train/Textures/colormap.png',
+  ]) {
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), texRel)), `Missing Kenney texture: ${texRel}`);
+  }
+});

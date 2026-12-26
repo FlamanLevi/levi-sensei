@@ -134,7 +134,8 @@ export default defineConfig({
         '**/extracted_lesson_plans/**',
         '**/.git/**',
         '**/dist/**',
-        '**/master_vocabulary_data/**'
+        '**/master_vocabulary_data/**',
+        '**/public/models/**'
       ]
     }
   },

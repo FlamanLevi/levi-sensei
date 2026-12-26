@@ -194,7 +194,10 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
         asset.nameJa.toLowerCase().includes(q) ||
         asset.id.toLowerCase().includes(q) ||
         asset.subtitle.toLowerCase().includes(q) ||
-        asset.sourceFile.toLowerCase().includes(q)
+        asset.sourceFile.toLowerCase().includes(q) ||
+        asset.variants.some(
+          (v) => v.label.toLowerCase().includes(q) || v.id.toLowerCase().includes(q)
+        )
       );
     });
   }, [selectedCategory, searchQuery]);
@@ -476,7 +479,8 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
       activeAsset.id === 'fumikiri_crossing' ||
       activeAsset.id === 'tamaire_basket' ||
       activeAsset.id.startsWith('suzuka_') ||
-      activeAsset.category === 'culinary';
+      activeAsset.category === 'culinary' ||
+      activeAsset.category === 'cc0_vehicles';
 
     if (batchPreview && !skipAutoBatch && (mounted.group as THREE.Group).isGroup) {
       batchStaticMeshes(
@@ -496,17 +500,6 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
       );
     }
 
-    // Apply current wireframe toggle if enabled
-    if (wireframeRef.current) {
-      mounted.group.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const mat = (obj as THREE.Mesh).material;
-          if (Array.isArray(mat)) mat.forEach((m) => ('wireframe' in m ? ((m as THREE.MeshStandardMaterial).wireframe = true) : null));
-          else if (mat && 'wireframe' in mat) (mat as THREE.MeshStandardMaterial).wireframe = true;
-        }
-      });
-    }
-
     // Apply any active action defaults immediately
     activeAsset.actions?.forEach((a) => {
       const val = actionValues[a.id] ?? a.defaultValue;
@@ -516,39 +509,65 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
     scene.add(mounted.group);
     mountedAssetRef.current = mounted;
 
-    // Compute world bounding box and center-frame camera
-    mounted.group.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(mounted.group);
-    assetBoundsRef.current.copy(box);
+    const refreshMountedPresentation = (target: MountedCatalogAsset, updateRawCount: boolean) => {
+      if (mountedAssetRef.current !== target) return;
 
-    const helper = new THREE.Box3Helper(box, 0x38bdf8);
-    helper.visible = showBoundsRef.current;
-    scene.add(helper);
-    boxHelperRef.current = helper;
+      let meshCount = 0;
+      target.group.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          meshCount++;
+          const mat = (o as THREE.Mesh).material;
+          if (wireframeRef.current) {
+            if (Array.isArray(mat)) mat.forEach((m) => ('wireframe' in m ? ((m as THREE.MeshStandardMaterial).wireframe = true) : null));
+            else if (mat && 'wireframe' in mat) (mat as THREE.MeshStandardMaterial).wireframe = true;
+          }
+        }
+      });
+      if (updateRawCount) {
+        rawMeshesRef.current = meshCount;
+      }
 
-    // Scale grid & axes cleanly for tiny (0.04m) through massive (30m) meter-scale assets
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    const maxSpan = Math.max(size.x, size.z, size.y);
-    if (gridHelperRef.current) {
-      const gridScale =
-        maxSpan < 0.15
-          ? 0.02
-          : maxSpan < 0.8
-          ? 0.08
-          : maxSpan < 2.2
-          ? 0.35
-          : maxSpan > 18
-          ? 1.4
-          : 0.85;
-      gridHelperRef.current.scale.setScalar(gridScale);
-    }
-    if (axesHelperRef.current) {
-      const axesScale = Math.max(0.03, Math.min(1.0, (maxSpan * 0.45) / 3.5));
-      axesHelperRef.current.scale.setScalar(axesScale);
-    }
+      target.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(target.group);
+      assetBoundsRef.current.copy(box);
 
-    frameCamera('ISO', activeAsset);
+      if (boxHelperRef.current) {
+        scene.remove(boxHelperRef.current);
+        boxHelperRef.current.dispose();
+        boxHelperRef.current = null;
+      }
+      const helper = new THREE.Box3Helper(box, 0x38bdf8);
+      helper.visible = showBoundsRef.current;
+      scene.add(helper);
+      boxHelperRef.current = helper;
+
+      // Scale grid & axes cleanly for tiny (0.04m) through massive (30m) meter-scale assets
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const maxSpan = Math.max(size.x, size.z, size.y);
+      if (gridHelperRef.current) {
+        const gridScale =
+          maxSpan < 0.15
+            ? 0.02
+            : maxSpan < 0.8
+            ? 0.08
+            : maxSpan < 2.2
+            ? 0.35
+            : maxSpan > 18
+            ? 1.4
+            : 0.85;
+        gridHelperRef.current.scale.setScalar(gridScale);
+      }
+      if (axesHelperRef.current) {
+        const axesScale = Math.max(0.03, Math.min(1.0, (maxSpan * 0.45) / 3.5));
+        axesHelperRef.current.scale.setScalar(axesScale);
+      }
+
+      frameCamera('ISO', activeAsset);
+    };
+
+    refreshMountedPresentation(mounted, false);
+    mounted.onContentReady?.(() => refreshMountedPresentation(mounted, true));
     // Intentionally re-mount only on asset or variant change (actions update live via onAction)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeAsset, selectedVariantId, frameCamera, batchPreview]);

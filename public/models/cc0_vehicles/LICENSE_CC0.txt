@@ -1,0 +1,10 @@
+CC0 1.0 Universal (Public Domain Dedication) — Vehicle Preview Assets
+
+1. Kenney Car Kit, Toy Car Kit & Train Kit
+   Source: https://kenney.nl / https://github.com/shorepine/kenney
+   License: CC0 1.0 Universal (Public Domain) — attribution appreciated, not required.
+
+2. Scitizia Rally Fleet 64 (89 low-poly rally & street cars)
+   Author: Kayque Rotondo
+   Source: https://github.com/kayquer/rally-cars-low-poly-3d-models
+   License: CC0 1.0 Universal (Public Domain).

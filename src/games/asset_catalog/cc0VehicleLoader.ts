@@ -274,7 +274,7 @@ export function mountCc0VehicleGlb(
   const paintStrategy = opts.paintStrategy ?? (enableCleanPaint ? 'scitizia' : undefined);
 
   const root = new THREE.Group();
-  root.name = `cc0_preview_${url.split('/').pop()?.replace('.glb', '') || 'vehicle'}`;
+  root.name = `cc0_preview_${url.split('/').pop()?.replace(/\.gl(b|tf)$/i, '') || 'vehicle'}`;
   root.scale.set(1, 1, 1);
 
   // Synchronous lightweight placeholder (keeps headless Node tests & initial frame clean)
@@ -492,9 +492,11 @@ export function mountCc0VehicleGlb(
     void fetchGlbArrayBuffer(url)
       .then((buf) => {
         if (isDisposed) return;
-        // Slice buffer so every parse gets an isolated copy safe for repeated mounts
+        const isJsonGltf = url.toLowerCase().endsWith('.gltf');
+        // Slice binary GLB buffer so every parse gets an isolated copy; decode JSON .gltf as UTF-8 text
+        const parseInput = isJsonGltf ? new TextDecoder().decode(buf) : buf.slice(0);
         loader.parse(
-          buf.slice(0),
+          parseInput,
           resourcePath,
           (gltf) => {
             if (isDisposed) {

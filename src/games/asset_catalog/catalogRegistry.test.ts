@@ -328,3 +328,76 @@ test('Kenney 3D Kits category ships 10 packs / 191 valid glTF 2.0 GLB files & te
     assert.ok(fs.existsSync(path.resolve(process.cwd(), texRel)), `Missing Kenney kit texture: ${texRel}`);
   }
 });
+
+test('Built-In (custom) and External CC0 (imported) libraries are strictly disjoint', () => {
+  const categorySource = new Map(ASSET_CATEGORIES.map((c) => [c.id, c.source]));
+  const customCategories = new Set(ASSET_CATEGORIES.filter((c) => c.source === 'custom').map((c) => c.id));
+  const importedCategories = new Set(ASSET_CATEGORIES.filter((c) => c.source === 'imported').map((c) => c.id));
+
+  assert.ok(customCategories.size > 0, 'Expected custom categories');
+  assert.ok(importedCategories.size > 0, 'Expected imported categories');
+
+  for (const catId of customCategories) {
+    assert.ok(!importedCategories.has(catId), `Category ${catId} cannot be in both tabs`);
+  }
+
+  for (const asset of ASSET_CATALOG) {
+    assert.equal(
+      asset.source,
+      categorySource.get(asset.category),
+      `Asset ${asset.id} source (${asset.source}) mismatches category ${asset.category} source (${categorySource.get(asset.category)})`
+    );
+    if (asset.source === 'custom') {
+      assert.ok(customCategories.has(asset.category), `Custom asset ${asset.id} in imported category ${asset.category}`);
+    } else {
+      assert.ok(importedCategories.has(asset.category), `Imported asset ${asset.id} in custom category ${asset.category}`);
+      assert.ok(asset.artist && asset.artist.trim().length > 0, `Imported asset ${asset.id} must specify artist`);
+      assert.equal(asset.license, 'CC0-1.0', `Imported asset ${asset.id} must declare CC0-1.0 license`);
+    }
+  }
+});
+
+test('Other CC0 artist packs (KayKit, Quaternius, Vuena, Kayque Rotondo) validate every GLB/GLTF and external dependency on disk', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { OTHER_ARTIST_PACKS } = await import('./otherArtistsManifest');
+
+  const artistCats = new Set(OTHER_ARTIST_PACKS.map((p) => p.category));
+  for (const expected of ['kaykit', 'quaternius', 'vuena', 'kayquer']) {
+    assert.ok(artistCats.has(expected as any), `Missing artist category ${expected} in OTHER_ARTIST_PACKS`);
+  }
+
+  for (const pack of OTHER_ARTIST_PACKS) {
+    assert.ok(pack.variants.length > 0, `Pack ${pack.id} has 0 variants`);
+    for (const v of pack.variants) {
+      const filePath = path.resolve(process.cwd(), 'public', v.url.replace(/^\//, ''));
+      assert.ok(fs.existsSync(filePath), `Missing model file: ${filePath}`);
+
+      if (v.url.toLowerCase().endsWith('.glb')) {
+        const fd = fs.openSync(filePath, 'r');
+        const header = Buffer.alloc(8);
+        fs.readSync(fd, header, 0, 8, 0);
+        fs.closeSync(fd);
+        assert.equal(header.readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${v.url}`);
+        assert.equal(header.readUInt32LE(4), 2, `Expected glTF v2 in ${v.url}`);
+      } else if (v.url.toLowerCase().endsWith('.gltf')) {
+        const gltf = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        const dir = path.dirname(filePath);
+        for (const buf of gltf.buffers ?? []) {
+          if (buf.uri && !buf.uri.startsWith('data:')) {
+            const dep = path.resolve(dir, decodeURIComponent(buf.uri));
+            assert.ok(fs.existsSync(dep), `Missing buffer "${buf.uri}" referenced by ${v.url}`);
+          }
+        }
+        for (const img of gltf.images ?? []) {
+          if (img.uri && !img.uri.startsWith('data:')) {
+            const dep = path.resolve(dir, decodeURIComponent(img.uri));
+            assert.ok(fs.existsSync(dep), `Missing image "${img.uri}" referenced by ${v.url}`);
+          }
+        }
+      } else {
+        assert.fail(`Unsupported extension for ${v.url}`);
+      }
+    }
+  }
+});

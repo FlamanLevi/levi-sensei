@@ -77,7 +77,10 @@ import {
 } from '@/components/student/gacha/gachaMachineBuilder';
 import { CC0_VEHICLE_PACKS } from './cc0VehicleManifest';
 import { KENNEY_KIT_PACKS } from './kenneyKitsManifest';
+import { OTHER_ARTIST_PACKS } from './otherArtistsManifest';
 import { mountCc0VehicleGlb } from './cc0VehicleLoader';
+
+export type AssetSourceTab = 'custom' | 'imported';
 
 export type AssetCategoryId =
   | 'railway'
@@ -86,22 +89,33 @@ export type AssetCategoryId =
   | 'culinary'
   | 'sports'
   | 'cc0_vehicles'
-  | 'kenney_kits';
+  | 'kenney_kits'
+  | 'kaykit'
+  | 'quaternius'
+  | 'vuena'
+  | 'kayquer';
 
 export interface AssetCategoryDef {
   id: AssetCategoryId;
+  source: AssetSourceTab;
   labelEn: string;
   labelJa: string;
 }
 
 export const ASSET_CATEGORIES: readonly AssetCategoryDef[] = [
-  { id: 'railway', labelEn: 'Railway & Transit', labelJa: '鉄道・踏切' },
-  { id: 'town_props', labelEn: 'Town Props & Avatars', labelJa: '街の小道具・人物' },
-  { id: 'town_buildings', labelEn: 'Town Buildings', labelJa: '街の建物 (32種)' },
-  { id: 'culinary', labelEn: 'Culinary 3D', labelJa: 'フード3D' },
-  { id: 'sports', labelEn: 'Suzuka GP & Sports', labelJa: 'レース・運動会' },
-  { id: 'cc0_vehicles', labelEn: 'CC0 Vehicle Previews', labelJa: 'CC0車両プレビュー' },
-  { id: 'kenney_kits', labelEn: 'Kenney 3D Kits', labelJa: 'Kenney 3Dキット' },
+  // Built-In (Levi-Sensei custom procedural 3D)
+  { id: 'railway', source: 'custom', labelEn: 'Railway & Transit', labelJa: '鉄道・踏切' },
+  { id: 'town_props', source: 'custom', labelEn: 'Town Props & Avatars', labelJa: '街の小道具・人物' },
+  { id: 'town_buildings', source: 'custom', labelEn: 'Town Buildings', labelJa: '街の建物 (32種)' },
+  { id: 'culinary', source: 'custom', labelEn: 'Culinary 3D', labelJa: 'フード3D' },
+  { id: 'sports', source: 'custom', labelEn: 'Suzuka GP & Sports', labelJa: 'レース・運動会' },
+  // External CC0 (Imported preview libraries)
+  { id: 'cc0_vehicles', source: 'imported', labelEn: 'Vehicles', labelJa: '車両' },
+  { id: 'kenney_kits', source: 'imported', labelEn: 'Kenney Kits', labelJa: 'Kenney キット' },
+  { id: 'kaykit', source: 'imported', labelEn: 'KayKit', labelJa: 'KayKit' },
+  { id: 'quaternius', source: 'imported', labelEn: 'Quaternius', labelJa: 'Quaternius' },
+  { id: 'vuena', source: 'imported', labelEn: 'Vuena', labelJa: 'Vuena' },
+  { id: 'kayquer', source: 'imported', labelEn: 'Kayque Rotondo', labelJa: 'Kayque Rotondo' },
 ];
 
 export interface AssetVariantDef {
@@ -129,6 +143,9 @@ export interface MountedCatalogAsset {
 export interface CatalogAssetDef {
   id: string;
   category: AssetCategoryId;
+  source: AssetSourceTab;
+  artist?: string;
+  license?: string;
   nameEn: string;
   nameJa: string;
   subtitle: string;
@@ -139,6 +156,8 @@ export interface CatalogAssetDef {
   defaultCameraAngles?: { azimuthDeg: number; elevationDeg: number; distanceMult?: number };
   mount: (variantId: string) => MountedCatalogAsset;
 }
+
+type CustomAssetDef = Omit<CatalogAssetDef, 'source' | 'artist' | 'license'>;
 
 // =============================================================================
 // HELPERS
@@ -208,7 +227,7 @@ const stationLineVariants: AssetVariantDef[] = Object.entries(STATION_PALETTES).
   swatch: p.lineColorCss,
 }));
 
-const RAILWAY_ASSETS: CatalogAssetDef[] = [
+const RAILWAY_ASSETS: CustomAssetDef[] = [
   {
     id: 'commuter_train_4car',
     category: 'railway',
@@ -315,7 +334,7 @@ const AVATAR_THEMES: Record<string, { label: string; swatch: string; colors: Pla
   },
 };
 
-const TOWN_PROP_ASSETS: CatalogAssetDef[] = [
+const TOWN_PROP_ASSETS: CustomAssetDef[] = [
   {
     id: 'player_avatar',
     category: 'town_props',
@@ -571,7 +590,7 @@ function makeBuildingEntry(
   variants: AssetVariantDef[],
   build: (variantId: string) => THREE.Group,
   animateKinetic = false
-): CatalogAssetDef {
+): CustomAssetDef {
   return {
     id: `bldg_${id.toLowerCase()}`,
     category: 'town_buildings',
@@ -616,7 +635,7 @@ function parseInteriorVariant(variantId: string): { palette: string; interiorDio
   };
 }
 
-const TOWN_BUILDING_ASSETS: CatalogAssetDef[] = [
+const TOWN_BUILDING_ASSETS: CustomAssetDef[] = [
   makeBuildingEntry('STATION', 'Train Station', '駅', 'Tier 2 · 12m', 'station.ts', withInteriorToggleVariants(stationLineVariants), (v) => {
     const { palette, interiorDiorama } = parseInteriorVariant(v);
     return buildStationMesh({ palette, interiorDiorama });
@@ -941,7 +960,7 @@ const PARFAIT_PRESETS: Record<
   },
 };
 
-const CULINARY_ASSETS: CatalogAssetDef[] = [
+const CULINARY_ASSETS: CustomAssetDef[] = [
   {
     id: 'burger_meal',
     category: 'culinary',
@@ -1088,7 +1107,7 @@ const SUZUKA_LAKE_BIOME_VARIANTS: AssetVariantDef[] = [
   { id: 'SNOW', label: 'Frozen Alpine Pond', swatch: '#bae6fd' },
 ];
 
-const SPORTS_ASSETS: CatalogAssetDef[] = [
+const SPORTS_ASSETS: CustomAssetDef[] = [
   {
     id: 'suzuka_kart',
     category: 'sports',
@@ -1499,6 +1518,9 @@ const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pa
   return {
     id: pack.id,
     category: 'cc0_vehicles',
+    source: 'imported',
+    artist: isScitizia ? 'Kayque Rotondo' : 'Kenney',
+    license: 'CC0-1.0',
     nameEn: pack.nameEn,
     nameJa: pack.nameJa,
     subtitle: pack.subtitle,
@@ -1546,6 +1568,9 @@ const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pa
 const KENNEY_KIT_ASSETS: readonly CatalogAssetDef[] = KENNEY_KIT_PACKS.map((pack) => ({
   id: pack.id,
   category: 'kenney_kits',
+  source: 'imported',
+  artist: 'Kenney',
+  license: 'CC0-1.0',
   nameEn: pack.nameEn,
   nameJa: pack.nameJa,
   subtitle: pack.subtitle,
@@ -1564,17 +1589,60 @@ const KENNEY_KIT_ASSETS: readonly CatalogAssetDef[] = KENNEY_KIT_PACKS.map((pack
 }));
 
 // =============================================================================
+// OTHER CC0 ARTISTS (KayKit, Quaternius, Vuena, Kayque Rotondo)
+// =============================================================================
+
+const OTHER_ARTIST_ASSETS: readonly CatalogAssetDef[] = OTHER_ARTIST_PACKS.map((pack) => ({
+  id: pack.id,
+  category: pack.category,
+  source: 'imported',
+  artist: pack.artist,
+  license: pack.license,
+  nameEn: pack.nameEn,
+  nameJa: pack.nameJa,
+  subtitle: pack.subtitle,
+  sourceFile: pack.sourceFile,
+  variants: pack.variants.map((v) => ({
+    id: v.id,
+    label: v.label,
+    swatch:
+      pack.category === 'kaykit'
+        ? '#f59e0b'
+        : pack.category === 'quaternius'
+          ? '#a855f7'
+          : pack.category === 'vuena'
+            ? '#ec4899'
+            : '#14b8a6',
+  })),
+  actions: [pack.defaultScaleMode === 'tomica' ? CC0_SCALE_ACTION : KENNEY_KIT_SCALE_ACTION],
+  defaultCameraAngles: { azimuthDeg: 38, elevationDeg: 20, distanceMult: 1.18 },
+  mount: (variantId) => {
+    const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
+    return mountCc0VehicleGlb(variant.url, { defaultScaleMode: pack.defaultScaleMode });
+  },
+}));
+
+// =============================================================================
 // UNIFIED CATALOG EXPORT
 // =============================================================================
 
+function tagCustomAssets(list: readonly CustomAssetDef[]): CatalogAssetDef[] {
+  return list.map((asset) => ({
+    ...asset,
+    source: 'custom' as const,
+    artist: 'Levi-Sensei',
+  }));
+}
+
 export const ASSET_CATALOG: readonly CatalogAssetDef[] = [
-  ...RAILWAY_ASSETS,
-  ...TOWN_PROP_ASSETS,
-  ...TOWN_BUILDING_ASSETS,
-  ...CULINARY_ASSETS,
-  ...SPORTS_ASSETS,
+  ...tagCustomAssets(RAILWAY_ASSETS),
+  ...tagCustomAssets(TOWN_PROP_ASSETS),
+  ...tagCustomAssets(TOWN_BUILDING_ASSETS),
+  ...tagCustomAssets(CULINARY_ASSETS),
+  ...tagCustomAssets(SPORTS_ASSETS),
   ...CC0_VEHICLE_ASSETS,
   ...KENNEY_KIT_ASSETS,
+  ...OTHER_ARTIST_ASSETS,
 ];
 
 export function findCatalogAsset(assetId?: string | null): CatalogAssetDef {

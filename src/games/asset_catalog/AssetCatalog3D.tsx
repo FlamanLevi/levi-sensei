@@ -37,6 +37,7 @@ import {
   ASSET_CATEGORIES,
   findCatalogAsset,
   type AssetCategoryId,
+  type AssetSourceTab,
   type CatalogAssetDef,
   type MountedCatalogAsset,
 } from './catalogRegistry';
@@ -152,6 +153,9 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
   const { t, language } = useLanguage();
 
   const initialSel = useMemo(() => readInitialUrlSelection(), []);
+  const [sourceTab, setSourceTab] = useState<AssetSourceTab>(
+    () => findCatalogAsset(initialSel.assetId).source
+  );
   const [selectedAssetId, setSelectedAssetId] = useState<string>(initialSel.assetId);
   const [selectedVariantId, setSelectedVariantId] = useState<string>(initialSel.variantId);
   const [selectedCategory, setSelectedCategory] = useState<AssetCategoryId | 'ALL'>('ALL');
@@ -184,9 +188,28 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
     [selectedAssetId]
   );
 
+  const customAssetsCount = useMemo(
+    () => ASSET_CATALOG.filter((a) => a.source === 'custom').length,
+    []
+  );
+  const importedAssetsCount = useMemo(
+    () => ASSET_CATALOG.filter((a) => a.source === 'imported').length,
+    []
+  );
+
+  const tabCategories = useMemo(
+    () => ASSET_CATEGORIES.filter((cat) => cat.source === sourceTab),
+    [sourceTab]
+  );
+
+  const tabAssets = useMemo(
+    () => ASSET_CATALOG.filter((asset) => asset.source === sourceTab),
+    [sourceTab]
+  );
+
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ASSET_CATALOG.filter((asset) => {
+    return tabAssets.filter((asset) => {
       if (selectedCategory !== 'ALL' && asset.category !== selectedCategory) return false;
       if (!q) return true;
       return (
@@ -194,20 +217,22 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
         asset.nameJa.toLowerCase().includes(q) ||
         asset.id.toLowerCase().includes(q) ||
         asset.subtitle.toLowerCase().includes(q) ||
+        (asset.artist?.toLowerCase().includes(q) ?? false) ||
         asset.sourceFile.toLowerCase().includes(q) ||
         asset.variants.some(
           (v) => v.label.toLowerCase().includes(q) || v.id.toLowerCase().includes(q)
         )
       );
     });
-  }, [selectedCategory, searchQuery]);
+  }, [tabAssets, selectedCategory, searchQuery]);
 
-  const totalVariantsCount = useMemo(
-    () => ASSET_CATALOG.reduce((sum, a) => sum + a.variants.length, 0),
-    []
+  const tabVariantsCount = useMemo(
+    () => tabAssets.reduce((sum, a) => sum + a.variants.length, 0),
+    [tabAssets]
   );
 
   const selectAsset = useCallback((asset: CatalogAssetDef, preferredVariant?: string) => {
+    setSourceTab(asset.source);
     setSelectedAssetId(asset.id);
     const nextVariant =
       (preferredVariant && asset.variants.find((v) => v.id === preferredVariant)?.id) ||
@@ -223,6 +248,20 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
       return next;
     });
   }, []);
+
+  const handleSwitchSourceTab = useCallback(
+    (nextTab: AssetSourceTab) => {
+      if (nextTab === sourceTab) return;
+      const firstInTab = ASSET_CATALOG.find((a) => a.source === nextTab);
+      setSourceTab(nextTab);
+      setSelectedCategory('ALL');
+      setSearchQuery('');
+      if (firstInTab) {
+        selectAsset(firstInTab);
+      }
+    },
+    [sourceTab, selectAsset]
+  );
 
   // Keep URL query params cleanly synced (?lab=3d-catalog&asset=...&variant=...)
   useEffect(() => {
@@ -484,8 +523,7 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
       activeAsset.id === 'tamaire_basket' ||
       activeAsset.id.startsWith('suzuka_') ||
       activeAsset.category === 'culinary' ||
-      activeAsset.category === 'cc0_vehicles' ||
-      activeAsset.category === 'kenney_kits';
+      activeAsset.source === 'imported';
 
     if (batchPreview && !skipAutoBatch && (mounted.group as THREE.Group).isGroup) {
       batchStaticMeshes(
@@ -760,11 +798,51 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
               <h1 className="text-sm font-black tracking-tight truncate">
                 {t('3D Asset Catalogue', '3Dアセットカタログ')}
               </h1>
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 shrink-0">
-                {ASSET_CATALOG.length} {t('models', 'モデル')} · {totalVariantsCount} {t('variants', '種')}
+              <span
+                className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                  sourceTab === 'custom'
+                    ? 'bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300'
+                    : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {tabAssets.length} {t('models', 'モデル')} · {tabVariantsCount} {t('variants', '種')}
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Dedicated Source Tabs: Built-In (Custom) vs External CC0 (Imported) */}
+        <div
+          className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+          role="tablist"
+          aria-label={t('Asset source', 'アセット区分')}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceTab === 'custom'}
+            onClick={() => handleSwitchSourceTab('custom')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              sourceTab === 'custom'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {t('Built-In', '自作3D')} ({customAssetsCount})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceTab === 'imported'}
+            onClick={() => handleSwitchSourceTab('imported')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              sourceTab === 'imported'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {t('External CC0', '外部CC0素材')} ({importedAssetsCount})
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
@@ -790,7 +868,11 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('Filter 3D assets...', '3Dモデルを検索...')}
+                placeholder={
+                  sourceTab === 'custom'
+                    ? t('Filter built-in 3D...', '自作3Dを検索...')
+                    : t('Filter external CC0...', '外部CC0を検索...')
+                }
                 className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
               {searchQuery && (
@@ -803,25 +885,29 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
               )}
             </div>
 
-            {/* Category Pills */}
+            {/* Category Pills (scoped strictly to active sourceTab) */}
             <div className="flex flex-wrap gap-1">
               <button
                 onClick={() => setSelectedCategory('ALL')}
                 className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                   selectedCategory === 'ALL'
-                    ? 'bg-sky-600 text-white'
+                    ? sourceTab === 'custom'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-emerald-600 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {t('All', 'すべて')}
               </button>
-              {ASSET_CATEGORIES.map((cat) => (
+              {tabCategories.map((cat) => (
                 <button
                   key={cat.id}
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                     selectedCategory === cat.id
-                      ? 'bg-sky-600 text-white'
+                      ? sourceTab === 'custom'
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-emerald-600 text-white'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
@@ -840,13 +926,14 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
             ) : (
               filteredAssets.map((asset) => {
                 const isSelected = asset.id === activeAsset.id;
+                const activeBg = sourceTab === 'custom' ? 'bg-sky-600 text-white' : 'bg-emerald-600 text-white';
                 return (
                   <button
                     key={asset.id}
                     onClick={() => selectAsset(asset)}
                     className={`w-full text-left px-2.5 py-2 rounded-xl transition-all flex items-center justify-between gap-2 cursor-pointer ${
                       isSelected
-                        ? 'bg-sky-600 text-white shadow-xs'
+                        ? `${activeBg} shadow-xs`
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200'
                     }`}
                   >
@@ -856,10 +943,18 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
                       </div>
                       <div
                         className={`text-[10px] truncate ${
-                          isSelected ? 'text-sky-100' : 'text-slate-500 dark:text-slate-400'
+                          isSelected
+                            ? sourceTab === 'custom'
+                              ? 'text-sky-100'
+                              : 'text-emerald-100'
+                            : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
-                        {language === 'ja' ? asset.nameEn : asset.nameJa}
+                        {asset.source === 'imported'
+                          ? `${asset.artist} · ${asset.license ?? 'CC0-1.0'}`
+                          : language === 'ja'
+                            ? asset.nameEn
+                            : asset.nameJa}
                       </div>
                     </div>
                     {asset.variants.length > 1 && (
@@ -983,7 +1078,21 @@ export const AssetCatalog3D: React.FC<AssetCatalog3DProps> = ({ onExit }) => {
         {/* RIGHT INSPECTOR PANEL: Variants, Interactive States, Lighting & Debug */}
         <aside className={`order-3 md:order-3 w-full md:w-64 lg:w-72 shrink-0 h-[36dvh] md:h-auto border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex-col min-h-0 overflow-y-auto p-3 space-y-4 ${mobilePane === 'INSPECTOR' ? 'flex' : 'hidden md:flex'}`}>
           {/* Asset Metadata */}
-          <div className="space-y-1">
+          <div className="space-y-1.5">
+            <div>
+              {activeAsset.source === 'custom' ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70">
+                  {t('BUILT-IN · Levi-Sensei', '自作3D · Levi-Sensei')}
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
+                  {t(
+                    `EXTERNAL CC0 · ${activeAsset.artist ?? 'Imported'}`,
+                    `外部CC0素材 · ${activeAsset.artist ?? 'Imported'}`
+                  )}
+                </span>
+              )}
+            </div>
             <div className="flex items-start justify-between gap-2">
               <h2 className="text-sm font-black leading-tight">
                 {language === 'ja' ? activeAsset.nameJa : activeAsset.nameEn}

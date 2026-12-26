@@ -1,0 +1,17 @@
+CC0 1.0 Universal (Public Domain Dedication) — Multi-Artist 3D Preview Assets
+
+1. KayKit (Kay Lousberg): Restaurant Bits, City Builder Bits, Furniture Bits, Character Pack Adventures
+   Source: https://github.com/KayKit-Game-Assets
+   License: CC0 1.0 Universal
+
+2. Quaternius (Tomás Laulhé): Food, Characters, Animals, Dinosaurs, Stylized Nature MegaKit, Downtown City MegaKit
+   Source: https://quaternius.com (via mintdotgg/free-low-poly-models & tilakpatell/tilakverse-assets)
+   License: CC0 1.0 Universal
+
+3. Vuena: Low-Poly Toy Cars, Rigged Animals, Rigged Characters
+   Source: https://github.com/Vuena
+   License: CC0 1.0 Universal
+
+4. Kayque Rotondo (kayquer): Kit Cidade Low Poly & Nature Countryside Low Poly
+   Source: https://github.com/kayquer
+   License: CC0 1.0 Universal

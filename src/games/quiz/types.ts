@@ -2,7 +2,7 @@ import { VocabularyItem } from '@data/types';
 import { SchoolId, type StudentKartLoadout } from '@/types/roster';
 import { VocabularyScope } from '@/context/VocabularyContext';
 import { SessionAnalytics } from '@/types/analytics';
-import { MathGrade, MathDomain } from './mathTypes';
+import { MathGrade, MathDomain, MathLanguageMode } from './mathTypes';
 import type {
   SuzukaTrackThemeId,
   SuzukaTrackThemeSelection,
@@ -171,6 +171,9 @@ export interface QuizQuestion {
   mathGrade?: MathGrade;
   mathDomain?: MathDomain;
   mathTopicId?: string;
+  mathLanguage?: MathLanguageMode;
+  promptRuby?: { base: string; ruby: string }[];
+  explanationRuby?: { base: string; ruby: string }[];
   promptType: PromptType;
   promptText: string;
   promptSubtext?: string;
@@ -307,6 +310,7 @@ export interface QuizRoomState {
   mathGrade?: MathGrade;
   mathDomain?: MathDomain;
   mathTopicId?: string;
+  mathLanguage?: MathLanguageMode;
   createdAt?: number;
   updatedAt?: number;
   eyesUp?: boolean;
@@ -378,6 +382,7 @@ export interface QuizHostSettings {
   mathGrade?: MathGrade;
   mathDomain?: MathDomain;
   mathTopicId?: string;
+  mathLanguage?: MathLanguageMode;
   questionCount: number;
   timeLimitSeconds: number;
   gameMode: GameMode;

@@ -44,7 +44,35 @@ function determineErrorTypology(
 /**
  * Generate a tailored 3-minute classroom warm-up recommendation based on top missed items
  */
-function generateWarmUpRecommendation(topMissed: ItemDiagnostic[]): WarmUpRecommendation {
+function generateWarmUpRecommendation(topMissed: ItemDiagnostic[], isMathSession = false): WarmUpRecommendation {
+  if (isMathSession) {
+    if (!topMissed || topMissed.length === 0) {
+      return {
+        focusTopic: 'Mental Calculation Fluency & Speed',
+        jaFocusTopic: '計算の正確さとスピードの強化',
+        activityType: '2-Minute Mental Math Sprint',
+        jaActivityType: '2分間フラッシュ暗算ウォームアップ',
+        instructionEn: 'Class achieved stellar math mastery! Start next lesson with a brisk 2-minute mental math sprint to lock in rapid calculation and accuracy.',
+        instructionJa: '素晴らしい正答率です！次回の授業冒頭は2分間のテンポ良いフラッシュ暗算で、計算の正確さとスピードをさらに高めましょう。',
+        targetWords: []
+      };
+    }
+
+    const targetWords = topMissed.slice(0, 3).map(m => m.english);
+    const wordsListEn = targetWords.join(', ');
+    const wordsListJa = topMissed.slice(0, 3).map(m => m.english || m.ja).join('・');
+
+    return {
+      focusTopic: 'Targeted Math Concept & Error Walkthrough',
+      jaFocusTopic: 'つまずき問題の黒板解説と類題演習',
+      activityType: 'Board Walkthrough & Mini-Drill',
+      jaActivityType: '黒板ステップ解説 & 類題ミニ演習',
+      instructionEn: `Open the next lesson with a 3-minute board walkthrough of the most missed problems (${wordsListEn}), checking units and intermediate steps together before 2 quick similar drills.`,
+      instructionJa: `次回の授業冒頭3分間で、誤答の多かった問題（${wordsListJa}）を黒板で途中式・単位まで一緒に確認し、続けて類題を2問解いて定着を図ります。`,
+      targetWords
+    };
+  }
+
   if (!topMissed || topMissed.length === 0) {
     return {
       focusTopic: 'General Fluency & Speed Reinforcement',
@@ -142,10 +170,11 @@ export function computeSessionAnalytics(
   questionsList: QuizQuestion[],
   durationSeconds: number
 ): SessionAnalytics {
+  const isMathSession = room.subject === 'MATH' || questionsList.some((q) => q.isMath);
   const schoolId: SchoolId = room.schoolId || 'futakotamagawa';
   const classId: string = room.classId || '5-1';
-  const grade: string = room.grade || 'Grade 5';
-  const unit: string = room.unit || 'All Units';
+  const grade: string = isMathSession && room.mathGrade ? `Math ${room.mathGrade}` : (room.grade || 'Grade 5');
+  const unit: string = isMathSession ? (room.mathTopicId || room.mathDomain || 'ALL') : (room.unit || 'All Units');
   const gamePlayType = room.gamePlayType || 'SPRINT_RACE';
   const gameMode = room.mode || 'INDIVIDUAL';
   const now = Date.now();
@@ -183,7 +212,7 @@ export function computeSessionAnalytics(
     const key = q.targetWordId || `q_${q.questionIndex}`;
     itemsMap[key] = {
       wordId: key,
-      english: q.targetWordEnglish,
+      english: q.isMath ? q.promptText : q.targetWordEnglish,
       ja: q.targetWordJa,
       promptType: q.promptType,
       totalAttempts: 0,
@@ -440,13 +469,17 @@ export function computeSessionAnalytics(
         accuracy: acc,
         pitStops: misses,
         troubleWordCount: misses,
-        focusNeed: acc < 50 ? 'Pacing & Phonetic Scaffolding' : 'Distractor Differentiation',
-        jaFocusNeed: acc < 50 ? '落ち着いた解答ペースと音読サポート' : '紛らわしい選択肢の識別練習',
+        focusNeed: isMathSession
+          ? (acc < 50 ? 'Step-by-Step Calculation Scaffolding' : 'Checking Units & Careful Reading')
+          : (acc < 50 ? 'Pacing & Phonetic Scaffolding' : 'Distractor Differentiation'),
+        jaFocusNeed: isMathSession
+          ? (acc < 50 ? '途中式を確かめながらの計算サポート' : '単位や問題文の読み取り確認')
+          : (acc < 50 ? '落ち着いた解答ペースと音読サポート' : '紛らわしい選択肢の識別練習'),
         avatar: p.avatar
       };
     });
 
-  const warmUpRecommendation = generateWarmUpRecommendation(topMissedWords);
+  const warmUpRecommendation = generateWarmUpRecommendation(topMissedWords, isMathSession);
 
   // Aggregate true cumulative student totals to avoid retry-overwrite skewing
   let playerTotalTouches = 0;

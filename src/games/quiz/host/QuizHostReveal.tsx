@@ -48,8 +48,9 @@ export const QuizHostReveal: React.FC<QuizHostRevealProps> = ({
   onNextRef.current = onNext;
   const hasAdvancedRef = useRef<number>(-1);
 
-  // Play audio pronunciation automatically on reveal
+  // Play audio pronunciation automatically on reveal (skip for math)
   const playAudio = useCallback(() => {
+    if (question.isMath) return;
     const textToSpeak = question.targetWordEnglish;
     if (!textToSpeak || isMuted) return;
 
@@ -256,11 +257,23 @@ export const QuizHostReveal: React.FC<QuizHostRevealProps> = ({
         {/* Big English Word & Ruby Furigana */}
         <div className="text-center w-full shrink-0">
           {question.isMath ? (
-            <div className="flex flex-col items-center">
-              <span className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-500 dark:text-slate-400 mb-2">
-                {question.promptText}
+            <div className="flex flex-col items-center px-3">
+              <span className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-600 dark:text-slate-300 mb-2 leading-snug">
+                {question.promptRuby && question.promptRuby.length > 0 ? (
+                  <RubyText ruby={question.promptRuby} kanji={question.promptText} className="justify-center leading-snug" />
+                ) : (
+                  question.promptText
+                )}
               </span>
-              <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none font-mono">
+              <h1
+                className={`${
+                  (question.targetWordEnglish?.length || 0) <= 6
+                    ? 'text-5xl sm:text-7xl md:text-8xl lg:text-9xl font-mono'
+                    : (question.targetWordEnglish?.length || 0) <= 12
+                      ? 'text-4xl sm:text-6xl md:text-7xl font-mono'
+                      : 'text-3xl sm:text-4xl md:text-5xl'
+                } font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-tight text-center break-words`}
+              >
                 {question.targetWordEnglish}
               </h1>
             </div>
@@ -311,9 +324,13 @@ export const QuizHostReveal: React.FC<QuizHostRevealProps> = ({
             </div>
           ) : (
             question.targetWordJa && (
-              <div className="flex items-center justify-center mt-2">
-                <span className="text-lg sm:text-2xl font-bold text-slate-700 dark:text-slate-200">
-                  {question.targetWordJa}
+              <div className="flex items-center justify-center mt-2 px-4">
+                <span className="text-lg sm:text-2xl font-bold text-slate-700 dark:text-slate-200 leading-snug">
+                  {question.explanationRuby && question.explanationRuby.length > 0 ? (
+                    <RubyText ruby={question.explanationRuby} kanji={question.targetWordJa} className="justify-center leading-snug" />
+                  ) : (
+                    question.targetWordJa
+                  )}
                 </span>
               </div>
             )

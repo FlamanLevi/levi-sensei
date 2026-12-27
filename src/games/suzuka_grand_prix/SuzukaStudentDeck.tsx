@@ -727,8 +727,25 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                   <div className="w-4 shrink-0" />
                   <div className="flex-1 flex items-center justify-center min-w-0">
                     {question.isMath ? (
-                      <h4 className="text-xl sm:text-2xl font-black text-amber-300 tracking-tight leading-tight text-center truncate">
-                        {question.promptText}
+                      <h4
+                        className={`${
+                          (question.promptText?.length || 0) > 26
+                            ? 'text-xs sm:text-sm md:text-base'
+                            : (question.promptText?.length || 0) > 16
+                            ? 'text-sm sm:text-base md:text-lg'
+                            : 'text-lg sm:text-xl md:text-2xl'
+                        } font-black text-amber-300 tracking-tight leading-snug text-center line-clamp-2 break-words`}
+                      >
+                        {question.promptRuby && question.promptRuby.length > 0 ? (
+                          <RubyText
+                            ruby={question.promptRuby}
+                            kanji={question.promptText}
+                            className="font-black text-amber-300 leading-snug justify-center"
+                            rtClassName="text-amber-100/90 font-semibold select-none"
+                          />
+                        ) : (
+                          question.promptText
+                        )}
                       </h4>
                     ) : question.promptType === 'JA_MEANING' ? (
                       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
@@ -857,10 +874,10 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                                 {subReading}
                               </span>
                             </div>
-                          ) : isEnToJa ? (
+                          ) : isEnToJa || (question.isMath && option.ruby && option.ruby.length > 0) ? (
                             <RubyText
                               ruby={option.ruby}
-                              kanji={option.ja_kanji}
+                              kanji={question.isMath ? text : option.ja_kanji}
                               hiragana={option.ja_hiragana}
                               className={`${jaSizeClass} font-black ${textColor} text-center justify-center`}
                             />
@@ -992,8 +1009,25 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                 <div className="w-8 shrink-0" />
                 <div className="flex-1 flex items-center justify-center min-w-0">
                   {question.isMath ? (
-                    <h4 className="text-xl sm:text-2xl md:text-3xl font-black text-amber-300 tracking-tight leading-tight text-center drop-shadow-sm font-display truncate">
-                      {question.promptText}
+                    <h4
+                      className={`${
+                        (question.promptText?.length || 0) > 26
+                          ? 'text-sm sm:text-base md:text-lg'
+                          : (question.promptText?.length || 0) > 16
+                          ? 'text-base sm:text-lg md:text-xl'
+                          : 'text-xl sm:text-2xl md:text-3xl'
+                      } font-black text-amber-300 tracking-tight leading-snug text-center drop-shadow-sm font-display line-clamp-2 break-words`}
+                    >
+                      {question.promptRuby && question.promptRuby.length > 0 ? (
+                        <RubyText
+                          ruby={question.promptRuby}
+                          kanji={question.promptText}
+                          className="font-black text-amber-300 leading-snug justify-center"
+                          rtClassName="text-amber-100/90 font-semibold select-none"
+                        />
+                      ) : (
+                        question.promptText
+                      )}
                     </h4>
                   ) : question.promptType === 'JA_MEANING' ? (
                     <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 min-w-0">
@@ -1397,10 +1431,10 @@ export const SuzukaStudentDeck: React.FC<SuzukaStudentDeckProps> = ({
                             {subReading}
                           </span>
                         </div>
-                      ) : isEnToJa ? (
+                      ) : isEnToJa || (question.isMath && option.ruby && option.ruby.length > 0) ? (
                         <RubyText
                           ruby={option.ruby}
-                          kanji={option.ja_kanji}
+                          kanji={question.isMath ? text : option.ja_kanji}
                           hiragana={option.ja_hiragana}
                           className={`${jaSizeClass} font-black ${textColor} text-center justify-center`}
                         />

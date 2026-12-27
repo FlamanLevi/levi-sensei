@@ -6,6 +6,8 @@
 
 export type MathGrade = 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6';
 
+export type MathLanguageMode = 'JA' | 'EN';
+
 export type MathDomain = 
   | 'ALL'
   | 'NUMBERS_CALC'             // A: 数と計算 (Numbers and Calculations)
@@ -34,8 +36,8 @@ export const MATH_GRADES: Record<MathGrade, MathGradeMeta> = {
     color: 'from-pink-500 to-rose-600',
     accentColor: 'rose',
     badge: '小1',
-    summaryJa: 'くり上がり・くり下がりの計算、時計の読み方、かたちの名前',
-    summaryEn: 'Addition/subtraction within 20, telling clock time, basic shapes'
+    summaryJa: 'くり上がり・くり下がりの計算、100までの数、3つの数の計算、時計の読み方、かたち',
+    summaryEn: 'Addition/subtraction within 20, numbers to 100, 3-number sums, clock time, basic shapes'
   },
   G2: {
     grade: 'G2',
@@ -45,8 +47,8 @@ export const MATH_GRADES: Record<MathGrade, MathGradeMeta> = {
     color: 'from-amber-500 to-orange-600',
     accentColor: 'amber',
     badge: '小2',
-    summaryJa: 'かけ算九九、2けたの筆算、長さ(m/cm/mm)と水のかさ(L/dL/mL)',
-    summaryEn: 'Multiplication tables (Ku-ku), 2-digit column addition, metric units'
+    summaryJa: 'かけ算九九と決まり、2けたの筆算、1000までの数、時計(5分刻み)、長さ(m/cm/mm)・かさ(L/dL/mL)',
+    summaryEn: 'Ku-ku multiplication & rules, 2-digit column math, 5-min clocks, metric units, 2D shapes'
   },
   G3: {
     grade: 'G3',
@@ -56,8 +58,8 @@ export const MATH_GRADES: Record<MathGrade, MathGradeMeta> = {
     color: 'from-emerald-500 to-teal-600',
     accentColor: 'emerald',
     badge: '小3',
-    summaryJa: 'わり算、あまりのあるわり算、小数・分数の初歩、重さ(g/kg/t)と円・球',
-    summaryEn: 'Division with/without remainders, basic decimals/fractions, weight & circles'
+    summaryJa: 'わり算・あまり、小数・分数、□を使った式、重さ(g/kg/t)・距離、二等辺三角形・正三角形・円',
+    summaryEn: 'Division & remainders, decimals/fractions, □ equations, weight/distance, triangles & circles'
   },
   G4: {
     grade: 'G4',
@@ -67,8 +69,8 @@ export const MATH_GRADES: Record<MathGrade, MathGradeMeta> = {
     color: 'from-sky-500 to-blue-600',
     accentColor: 'sky',
     badge: '小4',
-    summaryJa: '2けたで割るわり算、四則計算の順序、四捨五入、長方形と正方形の面積',
-    summaryEn: '2-digit division, order of operations, rounding, rectangle/square area'
+    summaryJa: '2けたのわり算、四則混合、四捨五入、面積(長方形・正方形)、角度、直方体・立方体',
+    summaryEn: '2-digit division, order of operations, rounding, area, angles, quadrilaterals & 3D boxes'
   },
   G5: {
     grade: 'G5',
@@ -78,8 +80,8 @@ export const MATH_GRADES: Record<MathGrade, MathGradeMeta> = {
     color: 'from-indigo-500 to-violet-600',
     accentColor: 'indigo',
     badge: '小5',
-    summaryJa: '倍数・約数、異分母の通分・加減、小数の乗除、三角形・台形の面積、円周率',
-    summaryEn: 'LCM/GCD, fraction +/- with unlike denominators, polygon area, pi (3.14)'
+    summaryJa: '公約数・公倍数、通分・分数加減、小数乗除、面積・体積、内角の和、角柱・円柱、平均・割合(%)',
+    summaryEn: 'GCD/LCM, fractions, decimal ×/÷, area & volume, polygon angles, prisms, average & %'
   },
   G6: {
     grade: 'G6',
@@ -89,8 +91,8 @@ export const MATH_GRADES: Record<MathGrade, MathGradeMeta> = {
     color: 'from-purple-500 to-fuchsia-600',
     accentColor: 'purple',
     badge: '小6',
-    summaryJa: '分数の乗除(逆数)、円の面積、速さ(距離・時間)、比と比例・反比例、対称性',
-    summaryEn: 'Fraction */div, circle area, speed (km/h), ratio & proportion, symmetry'
+    summaryJa: '分数の乗除、円の面積、速さ、文字と式(x)、比と比例・反比例、データの調べ方、対称性、場合の数',
+    summaryEn: 'Fraction ×/÷, circle area, speed, x equations, ratio & proportion, data stats, symmetry'
   }
 };
 
@@ -158,4 +160,5 @@ export interface MathGeneratorOptions {
   topicId?: string;
   questionCount: number;
   timeLimitMs?: number;
+  language?: MathLanguageMode;
 }

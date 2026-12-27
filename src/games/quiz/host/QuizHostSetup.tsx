@@ -42,7 +42,8 @@ import {
   TugOfWarMatchFormat,
   TugOfWarSettings,
 } from '../types';
-import { MathDomain, MathGrade } from '../mathTypes';
+import { MathDomain, MathGrade, MathLanguageMode, MATH_DOMAINS, MATH_GRADES } from '../mathTypes';
+import { getTopicsForGrade } from '../mathGenerator';
 import { SetupRosterCard } from './setup/SetupRosterCard';
 import { SubjectDeckSection } from './setup/SubjectDeckSection';
 import { PlayModeAndTeamsSection } from './setup/PlayModeAndTeamsSection';
@@ -160,19 +161,20 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
 
   // Subject toggle: ENGLISH vs MATH (Keisan Arena)
   const [subject, setSubject] = useState<QuizSubject>(() => initialSettings?.subject || 'ENGLISH');
+  const hasManualMathGradeRef = React.useRef<boolean>(initialSettings?.mathGrade !== undefined);
   const [mathGrade, setMathGrade] = useState<MathGrade>(() => {
     if (initialSettings?.mathGrade) return initialSettings.mathGrade;
-    if (activeGrade === 'ES_G1') return 'G1';
-    if (activeGrade === 'ES_G2') return 'G2';
-    if (activeGrade === 'ES_G3') return 'G3';
-    if (activeGrade === 'ES_G4') return 'G4';
-    if (activeGrade === 'ES_G5') return 'G5';
-    if (activeGrade === 'ES_G6') return 'G6';
+    if (effectiveClassGrade >= 1 && effectiveClassGrade <= 6) {
+      return `G${effectiveClassGrade}` as MathGrade;
+    }
     return 'G3';
   });
   const [mathDomain, setMathDomain] = useState<MathDomain>(() => initialSettings?.mathDomain || 'ALL');
   const [selectedMathTopic, setSelectedMathTopic] = useState<string>(
     () => initialSettings?.mathTopicId || ''
+  );
+  const [mathLanguage, setMathLanguage] = useState<MathLanguageMode>(
+    () => initialSettings?.mathLanguage || 'JA'
   );
 
   const initialScope: VocabularyScope =
@@ -200,7 +202,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
     if (initialSettings?.gamePlayType && initialSettings.gamePlayType !== 'KAHOOT') {
       return 10;
     }
-    if (raw !== undefined && [5, 10, 15, 20].includes(raw)) return raw;
+    if (raw !== undefined && [5, 10, 15, 20, 30].includes(raw)) return raw;
     return 10;
   });
 
@@ -325,6 +327,10 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
     }
     if (!hasManualReadingAidRef.current) {
       setEnglishReadingAid(nextScaffold.englishReadingAid);
+    }
+    if (!hasManualMathGradeRef.current && effectiveClassGrade >= 1 && effectiveClassGrade <= 6) {
+      setMathGrade(`G${effectiveClassGrade}` as MathGrade);
+      setSelectedMathTopic('');
     }
   }, [effectiveClassGrade]);
 
@@ -490,6 +496,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
       mathGrade: subject === 'MATH' ? mathGrade : undefined,
       mathDomain: subject === 'MATH' ? mathDomain : undefined,
       mathTopicId: subject === 'MATH' && selectedMathTopic ? selectedMathTopic : undefined,
+      mathLanguage: subject === 'MATH' ? mathLanguage : undefined,
       questionCount: actualQCount,
       timeLimitSeconds: is3DRace
         ? sprintTimeLimitSeconds
@@ -519,7 +526,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
       isStudentHost: !!isStudentHost,
       isTestGame: selectedClassId === 'TEST' || !recordRoster,
       gamePlayType: canonicalGamePlayType,
-      recallDelaySeconds: subject === 'MATH' ? 0 : recallDelaySeconds,
+      recallDelaySeconds,
       distractorEliminationMode,
       sprintSettings,
       tugOfWarSettings,
@@ -540,6 +547,10 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
       englishReadingAid: subject === 'MATH' ? 'SPELLING_ONLY' : englishReadingAid,
     });
   };
+
+  const activeMathTopicMeta = selectedMathTopic
+    ? getTopicsForGrade(mathGrade, 'ALL').find((item) => item.id === selectedMathTopic)
+    : undefined;
 
   let nextSetupStep = 1;
   const gameStyleStep = nextSetupStep++;
@@ -591,17 +602,18 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
         {isStudentHost ? (
           <div className="text-left sm:text-right shrink-0 bg-teal-50 dark:bg-teal-950/60 px-3 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800">
             <span className="text-xs font-black text-teal-700 dark:text-teal-300">
-              👑 Stream 🅲 • {activeGrade}{' '}
-              {globalSelectedUnits.length > 1
-                ? `(📦 ${globalSelectedUnits.length} Units)`
-                : activeUnit !== 'ALL'
-                  ? `(${cleanUnitLabel(activeUnit)})`
-                  : ''}
+              {subject === 'MATH'
+                ? `👑 Stream 🅲 • ${MATH_GRADES[mathGrade]?.badge} ${language === 'ja' ? '算数' : 'Math'} • ${activeMathTopicMeta ? (language === 'ja' ? activeMathTopicMeta.titleJa : activeMathTopicMeta.titleEn) : (language === 'ja' ? MATH_DOMAINS[mathDomain]?.nameJa : MATH_DOMAINS[mathDomain]?.nameEn)} (${mathLanguage})`
+                : `👑 Stream 🅲 • ${activeGrade} ${globalSelectedUnits.length > 1 ? `(📦 ${globalSelectedUnits.length} Units)` : activeUnit !== 'ALL' ? `(${cleanUnitLabel(activeUnit)})` : ''}`}
             </span>
           </div>
         ) : (
-          <div className="text-left sm:text-right shrink-0 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-            <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
+          <div className={`text-left sm:text-right shrink-0 px-3 py-1.5 rounded-xl border ${
+            subject === 'MATH'
+              ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800'
+              : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+          }`}>
+            <span className={`text-xs font-black ${subject === 'MATH' ? 'text-emerald-700 dark:text-emerald-300' : 'text-indigo-600 dark:text-indigo-400'}`}>
               {activeSchool === 'toyogaoka'
                 ? language === 'ja'
                   ? '豊ヶ丘小'
@@ -609,12 +621,10 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
                 : language === 'ja'
                   ? '二子玉小'
                   : 'Futakotamagawa'}{' '}
-              {selectedClassId} • {activeGrade}{' '}
-              {globalSelectedUnits.length > 1
-                ? `(📦 ${globalSelectedUnits.length} Units)`
-                : activeUnit !== 'ALL'
-                  ? `(${cleanUnitLabel(activeUnit)})`
-                  : ''}
+              {selectedClassId} •{' '}
+              {subject === 'MATH'
+                ? `${language === 'ja' ? MATH_GRADES[mathGrade]?.badge + ' 算数' : MATH_GRADES[mathGrade]?.labelEn + ' Math'} • ${activeMathTopicMeta ? (language === 'ja' ? activeMathTopicMeta.titleJa : activeMathTopicMeta.titleEn) : (language === 'ja' ? MATH_DOMAINS[mathDomain]?.nameJa : MATH_DOMAINS[mathDomain]?.nameEn)} (${mathLanguage})`
+                : `${activeGrade} ${globalSelectedUnits.length > 1 ? `(📦 ${globalSelectedUnits.length} Units)` : activeUnit !== 'ALL' ? `(${cleanUnitLabel(activeUnit)})` : ''}`}
             </span>
           </div>
         )}
@@ -668,6 +678,7 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
           onSelectSubject={setSubject}
           mathGrade={mathGrade}
           onSelectMathGrade={(g) => {
+            hasManualMathGradeRef.current = true;
             setMathGrade(g);
             setSelectedMathTopic('');
           }}
@@ -678,6 +689,8 @@ export const QuizHostSetup: React.FC<QuizHostSetupProps> = ({
           }}
           selectedMathTopic={selectedMathTopic}
           onSelectMathTopic={setSelectedMathTopic}
+          mathLanguage={mathLanguage}
+          onSelectMathLanguage={setMathLanguage}
           gamePlayType={gamePlayType}
           questionCount={questionCount}
           activeGrade={activeGrade}

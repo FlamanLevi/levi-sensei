@@ -271,7 +271,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
   const troubleCount = Object.keys(troubleWords).length;
 
   useEffect(() => {
-    if (spotlightIndex === null || isMathRound) return;
+    if (spotlightIndex === null) return;
     const deckLen = troubleCount > 0 ? troubleCount : uniqueRecapQuestions.length;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -290,7 +290,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
     };
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [spotlightIndex, isMathRound, troubleCount, uniqueRecapQuestions.length]);
+  }, [spotlightIndex, troubleCount, uniqueRecapQuestions.length]);
 
   const computedAnalytics: SessionAnalytics = useMemo(() => {
     if (analytics) return analytics;
@@ -1492,11 +1492,11 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                   : t('Trouble Words Review', <>クラスの<ruby>苦手<rt>にがて</rt></ruby><ruby>単語<rt>たんご</rt></ruby><ruby>復習<rt>ふくしゅう</rt></ruby></>)}
               </h3>
             </div>
-            {!isMathRound && (
-              <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                {t('Tap any card for big Flashcard & Audio! 🗣️', <>カードをタップして<ruby>大画面<rt>だいがめん</rt></ruby>＆<ruby>発音<rt>はつおん</rt></ruby>チェック！ 🗣️</>)}
-              </span>
-            )}
+            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
+              {isMathRound
+                ? t('Tap any card for big Solution Spotlight! 📐', <>カードをタップして<ruby>大画面<rt>だいがめん</rt></ruby>で<ruby>解説<rt>かいせつ</rt></ruby>チェック！ 📐</>)
+                : t('Tap any card for big Flashcard & Audio! 🗣️', <>カードをタップして<ruby>大画面<rt>だいがめん</rt></ruby>＆<ruby>発音<rt>はつおん</rt></ruby>チェック！ 🗣️</>)}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1507,11 +1507,11 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
               const soundSrc = tw.sound || meta?.sound;
               return (
                 <button
-                  key={tw.english}
+                  key={`${tw.english}_${idx}`}
                   type="button"
                   onClick={() => {
+                    setSpotlightIndex(idx);
                     if (!isMathRound) {
-                      setSpotlightIndex(idx);
                       playTroubleAudio({ english: tw.english, sound: soundSrc });
                     }
                   }}
@@ -1521,7 +1521,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                       : 'border-slate-200 dark:border-slate-800 hover:border-rose-400'
                   }`}
                 >
-                  {!isMathRound && thumbImage && (
+                  {thumbImage && (
                     <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                       <img
                         src={thumbImage}
@@ -1585,11 +1585,11 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                   : t('Session Flashcard Recap', <><ruby>練習<rt>れんしゅう</rt></ruby><ruby>単語<rt>たんご</rt></ruby>のまとめ<ruby>復習<rt>ふくしゅう</rt></ruby></>)}
               </h3>
             </div>
-            {!isMathRound && (
-              <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                {t('Tap any card for big Flashcard & Audio! 🗣️', <>カードをタップして<ruby>大画面<rt>だいがめん</rt></ruby>＆<ruby>発音<rt>はつおん</rt></ruby>チェック！ 🗣️</>)}
-              </span>
-            )}
+            <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+              {isMathRound
+                ? t('Tap any card for big Solution Spotlight! 📐', <>カードをタップして<ruby>大画面<rt>だいがめん</rt></ruby>で<ruby>解説<rt>かいせつ</rt></ruby>チェック！ 📐</>)
+                : t('Tap any card for big Flashcard & Audio! 🗣️', <>カードをタップして<ruby>大画面<rt>だいがめん</rt></ruby>＆<ruby>発音<rt>はつおん</rt></ruby>チェック！ 🗣️</>)}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1598,11 +1598,11 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
               const thumbImage = q.promptImage || q.options.find(o => o.id === q.correctOptionId)?.image;
               return (
                 <button
-                  key={q.targetWordId + q.questionIndex}
+                  key={q.targetWordId + '_' + q.questionIndex}
                   type="button"
                   onClick={() => {
+                    setSpotlightIndex(idx);
                     if (!isMathRound) {
-                      setSpotlightIndex(idx);
                       playTroubleAudio({ english: q.targetWordEnglish, sound: q.promptSound });
                     }
                   }}
@@ -1612,7 +1612,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                       : 'border-slate-200 dark:border-slate-800 hover:border-indigo-400'
                   }`}
                 >
-                  {!isMathRound && thumbImage && (
+                  {thumbImage && (
                     <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
                       <img
                         src={thumbImage}
@@ -1644,25 +1644,34 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
         </>
       )}
 
-      {/* Whole-Class TV Flashcard Spotlight Modal */}
-      {!isMathRound && spotlightIndex !== null && (() => {
+      {/* Whole-Class TV Flashcard / Math Solution Spotlight Modal */}
+      {spotlightIndex !== null && (() => {
         const isTroubleDeck = troubleList.length > 0;
         const deck = isTroubleDeck
           ? troubleList.map((tw) => {
+              const matchedMathQ = isMathRound
+                ? questions.find((q) => q.promptText === tw.english)
+                : undefined;
               const meta = questionMetaByEnglish.get(tw.english.trim().toLowerCase());
               return {
-                english: tw.english,
+                english: isMathRound ? (matchedMathQ?.targetWordEnglish || '') : tw.english,
+                promptText: isMathRound ? tw.english : undefined,
+                promptRuby: matchedMathQ?.promptRuby,
+                explanationRuby: matchedMathQ?.explanationRuby,
                 ja: tw.ja || meta?.ja || '',
                 hiragana: meta?.hiragana,
                 katakana: meta?.katakana,
                 ruby: meta?.ruby,
-                image: tw.image || meta?.image,
+                image: tw.image || matchedMathQ?.promptImage || meta?.image,
                 sound: tw.sound || meta?.sound,
                 incorrectCount: tw.incorrectCount,
               };
             })
           : uniqueRecapQuestions.map((q) => ({
               english: q.targetWordEnglish,
+              promptText: isMathRound ? q.promptText : undefined,
+              promptRuby: q.promptRuby,
+              explanationRuby: q.explanationRuby,
               ja: q.targetWordJa || '',
               hiragana: q.targetWordHiragana,
               katakana: q.targetWordKatakana,
@@ -1681,7 +1690,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
           const nextIdx = (safeIdx + delta + deck.length) % deck.length;
           const nextCard = deck[nextIdx];
           setSpotlightIndex(nextIdx);
-          if (nextCard) {
+          if (nextCard && !isMathRound) {
             playTroubleAudio({ english: nextCard.english, sound: nextCard.sound });
           }
         };
@@ -1704,11 +1713,13 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="text-xl">{isTroubleDeck ? '🔍' : '📖'}</span>
+                  <span className="text-xl">{isMathRound ? '📐' : isTroubleDeck ? '🔍' : '📖'}</span>
                   <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                    {isTroubleDeck
-                      ? t('Trouble Word Spotlight', <>苦手単語の<ruby>復習<rt>ふくしゅう</rt></ruby>スポットライト</>)
-                      : t('Flashcard Spotlight', <>フラッシュカード<ruby>復習<rt>ふくしゅう</rt></ruby></>)}
+                    {isMathRound
+                      ? t('Math Solution Spotlight', <>算数<ruby>解説<rt>かいせつ</rt></ruby>スポットライト</>)
+                      : isTroubleDeck
+                        ? t('Trouble Word Spotlight', <>苦手単語の<ruby>復習<rt>ふくしゅう</rt></ruby>スポットライト</>)
+                        : t('Flashcard Spotlight', <>フラッシュカード<ruby>復習<rt>ふくしゅう</rt></ruby></>)}
                   </h4>
                   <span className="text-xs font-mono font-black px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                     {safeIdx + 1} / {deck.length}
@@ -1729,54 +1740,78 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                 </button>
               </div>
 
-              {/* Landscape-First Flashcard Body */}
+              {/* Landscape-First Body */}
               <div
                 className={`p-5 sm:p-7 flex-1 min-h-0 grid ${
                   card.image ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
                 } gap-5 sm:gap-7 items-center`}
               >
                 {card.image && (
-                  <div className="w-full max-w-[340px] mx-auto aspect-square max-h-[46dvh] rounded-3xl bg-white border-2 border-slate-200 shadow-inner p-4 flex items-center justify-center overflow-hidden">
+                  <div className="w-full max-w-[340px] mx-auto aspect-[4/3] max-h-[46dvh] rounded-3xl bg-white border-2 border-slate-200 shadow-inner p-3 flex items-center justify-center overflow-hidden">
                     <img
                       src={card.image}
-                      alt={card.english}
+                      alt={card.promptText || card.english}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-contain"
                     />
                   </div>
                 )}
 
-                <div className="flex flex-col items-center md:items-start text-center md:text-left gap-3 min-w-0">
-                  <div className="text-4xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight break-words w-full">
-                    {card.english}
+                {isMathRound ? (
+                  <div className="flex flex-col items-center md:items-start text-center md:text-left gap-3 min-w-0">
+                    <div className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-snug w-full">
+                      {card.promptRuby && card.promptRuby.length > 0 ? (
+                        <RubyText ruby={card.promptRuby} kanji={card.promptText} className="leading-snug" />
+                      ) : (
+                        card.promptText
+                      )}
+                    </div>
+                    {card.english && (
+                      <div className="px-4 py-2 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 border-2 border-emerald-400 text-emerald-700 dark:text-emerald-300 font-black text-3xl sm:text-5xl font-mono">
+                        {card.english}
+                      </div>
+                    )}
+                    <div className="text-base sm:text-xl font-bold text-slate-700 dark:text-slate-200 leading-snug">
+                      {card.explanationRuby && card.explanationRuby.length > 0 ? (
+                        <RubyText ruby={card.explanationRuby} kanji={card.ja} className="leading-snug" />
+                      ) : (
+                        card.ja
+                      )}
+                    </div>
                   </div>
-                  {card.katakana && (
-                    <span className="text-sm sm:text-base font-bold px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                      [ {card.katakana} ]
-                    </span>
-                  )}
-                  <div className="text-2xl sm:text-3xl font-black text-rose-700 dark:text-rose-300">
-                    <RubyText
-                      ruby={card.ruby}
-                      kanji={card.ja}
-                      hiragana={card.hiragana}
-                      rtClassName="text-slate-500 dark:text-slate-400 font-semibold"
-                    />
-                  </div>
+                ) : (
+                  <div className="flex flex-col items-center md:items-start text-center md:text-left gap-3 min-w-0">
+                    <div className="text-4xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight break-words w-full">
+                      {card.english}
+                    </div>
+                    {card.katakana && (
+                      <span className="text-sm sm:text-base font-bold px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        [ {card.katakana} ]
+                      </span>
+                    )}
+                    <div className="text-2xl sm:text-3xl font-black text-rose-700 dark:text-rose-300">
+                      <RubyText
+                        ruby={card.ruby}
+                        kanji={card.ja}
+                        hiragana={card.hiragana}
+                        rtClassName="text-slate-500 dark:text-slate-400 font-semibold"
+                      />
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => playTroubleAudio({ english: card.english, sound: card.sound })}
-                    className={`mt-2 px-6 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white shadow-lg flex items-center gap-2.5 transition cursor-pointer active:scale-95 ${
-                      isPlaying
-                        ? 'bg-emerald-500 ring-4 ring-emerald-300 animate-pulse'
-                        : 'bg-blue-600 hover:bg-blue-500'
-                    }`}
-                  >
-                    <Volume2 size={22} />
-                    <span>{t('Listen & Repeat Together', <>みんなで<ruby>発音<rt>はつおん</rt></ruby>しよう！</>)}</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => playTroubleAudio({ english: card.english, sound: card.sound })}
+                      className={`mt-2 px-6 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white shadow-lg flex items-center gap-2.5 transition cursor-pointer active:scale-95 ${
+                        isPlaying
+                          ? 'bg-emerald-500 ring-4 ring-emerald-300 animate-pulse'
+                          : 'bg-blue-600 hover:bg-blue-500'
+                      }`}
+                    >
+                      <Volume2 size={22} />
+                      <span>{t('Listen & Repeat Together', <>みんなで<ruby>発音<rt>はつおん</rt></ruby>しよう！</>)}</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Navigation Footer */}
@@ -1788,7 +1823,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                   className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-black text-sm text-slate-800 dark:text-slate-200 hover:bg-slate-100 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                 >
                   <ChevronLeft size={18} />
-                  <span>{t('Previous', 'まえの単語')}</span>
+                  <span>{isMathRound ? t('Previous', 'まえの問題') : t('Previous', 'まえの単語')}</span>
                 </button>
                 <span className="text-xs font-bold text-slate-500 dark:text-slate-400 hidden sm:inline">
                   {t('Tap outside or press ESC to return to results', '外側をクリックまたはESCで戻る')}
@@ -1799,7 +1834,7 @@ export const QuizHostGameOver: React.FC<QuizHostGameOverProps> = ({
                   onClick={() => goStep(1)}
                   className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-black text-sm text-slate-800 dark:text-slate-200 hover:bg-slate-100 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                 >
-                  <span>{t('Next', 'つぎの単語')}</span>
+                  <span>{isMathRound ? t('Next', 'つぎの問題') : t('Next', 'つぎの単語')}</span>
                   <ChevronRight size={18} />
                 </button>
               </div>

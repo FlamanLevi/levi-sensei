@@ -156,7 +156,9 @@ export const KahootScaffoldingSection: React.FC<KahootScaffoldingSectionProps> =
                 <div>
                   <span className="text-xs font-black block">{t('Mirrored (Full Cards on iPads)', '手元表示 (イラスト・文字)')}</span>
                   <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                    {t('Shows English words & illustrations directly on iPads.', '手元のiPadにも英語とイラストを直接表示。')}
+                    {subject === 'MATH'
+                      ? t('Shows math problems, diagrams & choices directly on iPads.', '手元のiPadにも算数問題・図形・選択肢を表示。')
+                      : t('Shows English words & illustrations directly on iPads.', '手元のiPadにも英語とイラストを直接表示。')}
                   </span>
                 </div>
               </button>
@@ -204,8 +206,8 @@ export const KahootScaffoldingSection: React.FC<KahootScaffoldingSectionProps> =
               <label className="text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider block mb-2">
                 {t(`${timeLimitStep}. Time Per Question`, `${timeLimitStep}. 制限時間`)}
               </label>
-              <div className="grid grid-cols-4 gap-2">
-                {[5, 10, 15, 20].map((sec) => (
+              <div className="grid grid-cols-5 gap-2">
+                {[5, 10, 15, 20, 30].map((sec) => (
                   <button
                     key={sec}
                     type="button"
@@ -229,64 +231,67 @@ export const KahootScaffoldingSection: React.FC<KahootScaffoldingSectionProps> =
             <label className="text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider block mb-2">
               {t(`${mechanicsStep}. Question Mechanics & Hints`, `${mechanicsStep}. 出題ギミック・ヒント設定`)}
             </label>
-            <div className={`grid grid-cols-1 ${subject === 'MATH' ? '' : 'sm:grid-cols-2'} gap-3`}>
-              {/* Recall First / Think First Blind Delay (English only) */}
-              {subject !== 'MATH' && (
-                <div className="p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`w-7 h-7 rounded-xl flex items-center justify-center ${
-                            recallDelaySeconds > 0
-                              ? 'bg-blue-500 text-white shadow-xs'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                          }`}
-                        >
-                          <EyeOff size={15} />
-                        </div>
-                        <span className="text-xs font-black text-slate-900 dark:text-white">
-                          {t('Recall First (Thinking Time)', '思考タイム')}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Recall First / Think First Blind Delay */}
+              <div className="p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`w-7 h-7 rounded-xl flex items-center justify-center ${
                           recallDelaySeconds > 0
-                            ? 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300'
-                            : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold'
+                            ? 'bg-blue-500 text-white shadow-xs'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                         }`}
                       >
-                        {recallDelaySeconds === 0 ? 'OFF' : `${recallDelaySeconds}s ${t('Blur', 'ぼかし')}`}
+                        <EyeOff size={15} />
+                      </div>
+                      <span className="text-xs font-black text-slate-900 dark:text-white">
+                        {t('Recall First (Thinking Time)', '思考タイム')}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-2.5 leading-snug">
-                      {t(
-                        'Hides options for the first few seconds so students recall English in their mind first.',
-                        '最初の数秒間、選択肢を隠して頭で英単語を思い浮かべる時間を設けます。'
-                      )}
-                    </p>
+                    <span
+                      className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                        recallDelaySeconds > 0
+                          ? 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300'
+                          : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold'
+                      }`}
+                    >
+                      {recallDelaySeconds === 0 ? 'OFF' : `${recallDelaySeconds}s ${t('Blur', 'ぼかし')}`}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {([0, 3, 5] as RecallDelaySeconds[]).map((sec) => {
-                      const isSelected = recallDelaySeconds === sec;
-                      return (
-                        <button
-                          key={sec}
-                          type="button"
-                          onClick={() => onChangeRecallDelay(sec)}
-                          className={`py-2 px-1 rounded-xl font-black text-xs border-2 transition-all cursor-pointer text-center ${
-                            isSelected
-                              ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 shadow-sm'
-                              : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-800'
-                          }`}
-                        >
-                          {sec === 0 ? t('OFF (Instant)', 'OFF (即時)') : `${sec}s ${t('Delay', '遅延')}`}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-2.5 leading-snug">
+                    {subject === 'MATH'
+                      ? t(
+                          'Hides choices for the first few seconds so students calculate before tapping.',
+                          '最初の数秒間、選択肢を隠してまず頭の中で計算する時間を設けます。'
+                        )
+                      : t(
+                          'Hides options for the first few seconds so students recall English in their mind first.',
+                          '最初の数秒間、選択肢を隠して頭で英単語を思い浮かべる時間を設けます。'
+                        )}
+                  </p>
                 </div>
-              )}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([0, 3, 5] as RecallDelaySeconds[]).map((sec) => {
+                    const isSelected = recallDelaySeconds === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => onChangeRecallDelay(sec)}
+                        className={`py-2 px-1 rounded-xl font-black text-xs border-2 transition-all cursor-pointer text-center ${
+                          isSelected
+                            ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 shadow-sm'
+                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-800'
+                        }`}
+                      >
+                        {sec === 0 ? t('OFF (Instant)', 'OFF (即時)') : `${sec}s ${t('Delay', '遅延')}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               {/* Distractor Elimination Hint */}
               <div className="p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col justify-between">

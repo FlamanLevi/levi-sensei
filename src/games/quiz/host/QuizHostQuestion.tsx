@@ -90,8 +90,9 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
   const onDuckBGMRef = useRef(onDuckBGM);
   onDuckBGMRef.current = onDuckBGM;
 
-  // Speak prompt audio cleanly
+  // Speak prompt audio cleanly (never speak math answers aloud!)
   const playPromptAudio = useCallback(() => {
+    if (question.isMath) return;
     const textToSpeak = question.targetWordEnglish;
     if (!textToSpeak || isMuted) return;
 
@@ -540,6 +541,18 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                   }`}>
                     {renderJapanesePrompt()}
                   </h2>
+                ) : question.isMath && question.promptRuby && question.promptRuby.length > 0 ? (
+                  <h2 className={`${
+                    (question.promptText?.length || 0) <= 14
+                      ? 'text-4xl sm:text-5xl md:text-6xl'
+                      : (question.promptText?.length || 0) <= 24
+                        ? 'text-2xl sm:text-4xl md:text-5xl'
+                        : 'text-xl sm:text-2xl md:text-3xl'
+                  } font-black tracking-tight leading-snug ${
+                    isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
+                  }`}>
+                    <RubyText ruby={question.promptRuby} kanji={question.promptText} className="leading-snug" />
+                  </h2>
                 ) : (
                   <AutoFitVocabText
                     as="h2"
@@ -595,6 +608,18 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                 }`}>
                   {renderJapanesePrompt()}
                 </h2>
+              ) : question.isMath && question.promptRuby && question.promptRuby.length > 0 ? (
+                <h2 className={`${
+                  (question.promptText?.length || 0) <= 14
+                    ? 'text-5xl sm:text-6xl md:text-7xl'
+                    : (question.promptText?.length || 0) <= 24
+                      ? 'text-3xl sm:text-4xl md:text-5xl'
+                      : 'text-2xl sm:text-3xl md:text-4xl'
+                } font-black tracking-tight text-center leading-snug ${
+                  isFutako ? 'text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]' : 'text-slate-900 dark:text-white'
+                }`}>
+                  <RubyText ruby={question.promptRuby} kanji={question.promptText} className="justify-center leading-snug" />
+                </h2>
               ) : (
                 <AutoFitVocabText
                   as="h2"
@@ -631,7 +656,9 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                 {t('Think First!', <><ruby>思考<rt>しこう</rt></ruby>タイム</>)}
               </span>
               <span className="text-xs sm:text-sm font-bold text-indigo-200 mt-0.5 text-center">
-                {t('Recall the English in your head before choices appear!', <><ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>英語<rt>えいご</rt></ruby>を<ruby>思<rt>おも</rt></ruby>い<ruby>浮<rt>う</rt></ruby>かべよう！</>)}
+                {question.isMath
+                  ? t('Solve the problem in your head before choices appear!', <><ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>計算<rt>けいさん</rt></ruby>してから<ruby>答<rt>こた</rt></ruby>えよう！</>)
+                  : t('Recall the English in your head before choices appear!', <><ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>英語<rt>えいご</rt></ruby>を<ruby>思<rt>おも</rt></ruby>い<ruby>浮<rt>う</rt></ruby>かべよう！</>)}
               </span>
               <div className="mt-2 px-3 py-1 rounded-full bg-white/20 border border-white/30 text-xs font-mono font-black">
                 {t(`Choices open in ${recallSecondsLeft}s`, <><ruby>残<rt>のこ</rt></ruby>り {recallSecondsLeft} <ruby>秒<rt>びょう</rt></ruby>でオープン</>)}
@@ -719,10 +746,15 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
                   ) : (
                     /* Centered Layout when No Thumbnail: Full-Width Typography */
                     <div className="w-full text-center px-4 sm:px-8 z-10 flex flex-col items-center justify-center">
-                      {isEnPrompt ? (
+                      {isEnPrompt || (question.isMath && opt.ruby && opt.ruby.length > 0) ? (
                         <span className={`${getJapaneseVocabSizeClass(opt.ja_kanji, opt.ja_hiragana, 'choice')} font-black tracking-wide block ${colorOverride ? '' : 'drop-shadow-md'}`}>
-                          {hasOptionRuby ? (
-                            <RubyText ruby={opt.ruby} kanji={opt.ja_kanji} hiragana={opt.ja_hiragana} className="font-black text-inherit justify-center" />
+                          {hasOptionRuby || (question.isMath && opt.ruby && opt.ruby.length > 0) ? (
+                            <RubyText
+                              ruby={opt.ruby}
+                              kanji={question.isMath ? displayText : opt.ja_kanji}
+                              hiragana={opt.ja_hiragana}
+                              className="font-black text-inherit justify-center"
+                            />
                           ) : (
                             displayText
                           )}
@@ -758,7 +790,9 @@ export const QuizHostQuestion: React.FC<QuizHostQuestionProps> = ({
       {/* 4. Bottom Footer: Clean & Distraction-Free */}
       <div className="h-6 flex items-center justify-between pt-1 shrink-0 text-slate-600 dark:text-slate-400">
         <span className="text-[11px] font-bold opacity-80">
-          {t('Eigo Arena Live Session', 'ライブ一斉対戦')}
+          {question.isMath
+            ? t('Keisan Arena Live Session', 'けいさんアリーナ ライブ一斉対戦')
+            : t('Eigo Arena Live Session', 'ライブ一斉対戦')}
         </span>
       </div>
 

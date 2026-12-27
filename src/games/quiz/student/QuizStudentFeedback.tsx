@@ -143,17 +143,33 @@ export const QuizStudentFeedback: React.FC<QuizStudentFeedbackProps> = ({
               <div className="text-xl sm:text-2xl font-black text-white leading-tight">
                 {correctWordEn}
               </div>
-              {correctWordJa && (
-                <span className="text-xs sm:text-sm font-bold text-white/90 block mt-0.5">
-                  (
-                  <RubyText
-                    ruby={correctOption?.ruby || question?.targetWordRuby}
-                    kanji={correctWordJa}
-                    hiragana={question?.targetWordHiragana || correctOption?.ja_hiragana}
-                    className="text-xs sm:text-sm font-bold text-white/90"
-                  />
-                  )
-                </span>
+              {question?.isMath ? (
+                correctWordJa && (
+                  <span className="text-xs sm:text-sm font-bold text-white/90 block mt-1 leading-snug">
+                    {question.explanationRuby && question.explanationRuby.length > 0 ? (
+                      <RubyText
+                        ruby={question.explanationRuby}
+                        kanji={correctWordJa}
+                        className="text-xs sm:text-sm font-bold text-white/90 justify-center leading-snug"
+                      />
+                    ) : (
+                      correctWordJa
+                    )}
+                  </span>
+                )
+              ) : (
+                correctWordJa && (
+                  <span className="text-xs sm:text-sm font-bold text-white/90 block mt-0.5">
+                    (
+                    <RubyText
+                      ruby={correctOption?.ruby || question?.targetWordRuby}
+                      kanji={correctWordJa}
+                      hiragana={question?.targetWordHiragana || correctOption?.ja_hiragana}
+                      className="text-xs sm:text-sm font-bold text-white/90"
+                    />
+                    )
+                  </span>
+                )
               )}
             </div>
           )}

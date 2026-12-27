@@ -589,6 +589,7 @@ export function useQuizRoom(
         mathGrade: settings.mathGrade,
         mathDomain: settings.mathDomain,
         mathTopicId: settings.mathTopicId,
+        mathLanguage: settings.mathLanguage,
         grade,
         unit,
         schoolId: settings.schoolId,
@@ -1683,11 +1684,13 @@ export function useQuizRoom(
             updates.mathGrade = null;
             updates.mathDomain = null;
             updates.mathTopicId = null;
+            updates.mathLanguage = null;
           }
         }
         if (updatedSettings.mathGrade !== undefined) updates.mathGrade = updatedSettings.mathGrade;
         if (updatedSettings.mathDomain !== undefined) updates.mathDomain = updatedSettings.mathDomain;
         if ('mathTopicId' in updatedSettings) updates.mathTopicId = updatedSettings.mathTopicId ?? null;
+        if ('mathLanguage' in updatedSettings) updates.mathLanguage = updatedSettings.mathLanguage ?? null;
       }
 
       await safeUpdate(`rooms/${roomCode}`, updates);

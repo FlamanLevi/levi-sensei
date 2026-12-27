@@ -113,6 +113,9 @@ export interface QuizQuestion {
   mathGrade?: string;
   mathDomain?: string;
   mathTopicId?: string;
+  mathLanguage?: 'JA' | 'EN';
+  promptRuby?: { base: string; ruby: string }[];
+  explanationRuby?: { base: string; ruby: string }[];
 }
 
 export interface PlayerAnswerRecord {

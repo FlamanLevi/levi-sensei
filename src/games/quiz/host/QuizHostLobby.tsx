@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { QuizPlayer, GameMode, TeamAssignmentMode, TeamId, TEAM_PRESETS, RAINBOW_TEAM_ORDER, QuizScope, GamePlayType, QuizSubject, SprintSettings } from '../types';
-import { MathGrade, MathDomain, MATH_GRADES, MATH_DOMAINS } from '../mathTypes';
+import { MathGrade, MathDomain, MathLanguageMode, MATH_GRADES, MATH_DOMAINS } from '../mathTypes';
+import { getTopicsForGrade } from '../mathGenerator';
 import { SCHOOL_CONFIGS, SchoolId, getClassSize, buildCompactRoomJoinUrl } from '@/types/roster';
 import {
   fetchClassBoundNumbers,
@@ -29,6 +30,8 @@ interface QuizHostLobbyProps {
   subject?: QuizSubject;
   mathGrade?: MathGrade;
   mathDomain?: MathDomain;
+  mathTopicId?: string;
+  mathLanguage?: MathLanguageMode;
   schoolId?: SchoolId;
   classId?: string;
   gameMode?: GameMode;
@@ -72,6 +75,8 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
   subject,
   mathGrade,
   mathDomain,
+  mathTopicId,
+  mathLanguage,
   schoolId,
   classId,
   isStudentHost = false,
@@ -380,12 +385,22 @@ export const QuizHostLobby: React.FC<QuizHostLobbyProps> = ({
           {subject === 'MATH' ? (() => {
             const gMeta = MATH_GRADES[mathGrade || 'G1'];
             const dMeta = MATH_DOMAINS[mathDomain || 'ALL'];
+            const tMeta = mathTopicId
+              ? getTopicsForGrade(mathGrade || 'G1', 'ALL').find((item) => item.id === mathTopicId)
+              : undefined;
             return (
               <span className="text-xs font-black px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1.5 shadow-2xs shrink-0 whitespace-nowrap">
                 <span>📐</span>
                 <span>{language === 'ja' ? `${gMeta?.badge || '小1'} 算数` : `${gMeta?.labelEn || 'Grade 1'} Math`}</span>
                 <span>•</span>
-                <span>{language === 'ja' ? (dMeta?.nameJa || '全領域') : (dMeta?.nameEn || 'All Domains')}</span>
+                <span>
+                  {tMeta
+                    ? (language === 'ja' ? tMeta.titleJa : tMeta.titleEn)
+                    : (language === 'ja' ? (dMeta?.nameJa || '全領域') : (dMeta?.nameEn || 'All Domains'))}
+                </span>
+                {mathLanguage === 'EN' && (
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-600 text-white font-black">EN</span>
+                )}
               </span>
             );
           })() : (

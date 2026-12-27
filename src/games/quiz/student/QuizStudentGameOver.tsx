@@ -223,12 +223,13 @@ export const QuizStudentGameOver: React.FC<QuizStudentGameOverProps> = ({
       ids.push('podium');
     }
 
-    // 2. Trouble questions
-    const troubleQuestions = (questions || []).length > 0 && player.answers
+    // 2. Trouble questions (English vocabulary only — never pollute English trouble words with Math!)
+    const isMathSession = (questions || []).some((q) => q.isMath);
+    const troubleQuestions = !isMathSession && (questions || []).length > 0 && player.answers
       ? Object.values(player.answers).map(ans => {
           if (!ans || typeof ans.questionIndex !== 'number') return null;
           const q = questions[ans.questionIndex % questions.length];
-          if (!q) return null;
+          if (!q || q.isMath) return null;
           return {
             wordId: q.targetWordId,
             english: q.targetWordEnglish,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { QuizPlayer, TEAM_PRESETS, SprintSettings, TugOfWarSettings, TamaireSettings, GamePlayType, PRE_GAME_GREETINGS } from '../types';
+import { QuizPlayer, QuizSubject, TEAM_PRESETS, SprintSettings, TugOfWarSettings, TamaireSettings, GamePlayType, PRE_GAME_GREETINGS } from '../types';
 import { LogOut, Volume2, VolumeX, CheckCircle2, Edit3, ShoppingBag, Award, MessageSquare, RotateCcw, Megaphone } from 'lucide-react';
 import { useLanguage, LanguageToggle } from '@/context/LanguageContext';
 import { useAudio } from '@/context/AudioContext';
@@ -36,6 +36,7 @@ import {
 
 interface QuizStudentLobbyProps {
   roomCode: string;
+  subject?: QuizSubject;
   schoolId?: StudentProfile['schoolId'];
   classId?: string;
   player: QuizPlayer;
@@ -65,6 +66,7 @@ interface QuizStudentLobbyProps {
 
 export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
   roomCode,
+  subject,
   schoolId,
   classId,
   player,
@@ -83,6 +85,14 @@ export const QuizStudentLobby: React.FC<QuizStudentLobbyProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const { isMuted, setMuted, playWordAudio } = useAudio();
+  const isMathSubject = subject === 'MATH';
+  const lobbyGreetings = isMathSubject
+    ? PRE_GAME_GREETINGS.map((g) =>
+        g.id === 'english'
+          ? { id: 'math', text: 'I like Math! 📐', jaText: '算数がすき！' }
+          : g
+      )
+    : PRE_GAME_GREETINGS;
 const LOBBY_VOICE_COOLDOWN_MS = 4000;
 const MAX_LOBBY_VOICE_SAMPLES = 3;
 
@@ -635,7 +645,11 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                   <MessageSquare size={13} className="text-amber-500" />
-                  <span>{t('Send Greeting to TV:', <><ruby>黒板<rt>こくばん</rt></ruby>に<ruby>英語<rt>えいご</rt></ruby>メッセージを<ruby>送<rt>おく</rt></ruby>ろう！</>)}</span>
+                  <span>
+                    {isMathSubject
+                      ? t('Send Greeting to TV:', <><ruby>黒板<rt>こくばん</rt></ruby>にメッセージを<ruby>送<rt>おく</rt></ruby>ろう！</>)
+                      : t('Send Greeting to TV:', <><ruby>黒板<rt>こくばん</rt></ruby>に<ruby>英語<rt>えいご</rt></ruby>メッセージを<ruby>送<rt>おく</rt></ruby>ろう！</>)}
+                  </span>
                 </span>
                 {selectedGreeting && (
                   <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 font-mono truncate max-w-[110px]">
@@ -645,7 +659,7 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
               </div>
 
               <div className="grid grid-cols-2 gap-1.5">
-                {PRE_GAME_GREETINGS.map((g) => {
+                {lobbyGreetings.map((g) => {
                   const isSelected = selectedGreeting === g.text;
                   return (
                     <button
@@ -831,7 +845,11 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                 <MessageSquare size={14} className="text-amber-500" />
-                <span>{t('Send English Greeting to Screen:', '黒板に英語メッセージを送ろう！')}</span>
+                <span>
+                  {isMathSubject
+                    ? t('Send Greeting to Screen:', <><ruby>黒板<rt>こくばん</rt></ruby>にメッセージを<ruby>送<rt>おく</rt></ruby>ろう！</>)
+                    : t('Send English Greeting to Screen:', '黒板に英語メッセージを送ろう！')}
+                </span>
               </span>
               {selectedGreeting && (
                 <span className="text-xs font-black text-amber-600 dark:text-amber-400 font-mono">
@@ -840,7 +858,7 @@ const MAX_LOBBY_VOICE_SAMPLES = 3;
               )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {PRE_GAME_GREETINGS.map((g) => {
+              {lobbyGreetings.map((g) => {
                 const isSelected = selectedGreeting === g.text;
                 return (
                   <button

@@ -57,8 +57,13 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
   const [teacherPinInput, setTeacherPinInput] = useState('');
   const [teacherPinError, setTeacherPinError] = useState(false);
 
+  const isMathRoom = roomInfo?.subject === 'MATH';
   const studentGradeNum = savedProfile?.classId ? parseInt(savedProfile.classId[0], 10) : undefined;
-  const roomGradeNum = roomInfo?.grade?.startsWith('ES_G') ? parseInt(roomInfo.grade.replace('ES_G', ''), 10) : undefined;
+  const roomGradeNum = isMathRoom && roomInfo?.mathGrade
+    ? parseInt(roomInfo.mathGrade.replace('G', ''), 10)
+    : roomInfo?.grade?.startsWith('ES_G')
+      ? parseInt(roomInfo.grade.replace('ES_G', ''), 10)
+      : undefined;
   const isHigherGradeRoom = Boolean(studentGradeNum && roomGradeNum && studentGradeNum < roomGradeNum);
 
   const isAutoJoinEligible = Boolean(
@@ -298,14 +303,23 @@ export const QuizStudentJoin: React.FC<QuizStudentJoinProps> = ({
         {isHigherGradeRoom && roomInfo && (
           <div className="mb-4 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs text-left animate-in fade-in">
             <div className="flex items-center gap-2 font-black mb-1">
-              <span>💡</span>
-              <span>{t(`Grade ${roomGradeNum} Vocabulary Room`, `小学${roomGradeNum}年生の単語ルーム`)}</span>
+              <span>{isMathRoom ? '📐' : '💡'}</span>
+              <span>
+                {isMathRoom
+                  ? t(`Grade ${roomGradeNum} Math Room`, `小学${roomGradeNum}年生の算数ルーム`)
+                  : t(`Grade ${roomGradeNum} Vocabulary Room`, `小学${roomGradeNum}年生の単語ルーム`)}
+              </span>
             </div>
             <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300 font-medium">
-              {t(
-                `You are in Grade ${studentGradeNum}. This game uses Grade ${roomGradeNum} English, but cards include pictures to help you play!`,
-                `あなたは小学${studentGradeNum}年生ですが、この部屋は${roomGradeNum}年生の単語です。カードのイラストを見て挑戦してみよう！`
-              )}
+              {isMathRoom
+                ? t(
+                    `You are in Grade ${studentGradeNum}. This room uses Grade ${roomGradeNum} Math — give it a try!`,
+                    `あなたは小学${studentGradeNum}年生ですが、この部屋は${roomGradeNum}年生の算数です。挑戦してみよう！`
+                  )
+                : t(
+                    `You are in Grade ${studentGradeNum}. This game uses Grade ${roomGradeNum} English, but cards include pictures to help you play!`,
+                    `あなたは小学${studentGradeNum}年生ですが、この部屋は${roomGradeNum}年生の単語です。カードのイラストを見て挑戦してみよう！`
+                  )}
             </p>
           </div>
         )}

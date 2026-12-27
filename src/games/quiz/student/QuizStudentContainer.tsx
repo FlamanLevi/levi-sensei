@@ -497,6 +497,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
         <div className="relative z-20 w-full h-full flex-1 flex flex-col items-center justify-center p-2 sm:p-3 pointer-events-none">
           <QuizStudentLobby
             roomCode={room.code}
+            subject={room.subject}
             schoolId={room.schoolId}
             classId={room.classId}
             player={currentPlayer}
@@ -725,6 +726,7 @@ export const QuizStudentContainer: React.FC<QuizStudentContainerProps> = ({
       {!['LOBBY', 'SPRINT_RACE', 'GRAND_PRIX_3D', 'TUG_OF_WAR', 'TAMAIRE', 'VOLLEYBALL', 'ANTICIPATION', 'TOWN_NAVIGATOR', 'PARFAIT_PIZZA', 'SKY_RALLY', 'QUESTION', 'REVEAL', 'LEADERBOARD', 'GAME_OVER', 'CLOSED'].includes(room.status) && (
         <QuizStudentLobby
           roomCode={room.code}
+          subject={room.subject}
           player={currentPlayer}
           gamePlayType={room.gamePlayType}
           sprintSettings={room.sprintSettings}

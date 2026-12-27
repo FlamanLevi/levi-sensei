@@ -364,9 +364,27 @@ export const QuizStudentTugOfWar: React.FC<QuizStudentTugOfWarProps> = ({
         )}
 
         {/* Word Text (Japanese, English, or Math formula) */}
-        <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-slate-900 dark:text-white text-center leading-tight">
+        <h2
+          className={`${
+            currentQuestion.isMath
+              ? (currentQuestion.promptText?.length || 0) > 26
+                ? 'text-base sm:text-xl md:text-2xl leading-snug'
+                : (currentQuestion.promptText?.length || 0) > 16
+                  ? 'text-lg sm:text-2xl md:text-3xl leading-snug'
+                  : 'text-2xl sm:text-4xl md:text-5xl leading-tight'
+              : 'text-2xl sm:text-4xl md:text-5xl leading-tight'
+          } font-black text-slate-900 dark:text-white text-center`}
+        >
           {currentQuestion.isMath ? (
-            <span>{currentQuestion.promptText}</span>
+            currentQuestion.promptRuby && currentQuestion.promptRuby.length > 0 ? (
+              <RubyText
+                ruby={currentQuestion.promptRuby}
+                kanji={currentQuestion.promptText}
+                className="font-black text-slate-900 dark:text-white justify-center leading-snug"
+              />
+            ) : (
+              <span>{currentQuestion.promptText}</span>
+            )
           ) : isEnPrompt ? (
             <span>{currentQuestion.targetWordEnglish}</span>
           ) : (
@@ -484,12 +502,12 @@ export const QuizStudentTugOfWar: React.FC<QuizStudentTugOfWarProps> = ({
                   />
                 )}
                 <span className={`text-base sm:text-xl md:text-2xl font-black line-clamp-2 leading-snug ${primaryInk}`}>
-                  {isEnPrompt ? (
+                  {isEnPrompt || (currentQuestion.isMath && option.ruby && option.ruby.length > 0) ? (
                     <RubyText
                       ruby={option.ruby}
-                      kanji={option.ja_kanji || option.ja_hiragana || option.english}
+                      kanji={currentQuestion.isMath ? option.english : (option.ja_kanji || option.ja_hiragana || option.english)}
                       hiragana={option.ja_hiragana}
-                      className={`text-base sm:text-xl md:text-2xl font-black leading-snug ${primaryInk}`}
+                      className={`text-base sm:text-xl md:text-2xl font-black leading-snug justify-center ${primaryInk}`}
                     />
                   ) : (
                     <span>{option.english}</span>

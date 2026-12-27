@@ -1012,9 +1012,28 @@ export const QuizStudentTamaire: React.FC<QuizStudentTamaireProps> = ({
                 )}
               </span>
 
-              <h3 className="text-lg sm:text-xl font-black text-white text-center leading-tight mt-0.5 max-w-full truncate">
+              <h3
+                className={`${
+                  currentQuestion.isMath
+                    ? (currentQuestion.promptText?.length || 0) > 26
+                      ? 'text-xs sm:text-sm leading-snug line-clamp-2 break-words'
+                      : (currentQuestion.promptText?.length || 0) > 16
+                        ? 'text-sm sm:text-base leading-snug line-clamp-2 break-words'
+                        : 'text-lg sm:text-xl leading-tight'
+                    : 'text-lg sm:text-xl leading-tight truncate'
+                } font-black text-white text-center mt-0.5 max-w-full`}
+              >
                 {currentQuestion.isMath ? (
-                  currentQuestion.promptText
+                  currentQuestion.promptRuby && currentQuestion.promptRuby.length > 0 ? (
+                    <RubyText
+                      ruby={currentQuestion.promptRuby}
+                      kanji={currentQuestion.promptText}
+                      className="font-black text-white justify-center leading-snug"
+                      rtClassName="text-amber-200 font-semibold select-none"
+                    />
+                  ) : (
+                    currentQuestion.promptText
+                  )
                 ) : isEnPrompt ? (
                   currentQuestion.targetWordEnglish
                 ) : currentQuestion.promptType === 'JA_MEANING' ? (
@@ -1152,8 +1171,13 @@ export const QuizStudentTamaire: React.FC<QuizStudentTamaireProps> = ({
 
                   <div className="my-auto text-center w-full">
                     <span className="text-sm sm:text-base font-black block leading-snug">
-                      {pres.isEnPrompt && option.ruby && option.ruby.length > 0 ? (
-                        <RubyText ruby={option.ruby} kanji={option.ja_kanji} hiragana={option.ja_hiragana} />
+                      {(pres.isEnPrompt || currentQuestion.isMath) && option.ruby && option.ruby.length > 0 ? (
+                        <RubyText
+                          ruby={option.ruby}
+                          kanji={currentQuestion.isMath ? pres.displayText : option.ja_kanji}
+                          hiragana={option.ja_hiragana}
+                          className="justify-center"
+                        />
                       ) : (
                         pres.displayText
                       )}

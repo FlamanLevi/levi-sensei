@@ -266,6 +266,12 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
                     hiragana={question.targetWordHiragana}
                     className="text-base sm:text-lg md:text-xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
                   />
+                ) : question.isMath && question.promptRuby && question.promptRuby.length > 0 ? (
+                  <RubyText
+                    ruby={question.promptRuby}
+                    kanji={question.promptText}
+                    className="text-sm sm:text-lg md:text-xl font-black text-slate-900 dark:text-white tracking-tight leading-snug justify-center"
+                  />
                 ) : (
                   <h3 className="text-base sm:text-lg md:text-xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                     {question.promptText}
@@ -335,7 +341,9 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
                   {t('Think First!', <>まずは<ruby>頭<rt>あたま</rt></ruby>で<ruby>考<rt>かんが</rt></ruby>えよう！</>)}
                 </h4>
                 <p className="text-xs sm:text-sm font-bold text-indigo-200 mt-1.5 text-center">
-                  {t('Remember the word in English... buttons opening soon!', <><ruby>英語<rt>えいご</rt></ruby>を<ruby>思<rt>おも</rt></ruby>い<ruby>出<rt>だ</rt></ruby>してね... まもなくボタンが<ruby>開<rt>ひら</rt></ruby>きます！</>)}
+                  {question.isMath
+                    ? t('Solve the problem in your head... buttons opening soon!', <>まずは<ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>計算<rt>けいさん</rt></ruby>しよう... まもなくボタンが<ruby>開<rt>ひら</rt></ruby>きます！</>)
+                    : t('Remember the word in English... buttons opening soon!', <><ruby>英語<rt>えいご</rt></ruby>を<ruby>思<rt>おも</rt></ruby>い<ruby>出<rt>だ</rt></ruby>してね... まもなくボタンが<ruby>開<rt>ひら</rt></ruby>きます！</>)}
                 </p>
                 <div className="mt-4 px-5 py-2 rounded-full bg-white/20 border border-white/30 text-base font-mono font-black animate-pulse">
                   {t(`Remaining: ${recallSecondsLeft}s`, <><ruby>残<rt>のこ</rt></ruby>り {recallSecondsLeft} <ruby>秒<rt>びょう</rt></ruby></>)}
@@ -433,12 +441,12 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
                         )}
 
                         <div className={`flex flex-col flex-1 min-w-0 w-full ${!isEnPrompt && option.image ? 'items-center sm:items-start text-center sm:text-left' : 'items-center text-center'}`}>
-                          {isEnPrompt && (option.ruby?.length || option.ja_kanji || option.ja_hiragana) ? (
+                          {(isEnPrompt && (option.ruby?.length || option.ja_kanji || option.ja_hiragana)) || (question.isMath && option.ruby && option.ruby.length > 0) ? (
                             <RubyText
                               ruby={option.ruby}
-                              kanji={option.ja_kanji}
+                              kanji={question.isMath ? displayText : option.ja_kanji}
                               hiragana={option.ja_hiragana}
-                              className={`${getJapaneseVocabSizeClass(option.ja_kanji, option.ja_hiragana, 'compact')} font-black text-center ${primaryInk}`}
+                              className={`${getJapaneseVocabSizeClass(option.ja_kanji, option.ja_hiragana, 'compact')} font-black text-center justify-center ${primaryInk}`}
                             />
                           ) : (
                             <>
@@ -476,7 +484,9 @@ export const QuizStudentQuestion: React.FC<QuizStudentQuestionProps> = ({
           </p>
         ) : isRecallLocked ? (
           <p className="text-xs font-black text-indigo-600 dark:text-indigo-400 animate-pulse">
-            {t('🤔 Thinking time... recall the English word in your mind!', <>🤔 <ruby>思考<rt>しこう</rt></ruby>タイム<ruby>中<rt>ちゅう</rt></ruby>... <ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>英単語<rt>えいたんご</rt></ruby>を<ruby>思<rt>おも</rt></ruby>い<ruby>出<rt>だ</rt></ruby>そう！</>)}
+            {question.isMath
+              ? t('🤔 Thinking time... work out the answer in your head!', <>🤔 <ruby>思考<rt>しこう</rt></ruby>タイム<ruby>中<rt>ちゅう</rt></ruby>... <ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>計算<rt>けいさん</rt></ruby>しよう！</>)
+              : t('🤔 Thinking time... recall the English word in your mind!', <>🤔 <ruby>思考<rt>しこう</rt></ruby>タイム<ruby>中<rt>ちゅう</rt></ruby>... <ruby>頭<rt>あたま</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で<ruby>英単語<rt>えいたんご</rt></ruby>を<ruby>思<rt>おも</rt></ruby>い<ruby>出<rt>だ</rt></ruby>そう！</>)}
           </p>
         ) : (
           <p className="text-xs font-bold text-slate-600 dark:text-slate-400 animate-pulse">

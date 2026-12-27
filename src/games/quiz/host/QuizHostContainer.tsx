@@ -249,7 +249,8 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
         domain: mathDomain,
         topicId: newSettings.mathTopicId,
         questionCount: count,
-        timeLimitMs: (newSettings.timeLimitSeconds || 15) * 1000
+        timeLimitMs: (newSettings.timeLimitSeconds || 15) * 1000,
+        language: newSettings.mathLanguage || 'JA',
       });
     } else {
       const poolToUse = newSettings.customWordPool && newSettings.customWordPool.length > 0
@@ -407,7 +408,8 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
         domain: mathDomain,
         topicId: nextRoundSettings.mathTopicId,
         questionCount: count,
-        timeLimitMs: (nextRoundSettings.timeLimitSeconds || 15) * 1000
+        timeLimitMs: (nextRoundSettings.timeLimitSeconds || 15) * 1000,
+        language: nextRoundSettings.mathLanguage || 'JA',
       });
     } else {
       const poolToUse = nextRoundSettings.customWordPool && nextRoundSettings.customWordPool.length > 0
@@ -460,7 +462,7 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
       baseSettings.gamePlayType === 'TAMAIRE' ||
       baseSettings.gamePlayType === 'VOLLEYBALL';
 
-    // Handle Math Mode Rematch: generate fresh procedural numbers for the missed topics!
+    // Handle Math Mode Rematch: generate fresh procedural numbers for the missed topics with unique IDs!
     if (baseSettings.subject === 'MATH') {
       const troubleMathQuestions = questions.filter(q => troubleIds.has(q.targetWordId));
       if (troubleMathQuestions.length > 0) {
@@ -476,10 +478,12 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
             topicId: sourceQ.mathTopicId,
             questionCount: 1,
             timeLimitMs: (baseSettings.timeLimitSeconds || 15) * 1000,
+            language: baseSettings.mathLanguage || 'JA',
           });
           if (freshBatch[0]) {
             rematchQuestions.push({
               ...freshBatch[0],
+              targetWordId: `${sourceQ.mathTopicId || 'math'}_rematch_${i}`,
               questionIndex: i,
               totalQuestions: targetCount,
               startTime: i === 0 ? getServerTime() : 0,
@@ -682,6 +686,8 @@ export const QuizHostContainer: React.FC<QuizHostContainerProps> = ({ onExit, on
             subject={room?.subject || settings?.subject}
             mathGrade={room?.mathGrade || settings?.mathGrade}
             mathDomain={room?.mathDomain || settings?.mathDomain}
+            mathTopicId={room?.mathTopicId || settings?.mathTopicId}
+            mathLanguage={room?.mathLanguage || settings?.mathLanguage}
             schoolId={room?.schoolId}
             classId={room?.classId}
             isStudentHost={isStudentHost || !!room?.isStudentHost}

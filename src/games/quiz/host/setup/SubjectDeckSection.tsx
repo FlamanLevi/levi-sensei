@@ -3,7 +3,7 @@ import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { VocabularyScope } from '@/context/VocabularyContext';
 import { GamePlayType, QuizSubject } from '../../types';
-import { MathDomain, MathGrade, MATH_DOMAINS, MATH_GRADES } from '../../mathTypes';
+import { MathDomain, MathGrade, MathLanguageMode, MATH_DOMAINS, MATH_GRADES } from '../../mathTypes';
 import { getTopicsForGrade } from '../../mathGenerator';
 
 interface SubjectDeckSectionProps {
@@ -15,6 +15,8 @@ interface SubjectDeckSectionProps {
   onSelectMathDomain: (domain: MathDomain) => void;
   selectedMathTopic: string;
   onSelectMathTopic: (topicId: string) => void;
+  mathLanguage: MathLanguageMode;
+  onSelectMathLanguage: (lang: MathLanguageMode) => void;
   gamePlayType: GamePlayType;
   questionCount: number;
   activeGrade: string;
@@ -48,6 +50,8 @@ export const SubjectDeckSection: React.FC<SubjectDeckSectionProps> = ({
   onSelectMathDomain,
   selectedMathTopic,
   onSelectMathTopic,
+  mathLanguage,
+  onSelectMathLanguage,
   gamePlayType,
   questionCount,
   activeGrade,
@@ -129,14 +133,40 @@ export const SubjectDeckSection: React.FC<SubjectDeckSectionProps> = ({
         <div className="space-y-4 p-4 sm:p-6 rounded-3xl bg-emerald-50/40 dark:bg-emerald-950/20 border-2 border-emerald-300 dark:border-emerald-800/60 shadow-sm animate-in fade-in duration-200">
           {/* 1. Grade Selector (G1 - G6) */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
               <label className="text-xs font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                 <span className="text-sm">🏫</span>
                 <span>{t('1. Elementary Grade Level', '1. 対象学年（小学校 1年〜6年）')}</span>
               </label>
-              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                {MATH_GRADES[mathGrade]?.labelJa} ({MATH_GRADES[mathGrade]?.labelEn})
-              </span>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 p-0.5 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => onSelectMathLanguage('JA')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                      mathLanguage === 'JA'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    🇯🇵 算数 (JA)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectMathLanguage('EN')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                      mathLanguage === 'EN'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    🇬🇧 English (CLIL)
+                  </button>
+                </div>
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hidden sm:inline">
+                  {MATH_GRADES[mathGrade]?.labelJa} ({MATH_GRADES[mathGrade]?.labelEn})
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {(['G1', 'G2', 'G3', 'G4', 'G5', 'G6'] as MathGrade[]).map((g) => {
@@ -190,6 +220,7 @@ export const SubjectDeckSection: React.FC<SubjectDeckSectionProps> = ({
               {(['ALL', 'NUMBERS_CALC', 'QUANTITIES_MEASUREMENT', 'GEOMETRIC_FIGURES', 'MATHEMATICAL_RELATIONS'] as MathDomain[]).map((d) => {
                 const meta = MATH_DOMAINS[d];
                 const isSelected = mathDomain === d;
+                const domainCount = getTopicsForGrade(mathGrade, d).length;
                 return (
                   <button
                     key={d}
@@ -210,7 +241,7 @@ export const SubjectDeckSection: React.FC<SubjectDeckSectionProps> = ({
                             : 'bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200'
                         } shrink-0`}
                       >
-                        {meta.mextLetter}
+                        {meta.mextLetter} · {domainCount}
                       </span>
                     </div>
                     <span className={`text-[10px] line-clamp-1 leading-tight ${isSelected ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>

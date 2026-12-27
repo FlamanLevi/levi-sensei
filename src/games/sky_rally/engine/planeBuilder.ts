@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { KART_THEMES, type KartThemeId } from '../../suzuka_grand_prix/kartPresets';
-import type { SkyAircraftType } from './types';
+import { resolveExternalAircraftSpec } from '../../asset_catalog/cc0AircraftManifest';
+import { mountCc0VehicleGlb } from '../../asset_catalog/cc0VehicleLoader';
+import type { PaintFinishId } from '@/types/roster';
+import type { SkyAircraftPaintMode, SkyAircraftType } from './types';
 
 export interface BuiltAircraft {
   group: THREE.Group;
@@ -9,22 +12,116 @@ export interface BuiltAircraft {
   bodyMaterials: THREE.MeshLambertMaterial[];
   stripeMaterials: THREE.MeshLambertMaterial[];
   accentMaterials: THREE.MeshLambertMaterial[];
+  applyTheme?: (themeId: KartThemeId, paintMode?: SkyAircraftPaintMode, finish?: PaintFinishId) => void;
   dispose: () => void;
 }
 
+export interface BuildAircraftOptions {
+  simplified?: boolean;
+  hideLandingGear?: boolean;
+  paintMode?: SkyAircraftPaintMode;
+  finish?: PaintFinishId;
+  scale?: number;
+}
+
 /**
- * Clean-room procedural 3D aircraft builder adhering strictly to Universal 3D Metric Scale (1 unit = 1m).
+ * Clean-room procedural 3D aircraft builder (plus external CC0 GLB mounting for unlocked VIP Hangar aircraft)
+ * adhering strictly to Universal 3D Metric Scale (1 unit = 1m).
  * Forward axis = -Z (North), Up = +Y, Right = +X.
- * Wingspan ~2.4m, Length ~2.8m — ideal personal glider / sports jet scale for flying over the 135m 3D Town.
- * Automatically paints fuselage, stripes, and canopy using the student's unlocked Suzuka KartTheme livery.
+ * Wingspan ~2.4–2.75m, Length ~2.8m — ideal scale for flying over the 135m 3D Town.
  */
 export function buildProceduralAircraft(
   type: SkyAircraftType,
   themeId: KartThemeId = 'RED_COMET',
-  options?: { simplified?: boolean }
+  options?: BuildAircraftOptions
 ): BuiltAircraft {
+  const externalSpec = resolveExternalAircraftSpec(type);
+  if (externalSpec) {
+    const visualScale = options?.scale ?? 1.0;
+    const root = new THREE.Group();
+    root.name = `SkyAircraftGLB_${type.replace(/[^a-z0-9_]+/gi, '_')}`;
+    root.scale.set(1, 1, 1);
+
+    const content = new THREE.Group();
+    content.name = 'SkyAircraftGLBContent';
+    if (visualScale !== 1.0) {
+      content.scale.setScalar(visualScale);
+    }
+    root.add(content);
+
+    const mounted = mountCc0VehicleGlb(externalSpec.url, {
+      defaultScaleMode: 'tomica',
+      targetSpanMeters: 2.75,
+      yawOffset: externalSpec.variant.yawOffset ?? 0,
+      centerVertically: true,
+      hideNodeNames:
+        options?.hideLandingGear !== false && externalSpec.variant.hideGearInFlight
+          ? ['gear']
+          : undefined,
+      enableCleanPaint: true,
+      paintStrategy: externalSpec.paintStrategy,
+      defaultPaintMode: options?.paintMode ?? 'original',
+      defaultFinish: options?.finish ?? 'gloss',
+      defaultLivery: themeId,
+    });
+    content.add(mounted.group);
+
+    // Rear afterburner glow cone so turbo boosts animate cleanly on every external aircraft
+    const flameGeo = new THREE.ConeGeometry(0.16, 0.92, 8);
+    flameGeo.rotateX(Math.PI / 2);
+    flameGeo.translate(0, 0, 0.46);
+    const flameOuterMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const flameCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const flame = new THREE.Mesh(flameGeo, flameOuterMat);
+    flame.position.set(0, -0.02, 1.38);
+    const inner = new THREE.Mesh(flameGeo, flameCoreMat);
+    inner.scale.set(0.58, 0.58, 0.65);
+    flame.add(inner);
+    content.add(flame);
+
+    const applyTheme = (
+      nextThemeId: KartThemeId,
+      nextPaintMode?: SkyAircraftPaintMode,
+      nextFinish?: PaintFinishId
+    ) => {
+      if (nextPaintMode) {
+        mounted.onAction?.('paint_mode', nextPaintMode);
+      }
+      if (nextFinish) {
+        mounted.onAction?.('finish', nextFinish);
+      }
+      mounted.onAction?.('livery', nextThemeId);
+    };
+
+    const dispose = () => {
+      mounted.dispose();
+      flameGeo.dispose();
+      flameOuterMat.dispose();
+      flameCoreMat.dispose();
+    };
+
+    return {
+      group: root,
+      flames: [flame],
+      bodyMaterials: [],
+      stripeMaterials: [],
+      accentMaterials: [],
+      applyTheme,
+      dispose,
+    };
+  }
+
   const theme = KART_THEMES[themeId] || KART_THEMES.RED_COMET;
   const simplified = !!options?.simplified;
+  const visualScale = options?.scale ?? 1.0;
 
   const group = new THREE.Group();
   group.name = `SkyAircraft_${type}`;
@@ -305,8 +402,18 @@ export function buildProceduralAircraft(
     materials.forEach((m) => m.dispose());
   };
 
+  let exportedGroup = group;
+  if (visualScale !== 1.0) {
+    const root = new THREE.Group();
+    root.name = `SkyAircraft_${type}`;
+    root.scale.set(1, 1, 1);
+    group.scale.setScalar(visualScale);
+    root.add(group);
+    exportedGroup = root;
+  }
+
   return {
-    group,
+    group: exportedGroup,
     flames,
     propeller,
     bodyMaterials,
@@ -317,7 +424,16 @@ export function buildProceduralAircraft(
 }
 
 /** Updates aircraft visual color theme without rebuilding geometry */
-export function applyAircraftTheme(aircraft: BuiltAircraft, themeId: KartThemeId): void {
+export function applyAircraftTheme(
+  aircraft: BuiltAircraft,
+  themeId: KartThemeId,
+  paintMode?: SkyAircraftPaintMode,
+  finish?: PaintFinishId
+): void {
+  if (aircraft.applyTheme) {
+    aircraft.applyTheme(themeId, paintMode, finish);
+    return;
+  }
   const theme = KART_THEMES[themeId] || KART_THEMES.RED_COMET;
   aircraft.bodyMaterials.forEach((m) => m.color.setHex(theme.colorHex));
   aircraft.stripeMaterials.forEach((m) => m.color.setHex(theme.stripeHex));

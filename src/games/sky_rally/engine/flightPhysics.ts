@@ -34,21 +34,21 @@ export const BARREL_ROLL_DURATION_SEC = 0.65;
 /** Closed scenic loop sweeping down Grand Boulevard (x=0) and around the town + foothills */
 export function buildCorridorSpline(): THREE.CatmullRomCurve3 {
   const pts = [
-    new THREE.Vector3(0, 26, 78),     // South Gateway approach
-    new THREE.Vector3(0, 24, 24),     // Grand Boulevard South
-    new THREE.Vector3(0, 25, -34),    // Grand Boulevard North
-    new THREE.Vector3(14, 34, -84),   // Climb past North landmarks
-    new THREE.Vector3(82, 42, -74),   // East Railway + Tokyo Skyline vista
-    new THREE.Vector3(106, 36, 0),    // East Valley sweep
-    new THREE.Vector3(86, 32, 76),    // Southeast corner bank
-    new THREE.Vector3(36, 30, 102),   // South outer loop
-    new THREE.Vector3(-48, 34, 92),   // Southwest Mt. Fuji vista
-    new THREE.Vector3(-96, 38, 22),   // West Railway sweep
-    new THREE.Vector3(-88, 34, -64),  // Northwest Alpine bank
-    new THREE.Vector3(-34, 30, -82),  // Curve back toward North-South axis
-    new THREE.Vector3(-18, 28, 86),   // Align for South Gateway loop
+    new THREE.Vector3(0, 26, 78),     // South Gateway approach (Northbound)
+    new THREE.Vector3(0, 24, 16),     // Grand Boulevard South
+    new THREE.Vector3(0, 26, -44),    // Grand Boulevard North
+    new THREE.Vector3(34, 34, -88),   // Climb past North landmarks toward East
+    new THREE.Vector3(94, 40, -56),   // East Railway + Tokyo Skyline vista
+    new THREE.Vector3(102, 36, 16),   // East Valley sweep
+    new THREE.Vector3(58, 36, 56),    // Southeast bank curving inward
+    new THREE.Vector3(0, 40, 22),     // High aerial flyover above Town Center
+    new THREE.Vector3(-56, 40, -10),  // Climb toward Northwest Alps
+    new THREE.Vector3(-102, 38, 6),   // Wide Northwest Alpine vista bank
+    new THREE.Vector3(-106, 34, 50),  // West Railway sweep (Southbound)
+    new THREE.Vector3(-76, 30, 90),   // Southwest Mt. Fuji vista
+    new THREE.Vector3(-30, 28, 108),  // Wide South Gateway alignment
   ];
-  return new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
+  return new THREE.CatmullRomCurve3(pts, true, 'centripetal');
 }
 
 export interface SplineFrame {
@@ -273,9 +273,12 @@ export function stepFlightPhysics(
 
     const fwdX = -Math.sin(pose.heading);
     const fwdZ = -Math.cos(pose.heading);
-    pose.x += fwdX * (pose.speed * 0.55) * dt;
-    pose.z += fwdZ * (pose.speed * 0.55) * dt;
-    pose.y = Math.min(MAX_FLIGHT_ALTITUDE, pose.y + Math.sin(pose.uTurnProgress * Math.PI) * 14 * dt);
+    pose.x = Math.max(-ARENA_HALF_EXTENT, Math.min(ARENA_HALF_EXTENT, pose.x + fwdX * (pose.speed * 0.55) * dt));
+    pose.z = Math.max(-ARENA_HALF_EXTENT, Math.min(ARENA_HALF_EXTENT, pose.z + fwdZ * (pose.speed * 0.55) * dt));
+    pose.y = Math.max(
+      MIN_FLIGHT_ALTITUDE,
+      Math.min(MAX_FLIGHT_ALTITUDE, pose.y + Math.sin(pose.uTurnProgress * Math.PI) * 14 * dt)
+    );
 
     if (pose.uTurnProgress >= 1) {
       pose.uTurning = false;

@@ -382,6 +382,7 @@ export interface StudentEquippedItems {
   title?: string;       // e.g. 'title_speed_demon'
   kartTheme?: string;   // legacy e.g. 'GOLD_CHAMPION' (kept synced with kartLoadout.paintId)
   kartLoadout?: StudentKartLoadout;
+  aircraftId?: string;  // e.g. 'JET', 'PROP', 'PAPER', 'kenney_space:craft_racer', 'zuujis:f15'
 }
 
 export interface StudentInventory {
@@ -390,6 +391,7 @@ export interface StudentInventory {
   kartThemes?: string[];
   unlockedAvatars?: string[];
   kartBodies?: string[];
+  aircraftBodies?: string[];    // e.g. 'kenney_space:craft_racer', 'zuujis:concorde'
   paintFinishes?: string[];     // format: '<PAINT_ID>:<finish>', e.g. 'CYBER_NEON:pearlescent'
   kartPlates?: string[];
   kartRims?: string[];

@@ -7,6 +7,8 @@ import {
   GACHA_MACHINES,
   GACHA_WINGS,
   GARAGE_PAINT_SWATCHES,
+  STARTER_AIRCRAFT_ID,
+  STARTER_AIRCRAFT_ITEMS,
   STARTER_KART_BODY,
   STARTER_KART_FINISH,
   STARTER_KART_PAINT_ID,
@@ -38,6 +40,7 @@ import { soundEffects } from '@/services/soundEffects';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAudio } from '@/context/AudioContext';
 import { AvatarDisplay } from '@/components/common/AvatarDisplay';
+import type { SkyAircraftType } from '@/games/sky_rally/engine/types';
 import type { GachaPhase } from './gacha/ThreeGachaStage';
 import type { GachaCapsuleCategory, GachaMachineStyle } from './gacha/gachaMachineBuilder';
 import {
@@ -105,8 +108,9 @@ class Gacha3DErrorBoundary extends React.Component<
 
 type ModalMainTab = 'hall' | 'locker';
 type LockerSubTab = 'avatars' | 'garage' | 'auras' | 'titles';
-type GarageFilter = 'body' | 'paint' | 'plate' | 'rim';
+type GarageFilter = 'body' | 'aircraft' | 'paint' | 'plate' | 'rim';
 type BodySubFilter = 'all' | 'tomica' | 'kenney' | 'scitizia';
+type AircraftSubFilter = 'all' | 'starter' | 'kenney_space' | 'civilian' | 'jets';
 
 interface PendingGachaResult {
   wonReward?: RewardItem;
@@ -167,8 +171,10 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const [lockerTab, setLockerTab] = useState<LockerSubTab>('garage');
   const [garageFilter, setGarageFilter] = useState<GarageFilter>('body');
   const [bodySubFilter, setBodySubFilter] = useState<BodySubFilter>('all');
+  const [aircraftSubFilter, setAircraftSubFilter] = useState<AircraftSubFilter>('all');
   const [garagePreview, setGaragePreview] = useState<{
     bodyId?: string;
+    aircraftId?: string;
     paintKey?: string;
     plateId?: string;
     rimId?: string;
@@ -325,6 +331,25 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     return { all: allBodyItems.length, tomica, kenney, scitizia };
   }, [allBodyItems]);
 
+  const allAircraftItems = useMemo(
+    () => [...STARTER_AIRCRAFT_ITEMS, ...ALL_REWARDS.filter((r) => r.type === 'aircraft_body')],
+    []
+  );
+
+  const aircraftCounts = useMemo(() => {
+    let starter = 0;
+    let kenney_space = 0;
+    let civilian = 0;
+    let jets = 0;
+    for (const item of allAircraftItems) {
+      if (item.payload === 'JET' || item.payload === 'PROP' || item.payload === 'PAPER') starter++;
+      else if (item.machineId === 'vip_sky_kenney') kenney_space++;
+      else if (item.machineId === 'vip_sky_civilian') civilian++;
+      else if (item.machineId === 'vip_sky_jets') jets++;
+    }
+    return { all: allAircraftItems.length, starter, kenney_space, civilian, jets };
+  }, [allAircraftItems]);
+
   const lockerGarageItems = useMemo(() => {
     if (garageFilter === 'body') {
       if (bodySubFilter === 'kenney') return allBodyItems.filter((i) => i.payload.startsWith('kenney_'));
@@ -334,6 +359,21 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       }
       return allBodyItems;
     }
+    if (garageFilter === 'aircraft') {
+      if (aircraftSubFilter === 'starter') {
+        return allAircraftItems.filter((i) => i.payload === 'JET' || i.payload === 'PROP' || i.payload === 'PAPER');
+      }
+      if (aircraftSubFilter === 'kenney_space') {
+        return allAircraftItems.filter((i) => i.machineId === 'vip_sky_kenney');
+      }
+      if (aircraftSubFilter === 'civilian') {
+        return allAircraftItems.filter((i) => i.machineId === 'vip_sky_civilian');
+      }
+      if (aircraftSubFilter === 'jets') {
+        return allAircraftItems.filter((i) => i.machineId === 'vip_sky_jets');
+      }
+      return allAircraftItems;
+    }
     if (garageFilter === 'paint') {
       return [starterPaintItem, ...ALL_REWARDS.filter((r) => r.type === 'kart_paint')];
     }
@@ -341,7 +381,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       return [STARTER_PLATE_ITEM, ...ALL_REWARDS.filter((r) => r.type === 'kart_plate')];
     }
     return [STARTER_RIM_ITEM, ...ALL_REWARDS.filter((r) => r.type === 'kart_rim')];
-  }, [allBodyItems, bodySubFilter, garageFilter, starterPaintItem]);
+  }, [aircraftSubFilter, allAircraftItems, allBodyItems, bodySubFilter, garageFilter, starterPaintItem]);
 
   const lockerAuraItems = useMemo(() => ALL_REWARDS.filter((r) => r.type === 'aura'), []);
   const lockerTitleItems = useMemo(() => ALL_REWARDS.filter((r) => r.type === 'title'), []);
@@ -403,6 +443,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
   const activePaintKey = `${equippedLoadout.paintId || equipped.kartTheme || STARTER_KART_PAINT_ID}:${equippedLoadout.finish || STARTER_KART_FINISH}`;
   const activePlateId = equippedLoadout.plateId || STARTER_KART_PLATE;
   const activeRimId = equippedLoadout.rimId || STARTER_KART_RIM;
+  const activeAircraftId = equipped.aircraftId || STARTER_AIRCRAFT_ID;
 
   const activeRewardForStage = gachaResult?.wonReward ?? pendingGachaRef.current?.wonReward;
   const wonCategory = mapRewardToCapsuleCategory(activeRewardForStage);
@@ -593,6 +634,11 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
       itemId
     );
     if (res.success && res.profile) {
+      if (slot === 'aircraftBody' && itemId && !sandboxMode) {
+        try {
+          localStorage.setItem('skyRallyAircraftType', itemId);
+        } catch {}
+      }
       onProfileUpdated(res.profile);
       showToast(
         language === 'ja'
@@ -726,6 +772,8 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
     [STARTER_RIM_ITEM, ...ALL_REWARDS.filter((r) => r.type === 'kart_rim')].find(
       (r) => r.payload === activeRimId
     ) || STARTER_RIM_ITEM;
+  const activeAircraftItem =
+    allAircraftItems.find((r) => r.payload === activeAircraftId) || STARTER_AIRCRAFT_ITEMS[0];
 
   const nearbyMachine = nearbyMachineId ? getMachineById(nearbyMachineId) : null;
   const nearbyMachineStats = nearbyMachine ? getMachinePoolStats(profile, nearbyMachine.id) : null;
@@ -1524,9 +1572,13 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                 ))}
               </div>
 
-              {/* TOMICA GARAGE (2-Column Landscape Studio) */}
+              {/* TOMICA GARAGE & SKY HANGAR (2-Column Landscape Studio) */}
               {lockerTab === 'garage' && (() => {
                 const previewBodyId = garagePreview?.bodyId || activeBodyId;
+                const previewAircraftId = (garagePreview?.aircraftId ||
+                  (garageFilter === 'aircraft' ? activeAircraftId : undefined)) as
+                  | SkyAircraftType
+                  | undefined;
                 const previewPaintKey = garagePreview?.paintKey || activePaintKey;
                 const [previewPaintId, previewFinishRaw] = previewPaintKey.split(':');
                 const previewFinish =
@@ -1545,7 +1597,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
 
                 return (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                    {/* Left Wing: Live 3D Turntable + 4-Slot Loadout Pills */}
+                    {/* Left Wing: Live 3D Turntable + Loadout Summary Pills */}
                     <div className="lg:col-span-5 space-y-2.5">
                       <div className="relative h-56 sm:h-64 lg:h-72 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 border-2 border-amber-400/50 shadow-inner">
                         <Gacha3DErrorBoundary
@@ -1571,6 +1623,8 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                               rimId={previewRimId}
                               number={profile.attendanceNumber > 0 ? profile.attendanceNumber : 1}
                               classLabel={classLabel}
+                              aircraftId={previewAircraftId}
+                              aircraftPaintMode="original"
                             />
                           </Suspense>
                         </Gacha3DErrorBoundary>
@@ -1614,19 +1668,27 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                         )}
                       </div>
 
-                      {/* Equipped 4-Slot Loadout Summary Bar */}
+                      {/* Equipped Loadout Summary Bar (4 Car Slots + Sky Aircraft) */}
                       <div className="grid grid-cols-2 gap-1.5 p-2 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white border border-amber-400/40">
                         {[
-                          { slot: 'body' as const, label: t('Body', 'ボディ'), item: activeBodyItem },
-                          { slot: 'paint' as const, label: t('Paint', 'ペイント'), item: activePaintItem },
-                          { slot: 'plate' as const, label: t('Plate', 'プレート'), item: activePlateItem },
-                          { slot: 'rim' as const, label: t('Rims', 'ホイール'), item: activeRimItem },
+                          { slot: 'body' as const, label: t('Body', 'ボディ'), item: activeBodyItem, span2: false },
+                          { slot: 'paint' as const, label: t('Paint', 'ペイント'), item: activePaintItem, span2: false },
+                          { slot: 'plate' as const, label: t('Plate', 'プレート'), item: activePlateItem, span2: false },
+                          { slot: 'rim' as const, label: t('Rims', 'ホイール'), item: activeRimItem, span2: false },
+                          { slot: 'aircraft' as const, label: t('Sky Aircraft', '飛行機'), item: activeAircraftItem, span2: true },
                         ].map((s) => (
                           <button
                             key={s.slot}
                             type="button"
-                            onClick={() => setGarageFilter(s.slot)}
+                            onClick={() => {
+                              if ((s.slot === 'aircraft') !== (garageFilter === 'aircraft')) {
+                                setGaragePreview(null);
+                              }
+                              setGarageFilter(s.slot);
+                            }}
                             className={`p-1.5 rounded-xl text-left border transition-all cursor-pointer flex items-center gap-1.5 min-w-0 ${
+                              s.span2 ? 'col-span-2' : ''
+                            } ${
                               garageFilter === s.slot
                                 ? 'bg-amber-400/20 border-amber-400'
                                 : 'bg-white/5 border-white/10 hover:bg-white/10'
@@ -1648,9 +1710,10 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
 
                     {/* Right Wing: Slot Filter Tabs + Part Grid */}
                     <div className="lg:col-span-7 space-y-2 min-w-0">
-                      <div className="grid grid-cols-4 gap-1.5">
+                      <div className="grid grid-cols-5 gap-1.5">
                         {[
                           { slot: 'body' as const, label: t('Bodies', 'ボディ') },
+                          { slot: 'aircraft' as const, label: t('Aircraft', '飛行機') },
                           { slot: 'paint' as const, label: t('Paints', 'ペイント') },
                           { slot: 'plate' as const, label: t('Plates', 'プレート') },
                           { slot: 'rim' as const, label: t('Rims', 'ホイール') },
@@ -1660,6 +1723,9 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                             type="button"
                             onClick={() => {
                               playPop();
+                              if ((f.slot === 'aircraft') !== (garageFilter === 'aircraft')) {
+                                setGaragePreview(null);
+                              }
                               setGarageFilter(f.slot);
                             }}
                             className={`h-8 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer ${
@@ -1700,6 +1766,34 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                         </div>
                       )}
 
+                      {garageFilter === 'aircraft' && (
+                        <div className="grid grid-cols-5 gap-1">
+                          {[
+                            { id: 'all' as const, label: t(`All (${aircraftCounts.all})`, `すべて (${aircraftCounts.all})`) },
+                            { id: 'starter' as const, label: t(`Starter (${aircraftCounts.starter})`, `初期 (${aircraftCounts.starter})`) },
+                            { id: 'kenney_space' as const, label: t(`Space (${aircraftCounts.kenney_space})`, `宇宙 (${aircraftCounts.kenney_space})`) },
+                            { id: 'civilian' as const, label: t(`Classics (${aircraftCounts.civilian})`, `民間・名機 (${aircraftCounts.civilian})`) },
+                            { id: 'jets' as const, label: t(`Jets (${aircraftCounts.jets})`, `戦闘機 (${aircraftCounts.jets})`) },
+                          ].map((af) => (
+                            <button
+                              key={af.id}
+                              type="button"
+                              onClick={() => {
+                                playPop();
+                                setAircraftSubFilter(af.id);
+                              }}
+                              className={`h-7 rounded-lg text-[10px] font-black whitespace-nowrap truncate px-1 transition-all cursor-pointer ${
+                                aircraftSubFilter === af.id
+                                  ? 'bg-slate-900 dark:bg-sky-500 text-white shadow-sm'
+                                  : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              {af.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 lg:max-h-[340px] lg:overflow-y-auto pr-0.5">
                         {lockerGarageItems.map((item) => {
                           const owned =
@@ -1707,21 +1801,28 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                             item.payload === STARTER_KART_PAINT_KEY ||
                             item.payload === STARTER_KART_PLATE ||
                             item.payload === STARTER_KART_RIM ||
+                            item.payload === 'JET' ||
+                            item.payload === 'PROP' ||
+                            item.payload === 'PAPER' ||
                             isRewardOwned(profile, item);
                           const isEquipped =
                             (item.type === 'kart_body' && activeBodyId === item.payload) ||
+                            (item.type === 'aircraft_body' && activeAircraftId === item.payload) ||
                             (item.type === 'kart_paint' && activePaintKey === item.payload) ||
                             (item.type === 'kart_plate' && activePlateId === item.payload) ||
                             (item.type === 'kart_rim' && activeRimId === item.payload);
                           const isPreviewed =
                             Boolean(garagePreview) &&
                             ((item.type === 'kart_body' && garagePreview?.bodyId === item.payload) ||
+                              (item.type === 'aircraft_body' && garagePreview?.aircraftId === item.payload) ||
                               (item.type === 'kart_paint' && garagePreview?.paintKey === item.payload) ||
                               (item.type === 'kart_plate' && garagePreview?.plateId === item.payload) ||
                               (item.type === 'kart_rim' && garagePreview?.rimId === item.payload));
                           const equipSlot: EquipProfileSlot =
                             item.type === 'kart_body'
                               ? 'kartBody'
+                              : item.type === 'aircraft_body'
+                              ? 'aircraftBody'
                               : item.type === 'kart_paint'
                               ? 'kartPaint'
                               : item.type === 'kart_plate'
@@ -1734,6 +1835,7 @@ export const EigoShopModal: React.FC<EigoShopModalProps> = ({
                             playPop();
                             setGaragePreview({
                               bodyId: item.type === 'kart_body' ? item.payload : undefined,
+                              aircraftId: item.type === 'aircraft_body' ? item.payload : undefined,
                               paintKey: item.type === 'kart_paint' ? item.payload : undefined,
                               plateId: item.type === 'kart_plate' ? item.payload : undefined,
                               rimId: item.type === 'kart_rim' ? item.payload : undefined,

@@ -16,6 +16,7 @@ import { speechService } from '@/services/speechService';
 import { soundEffects } from '@/services/soundEffects';
 import { STARTER_KART_THEMES } from '@/services/shopCatalog';
 import type { KartThemeId } from '../suzuka_grand_prix/kartPresets';
+import { getLeMansPhaseBadge } from '../suzuka_grand_prix/trackThemes';
 import { generateTownLayout } from '../town_navigator/townGenerator';
 import { getPlayerColor } from '../town_navigator/multiplayer/useTownRoom';
 import {
@@ -34,8 +35,11 @@ import {
 } from './engine/SkyRally3DStage';
 import { SkyFlightControls } from './SkyFlightControls';
 import { SkyRallySettingsModal } from './SkyRallySettingsModal';
+import { SkyPreFlightSplash, type SkyLoadStage } from './SkyPreFlightSplash';
 import {
   RING_PALETTE,
+  resolveSkyAtmosphereSettings,
+  type SkyAircraftPaintMode,
   type SkyAircraftType,
   type SkyFlightInput,
   type SkyGameSettings,
@@ -48,6 +52,7 @@ import {
 export interface SkyRallySoloProps {
   initialSettings: SkyGameSettings;
   aircraftType: SkyAircraftType;
+  aircraftPaintMode?: SkyAircraftPaintMode;
   themeId: KartThemeId;
   onBackToHub: () => void;
 }
@@ -70,6 +75,7 @@ interface AiWingmanState {
 export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
   initialSettings,
   aircraftType,
+  aircraftPaintMode = 'original',
   themeId,
   onBackToHub,
 }) => {
@@ -85,6 +91,9 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
   const [phase, setPhase] = useState<'COUNTDOWN' | 'FLYING' | 'FINISHED'>('COUNTDOWN');
   const [countdownVal, setCountdownVal] = useState(3);
   const [timeLeftSec, setTimeLeftSec] = useState<number>(initialSettings.durationSec);
+  const [isSceneReady, setIsSceneReady] = useState(false);
+  const [loadStage, setLoadStage] = useState<SkyLoadStage>('town');
+  const handleSceneReady = useCallback(() => setIsSceneReady(true), []);
 
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -157,7 +166,17 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
     gateIndex: 0,
     gateSplineT: 0.14,
   });
+  const corridorSeedRef = useRef<number>(Math.floor(Math.random() * 0x7fffffff));
+  const recentCorrectSlotsRef = useRef<number[]>([]);
+  const correctLockRef = useRef<number>(0);
   const wrongRingLockRef = useRef<number>(0);
+
+  // Auto-dismiss transient feedback toast after 1.8s
+  useEffect(() => {
+    if (!feedbackToast) return;
+    const t = window.setTimeout(() => setFeedbackToast(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [feedbackToast]);
 
   const speakCurrentTarget = useCallback(
     (card: SkyPromptCard | null) => {
@@ -175,7 +194,14 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
   // Initialize rings for Corridor or All-Range mode
   const spawnCorridorGate = useCallback(
     (gateIdx: number, splineT: number, targetCard: SkyPromptCard) => {
-      const options = buildCorridorGateOptions(deck, targetCard, gateIdx, 4);
+      const options = buildCorridorGateOptions(deck, targetCard, gateIdx, 4, {
+        sessionSeed: corridorSeedRef.current,
+        recentCorrectSlots: recentCorrectSlotsRef.current,
+      });
+      const winSlot = options.findIndex((o) => o.isCorrect);
+      if (winSlot >= 0) {
+        recentCorrectSlotsRef.current = [...recentCorrectSlotsRef.current.slice(-3), winSlot];
+      }
       const gateRings = buildCorridorGateRings(
         splineRef.current,
         splineT,
@@ -190,21 +216,36 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
   );
 
   const initArenaBeacons = useCallback(
-    (targetCard: SkyPromptCard, seedOffset: number) => {
+    (targetCard: SkyPromptCard, seedOffset: number, startIdx: number = 0) => {
+      if (settings.persistentField && deck.length > 8) {
+        const waveCards: SkyPromptCard[] = [];
+        for (let i = 0; i < 8; i++) {
+          waveCards.push(deck[(startIdx + i) % deck.length]);
+        }
+        setRings(buildAllRangeArenaBeacons(waveCards, targetCard.id, townSeed + seedOffset, 8));
+        return;
+      }
       const beacons = buildAllRangeArenaBeacons(deck, targetCard.id, townSeed + seedOffset, 8);
       setRings(beacons);
     },
-    [deck, townSeed]
+    [deck, townSeed, settings.persistentField]
   );
 
   // Reset match cleanly whenever settings.flightMode, settings.contentSource, or townSeed resets
   const restartFlight = useCallback(
-    (newSeed?: number) => {
+    (overrides?: number | { newSeed?: number; durationSec?: 60 | 90 | 120 | 180 }) => {
+      const newSeed = typeof overrides === 'number' ? overrides : overrides?.newSeed;
+      const nextDuration =
+        typeof overrides === 'object' && overrides?.durationSec !== undefined
+          ? overrides.durationSec
+          : settings.durationSec;
       const nextSeed = newSeed ?? Math.floor(Math.random() * 900000) + 100000;
+      setIsSceneReady(false);
+      setLoadStage('town');
       setTownSeed(nextSeed);
       setPhase('COUNTDOWN');
       setCountdownVal(3);
-      setTimeLeftSec(settings.durationSec);
+      setTimeLeftSec(nextDuration);
       setScore(0);
       setStreak(0);
       setBestStreak(0);
@@ -214,6 +255,10 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
       setTargetIndex(0);
       setFeedbackToast(null);
       corridorGateRef.current = { gateIndex: 0, gateSplineT: 0.14 };
+      corridorSeedRef.current = Math.floor(Math.random() * 0x7fffffff);
+      recentCorrectSlotsRef.current = [];
+      correctLockRef.current = 0;
+      wrongRingLockRef.current = 0;
     },
     [settings.durationSec]
   );
@@ -225,13 +270,13 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
     if (settings.flightMode === 'CORRIDOR') {
       spawnCorridorGate(0, 0.14, firstCard);
     } else {
-      initArenaBeacons(firstCard, 0);
+      initArenaBeacons(firstCard, 0, 0);
     }
   }, [deck, settings.flightMode, spawnCorridorGate, initArenaBeacons]);
 
-  // 3-2-1-GO Countdown
+  // 3-2-1-GO Countdown (waits until 3D scene finishes warming up!)
   useEffect(() => {
-    if (phase !== 'COUNTDOWN') return;
+    if (phase !== 'COUNTDOWN' || !isSceneReady) return;
     setCountdownVal(3);
     const t1 = window.setTimeout(() => setCountdownVal(2), 750);
     const t2 = window.setTimeout(() => setCountdownVal(1), 1500);
@@ -249,11 +294,11 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [phase, deck, isMuted, speakCurrentTarget]);
+  }, [phase, isSceneReady, deck, isMuted, speakCurrentTarget]);
 
-  // Match Countdown Timer
+  // Match Countdown Timer (paused while Settings modal is open)
   useEffect(() => {
-    if (phase !== 'FLYING') return;
+    if (phase !== 'FLYING' || settingsOpen) return;
     const iv = window.setInterval(() => {
       setTimeLeftSec((prev) => {
         if (prev <= 1) {
@@ -265,7 +310,7 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(iv);
-  }, [phase]);
+  }, [phase, settingsOpen]);
 
   // Lively AI Rival Wingmen so Solo flight feels alive like Katina / Corneria!
   const aiStateRef = useRef<AiWingmanState[]>([]);
@@ -273,7 +318,14 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
 
   useEffect(() => {
     const names = ['Sora', 'Haru', 'Yuki', 'Ren', 'Hina', 'Kaito'];
-    const types: SkyAircraftType[] = ['JET', 'PROP', 'PAPER'];
+    const types: SkyAircraftType[] = [
+      'JET',
+      'kenney_space:craft_racer',
+      'zuujis:f15',
+      'zuujis:concorde',
+      'zuujis:spitfire',
+      'kenney_space:craft_speederA',
+    ];
     const count = Math.max(0, Math.min(6, settings.aiWingmenCount));
     aiStateRef.current = Array.from({ length: count }, (_, i) => ({
       id: `ai_${i}`,
@@ -640,6 +692,14 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
     );
   }
 
+  const soloAtmo = resolveSkyAtmosphereSettings(settings);
+  const leMansProgress =
+    phase === 'COUNTDOWN'
+      ? 0
+      : Math.max(0, Math.min(1, (settings.durationSec - timeLeftSec) / Math.max(1, settings.durationSec)));
+  const phaseBadge =
+    soloAtmo.timeOfDay === 'LE_MANS_CYCLE' ? getLeMansPhaseBadge(leMansProgress) : null;
+
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-slate-950 select-none">
       {/* 3D Town Sky Stage */}
@@ -649,13 +709,18 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
         flightMode={settings.flightMode}
         promptMode={settings.promptMode}
         weather={settings.weather}
+        timeOfDay={soloAtmo.timeOfDay}
+        cloudCover={soloAtmo.cloudCover}
+        precipitation={soloAtmo.precipitation}
+        leMansProgress={leMansProgress}
         cameraMode="PILOT_CHASE"
         inputRef={inputRef}
         aircraftType={aircraftType}
+        aircraftPaintMode={aircraftPaintMode}
         themeId={themeId}
         rings={rings}
         remotePlanes={aiPlanes}
-        isFlying={phase === 'FLYING'}
+        isFlying={phase === 'FLYING' && !settingsOpen}
         lowPower={false}
         showRadarHint={settings.showRadarHint}
         onRingTriggered={handleRingTriggered}
@@ -663,11 +728,13 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
         onHudMetrics={setHudMetrics}
         effectSignal={effectSignal}
         showRadar={true}
+        onLoadProgress={setLoadStage}
+        onSceneReady={handleSceneReady}
       />
 
       {/* TOP ZERO-SHIFT FLIGHT HUD BAR (Balanced 3-track grid keeps prompt pixel-centered) */}
       <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 pointer-events-none">
-        {/* Left: Back & Speed/Alt Mini Pill */}
+        {/* Left: Back, Speed/Alt & Le Mans Phase Badge */}
         <div className="flex items-center gap-1.5 pointer-events-auto justify-self-start">
           <button
             type="button"
@@ -680,10 +747,18 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">{isJa ? 'もどる' : 'Exit'}</span>
           </button>
-          <div className="hidden md:flex items-center gap-2 px-3 h-10 rounded-xl bg-slate-950/65 text-sky-200 border border-sky-400/30 backdrop-blur-md text-xs font-black">
+          <div className="hidden md:flex items-center gap-2 px-3 h-10 rounded-xl bg-slate-950/65 text-sky-200 border border-sky-400/30 backdrop-blur-md text-xs font-black whitespace-nowrap">
             <span>{hudMetrics.speed} km/h</span>
             <span className="text-white/30">|</span>
             <span>ALT {hudMetrics.altitude}m</span>
+            {phaseBadge && (
+              <>
+                <span className="text-white/30">|</span>
+                <span className="text-amber-300">
+                  {phaseBadge.emoji} {isJa ? phaseBadge.labelJa : phaseBadge.labelEn}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -770,7 +845,7 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
       )}
 
       {/* 3-2-1-GO Overlay */}
-      {phase === 'COUNTDOWN' && (
+      {phase === 'COUNTDOWN' && isSceneReady && (
         <div className="absolute inset-0 z-30 bg-slate-950/45 backdrop-blur-[2px] flex items-center justify-center pointer-events-none">
           <div className="text-center">
             <div className="text-7xl sm:text-9xl font-black text-amber-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)] animate-bounce">
@@ -787,6 +862,16 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Pre-Flight Loading Splash (covers scene while 3D town builds & shaders compile) */}
+      {!isSceneReady && (
+        <SkyPreFlightSplash
+          stage={loadStage}
+          flightMode={settings.flightMode}
+          aircraftType={aircraftType}
+          language={language}
+        />
       )}
 
       {/* iPad & Keyboard Flight Controls */}
@@ -807,7 +892,7 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
         onChange={(partial) => {
           setSettings((prev) => ({ ...prev, ...partial }));
           if (partial.flightMode || partial.contentSource || partial.durationSec) {
-            restartFlight();
+            restartFlight(partial.durationSec !== undefined ? { durationSec: partial.durationSec } : undefined);
           }
         }}
         lang={language}

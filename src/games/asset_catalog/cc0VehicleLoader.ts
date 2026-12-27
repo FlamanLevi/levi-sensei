@@ -26,8 +26,12 @@ export type Cc0PaintMode = 'original' | 'clean';
 
 export interface Cc0VehicleMountOptions {
   defaultScaleMode?: Cc0ScaleMode;
+  targetSpanMeters?: number;
+  yawOffset?: number;
+  centerVertically?: boolean;
+  hideNodeNames?: string[];
   enableCleanPaint?: boolean;
-  paintStrategy?: 'scitizia' | 'kenney_palette';
+  paintStrategy?: 'scitizia' | 'kenney_palette' | 'kenney_space' | 'zuujis';
   defaultPaintMode?: Cc0PaintMode;
   defaultFinish?: PaintFinishId;
   defaultLivery?: string;
@@ -38,6 +42,7 @@ interface OriginalMeshState {
   originalMaterial: THREE.Material | THREE.Material[];
   isShadow: boolean;
   isWheel: boolean;
+  isAirframe: boolean;
 }
 
 interface KenneyPaintCell {
@@ -272,6 +277,13 @@ export function mountCc0VehicleGlb(
 
   const enableCleanPaint = opts.enableCleanPaint === true;
   const paintStrategy = opts.paintStrategy ?? (enableCleanPaint ? 'scitizia' : undefined);
+  const targetSpanMeters = opts.targetSpanMeters ?? 2.35;
+  const yawOffset = opts.yawOffset ?? 0;
+  const centerVertically = opts.centerVertically === true;
+  const hideNodeSet =
+    opts.hideNodeNames && opts.hideNodeNames.length > 0
+      ? new Set(opts.hideNodeNames.map((n) => n.toLowerCase()))
+      : null;
 
   const root = new THREE.Group();
   root.name = `cc0_preview_${url.split('/').pop()?.replace(/\.gl(b|tf)$/i, '') || 'vehicle'}`;
@@ -279,7 +291,7 @@ export function mountCc0VehicleGlb(
 
   // Synchronous lightweight placeholder (keeps headless Node tests & initial frame clean)
   const placeholderGeo = new THREE.BoxGeometry(1.0, 0.72, 2.30);
-  placeholderGeo.translate(0, 0.36, 0);
+  placeholderGeo.translate(0, centerVertically ? 0 : 0.36, 0);
   const placeholderMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     transparent: true,
@@ -300,6 +312,7 @@ export function mountCc0VehicleGlb(
   let kenneyPaintCell: KenneyPaintCell | null = null;
   let rawMinY = 0;
   let rawCenterX = 0;
+  let rawCenterY = 0;
   let rawCenterZ = 0;
   let rawMaxHoriz = 1;
   const originalMeshStates: OriginalMeshState[] = [];
@@ -391,6 +404,113 @@ export function mountCc0VehicleGlb(
       return;
     }
 
+    if (paintStrategy === 'kenney_space') {
+      const matCache = new Map<string, THREE.Material>();
+      const getSpaceMat = (origMat: THREE.Material, liveWireframe: boolean): THREE.Material => {
+        const name = (origMat.name || '').trim().toLowerCase();
+        const side = origMat.side ?? THREE.FrontSide;
+        const wf = liveWireframe || getWireframeFlag(origMat);
+        const role = name === 'metal' ? 'primary' : name === 'metalred' ? 'secondary' : null;
+        if (!role) return origMat;
+        const key = `${role}_${side}_${wf ? 1 : 0}`;
+        const existing = matCache.get(key);
+        if (existing) return existing;
+        const created = createCleanPaintMaterial(
+          role === 'primary' ? primaryHex : stripeHex,
+          finish,
+          side,
+          wf
+        );
+        matCache.set(key, created);
+        allocatedCleanMaterials.push(created);
+        return created;
+      };
+
+      for (const entry of originalMeshStates) {
+        const wfState = currentWireframeByMesh.get(entry.mesh);
+        if (Array.isArray(entry.originalMaterial)) {
+          entry.mesh.material = entry.originalMaterial.map((m, idx) =>
+            getSpaceMat(m, Array.isArray(wfState) ? Boolean(wfState[idx]) : false)
+          );
+        } else {
+          entry.mesh.material = getSpaceMat(
+            entry.originalMaterial,
+            typeof wfState === 'boolean' ? wfState : false
+          );
+        }
+      }
+      return;
+    }
+
+    if (paintStrategy === 'zuujis') {
+      // Find dominant primary airframe material (first material on airframe mesh)
+      let primaryOrigName: string | null = null;
+      const airframeEntry =
+        originalMeshStates.find((e) => e.isAirframe) ?? originalMeshStates[0];
+      if (airframeEntry) {
+        const firstMat = Array.isArray(airframeEntry.originalMaterial)
+          ? airframeEntry.originalMaterial[0]
+          : airframeEntry.originalMaterial;
+        primaryOrigName = (firstMat?.name || '').trim().toLowerCase() || null;
+      }
+
+      const matCache = new Map<string, THREE.Material>();
+      const getZuujisMat = (
+        origMat: THREE.Material,
+        liveWireframe: boolean,
+        isFirstOnAirframe: boolean
+      ): THREE.Material => {
+        const name = (origMat.name || '').trim().toLowerCase();
+        const side = origMat.side ?? THREE.FrontSide;
+        const wf = liveWireframe || getWireframeFlag(origMat);
+        const std = origMat as THREE.MeshStandardMaterial;
+        const hsl = { h: 0, s: 0, l: 0 };
+        if (std.color) std.color.getHSL(hsl);
+
+        // Leave dark canopy/tire/exhaust/interior trim untouched
+        let role: 'primary' | 'secondary' | null = null;
+        if (isFirstOnAirframe || (primaryOrigName && name === primaryOrigName)) {
+          role = 'primary';
+        } else if (hsl.l >= 0.25 && hsl.s >= 0.28) {
+          role = 'secondary';
+        }
+        if (!role) return origMat;
+
+        const key = `${role}_${side}_${wf ? 1 : 0}`;
+        const existing = matCache.get(key);
+        if (existing) return existing;
+        const created = createCleanPaintMaterial(
+          role === 'primary' ? primaryHex : stripeHex,
+          finish,
+          side,
+          wf
+        );
+        matCache.set(key, created);
+        allocatedCleanMaterials.push(created);
+        return created;
+      };
+
+      for (const entry of originalMeshStates) {
+        const wfState = currentWireframeByMesh.get(entry.mesh);
+        if (Array.isArray(entry.originalMaterial)) {
+          entry.mesh.material = entry.originalMaterial.map((m, idx) =>
+            getZuujisMat(
+              m,
+              Array.isArray(wfState) ? Boolean(wfState[idx]) : false,
+              entry.isAirframe && idx === 0
+            )
+          );
+        } else {
+          entry.mesh.material = getZuujisMat(
+            entry.originalMaterial,
+            typeof wfState === 'boolean' ? wfState : false,
+            entry.isAirframe
+          );
+        }
+      }
+      return;
+    }
+
     const roleMaterialCache = new Map<string, THREE.Material>();
 
     const getOrCreateRoleMat = (
@@ -475,12 +595,18 @@ export function mountCc0VehicleGlb(
   const applyScaleMode = (mode: Cc0ScaleMode) => {
     scaleMode = mode;
     if (!innerGroup) return;
-    const factor = mode === 'tomica' ? 2.35 / Math.max(0.001, rawMaxHoriz) : 1.0;
+    const factor = mode === 'tomica' ? targetSpanMeters / Math.max(0.001, rawMaxHoriz) : 1.0;
     innerGroup.scale.setScalar(factor);
+    innerGroup.rotation.y = yawOffset;
+    // Rotate centered offset if yawOffset is applied so model stays centered on root origin
+    const cosY = Math.cos(yawOffset);
+    const sinY = Math.sin(yawOffset);
+    const offX = -rawCenterX * factor;
+    const offZ = -rawCenterZ * factor;
     innerGroup.position.set(
-      -rawCenterX * factor,
-      -rawMinY * factor,
-      -rawCenterZ * factor
+      offX * cosY + offZ * sinY,
+      (centerVertically ? -rawCenterY : -rawMinY) * factor,
+      -offX * sinY + offZ * cosY
     );
     root.updateMatrixWorld(true);
   };
@@ -514,8 +640,12 @@ export function mountCc0VehicleGlb(
             inner.add(gltf.scene);
             inner.updateMatrixWorld(true);
 
-            // Fix negative-scale mirrored wheel nodes (common in Kenney GLBs)
+            // Fix negative-scale mirrored wheel nodes (common in Kenney GLBs) & hide retracted gear nodes
             inner.traverse((obj) => {
+              if (hideNodeSet && obj.name && hideNodeSet.has(obj.name.toLowerCase())) {
+                obj.visible = false;
+                return;
+              }
               const mesh = obj as THREE.Mesh;
               if (!mesh.isMesh) return;
               if (mesh.matrixWorld.determinant() < 0) {
@@ -532,22 +662,40 @@ export function mountCc0VehicleGlb(
                 }
               }
 
+              const lowerName = (mesh.name || '').toLowerCase();
+              const parentName = (mesh.parent?.name || '').toLowerCase();
               originalMeshStates.push({
                 mesh,
                 originalMaterial: mesh.material,
                 isShadow:
-                  mesh.name.toLowerCase() === 'shadow' || hasMaterialNamed(mesh, 'shadow'),
-                isWheel: mesh.name.toLowerCase().includes('wheel'),
+                  lowerName === 'shadow' || hasMaterialNamed(mesh, 'shadow'),
+                isWheel: lowerName.includes('wheel'),
+                isAirframe: lowerName.includes('airframe') || parentName.includes('airframe'),
               });
             });
 
-            const rawBox = new THREE.Box3().setFromObject(inner);
+            // Compute bounds across visible meshes only so retracted gear does not skew centering
+            const rawBox = new THREE.Box3();
+            inner.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (!mesh.isMesh) return;
+              let cur: THREE.Object3D | null = mesh;
+              while (cur) {
+                if (!cur.visible) return;
+                cur = cur.parent;
+              }
+              rawBox.expandByObject(mesh);
+            });
+            if (rawBox.isEmpty()) {
+              rawBox.setFromObject(inner);
+            }
             const rawSize = new THREE.Vector3();
             const rawCenter = new THREE.Vector3();
             rawBox.getSize(rawSize);
             rawBox.getCenter(rawCenter);
             rawMinY = rawBox.min.y;
             rawCenterX = rawCenter.x;
+            rawCenterY = rawCenter.y;
             rawCenterZ = rawCenter.z;
             rawMaxHoriz = Math.max(rawSize.x, rawSize.z, 0.001);
 

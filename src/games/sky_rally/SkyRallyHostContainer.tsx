@@ -22,10 +22,14 @@ import { QuizHostLobby } from '../quiz/host/QuizHostLobby';
 import { getPlayerColor } from '../town_navigator/multiplayer/useTownRoom';
 import { useSkyRoom } from './multiplayer/useSkyRoom';
 import { buildSkyPromptDeck } from './engine/deckBuilder';
+import { buildCorridorSpline, sampleCorridorFrame } from './engine/flightPhysics';
 import { SkyRally3DStage } from './engine/SkyRally3DStage';
 import { SkyRallySettingsModal } from './SkyRallySettingsModal';
+import { SkyPreFlightSplash, type SkyLoadStage } from './SkyPreFlightSplash';
+import { getLeMansPhaseBadge } from '../suzuka_grand_prix/trackThemes';
 import {
   DEFAULT_SKY_SETTINGS,
+  resolveSkyAtmosphereSettings,
   type SkyCameraMode,
   type SkyGameSettings,
   type SkyRingTarget,
@@ -70,6 +74,16 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => getServerTime());
+  const [isSceneReady, setIsSceneReady] = useState(false);
+  const [loadStage, setLoadStage] = useState<SkyLoadStage>('town');
+  const handleSceneReady = useCallback(() => setIsSceneReady(true), []);
+
+  useEffect(() => {
+    if (skyState?.phase !== 'FLYING') {
+      setIsSceneReady(false);
+      setLoadStage('town');
+    }
+  }, [skyState?.phase, skyState?.townSeed]);
 
   // Auto-create room on mount
   const createdRef = useRef(false);
@@ -87,10 +101,16 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
   }, []);
 
   const settings: SkyGameSettings = skyState?.settings || initialSettings;
+  const isIndividualTargets =
+    settings.flightMode === 'CORRIDOR' || settings.scrambleRule === 'PERSONAL_SCRAMBLE';
   const currentSharedCard =
     skyState?.deck && skyState.deck.length > 0
       ? skyState.deck[skyState.sharedTargetIndex % skyState.deck.length]
       : null;
+
+  const playersRef = useRef(players);
+  playersRef.current = players;
+  const corridorSplineRef = useRef(buildCorridorSpline());
 
   const speakWord = useCallback(
     (text?: string) => {
@@ -109,24 +129,40 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
     if (!skyState || skyState.phase !== 'FLYING') return;
     if (skyState.audioPingCounter !== lastAudioPingRef.current) {
       lastAudioPingRef.current = skyState.audioPingCounter;
-      if (settings.scrambleRule !== 'PERSONAL_SCRAMBLE' && currentSharedCard) {
+      if (!isIndividualTargets && currentSharedCard) {
         speakWord(currentSharedCard.english);
       }
     }
-  }, [skyState?.phase, skyState?.audioPingCounter, settings.scrambleRule, currentSharedCard, speakWord]);
+  }, [skyState?.phase, skyState?.audioPingCounter, isIndividualTargets, currentSharedCard, speakWord]);
 
   // Gentle host-side AI Bot flight animation when practice bots are added in lobby
   const botAngleRef = useRef<number>(0);
+  const botSplineTRef = useRef<number>(0);
   useEffect(() => {
     if (!roomCode || !skyState || skyState.phase !== 'FLYING') return;
-    const botIds = Object.keys(players).filter((id) => id.startsWith('bot_sky_'));
-    if (botIds.length === 0) return;
+    const spline = corridorSplineRef.current;
 
     const iv = window.setInterval(() => {
+      const botIds = Object.keys(playersRef.current).filter((id) => id.startsWith('bot_sky_'));
+      if (botIds.length === 0) return;
+
       botAngleRef.current += 0.14;
+      botSplineTRef.current = (botSplineTRef.current + 0.01) % 1;
       const now = getServerTime();
       const updates: Record<string, unknown> = {};
       botIds.forEach((bid, idx) => {
+        if (settings.flightMode === 'CORRIDOR') {
+          const t = (botSplineTRef.current + (idx / Math.max(1, botIds.length)) * 0.85) % 1;
+          const frame = sampleCorridorFrame(spline, t);
+          const lat = Math.sin(botAngleRef.current * 1.4 + idx) * 10;
+          updates[`roomPlayers/${roomCode}/${bid}/x`] = Math.round((frame.position.x + frame.right.x * lat) * 10) / 10;
+          updates[`roomPlayers/${roomCode}/${bid}/y`] = Math.round((frame.position.y + Math.cos(botAngleRef.current + idx) * 3) * 10) / 10;
+          updates[`roomPlayers/${roomCode}/${bid}/z`] = Math.round((frame.position.z + frame.right.z * lat) * 10) / 10;
+          updates[`roomPlayers/${roomCode}/${bid}/h`] = Math.round((frame.heading * 180) / Math.PI);
+          updates[`roomPlayers/${roomCode}/${bid}/r`] = Math.round(-Math.cos(botAngleRef.current * 1.4 + idx) * 20);
+          updates[`roomPlayers/${roomCode}/${bid}/t`] = now;
+          return;
+        }
         const ang = botAngleRef.current + (idx / Math.max(1, botIds.length)) * Math.PI * 2;
         const rad = 46 + (idx % 3) * 24;
         const x = Math.round(Math.cos(ang) * rad * 10) / 10;
@@ -143,11 +179,12 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
     }, 350);
 
     return () => window.clearInterval(iv);
-  }, [roomCode, skyState?.phase, players]);
+  }, [roomCode, skyState?.phase, settings.flightMode]);
 
   // Build SkyRingTarget[] for host 3D spectator stage
   const hostRings: SkyRingTarget[] = useMemo(() => {
-    if (!skyState || !skyState.arenaBeacons || !skyState.deck) return [];
+    if (!skyState || settings.flightMode === 'CORRIDOR') return [];
+    if (!skyState.arenaBeacons || !skyState.deck) return [];
     const cardMap = new Map(skyState.deck.map((c) => [c.id, c]));
     const activeTargetId = currentSharedCard?.id;
     const inGrace = !!(skyState.graceWindowEndsAt && nowMs < skyState.graceWindowEndsAt);
@@ -174,15 +211,16 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
         state: isCorrect && inGrace ? 'GRACE_CLOSING' : 'ACTIVE',
       };
     });
-  }, [skyState, currentSharedCard, nowMs]);
+  }, [skyState, settings.flightMode, currentSharedCard, nowMs]);
 
   const handleStartFromLobby = useCallback(() => {
+    const freshSeed = Math.floor(Math.random() * 900000) + 100000;
     const deck = buildSkyPromptDeck({
       source: settings.contentSource,
       vocabWords: filteredWords,
       activeGrade: selectedGrade,
       buildingsList: townLayout?.buildingsList || [],
-      seed: skyState?.townSeed || 42,
+      seed: freshSeed,
       maxCards: 24,
     });
     if (!isMuted) {
@@ -191,7 +229,7 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
       } catch {}
     }
     void startFlight(deck);
-  }, [settings.contentSource, filteredWords, selectedGrade, townLayout, skyState?.townSeed, isMuted, startFlight]);
+  }, [settings.contentSource, filteredWords, selectedGrade, townLayout, isMuted, startFlight]);
 
   const handleKickPlayer = useCallback(
     async (pid: string) => {
@@ -389,6 +427,13 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
   // 3. LIVE FLIGHT SPECTATOR STAGE (Landscape 12-Col Split for Stream A Front TV!)
   const remainingSec = skyState.endsAt ? Math.max(0, Math.ceil((skyState.endsAt - nowMs) / 1000)) : 0;
   const preCountdown = skyState.startedAt && nowMs < skyState.startedAt ? Math.ceil((skyState.startedAt - nowMs) / 1000) : 0;
+  const hostAtmo = resolveSkyAtmosphereSettings(settings);
+  const leMansProgress =
+    skyState.startedAt && skyState.endsAt && skyState.endsAt > skyState.startedAt
+      ? Math.max(0, Math.min(1, (nowMs - skyState.startedAt) / (skyState.endsAt - skyState.startedAt)))
+      : 0;
+  const phaseBadge =
+    hostAtmo.timeOfDay === 'LE_MANS_CYCLE' ? getLeMansPhaseBadge(leMansProgress) : null;
   const graceRemaining =
     skyState.graceWindowEndsAt && nowMs < skyState.graceWindowEndsAt
       ? ((skyState.graceWindowEndsAt - nowMs) / 1000).toFixed(1)
@@ -419,7 +464,7 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
           </h1>
         </div>
 
-        {/* Camera Switcher + Timer + Controls */}
+        {/* Camera Switcher + Phase Badge + Timer + Controls */}
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
           <div className="hidden md:grid grid-cols-3 rounded-xl bg-slate-800 p-0.5 border border-slate-700">
             {camOptions.map((c) => (
@@ -438,6 +483,13 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
               </button>
             ))}
           </div>
+
+          {phaseBadge && (
+            <div className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 border border-amber-400/40 text-amber-300 font-black text-xs whitespace-nowrap">
+              <span>{phaseBadge.emoji}</span>
+              <span>{isJa ? phaseBadge.labelJa : phaseBadge.labelEn}</span>
+            </div>
+          )}
 
           <div
             className={`px-3 py-1.5 rounded-xl font-black text-sm border ${
@@ -478,21 +530,37 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
             flightMode={settings.flightMode}
             promptMode={settings.promptMode}
             weather={settings.weather}
+            timeOfDay={hostAtmo.timeOfDay}
+            cloudCover={hostAtmo.cloudCover}
+            precipitation={hostAtmo.precipitation}
+            leMansProgress={leMansProgress}
             cameraMode={skyState.hostCameraMode || 'HOST_BLIMP'}
             rings={hostRings}
             remotePlanes={remotePlanes}
-            isFlying={preCountdown <= 0}
+            isFlying={preCountdown <= 0 && isSceneReady}
             lowPower={false}
             showRadar={false}
+            onLoadProgress={setLoadStage}
+            onSceneReady={handleSceneReady}
           />
 
           {/* Pre-flight 3-2-1-GO Overlay */}
-          {preCountdown > 0 && (
+          {preCountdown > 0 && isSceneReady && (
             <div className="absolute inset-0 z-20 bg-slate-950/50 flex items-center justify-center pointer-events-none">
               <div className="text-8xl font-black text-amber-300 drop-shadow-2xl animate-bounce">
                 {preCountdown}
               </div>
             </div>
+          )}
+
+          {!isSceneReady && (
+            <SkyPreFlightSplash
+              stage={loadStage}
+              flightMode={settings.flightMode}
+              isHost
+              compact
+              language={lang}
+            />
           )}
 
           {/* First-Strike 4-Second Closing Window Banner */}
@@ -513,7 +581,11 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
           {/* Active Shared English Prompt Card (Readable from 8m away!) */}
           <div className="rounded-2xl bg-gradient-to-br from-indigo-900/90 to-slate-800 border-2 border-amber-400/80 p-4 text-center shrink-0">
             <div className="text-[11px] font-black uppercase tracking-widest text-amber-300 mb-1">
-              {settings.scrambleRule === 'PERSONAL_SCRAMBLE'
+              {settings.flightMode === 'CORRIDOR'
+                ? isJa
+                  ? '各自スカイハイウェイ飛行中'
+                  : 'CORRIDOR RALLY ACTIVE'
+                : settings.scrambleRule === 'PERSONAL_SCRAMBLE'
                 ? isJa
                   ? '各自マイターゲット飛行中'
                   : 'PERSONAL TARGETS ACTIVE'
@@ -522,9 +594,15 @@ export const SkyRallyHostContainer: React.FC<SkyRallyHostContainerProps> = ({
                 : 'ACTIVE TARGET'}
             </div>
 
-            {settings.scrambleRule === 'PERSONAL_SCRAMBLE' ? (
+            {isIndividualTargets ? (
               <div className="font-black text-lg text-white py-2">
-                {isJa ? '各自のiPadの英語をさがそう！' : 'Check your iPad for your personal target!'}
+                {settings.flightMode === 'CORRIDOR'
+                  ? isJa
+                    ? '各自のiPadで前方リングをくぐろう！'
+                    : 'Each pilot is flying through their own corridor gates!'
+                  : isJa
+                  ? '各自のiPadの英語をさがそう！'
+                  : 'Check your iPad for your personal target!'}
               </div>
             ) : currentSharedCard ? (
               <button

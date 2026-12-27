@@ -401,3 +401,29 @@ test('Other CC0 artist packs (KayKit, Quaternius, Vuena, Kayque Rotondo) validat
     }
   }
 });
+
+test('CC0 aircraft packs (Kenney Space Kit & Zuujis CC0) validate all 32 glTF 2.0 GLBs on disk and category registration', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { CC0_AIRCRAFT_PACKS, ALL_CC0_AIRCRAFT } = await import('./cc0AircraftManifest');
+
+  assert.equal(CC0_AIRCRAFT_PACKS.length, 3, 'Expected 3 CC0 aircraft packs');
+  assert.equal(ALL_CC0_AIRCRAFT.length, 32, 'Expected 32 total CC0 aircraft variants');
+
+  const registered = ASSET_CATALOG.filter((a) => a.category === 'cc0_aircraft');
+  assert.equal(registered.length, 3, 'Expected 3 cc0_aircraft catalog entries');
+
+  for (const pack of CC0_AIRCRAFT_PACKS) {
+    assert.ok(pack.variants.length > 0, `Aircraft pack ${pack.id} has 0 variants`);
+    for (const v of pack.variants) {
+      const filePath = path.resolve(process.cwd(), 'public', v.url.replace(/^\//, ''));
+      assert.ok(fs.existsSync(filePath), `Missing aircraft GLB file: ${filePath}`);
+      const fd = fs.openSync(filePath, 'r');
+      const header = Buffer.alloc(8);
+      fs.readSync(fd, header, 0, 8, 0);
+      fs.closeSync(fd);
+      assert.equal(header.readUInt32LE(0), 0x46546c67, `Invalid glTF magic in ${v.url}`);
+      assert.equal(header.readUInt32LE(4), 2, `Expected glTF v2 in ${v.url}`);
+    }
+  }
+});

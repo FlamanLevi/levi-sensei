@@ -9,6 +9,7 @@ import {
 import { SHOP_ITEMS } from '@/services/shopCatalog';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
 import { CC0_VEHICLE_PACKS } from '@/games/asset_catalog/cc0VehicleManifest';
+import { CC0_AIRCRAFT_PACKS } from '@/games/asset_catalog/cc0AircraftManifest';
 
 export const VIP_SHOWROOM_MIN_LEVEL = 5;
 export const VIP_SHOWROOM_MIN_XP = 1800;
@@ -27,6 +28,7 @@ export type RewardItemType =
   | 'aura'
   | 'title'
   | 'kart_body'
+  | 'aircraft_body'
   | 'kart_paint'
   | 'kart_plate'
   | 'kart_rim';
@@ -113,6 +115,50 @@ export const TOMICA_STARTER_BODY: RewardItem = {
   capsuleStyle: 'standard',
   payload: STARTER_KART_BODY,
 };
+
+export const STARTER_AIRCRAFT_ID = 'JET';
+
+export const STARTER_AIRCRAFT_ITEMS: RewardItem[] = [
+  {
+    id: 'aircraft_body_JET',
+    type: 'aircraft_body',
+    machineId: 'vip_sky_jets',
+    nameEn: 'Sports Jet (Starter)',
+    nameJa: 'ジェット機（初期）',
+    descriptionEn: 'Twin-tail sports jet included with every seat.',
+    descriptionJa: 'みんな最初から持っているスピードジェット機！',
+    icon: '✈️',
+    rarity: 'common',
+    capsuleStyle: 'standard',
+    payload: 'JET',
+  },
+  {
+    id: 'aircraft_body_PROP',
+    type: 'aircraft_body',
+    machineId: 'vip_sky_civilian',
+    nameEn: 'Prop Plane (Starter)',
+    nameJa: 'プロペラ機（初期）',
+    descriptionEn: 'Agile aerobatic monoplane included with every seat.',
+    descriptionJa: 'みんな最初から持っているアクロバットプロペラ機！',
+    icon: '🛩️',
+    rarity: 'common',
+    capsuleStyle: 'standard',
+    payload: 'PROP',
+  },
+  {
+    id: 'aircraft_body_PAPER',
+    type: 'aircraft_body',
+    machineId: 'vip_sky_kenney',
+    nameEn: 'Paper Plane (Starter)',
+    nameJa: '紙ひこうき（初期）',
+    descriptionEn: 'Crisp folded origami glider included with every seat.',
+    descriptionJa: 'みんな最初から持っているおりがみ紙ひこうき！',
+    icon: '📄',
+    rarity: 'common',
+    capsuleStyle: 'standard',
+    payload: 'PAPER',
+  },
+];
 
 export const STARTER_PLATE_ITEM: RewardItem = {
   id: 'kart_plate_racing_white',
@@ -201,8 +247,8 @@ export const GACHA_WINGS: GachaWingDef[] = [
     nameJa: 'VIP名車館',
     icon: '🏁',
     accentBg: 'from-amber-500 to-yellow-600',
-    descriptionEn: 'Level 5+ exclusive showroom featuring Kenney Motor & Clean-Painted Scitizia Rally legends!',
-    descriptionJa: 'レベル5以上で解放！Kenney＆Scitiziaのプレミアム3D名車ショールーム！',
+    descriptionEn: 'Level 5+ exclusive showroom featuring Kenney Motor, Scitizia Rally & Sky Hangar 3D aircraft!',
+    descriptionJa: 'レベル5以上で解放！Kenney・Scitizia名車＆スカイ格納庫3D航空機ショールーム！',
     requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
   },
 ];
@@ -649,6 +695,53 @@ export const GACHA_MACHINES: GachaMachineDef[] = [
     badgeColor: '#b45309',
     requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
   },
+
+  // VIP Sky Hangar (Lv.5+ gated, Kenney Space 200G · Airliners & Classics 250G · Supersonic Jets 300G)
+  {
+    id: 'vip_sky_kenney',
+    wingId: 'showroom',
+    nameEn: 'Kenney Starfighters',
+    nameJa: 'Kenney スペース機',
+    shortEn: 'Starfighters',
+    shortJa: '宇宙機',
+    icon: '🛸',
+    costGold: 200,
+    cabinetStyle: 'modern',
+    accentHex: 0x0ea5e9,
+    accentBg: 'from-sky-500 to-cyan-600',
+    badgeColor: '#0ea5e9',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_sky_civilian',
+    wingId: 'showroom',
+    nameEn: 'Airliners & Classics',
+    nameJa: '旅客機＆クラシックス',
+    shortEn: 'Airliners',
+    shortJa: '旅客機',
+    icon: '✈️',
+    costGold: 250,
+    cabinetStyle: 'modern',
+    accentHex: 0x0284c7,
+    accentBg: 'from-blue-500 to-indigo-600',
+    badgeColor: '#0284c7',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
+  {
+    id: 'vip_sky_jets',
+    wingId: 'showroom',
+    nameEn: 'Supersonic Jets',
+    nameJa: '超音速ジェット',
+    shortEn: 'Super Jets',
+    shortJa: 'ジェット',
+    icon: '🛩️',
+    costGold: 300,
+    cabinetStyle: 'modern',
+    accentHex: 0x6366f1,
+    accentBg: 'from-indigo-500 to-violet-700',
+    badgeColor: '#6366f1',
+    requiredLevel: VIP_SHOWROOM_MIN_LEVEL,
+  },
 ];
 
 // =============================================================================
@@ -995,6 +1088,32 @@ function buildAllRewards(): RewardItem[] {
     }
   }
 
+  // 3C. VIP Sky Hangar GLB Aircraft (Kenney Space 8 + Zuujis 24 = 32 unlockable bodies)
+  for (const pack of CC0_AIRCRAFT_PACKS) {
+    for (const v of pack.variants) {
+      const payload = `${pack.prefix}:${v.id}`;
+      items.push({
+        id: `aircraft_body_${payload.replace(/[^a-z0-9]+/gi, '_')}`,
+        type: 'aircraft_body',
+        machineId: pack.machineId,
+        nameEn: v.label,
+        nameJa: v.labelJa,
+        descriptionEn:
+          pack.prefix === 'kenney_space'
+            ? 'Kenney Space Kit 3D starfighter — fly it in Sky Rally 3D with Factory or Livery paint!'
+            : 'CC0 3D aircraft — fly it in Sky Rally 3D with Factory or Livery paint!',
+        descriptionJa:
+          pack.prefix === 'kenney_space'
+            ? 'Kenney 3Dスペース機！3D大空スカイラリーでオリジナル＆カスタム塗装フライト！'
+            : 'CC0 3D航空機！3D大空スカイラリーでオリジナル＆カスタム塗装フライト！',
+        icon: v.icon,
+        rarity: v.rarity,
+        capsuleStyle: capsuleStyleForRarity(v.rarity),
+        payload,
+      });
+    }
+  }
+
   // 4. Garage Paints & Finishes (18 liveries × 3 finishes, minus starter RED_COMET:gloss = 53 items)
   const finishes: Array<{ id: PaintFinishId; labelEn: string; labelJa: string; rarity: RewardRarity; capsule: CapsuleVisualStyle }> = [
     { id: 'gloss', labelEn: 'Gloss', labelJa: 'グロス', rarity: 'common', capsule: 'standard' },
@@ -1214,6 +1333,13 @@ export function isRewardOwned(profile: StudentProfile | null | undefined, item: 
       return (inv.titles || []).includes(item.payload);
     case 'kart_body':
       return item.payload === STARTER_KART_BODY || (inv.kartBodies || []).includes(item.payload);
+    case 'aircraft_body':
+      return (
+        item.payload === 'JET' ||
+        item.payload === 'PROP' ||
+        item.payload === 'PAPER' ||
+        (inv.aircraftBodies || []).includes(item.payload)
+      );
     case 'kart_paint': {
       const [paintId, finish] = item.payload.split(':') as [string, PaintFinishId];
       return isKartPaintOwned(profile, paintId, finish || 'gloss');

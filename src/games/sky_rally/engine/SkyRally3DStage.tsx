@@ -29,17 +29,30 @@ import {
   type RingVisualNode,
 } from './skyRingBuilder';
 import {
+  applySkyRallyAtmosphere,
+  createSkyRallyPrecipitation,
+  createSkyRallySkyDome,
+  type SkyAtmosphereTargets,
+  type SkyPrecipitationSystem,
+} from './skyAtmosphere';
+import {
   RING_SHAPE_SYMBOLS,
+  resolveSkyAtmosphereSettings,
+  type SkyAircraftPaintMode,
   type SkyAircraftType,
   type SkyCameraMode,
+  type SkyCloudCoverId,
   type SkyFlightInput,
   type SkyFlightMode,
   type SkyPlanePose,
+  type SkyPrecipitationId,
   type SkyPromptMode,
   type SkyRemotePlane,
   type SkyRingTarget,
+  type SkyTimeOfDayId,
   type SkyWeatherPreset,
 } from './types';
+import type { SkyLoadStage } from '../SkyPreFlightSplash';
 
 export interface SkyHudTelemetrySnapshot {
   speed: number;
@@ -60,11 +73,17 @@ export interface SkyRally3DStageProps {
   flightMode: SkyFlightMode;
   promptMode: SkyPromptMode;
   weather: SkyWeatherPreset;
+  timeOfDay?: SkyTimeOfDayId;
+  cloudCover?: SkyCloudCoverId;
+  precipitation?: SkyPrecipitationId;
+  /** Normalized 0..1 progression for LE_MANS_CYCLE (0 = Sunrise, 1 = Midnight) */
+  leMansProgress?: number;
   cameraMode: SkyCameraMode;
   /** Local pilot controls (ignored in Host spectator modes) */
   inputRef?: React.MutableRefObject<SkyFlightInput>;
   /** Local aircraft look */
   aircraftType?: SkyAircraftType;
+  aircraftPaintMode?: SkyAircraftPaintMode;
   themeId?: KartThemeId;
   /** Active rings rendered in the sky */
   rings: SkyRingTarget[];
@@ -90,49 +109,13 @@ export interface SkyRally3DStageProps {
   effectSignal?: { seq: number; kind: 'CORRECT' | 'TURBULENCE'; x?: number; y?: number; z?: number };
   /** Show corner 2D All-Range radar overlay */
   showRadar?: boolean;
+  /** Increment or change (e.g., round startedAt timestamp) to reset plane pose & ring cooldowns */
+  resetSignal?: number;
+  /** Progress callback for the Pre-Flight loading splash screen */
+  onLoadProgress?: (stage: SkyLoadStage) => void;
+  /** Fires after the first real 3D frame has rendered (shaders compiled) */
+  onSceneReady?: () => void;
 }
-
-const WEATHER_THEMES: Record<
-  SkyWeatherPreset,
-  { bg: string; fog: string; hemiSky: string; hemiGround: string; hemiInt: number; dirColor: string; dirInt: number }
-> = {
-  SUNNY: {
-    bg: '#7dd3fc',
-    fog: '#bae6fd',
-    hemiSky: '#ffffff',
-    hemiGround: '#86efac',
-    hemiInt: 1.2,
-    dirColor: '#fff7ed',
-    dirInt: 1.15,
-  },
-  SUNSET: {
-    bg: '#fb923c',
-    fog: '#fdba74',
-    hemiSky: '#fed7aa',
-    hemiGround: '#7c2d12',
-    hemiInt: 1.05,
-    dirColor: '#f97316',
-    dirInt: 1.25,
-  },
-  NIGHT: {
-    bg: '#0f172a',
-    fog: '#1e293b',
-    hemiSky: '#6366f1',
-    hemiGround: '#1e1b4b',
-    hemiInt: 0.72,
-    dirColor: '#93c5fd',
-    dirInt: 0.78,
-  },
-  SNOW: {
-    bg: '#cbd5e1',
-    fog: '#e2e8f0',
-    hemiSky: '#f8fafc',
-    hemiGround: '#cbd5e1',
-    hemiInt: 1.25,
-    dirColor: '#f1f5f9',
-    dirInt: 0.9,
-  },
-};
 
 const MAX_REMOTE_RENDERED_STUDENT = 8;
 const MAX_REMOTE_RENDERED_HOST = 18;
@@ -143,9 +126,14 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
   flightMode,
   promptMode,
   weather,
+  timeOfDay,
+  cloudCover,
+  precipitation,
+  leMansProgress = 0,
   cameraMode,
   inputRef,
   aircraftType = 'JET',
+  aircraftPaintMode = 'original',
   themeId = 'RED_COMET',
   rings,
   remotePlanes = [],
@@ -159,6 +147,9 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
   onHudMetrics,
   effectSignal,
   showRadar = true,
+  resetSignal = 0,
+  onLoadProgress,
+  onSceneReady,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [radarState, setRadarState] = useState<{
@@ -168,15 +159,37 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
     returning: boolean;
   }>({ x: 0, z: 72, heading: 0, returning: false });
 
+  const resolvedAtmo = resolveSkyAtmosphereSettings({
+    weather,
+    timeOfDay,
+    cloudCover,
+    precipitation,
+  });
+
   // Latest prop refs to avoid tearing down WebGL on every React state update
   const flightModeRef = useRef(flightMode);
   flightModeRef.current = flightMode;
   const promptModeRef = useRef(promptMode);
   promptModeRef.current = promptMode;
+  const timeOfDayRef = useRef<SkyTimeOfDayId>(resolvedAtmo.timeOfDay);
+  timeOfDayRef.current = resolvedAtmo.timeOfDay;
+  const cloudCoverRef = useRef<SkyCloudCoverId>(resolvedAtmo.cloudCover);
+  cloudCoverRef.current = resolvedAtmo.cloudCover;
+  const precipitationRef = useRef<SkyPrecipitationId>(resolvedAtmo.precipitation);
+  precipitationRef.current = resolvedAtmo.precipitation;
+  const leMansProgressRef = useRef(leMansProgress);
+  leMansProgressRef.current = Math.max(0, Math.min(1, leMansProgress));
+  const displayedProgressRef = useRef(Math.max(0, Math.min(1, leMansProgress)));
   const cameraModeRef = useRef(cameraMode);
   cameraModeRef.current = cameraMode;
   const isFlyingRef = useRef(isFlying);
   isFlyingRef.current = isFlying;
+  const aircraftTypeRef = useRef(aircraftType);
+  aircraftTypeRef.current = aircraftType;
+  const themeIdRef = useRef(themeId);
+  themeIdRef.current = themeId;
+  const aircraftPaintModeRef = useRef(aircraftPaintMode);
+  aircraftPaintModeRef.current = aircraftPaintMode;
   const ringsRef = useRef(rings);
   ringsRef.current = rings;
   const remotePlanesRef = useRef(remotePlanes);
@@ -189,6 +202,10 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
   onTelemetrySampleRef.current = onTelemetrySample;
   const onHudMetricsRef = useRef(onHudMetrics);
   onHudMetricsRef.current = onHudMetrics;
+  const onLoadProgressRef = useRef(onLoadProgress);
+  onLoadProgressRef.current = onLoadProgress;
+  const onSceneReadyRef = useRef(onSceneReady);
+  onSceneReadyRef.current = onSceneReady;
 
   const splineRef = useRef<THREE.CatmullRomCurve3>(buildCorridorSpline());
   const poseRef = useRef<SkyPlanePose>(
@@ -197,20 +214,24 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
   const aircraftRef = useRef<BuiltAircraft | null>(null);
   const particlesRef = useRef<SkyBurstParticles | null>(null);
   const ringNodesRef = useRef<Map<string, RingVisualNode>>(new Map());
+  const ringTriggerCooldownRef = useRef<Map<string, number>>(new Map());
+  const lastRingVisualModeRef = useRef({ promptMode, flightMode });
   const ringsGroupRef = useRef<THREE.Group | null>(null);
-  const sceneLightsRef = useRef<{
-    scene: THREE.Scene;
-    hemi: THREE.HemisphereLight;
-    dir: THREE.DirectionalLight;
-    snowPoints?: THREE.Points;
-  } | null>(null);
+  const sceneAtmosphereRef = useRef<
+    (SkyAtmosphereTargets & { effectiveLowPower: boolean }) | null
+  >(null);
+  const precipSystemRef = useRef<SkyPrecipitationSystem | null>(null);
+  const activePrecipIdRef = useRef<SkyPrecipitationId>('NONE');
+  const baseHemiIntensityRef = useRef(1.05);
+  const baseDirIntensityRef = useRef(1.35);
   const corridorGuideRef = useRef<THREE.Group | null>(null);
   const arenaBoundaryRef = useRef<THREE.Group | null>(null);
 
-  // Reset plane pose cleanly when switching flight mode or townSeed
+  // Reset plane pose & ring trigger cooldowns cleanly when switching flight mode, townSeed, or round
   useEffect(() => {
     poseRef.current = createInitialPlanePose(flightMode, splineRef.current, spawnAngleRad);
-  }, [flightMode, townSeed, spawnAngleRad]);
+    ringTriggerCooldownRef.current.clear();
+  }, [flightMode, townSeed, spawnAngleRad, resetSignal]);
 
   // Trigger external physics + starburst / turbulence particle effect
   const lastEffectSeqRef = useRef(0);
@@ -231,22 +252,41 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
     );
   }, [effectSignal]);
 
-  // Sync weather preset live without rebuilding the WebGL scene
+  // Sync Time-of-Day, Cloud Cover & Precipitation live without rebuilding the 3D town
   useEffect(() => {
-    const refs = sceneLightsRef.current;
-    if (!refs) return;
-    const w = WEATHER_THEMES[weather] || WEATHER_THEMES.SUNNY;
-    refs.scene.background = new THREE.Color(w.bg);
-    refs.scene.fog = new THREE.Fog(w.fog, 140, 390);
-    refs.hemi.color.set(w.hemiSky);
-    refs.hemi.groundColor.set(w.hemiGround);
-    refs.hemi.intensity = w.hemiInt;
-    refs.dir.color.set(w.dirColor);
-    refs.dir.intensity = w.dirInt;
-    if (refs.snowPoints) {
-      refs.snowPoints.visible = weather === 'SNOW';
+    const targets = sceneAtmosphereRef.current;
+    if (!targets) return;
+
+    applySkyRallyAtmosphere(targets, {
+      timeOfDay: resolvedAtmo.timeOfDay,
+      cloudCover: resolvedAtmo.cloudCover,
+      precipitation: resolvedAtmo.precipitation,
+      leMansProgress: displayedProgressRef.current,
+    });
+    baseHemiIntensityRef.current = targets.hemi.intensity;
+    baseDirIntensityRef.current = targets.dir.intensity;
+
+    if (activePrecipIdRef.current !== resolvedAtmo.precipitation) {
+      if (precipSystemRef.current) {
+        targets.scene.remove(precipSystemRef.current.mesh);
+        precipSystemRef.current.dispose();
+        precipSystemRef.current = null;
+      }
+      const nextPrecip = createSkyRallyPrecipitation(
+        resolvedAtmo.precipitation,
+        targets.effectiveLowPower
+      );
+      if (nextPrecip) {
+        targets.scene.add(nextPrecip.mesh);
+        precipSystemRef.current = nextPrecip;
+      }
+      activePrecipIdRef.current = resolvedAtmo.precipitation;
     }
-  }, [weather]);
+  }, [
+    resolvedAtmo.timeOfDay,
+    resolvedAtmo.cloudCover,
+    resolvedAtmo.precipitation,
+  ]);
 
   // Sync corridor vs all-range visual guides when mode toggles
   useEffect(() => {
@@ -267,22 +307,38 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
       mount.remove(aircraftRef.current.group);
       aircraftRef.current.dispose();
     }
-    const built = buildProceduralAircraft(aircraftType, themeId);
+    const built = buildProceduralAircraft(aircraftType, themeId, {
+      hideLandingGear: true,
+      paintMode: aircraftPaintModeRef.current,
+    });
     mount.add(built.group);
     aircraftRef.current = built;
   }, [aircraftType]);
 
   useEffect(() => {
     if (aircraftRef.current) {
-      applyAircraftTheme(aircraftRef.current, themeId);
+      applyAircraftTheme(aircraftRef.current, themeId, aircraftPaintMode);
     }
-  }, [themeId]);
+  }, [themeId, aircraftPaintMode]);
 
   // Sync active Sky-Rings diff efficiently against Three.js scene
   useEffect(() => {
     const group = ringsGroupRef.current;
     if (!group) return;
     const existing = ringNodesRef.current;
+    const modeChanged =
+      lastRingVisualModeRef.current.promptMode !== promptMode ||
+      lastRingVisualModeRef.current.flightMode !== flightMode;
+    lastRingVisualModeRef.current = { promptMode, flightMode };
+
+    if (modeChanged) {
+      for (const [, node] of existing.entries()) {
+        group.remove(node.group);
+        node.dispose();
+      }
+      existing.clear();
+    }
+
     const nextIds = new Set(rings.map((r) => r.id));
 
     // Remove expired rings
@@ -332,200 +388,353 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
     }
   }, [rings, promptMode, flightMode]);
 
-  // Main Three.js Scene + Town + Railway + Flight Loop
+  // Main Three.js Scene + Town + Railway + Flight Loop (chunked & frame-yielded so loading splash paints immediately!)
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const { renderer, gpuProfile, cleanup: cleanupRenderer, trackFrameRate } = createClassroomRenderer(container, {
-      isStudentView: lowPower,
-      alpha: false,
-    });
-    const effectiveLowPower = lowPower || gpuProfile.isLowPower;
-    renderer.shadowMap.enabled = false;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, effectiveLowPower ? 1.0 : 1.25));
-    renderer.setSize(container.clientWidth || 800, container.clientHeight || 450);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    let cancelled = false;
+    const cleanups: Array<() => void> = [];
 
-    const scene = new THREE.Scene();
-    const initW = WEATHER_THEMES[weather] || WEATHER_THEMES.SUNNY;
-    scene.background = new THREE.Color(initW.bg);
-    scene.fog = new THREE.Fog(initW.fog, 140, 390);
+    const yieldToPaint = () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          window.setTimeout(resolve, 16);
+        });
+      });
 
-    const aspect = (container.clientWidth || 800) / Math.max(1, container.clientHeight || 450);
-    const camera = new THREE.PerspectiveCamera(60, aspect, 0.5, 520);
+    const initScene = async () => {
+      try {
+        onLoadProgressRef.current?.('town');
+        await yieldToPaint();
+        if (cancelled) return;
 
-    const hemi = new THREE.HemisphereLight(initW.hemiSky, initW.hemiGround, initW.hemiInt);
-    scene.add(hemi);
-    const dir = new THREE.DirectionalLight(initW.dirColor, initW.dirInt);
-    dir.position.set(70, 120, 55);
-    scene.add(dir);
+        const {
+          renderer,
+          gpuProfile,
+          cleanup: cleanupRenderer,
+          trackFrameRate,
+        } = createClassroomRenderer(container, {
+          isStudentView: lowPower,
+          alpha: false,
+        });
+        cleanups.push(cleanupRenderer);
 
-    // Wide verdant basin floor extending smoothly toward foothills & Mt. Fuji
-    const groundGeo = new THREE.PlaneGeometry(760, 760);
-    const groundMat = new THREE.MeshLambertMaterial({ color: '#65a30d' });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.15;
-    scene.add(ground);
+        const effectiveLowPower = lowPower || gpuProfile.isLowPower;
+        renderer.shadowMap.enabled = false;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, effectiveLowPower ? 1.0 : 1.25));
+        renderer.setSize(container.clientWidth || 800, container.clientHeight || 450);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // 1. Reuse existing statically-batched 3D Town (aerialMode skips street-level micro props)
-    const town: TownMap = generateRandomTown(townSeed, {
-      schoolId,
-      enableDynamicShadows: false,
-      lowPower: effectiveLowPower,
-      aerialMode: true,
-    });
-    scene.add(town.buildingsGroup);
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x9bd2fc);
+        scene.fog = new THREE.Fog(0x9bd2fc, 145, 410);
 
-    // 2. Reuse existing Perimeter Scenery (Mt. Fuji, Japanese Alps, Tokyo Skyline, clouds!)
-    const perimeterScenery = buildPerimeterScenery({
-      boundaryHalfSize: 69,
-      includeBoundaryFence: false,
-      includeRoadBarricades: false,
-      lowPower: effectiveLowPower,
-    });
-    scene.add(perimeterScenery);
+        const aspect = (container.clientWidth || 800) / Math.max(1, container.clientHeight || 450);
+        const camera = new THREE.PerspectiveCamera(60, aspect, 0.5, 520);
 
-    // 3. Reuse existing Double-Track Animated Commuter Railway circling the town!
-    const perimeterRailway = createPerimeterRailwayController(town.buildingsList, {
-      lowPower: effectiveLowPower,
-    });
-    scene.add(perimeterRailway.group);
+        const skyDome = createSkyRallySkyDome(440);
+        scene.add(skyDome.mesh);
+        cleanups.push(() => {
+          scene.remove(skyDome.mesh);
+          skyDome.dispose();
+        });
 
-    // 4. Scenic Corridor Guide Ribbons (visible in CORRIDOR mode)
-    const corridorGuide = new THREE.Group();
-    const spline = splineRef.current;
-    const splineLength = spline.getLength();
-    const ribbonPts = spline.getPoints(90);
-    const ribbonGeo = new THREE.BufferGeometry().setFromPoints(ribbonPts);
-    const ribbonMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.45,
-    });
-    const ribbonLine = new THREE.LineLoop(ribbonGeo, ribbonMat);
-    corridorGuide.add(ribbonLine);
-    corridorGuide.visible = flightModeRef.current === 'CORRIDOR';
-    scene.add(corridorGuide);
-    corridorGuideRef.current = corridorGuide;
+        const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x86efac, 1.05);
+        scene.add(hemi);
+        const dir = new THREE.DirectionalLight(0xfff5e0, 1.35);
+        dir.position.set(70, 120, 55);
+        scene.add(dir);
 
-    // 5. All-Range Square Sky-Zone Boundary Corner Beacons (visible in ALL_RANGE mode)
-    const arenaBoundary = new THREE.Group();
-    const bHalf = ARENA_HALF_EXTENT;
-    const bPts = [
-      new THREE.Vector3(-bHalf, 28, -bHalf),
-      new THREE.Vector3(bHalf, 28, -bHalf),
-      new THREE.Vector3(bHalf, 28, bHalf),
-      new THREE.Vector3(-bHalf, 28, bHalf),
-    ];
-    const boundaryLineGeo = new THREE.BufferGeometry().setFromPoints(bPts);
-    const boundaryLineMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.35,
-    });
-    const boundaryLoop = new THREE.LineLoop(boundaryLineGeo, boundaryLineMat);
-    arenaBoundary.add(boundaryLoop);
-    arenaBoundary.visible = flightModeRef.current === 'ALL_RANGE';
-    scene.add(arenaBoundary);
-    arenaBoundaryRef.current = arenaBoundary;
+        // Wide verdant basin floor extending smoothly toward foothills & Mt. Fuji
+        const groundGeo = new THREE.PlaneGeometry(760, 760);
+        const groundMat = new THREE.MeshLambertMaterial({ color: '#65a30d' });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.15;
+        scene.add(ground);
+        cleanups.push(() => {
+          groundGeo.dispose();
+          groundMat.dispose();
+        });
 
-    // 6. Lightweight Snow Particles (toggled by SNOW weather preset — 1 draw call)
-    const snowCount = lowPower ? 260 : 520;
-    const snowPositions = new Float32Array(snowCount * 3);
-    for (let i = 0; i < snowCount; i++) {
-      snowPositions[i * 3] = (Math.random() - 0.5) * 280;
-      snowPositions[i * 3 + 1] = 10 + Math.random() * 80;
-      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 280;
-    }
-    const snowGeo = new THREE.BufferGeometry();
-    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-    const snowMat = new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 1.15,
-      transparent: true,
-      opacity: 0.85,
-    });
-    const snowPoints = new THREE.Points(snowGeo, snowMat);
-    snowPoints.visible = weather === 'SNOW';
-    scene.add(snowPoints);
+        // 1. Reuse existing statically-batched 3D Town (aerialMode skips street-level micro props)
+        const town: TownMap = generateRandomTown(townSeed, {
+          schoolId,
+          enableDynamicShadows: false,
+          lowPower: effectiveLowPower,
+          aerialMode: true,
+        });
+        scene.add(town.buildingsGroup);
 
-    sceneLightsRef.current = { scene, hemi, dir, snowPoints };
+        onLoadProgressRef.current?.('scenery');
+        await yieldToPaint();
+        if (cancelled) return;
 
-    // 7. Local Pilot Aircraft Mount
-    const playerMount = new THREE.Group();
-    playerMount.rotation.order = 'YXZ';
-    scene.add(playerMount);
-    playerMountRef.current = playerMount;
+        // 2. Reuse existing Perimeter Scenery (Mt. Fuji, Japanese Alps, Tokyo Skyline, clouds!)
+        const perimeterScenery = buildPerimeterScenery({
+          boundaryHalfSize: 69,
+          includeBoundaryFence: false,
+          includeRoadBarricades: false,
+          lowPower: effectiveLowPower,
+        });
+        scene.add(perimeterScenery);
 
-    const initialAircraft = buildProceduralAircraft(aircraftType, themeId);
-    playerMount.add(initialAircraft.group);
-    aircraftRef.current = initialAircraft;
+        // 3. Reuse existing Double-Track Animated Commuter Railway circling the town!
+        const perimeterRailway = createPerimeterRailwayController(town.buildingsList, {
+          lowPower: effectiveLowPower,
+        });
+        scene.add(perimeterRailway.group);
+        cleanups.push(() => perimeterRailway.dispose());
 
-    // 8. Sky Rings Container
-    const ringsGroup = new THREE.Group();
-    scene.add(ringsGroup);
-    ringsGroupRef.current = ringsGroup;
-    ringNodesRef.current.clear();
+        // 4. Scenic Corridor Guide Ribbons (visible in CORRIDOR mode)
+        const corridorGuide = new THREE.Group();
+        const spline = splineRef.current;
+        const splineLength = spline.getLength();
+        const ribbonPts = spline.getPoints(90);
+        const ribbonGeo = new THREE.BufferGeometry().setFromPoints(ribbonPts);
+        const ribbonMat = new THREE.LineBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.45,
+        });
+        const ribbonLine = new THREE.LineLoop(ribbonGeo, ribbonMat);
+        corridorGuide.add(ribbonLine);
+        corridorGuide.visible = flightModeRef.current === 'CORRIDOR';
+        scene.add(corridorGuide);
+        corridorGuideRef.current = corridorGuide;
+        cleanups.push(() => {
+          ribbonGeo.dispose();
+          ribbonMat.dispose();
+        });
 
-    // Populate initial rings immediately
-    const initShowPillar = flightModeRef.current === 'ALL_RANGE';
-    for (const r of ringsRef.current) {
-      const node = buildSkyRingNode(r, promptModeRef.current, initShowPillar);
-      ringsGroup.add(node.group);
-      ringNodesRef.current.set(r.id, node);
-    }
+        // 5. All-Range Square Sky-Zone Boundary Corner Beacons (visible in ALL_RANGE mode)
+        const arenaBoundary = new THREE.Group();
+        const bHalf = ARENA_HALF_EXTENT;
+        const bPts = [
+          new THREE.Vector3(-bHalf, 28, -bHalf),
+          new THREE.Vector3(bHalf, 28, -bHalf),
+          new THREE.Vector3(bHalf, 28, bHalf),
+          new THREE.Vector3(-bHalf, 28, bHalf),
+        ];
+        const boundaryLineGeo = new THREE.BufferGeometry().setFromPoints(bPts);
+        const boundaryLineMat = new THREE.LineBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.35,
+        });
+        const boundaryLoop = new THREE.LineLoop(boundaryLineGeo, boundaryLineMat);
+        arenaBoundary.add(boundaryLoop);
+        arenaBoundary.visible = flightModeRef.current === 'ALL_RANGE';
+        scene.add(arenaBoundary);
+        arenaBoundaryRef.current = arenaBoundary;
+        cleanups.push(() => {
+          boundaryLineGeo.dispose();
+          boundaryLineMat.dispose();
+        });
 
-    // 9. Pooled Burst Particles (1 draw call)
-    const particles = new SkyBurstParticles();
-    scene.add(particles.mesh);
-    particlesRef.current = particles;
+        // 6. Store atmosphere targets & mount 1-draw-call GPU Precipitation (Rain / Snow / Blizzard)
+        const atmosphereTargets: SkyAtmosphereTargets & { effectiveLowPower: boolean } = {
+          scene,
+          hemi,
+          dir,
+          groundMat,
+          skyDome,
+          perimeterScenery,
+          renderer,
+          effectiveLowPower,
+        };
+        sceneAtmosphereRef.current = atmosphereTargets;
 
-    // 10. Remote Classmates / AI Wingmen Plane Pool
-    interface RemoteVisual {
-      root: THREE.Group;
-      aircraft: BuiltAircraft;
-      nameplate: THREE.Sprite;
-      aircraftType: SkyAircraftType;
-      themeId: KartThemeId;
-      x: number;
-      y: number;
-      z: number;
-      heading: number;
-      pitch: number;
-      roll: number;
-    }
-    const remoteVisuals = new Map<string, RemoteVisual>();
-    const remotesGroup = new THREE.Group();
-    scene.add(remotesGroup);
+        displayedProgressRef.current = leMansProgressRef.current;
+        applySkyRallyAtmosphere(atmosphereTargets, {
+          timeOfDay: timeOfDayRef.current,
+          cloudCover: cloudCoverRef.current,
+          precipitation: precipitationRef.current,
+          leMansProgress: displayedProgressRef.current,
+        });
+        baseHemiIntensityRef.current = hemi.intensity;
+        baseDirIntensityRef.current = dir.intensity;
 
-    // Camera smooth state
-    const camPos = new THREE.Vector3(0, 42, 92);
-    const camLook = new THREE.Vector3(0, 26, 40);
-    const targetCamPos = new THREE.Vector3();
-    const targetCamLook = new THREE.Vector3();
+        const initPrecip = createSkyRallyPrecipitation(
+          precipitationRef.current,
+          effectiveLowPower
+        );
+        if (initPrecip) {
+          scene.add(initPrecip.mesh);
+          precipSystemRef.current = initPrecip;
+        }
+        activePrecipIdRef.current = precipitationRef.current;
+        cleanups.push(() => {
+          if (precipSystemRef.current) {
+            scene.remove(precipSystemRef.current.mesh);
+            precipSystemRef.current.dispose();
+            precipSystemRef.current = null;
+          }
+          activePrecipIdRef.current = 'NONE';
+          sceneAtmosphereRef.current = null;
+        });
 
-    // Resize observer
-    const handleResize = () => {
-      const w = container.clientWidth || 800;
-      const h = Math.max(1, container.clientHeight || 450);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(container);
+        // 7. Local Pilot Aircraft Mount
+        const playerMount = new THREE.Group();
+        playerMount.rotation.order = 'YXZ';
+        scene.add(playerMount);
+        playerMountRef.current = playerMount;
 
-    // Main loop using performance.now() (never THREE.Clock!)
-    let rafId = 0;
-    let lastNow = performance.now();
-    let lastTelemetrySent = 0;
-    let lastHudSent = 0;
-    let orbitAngle = 0;
+        const initialAircraft = buildProceduralAircraft(
+          aircraftTypeRef.current,
+          themeIdRef.current,
+          {
+            hideLandingGear: true,
+            paintMode: aircraftPaintModeRef.current,
+          }
+        );
+        playerMount.add(initialAircraft.group);
+        aircraftRef.current = initialAircraft;
+        cleanups.push(() => {
+          aircraftRef.current?.dispose();
+          aircraftRef.current = null;
+        });
 
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
+        // 8. Sky Rings Container
+        const ringsGroup = new THREE.Group();
+        scene.add(ringsGroup);
+        ringsGroupRef.current = ringsGroup;
+        ringNodesRef.current.clear();
+        lastRingVisualModeRef.current = {
+          promptMode: promptModeRef.current,
+          flightMode: flightModeRef.current,
+        };
+
+        // Populate initial rings immediately with current visual states
+        const initShowPillar = flightModeRef.current === 'ALL_RANGE';
+        for (const r of ringsRef.current) {
+          const node = buildSkyRingNode(r, promptModeRef.current, initShowPillar);
+          if (r.state === 'CLAIMED') {
+            node.group.visible = false;
+          } else if (r.state === 'GRACE_CLOSING') {
+            node.group.visible = true;
+            node.torusMat.color.set('#facc15');
+            if (node.pillarMat) {
+              node.pillarMat.color.set('#facc15');
+              node.pillarMat.opacity = 0.28;
+            }
+          } else if (r.state === 'TURBULENCE') {
+            node.group.visible = true;
+            node.torusMat.color.set('#94a3b8');
+            if (node.pillarMat) {
+              node.pillarMat.opacity = 0.05;
+            }
+          }
+          ringsGroup.add(node.group);
+          ringNodesRef.current.set(r.id, node);
+        }
+        cleanups.push(() => {
+          for (const node of ringNodesRef.current.values()) {
+            node.dispose();
+          }
+          ringNodesRef.current.clear();
+        });
+
+        // 9. Pooled Burst Particles (1 draw call)
+        const particles = new SkyBurstParticles();
+        scene.add(particles.mesh);
+        particlesRef.current = particles;
+        cleanups.push(() => {
+          particles.dispose();
+          particlesRef.current = null;
+        });
+
+        // 10. Remote Classmates / AI Wingmen Plane Pool
+        interface RemoteVisual {
+          root: THREE.Group;
+          aircraft: BuiltAircraft;
+          nameplate: THREE.Sprite;
+          aircraftType: SkyAircraftType;
+          themeId: KartThemeId;
+          x: number;
+          y: number;
+          z: number;
+          heading: number;
+          pitch: number;
+          roll: number;
+        }
+        const remoteVisuals = new Map<string, RemoteVisual>();
+        const remotesGroup = new THREE.Group();
+        scene.add(remotesGroup);
+        cleanups.push(() => {
+          for (const vis of remoteVisuals.values()) {
+            vis.aircraft.dispose();
+            (vis.nameplate.material as THREE.SpriteMaterial).dispose();
+            (vis.nameplate.userData._tex as THREE.Texture | undefined)?.dispose();
+          }
+          remoteVisuals.clear();
+        });
+
+        // Camera smooth state
+        const camPos = new THREE.Vector3(0, 42, 92);
+        const camLook = new THREE.Vector3(0, 26, 40);
+        const targetCamPos = new THREE.Vector3();
+        const targetCamLook = new THREE.Vector3();
+
+        // Resize observer
+        const handleResize = () => {
+          const w = container.clientWidth || 800;
+          const h = Math.max(1, container.clientHeight || 450);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        };
+        const resizeObserver = new ResizeObserver(handleResize);
+        resizeObserver.observe(container);
+        cleanups.push(() => resizeObserver.disconnect());
+
+        onLoadProgressRef.current?.('engines');
+        await yieldToPaint();
+        if (cancelled) return;
+
+        // Position plane & camera cleanly for the warm-up render so frame 1 looks right at the town/corridor
+        const initPose = poseRef.current;
+        if (cameraModeRef.current === 'PILOT_CHASE') {
+          playerMount.visible = true;
+          if (flightModeRef.current === 'CORRIDOR') {
+            const frame = sampleCorridorFrame(spline, initPose.splineT);
+            initPose.x = frame.position.x;
+            initPose.y = frame.position.y;
+            initPose.z = frame.position.z;
+            initPose.heading = frame.heading;
+          }
+          playerMount.position.set(initPose.x, initPose.y, initPose.z);
+          playerMount.rotation.set(initPose.pitch, initPose.heading, initPose.roll, 'YXZ');
+          const fwdX = -Math.sin(initPose.heading);
+          const fwdZ = -Math.cos(initPose.heading);
+          camPos.set(
+            initPose.x - fwdX * 9.4,
+            initPose.y + (flightModeRef.current === 'CORRIDOR' ? 3.5 : 3.9),
+            initPose.z - fwdZ * 9.4
+          );
+          camLook.set(initPose.x + fwdX * 22, initPose.y + 0.6, initPose.z + fwdZ * 22);
+        } else {
+          playerMount.visible = false;
+          camPos.set(0, 108, 135);
+          camLook.set(0, 22, -6);
+        }
+        camera.position.copy(camPos);
+        camera.lookAt(camLook);
+
+        // Compile WebGL shaders & upload textures while the Pre-Flight Splash is still covering the screen
+        renderer.render(scene, camera);
+
+        // Main loop using performance.now() (never THREE.Clock!)
+        let rafId = 0;
+        let lastNow = performance.now();
+        let lastTelemetrySent = 0;
+        let lastHudSent = 0;
+        let orbitAngle = 0;
+
+        const animate = (now: number) => {
+          if (cancelled) return;
+          rafId = requestAnimationFrame(animate);
       const rawDt = (now - lastNow) * 0.001;
       trackFrameRate(rawDt);
       const dt = Math.min(0.05, Math.max(0.001, rawDt));
@@ -535,15 +744,29 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
       // Animate commuter trains silently (ambient town life)
       perimeterRailway.update(timeSec, poseRef.current.x, poseRef.current.z, false);
 
-      // Animate snow particles if active
-      if (snowPoints.visible) {
-        const posAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < snowCount; i++) {
-          let sy = posAttr.getY(i) - dt * 11;
-          if (sy < 2) sy = 84;
-          posAttr.setY(i, sy);
+      // Animate GPU sky dome, camera-anchored precipitation & smooth 60fps Le Mans time-of-day cycle
+      skyDome.uniforms.uTime.value = timeSec;
+      skyDome.mesh.position.copy(camera.position);
+      if (timeOfDayRef.current === 'LE_MANS_CYCLE') {
+        const targetProg = leMansProgressRef.current;
+        const delta = targetProg - displayedProgressRef.current;
+        if (Math.abs(delta) > 0.0005) {
+          displayedProgressRef.current += delta * Math.min(1, dt * 1.8);
+          applySkyRallyAtmosphere(atmosphereTargets, {
+            timeOfDay: 'LE_MANS_CYCLE',
+            cloudCover: cloudCoverRef.current,
+            precipitation: precipitationRef.current,
+            leMansProgress: displayedProgressRef.current,
+          });
+          baseHemiIntensityRef.current = hemi.intensity;
+          baseDirIntensityRef.current = dir.intensity;
         }
-        posAttr.needsUpdate = true;
+      }
+      const activePrecip = precipSystemRef.current;
+      if (activePrecip) {
+        const lightning = activePrecip.update(timeSec, camera.position);
+        dir.intensity = baseDirIntensityRef.current + lightning * 1.1;
+        hemi.intensity = baseHemiIntensityRef.current + lightning * 0.55;
       }
 
       const mode = flightModeRef.current;
@@ -583,7 +806,12 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
             ringsRef.current
           );
           if (triggered) {
-            onRingTriggeredRef.current?.(triggered);
+            const cooldownKey = `${triggered.id}:${triggered.isCorrect ? '1' : '0'}`;
+            const lastMs = ringTriggerCooldownRef.current.get(cooldownKey) ?? -Infinity;
+            if (now - lastMs >= 1200) {
+              ringTriggerCooldownRef.current.set(cooldownKey, now);
+              onRingTriggeredRef.current?.(triggered);
+            }
           }
 
           if (mode === 'CORRIDOR') {
@@ -763,7 +991,11 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         if (!vis) {
           const root = new THREE.Group();
           root.rotation.order = 'YXZ';
-          const built = buildProceduralAircraft(rp.aircraftType, rp.themeId, { simplified: true });
+          const built = buildProceduralAircraft(rp.aircraftType, rp.themeId, {
+            simplified: true,
+            hideLandingGear: true,
+            paintMode: 'original',
+          });
           root.add(built.group);
           const nameplate = buildPilotNameplateSprite(rp.nickname, rp.color);
           root.add(nameplate);
@@ -782,6 +1014,21 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
             roll: rp.roll,
           };
           remoteVisuals.set(rp.playerId, vis);
+        } else if (vis.aircraftType !== rp.aircraftType) {
+          vis.root.remove(vis.aircraft.group);
+          vis.aircraft.dispose();
+          const rebuilt = buildProceduralAircraft(rp.aircraftType, rp.themeId, {
+            simplified: true,
+            hideLandingGear: true,
+            paintMode: 'original',
+          });
+          vis.root.add(rebuilt.group);
+          vis.aircraft = rebuilt;
+          vis.aircraftType = rp.aircraftType;
+          vis.themeId = rp.themeId;
+        } else if (vis.themeId !== rp.themeId) {
+          applyAircraftTheme(vis.aircraft, rp.themeId, 'original');
+          vis.themeId = rp.themeId;
         }
 
         // Dead reckoning forward drift + smooth catch-up to latest 5 Hz RTDB snapshot
@@ -825,34 +1072,33 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
       renderer.render(scene, camera);
     };
 
-    rafId = requestAnimationFrame(animate);
+        rafId = requestAnimationFrame(animate);
+        cleanups.push(() => cancelAnimationFrame(rafId));
+      } finally {
+        if (!cancelled) {
+          onLoadProgressRef.current?.('ready');
+          onSceneReadyRef.current?.();
+        }
+      }
+    };
+
+    void initScene();
 
     return () => {
-      cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-      perimeterRailway.dispose();
-      particles.dispose();
-      aircraftRef.current?.dispose();
+      cancelled = true;
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        try {
+          cleanups[i]();
+        } catch {
+          // Ignore teardown errors during rapid unmount
+        }
+      }
+      playerMountRef.current = null;
+      ringsGroupRef.current = null;
+      corridorGuideRef.current = null;
+      arenaBoundaryRef.current = null;
+      particlesRef.current = null;
       aircraftRef.current = null;
-      for (const node of ringNodesRef.current.values()) {
-        node.dispose();
-      }
-      ringNodesRef.current.clear();
-      for (const vis of remoteVisuals.values()) {
-        vis.aircraft.dispose();
-        (vis.nameplate.material as THREE.SpriteMaterial).dispose();
-        (vis.nameplate.userData._tex as THREE.Texture | undefined)?.dispose();
-      }
-      remoteVisuals.clear();
-      groundGeo.dispose();
-      groundMat.dispose();
-      ribbonGeo.dispose();
-      ribbonMat.dispose();
-      boundaryLineGeo.dispose();
-      boundaryLineMat.dispose();
-      snowGeo.dispose();
-      snowMat.dispose();
-      cleanupRenderer();
     };
   }, [townSeed, schoolId, lowPower]);
 

@@ -18,18 +18,18 @@ import {
   VIP_ROOM_MIN_Z,
 } from './gachaStoreLayout';
 
-test('buildGachaStoreLayout places all 30 active machines strictly on middle row with central gondola aisles, VIP showroom, and window dressing', () => {
+test('buildGachaStoreLayout places all 33 active machines strictly on middle row with central gondola aisles, VIP showroom, and window dressing', () => {
   const layout = buildGachaStoreLayout(GACHA_MACHINES);
 
   assert.equal(layout.wingBays.length, 6, 'Should arrange 6 wing bays including VIP Showroom');
-  assert.equal(layout.placements.length, 30, 'Should place all 30 active machines');
+  assert.equal(layout.placements.length, 33, 'Should place all 33 active machines');
   assert.equal(layout.placements.length, GACHA_MACHINES.length, 'Should place every machine in GACHA_MACHINES');
-  assert.equal(layout.obstacles.length, 10, 'Should create 10 obstacles across Main Hall and VIP Showroom');
-  assert.equal(layout.showroomSigns.length, 2, 'Should include 2 interior VIP Showroom signs');
+  assert.equal(layout.obstacles.length, 11, 'Should create 11 obstacles across Main Hall and VIP Showroom');
+  assert.equal(layout.showroomSigns.length, 3, 'Should include 3 interior VIP Showroom signs');
   assert.equal(
     layout.decorativeSlots.length,
-    76,
-    `Expected 76 top/bottom window-dressing machines, got ${layout.decorativeSlots.length}`
+    82,
+    `Expected 82 top/bottom window-dressing machines, got ${layout.decorativeSlots.length}`
   );
   assert.ok(
     layout.placements.length + layout.decorativeSlots.length <= 120,

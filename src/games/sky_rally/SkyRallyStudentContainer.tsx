@@ -5,7 +5,9 @@ import { useAudio } from '@/context/AudioContext';
 import { speechService } from '@/services/speechService';
 import { soundEffects } from '@/services/soundEffects';
 import { getServerTime } from '@/services/rtdbSafe';
+import { getSavedStudentProfile } from '@/services/studentProfile';
 import type { KartThemeId } from '../suzuka_grand_prix/kartPresets';
+import { resolveExternalAircraftSpec } from '../asset_catalog/cc0AircraftManifest';
 import { useSkyRoom } from './multiplayer/useSkyRoom';
 import { buildCorridorGateOptions } from './engine/deckBuilder';
 import { buildCorridorGateRings, buildCorridorSpline } from './engine/flightPhysics';
@@ -14,13 +16,23 @@ import {
   type SkyHudTelemetrySnapshot,
 } from './engine/SkyRally3DStage';
 import { SkyFlightControls } from './SkyFlightControls';
+import { SkyPreFlightSplash, type SkyLoadStage } from './SkyPreFlightSplash';
 import {
   RING_PALETTE,
+  resolveSkyAtmosphereSettings,
+  type SkyAircraftPaintMode,
   type SkyAircraftType,
   type SkyFlightInput,
   type SkyPlanePose,
+  type SkyPromptCard,
   type SkyRingTarget,
 } from './engine/types';
+
+function isValidAircraftId(id: string | null | undefined): id is SkyAircraftType {
+  if (!id) return false;
+  if (id === 'JET' || id === 'PROP' || id === 'PAPER') return true;
+  return Boolean(resolveExternalAircraftSpec(id));
+}
 
 export interface SkyRallyStudentContainerProps {
   roomCode: string;
@@ -45,21 +57,35 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
     playerId,
   });
 
-  // Load student's saved aircraft silhouette & Suzuka kart livery
+  // Load student's saved aircraft (starter or unlocked VIP Hangar GLB) & Suzuka kart livery
   const [aircraftType] = useState<SkyAircraftType>(() => {
+    const profileId = getSavedStudentProfile()?.equipped?.aircraftId;
+    if (isValidAircraftId(profileId)) return profileId;
     const saved = localStorage.getItem('skyRallyAircraftType');
-    return saved === 'PROP' || saved === 'PAPER' ? saved : 'JET';
+    if (isValidAircraftId(saved)) return saved;
+    return 'JET';
+  });
+  const [aircraftPaintMode] = useState<SkyAircraftPaintMode>(() => {
+    return localStorage.getItem('skyRallyPaintMode') === 'clean' ? 'clean' : 'original';
   });
   const [themeId] = useState<KartThemeId>(() => {
     return (localStorage.getItem('suzukaKartTheme') as KartThemeId) || 'RED_COMET';
   });
 
   const [nowMs, setNowMs] = useState(() => getServerTime());
+  const [isSceneReady, setIsSceneReady] = useState(false);
+  const [loadStage, setLoadStage] = useState<SkyLoadStage>('town');
+  const handleSceneReady = useCallback(() => setIsSceneReady(true), []);
+
+  useEffect(() => {
+    setIsSceneReady(false);
+    setLoadStage('town');
+  }, [skyState?.townSeed]);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
-  const [personalTargetIdx, setPersonalTargetIdx] = useState(() => Math.floor(Math.random() * 6));
-  const [claimedSharedTargetIdx, setClaimedSharedTargetIdx] = useState<number>(-1);
+  const [personalTargetIdx, setPersonalTargetIdx] = useState(0);
+  const [claimedTargetSerial, setClaimedTargetSerial] = useState<number>(-1);
   const [corridorRings, setCorridorRings] = useState<SkyRingTarget[]>([]);
   const [feedbackToast, setFeedbackToast] = useState<{
     seq: number;
@@ -95,7 +121,19 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
   });
   const splineRef = useRef(buildCorridorSpline());
   const corridorGateRef = useRef({ gateIndex: 0, gateSplineT: 0.14 });
+  const corridorSeedRef = useRef<number>(Math.floor(Math.random() * 0x7fffffff));
+  const recentCorrectSlotsRef = useRef<number[]>([]);
+  const correctLockRef = useRef<number>(0);
   const wrongLockRef = useRef(0);
+  const lastRoundStartedAtRef = useRef<number | null>(null);
+  const lastSpokenKeyRef = useRef<string>('');
+
+  // Auto-dismiss transient feedback toast after 1.8s
+  useEffect(() => {
+    if (!feedbackToast) return;
+    const t = window.setTimeout(() => setFeedbackToast(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [feedbackToast]);
 
   // Unique deterministic spawn angle per student so planes don't stack at takeoff
   const spawnAngleRad = useMemo(() => {
@@ -118,6 +156,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
   const deck = skyState?.deck || [];
   const isPersonal =
     settings?.flightMode === 'CORRIDOR' || settings?.scrambleRule === 'PERSONAL_SCRAMBLE';
+  const currentTargetSerial = skyState?.targetSerial ?? skyState?.sharedTargetIndex ?? 0;
   const activeTargetIdx = isPersonal
     ? personalTargetIdx % Math.max(1, deck.length)
     : (skyState?.sharedTargetIndex || 0) % Math.max(1, deck.length);
@@ -134,15 +173,115 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
     [isMuted]
   );
 
+  // Reset local flight state cleanly on entering LOBBY or starting a new round (new startedAt)
+  useEffect(() => {
+    if (!skyState) return;
+    const isLobby = skyState.phase === 'LOBBY';
+    const isNewRound =
+      skyState.phase === 'FLYING' &&
+      skyState.startedAt !== null &&
+      skyState.startedAt !== lastRoundStartedAtRef.current;
+
+    if (!isLobby && !isNewRound) return;
+    if (isNewRound) {
+      lastRoundStartedAtRef.current = skyState.startedAt;
+    } else if (isLobby) {
+      lastRoundStartedAtRef.current = null;
+    }
+
+    setScore(0);
+    setStreak(0);
+    setCorrectCount(0);
+    setClaimedTargetSerial(-1);
+    setFeedbackToast(null);
+    corridorGateRef.current = { gateIndex: 0, gateSplineT: 0.14 };
+    corridorSeedRef.current = Math.floor(Math.random() * 0x7fffffff);
+    recentCorrectSlotsRef.current = [];
+    correctLockRef.current = 0;
+    wrongLockRef.current = 0;
+    lastSpokenKeyRef.current = '';
+
+    if (isNewRound && skyState.deck && skyState.deck.length > 0) {
+      if (
+        skyState.settings.flightMode === 'ALL_RANGE' &&
+        skyState.settings.scrambleRule === 'PERSONAL_SCRAMBLE' &&
+        skyState.arenaBeacons &&
+        skyState.arenaBeacons.length > 0
+      ) {
+        const beaconIds = new Set(skyState.arenaBeacons.map((b) => b.cardId));
+        const validIndices = skyState.deck
+          .map((c, idx) => (beaconIds.has(c.id) ? idx : -1))
+          .filter((idx) => idx >= 0);
+        if (validIndices.length > 0) {
+          setPersonalTargetIdx(validIndices[Math.floor(Math.random() * validIndices.length)]);
+        } else {
+          setPersonalTargetIdx(0);
+        }
+      } else {
+        setPersonalTargetIdx(Math.floor(Math.random() * Math.min(6, skyState.deck.length)));
+      }
+    }
+  }, [skyState?.phase, skyState?.startedAt, skyState?.settings?.flightMode, skyState?.settings?.scrambleRule, skyState?.deck, skyState?.arenaBeacons]);
+
+  // Safety guard: ensure PERSONAL_SCRAMBLE target always exists in active arenaBeacons
+  useEffect(() => {
+    if (
+      !skyState ||
+      skyState.phase !== 'FLYING' ||
+      settings?.flightMode !== 'ALL_RANGE' ||
+      settings?.scrambleRule !== 'PERSONAL_SCRAMBLE' ||
+      deck.length === 0 ||
+      !skyState.arenaBeacons ||
+      skyState.arenaBeacons.length === 0
+    ) {
+      return;
+    }
+    const beaconIds = new Set(skyState.arenaBeacons.map((b) => b.cardId));
+    const currentCard = deck[personalTargetIdx % deck.length];
+    if (!currentCard || !beaconIds.has(currentCard.id)) {
+      const validIndices = deck
+        .map((c, idx) => (beaconIds.has(c.id) ? idx : -1))
+        .filter((idx) => idx >= 0);
+      if (validIndices.length > 0) {
+        setPersonalTargetIdx(validIndices[Math.floor(Math.random() * validIndices.length)]);
+      }
+    }
+  }, [skyState?.phase, skyState?.arenaBeacons, settings?.flightMode, settings?.scrambleRule, deck, personalTargetIdx]);
+
+  // Helper to build a randomized Corridor gate and record its winning lane
+  const makeCorridorGate = useCallback(
+    (targetCard: SkyPromptCard, gateIdx: number, splineT: number) => {
+      const opts = buildCorridorGateOptions(deck, targetCard, gateIdx, 4, {
+        sessionSeed: corridorSeedRef.current,
+        recentCorrectSlots: recentCorrectSlotsRef.current,
+      });
+      const winSlot = opts.findIndex((o) => o.isCorrect);
+      if (winSlot >= 0) {
+        recentCorrectSlotsRef.current = [...recentCorrectSlotsRef.current.slice(-3), winSlot];
+      }
+      corridorGateRef.current = { gateIndex: gateIdx, gateSplineT: splineT };
+      setCorridorRings(buildCorridorGateRings(splineRef.current, splineT, gateIdx, opts, RING_PALETTE));
+    },
+    [deck]
+  );
+
   // Initialize Corridor Gate 0 when flight starts
   useEffect(() => {
     if (!skyState || skyState.phase !== 'FLYING' || deck.length === 0) return;
     if (settings?.flightMode !== 'CORRIDOR') return;
     const card = deck[personalTargetIdx % deck.length];
-    const opts = buildCorridorGateOptions(deck, card, 0, 4);
-    corridorGateRef.current = { gateIndex: 0, gateSplineT: 0.14 };
-    setCorridorRings(buildCorridorGateRings(splineRef.current, 0.14, 0, opts, RING_PALETTE));
-  }, [skyState?.phase, settings?.flightMode, deck.length]);
+    makeCorridorGate(card, 0, 0.14);
+  }, [skyState?.phase, skyState?.startedAt, settings?.flightMode, deck.length]);
+
+  // Auto-speak initial target once countdown reaches GO in personal modes (CORRIDOR & PERSONAL_SCRAMBLE)
+  useEffect(() => {
+    if (!skyState || skyState.phase !== 'FLYING' || !isPersonal || !currentTarget) return;
+    if (skyState.startedAt && nowMs < skyState.startedAt) return;
+    const key = `${skyState.startedAt ?? 0}:${activeTargetIdx}:${corridorGateRef.current.gateIndex}`;
+    if (lastSpokenKeyRef.current === key) return;
+    lastSpokenKeyRef.current = key;
+    speakPrompt(currentTarget.english);
+  }, [skyState?.phase, skyState?.startedAt, isPersonal, currentTarget, activeTargetIdx, nowMs, speakPrompt]);
 
   // All-Range Rings synced from Host's shared arenaBeacons
   const allRangeRings: SkyRingTarget[] = useMemo(() => {
@@ -151,7 +290,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
     const targetId = currentTarget?.id;
     const inGrace =
       !isPersonal && !!(skyState.graceWindowEndsAt && nowMs < skyState.graceWindowEndsAt);
-    const alreadyClaimedShared = !isPersonal && claimedSharedTargetIdx === skyState.sharedTargetIndex;
+    const alreadyClaimedShared = !isPersonal && claimedTargetSerial === currentTargetSerial;
 
     return skyState.arenaBeacons.map((b) => {
       const card = cardMap.get(b.cardId);
@@ -180,7 +319,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
             : 'ACTIVE',
       };
     });
-  }, [skyState, deck, currentTarget, isPersonal, nowMs, claimedSharedTargetIdx]);
+  }, [skyState, deck, currentTarget, isPersonal, nowMs, claimedTargetSerial, currentTargetSerial]);
 
   const activeRings = settings?.flightMode === 'CORRIDOR' ? corridorRings : allRangeRings;
 
@@ -199,12 +338,12 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
         const nextT = (splineT + 0.145) % 1;
         setStreak(0);
         setPersonalTargetIdx(nextIdx);
-        corridorGateRef.current = { gateIndex: nextGateIdx, gateSplineT: nextT };
-        const opts = buildCorridorGateOptions(deck, nextCard, nextGateIdx, 4);
-        setCorridorRings(buildCorridorGateRings(splineRef.current, nextT, nextGateIdx, opts, RING_PALETTE));
+        makeCorridorGate(nextCard, nextGateIdx, nextT);
+        lastSpokenKeyRef.current = `${skyState?.startedAt ?? 0}:${nextIdx}:${nextGateIdx}`;
+        speakPrompt(nextCard.english);
       }
     },
-    [settings?.flightMode, deck, personalTargetIdx]
+    [settings?.flightMode, deck, personalTargetIdx, makeCorridorGate, skyState?.startedAt, speakPrompt]
   );
 
   const handleRingTriggered = useCallback(
@@ -213,7 +352,11 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
       const now = performance.now();
 
       if (ring.isCorrect) {
-        if (!isPersonal && claimedSharedTargetIdx === skyState.sharedTargetIndex) return;
+        if (!isPersonal && claimedTargetSerial === currentTargetSerial) return;
+        if (isPersonal) {
+          if (now - correctLockRef.current < 350) return;
+          correctLockRef.current = now;
+        }
 
         const isFirstStrike = !isPersonal && !skyState.firstStrikeBy;
         const nextStreak = streak + 1;
@@ -225,7 +368,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
         setStreak(nextStreak);
         setCorrectCount(nextCorrect);
         if (!isPersonal) {
-          setClaimedSharedTargetIdx(skyState.sharedTargetIndex);
+          setClaimedTargetSerial(currentTargetSerial);
         }
 
         setEffectSignal((prev) => ({
@@ -243,6 +386,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
 
         void submitRingClaim({
           targetIndex: activeTargetIdx,
+          targetSerial: currentTargetSerial,
           cardId: ring.cardId,
           isCorrect: true,
           score: nextScore,
@@ -258,9 +402,9 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
           const nextGateIdx = corridorGateRef.current.gateIndex + 1;
           const nextT = ((ring.splineT ?? corridorGateRef.current.gateSplineT) + 0.145) % 1;
           setPersonalTargetIdx(nextIdx);
-          corridorGateRef.current = { gateIndex: nextGateIdx, gateSplineT: nextT };
-          const opts = buildCorridorGateOptions(deck, nextCard, nextGateIdx, 4);
-          setCorridorRings(buildCorridorGateRings(splineRef.current, nextT, nextGateIdx, opts, RING_PALETTE));
+          makeCorridorGate(nextCard, nextGateIdx, nextT);
+          lastSpokenKeyRef.current = `${skyState.startedAt ?? 0}:${nextIdx}:${nextGateIdx}`;
+          window.setTimeout(() => speakPrompt(nextCard.english), 350);
         } else if (isPersonal && deck.length > 0) {
           // Pick a next card that exists in the arena beacons
           const beaconIds = skyState.arenaBeacons.map((b) => b.cardId);
@@ -270,6 +414,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
           if (nextCandidates.length > 0) {
             const pick = nextCandidates[Math.floor(Math.random() * nextCandidates.length)];
             setPersonalTargetIdx(pick.idx);
+            lastSpokenKeyRef.current = `${skyState.startedAt ?? 0}:${pick.idx}:${corridorGateRef.current.gateIndex}`;
             speakPrompt(pick.c.english);
           }
         }
@@ -295,7 +440,8 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
       skyState,
       currentTarget,
       isPersonal,
-      claimedSharedTargetIdx,
+      claimedTargetSerial,
+      currentTargetSerial,
       streak,
       score,
       correctCount,
@@ -305,6 +451,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
       settings?.flightMode,
       personalTargetIdx,
       deck,
+      makeCorridorGate,
       speakPrompt,
       isJa,
     ]
@@ -326,11 +473,13 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
 
   if (!skyState || !settings) {
     return (
-      <div className="h-[100dvh] w-full bg-slate-950 text-white flex items-center justify-center">
-        <div className="text-center space-y-2">
-          <div className="text-4xl animate-bounce">✈️</div>
-          <div className="font-black">{isJa ? '出撃準備中…' : 'Preparing Flight Deck…'}</div>
-        </div>
+      <div className="relative h-[100dvh] w-full bg-slate-950 overflow-hidden">
+        <SkyPreFlightSplash
+          stage="town"
+          flightMode="CORRIDOR"
+          aircraftType={aircraftType}
+          language={language}
+        />
       </div>
     );
   }
@@ -385,6 +534,11 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
       ? Math.ceil((skyState.startedAt - nowMs) / 1000)
       : 0;
   const remainingSec = skyState.endsAt ? Math.max(0, Math.ceil((skyState.endsAt - nowMs) / 1000)) : 0;
+  const studentAtmo = resolveSkyAtmosphereSettings(settings);
+  const leMansProgress =
+    skyState.startedAt && skyState.endsAt && skyState.endsAt > skyState.startedAt
+      ? Math.max(0, Math.min(1, (nowMs - skyState.startedAt) / (skyState.endsAt - skyState.startedAt)))
+      : 0;
   const graceRemaining =
     !isPersonal && skyState.graceWindowEndsAt && nowMs < skyState.graceWindowEndsAt
       ? ((skyState.graceWindowEndsAt - nowMs) / 1000).toFixed(1)
@@ -398,13 +552,18 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
         flightMode={settings.flightMode}
         promptMode={settings.promptMode}
         weather={settings.weather}
+        timeOfDay={studentAtmo.timeOfDay}
+        cloudCover={studentAtmo.cloudCover}
+        precipitation={studentAtmo.precipitation}
+        leMansProgress={leMansProgress}
         cameraMode="PILOT_CHASE"
         inputRef={inputRef}
         aircraftType={aircraftType}
+        aircraftPaintMode={aircraftPaintMode}
         themeId={themeId}
         rings={activeRings}
         remotePlanes={remotePlanes}
-        isFlying={skyState.phase === 'FLYING' && preCountdown <= 0}
+        isFlying={skyState.phase === 'FLYING' && preCountdown <= 0 && isSceneReady}
         lowPower={true}
         showRadarHint={settings.showRadarHint}
         spawnAngleRad={spawnAngleRad}
@@ -414,6 +573,9 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
         onHudMetrics={setHudMetrics}
         effectSignal={effectSignal}
         showRadar={true}
+        resetSignal={skyState.startedAt ?? 0}
+        onLoadProgress={setLoadStage}
+        onSceneReady={handleSceneReady}
       />
 
       {/* TOP ZERO-SHIFT STUDENT FLIGHT HUD */}
@@ -481,7 +643,7 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
       )}
 
       {hudMetrics.returningToZone && (
-        <div className="absolute top-24 left-1/2 -translate-x-1/2 z-20 px-4 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs shadow-lg pointer-events-none">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 px-4 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs shadow-lg pointer-events-none">
           ⚠️ {isJa ? 'エリアにもどっています…' : 'RETURNING TO SKY ZONE!'}
         </div>
       )}
@@ -500,10 +662,19 @@ export const SkyRallyStudentContainer: React.FC<SkyRallyStudentContainerProps> =
         </div>
       )}
 
-      {preCountdown > 0 && (
+      {preCountdown > 0 && isSceneReady && (
         <div className="absolute inset-0 z-30 bg-slate-950/50 flex items-center justify-center pointer-events-none">
           <div className="text-8xl font-black text-amber-300 animate-bounce">{preCountdown}</div>
         </div>
+      )}
+
+      {!isSceneReady && (
+        <SkyPreFlightSplash
+          stage={loadStage}
+          flightMode={settings.flightMode}
+          aircraftType={aircraftType}
+          language={language}
+        />
       )}
 
       <SkyFlightControls

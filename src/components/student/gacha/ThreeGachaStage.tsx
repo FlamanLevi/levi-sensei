@@ -28,6 +28,8 @@ import {
 } from './gachaHallRowBuilder';
 import { createSingleSuzukaKart, type SingleSuzukaKartHandle } from '@/games/suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
 import { buildTomicaVehicle, type TomicaVehicleHandle } from '@/games/tomica/tomicaBuilder';
+import { buildProceduralAircraft, type BuiltAircraft } from '@/games/sky_rally/engine/planeBuilder';
+import type { SkyAircraftType } from '@/games/sky_rally/engine/types';
 import { KART_THEMES, type KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
 import { GARAGE_PAINT_SWATCHES, type RewardItem } from '@/services/rewardCatalog';
 import type { ShopItem } from '@/services/shopCatalog';
@@ -184,6 +186,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     prizeRoot: THREE.Group | null;
     kartHandle: SingleSuzukaKartHandle | null;
     tomicaHandle: TomicaVehicleHandle | null;
+    aircraftHandle: BuiltAircraft | null;
     mountedKey: string | null;
   }>({
     ctx: null,
@@ -198,6 +201,7 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
     prizeRoot: null,
     kartHandle: null,
     tomicaHandle: null,
+    aircraftHandle: null,
     mountedKey: null,
   });
 
@@ -243,6 +247,10 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
       eng.tomicaHandle.dispose();
       eng.tomicaHandle = null;
     }
+    if (eng.aircraftHandle) {
+      eng.aircraftHandle.dispose();
+      eng.aircraftHandle = null;
+    }
     if (eng.prizeRoot) {
       eng.scene?.remove(eng.prizeRoot);
       disposeObject3D(eng.prizeRoot);
@@ -266,9 +274,20 @@ export const ThreeGachaStage: React.FC<ThreeGachaStageProps> = ({
 
     const isKartBody = reward?.type === 'kart_body';
     const isKartPaint = reward?.type === 'kart_paint';
+    const isAircraftBody = reward?.type === 'aircraft_body';
     const isLegacyKart = Boolean(item && item.category === 'kart');
 
-    if (isKartBody) {
+    if (isAircraftBody) {
+      const plane = buildProceduralAircraft(reward.payload as SkyAircraftType, 'RED_COMET', {
+        scale: 0.068,
+        paintMode: 'original',
+        hideLandingGear: true,
+      });
+      eng.aircraftHandle = plane;
+      plane.group.position.y = 0.0;
+      plane.group.rotation.set(0.18, -0.62, -0.14);
+      root.add(plane.group);
+    } else if (isKartBody) {
       const car = buildTomicaVehicle({
         bodyId: reward.payload,
         paintId: 'RED_COMET',

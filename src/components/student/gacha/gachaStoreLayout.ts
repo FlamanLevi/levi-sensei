@@ -580,6 +580,34 @@ export function buildGachaStoreLayout(
     maxZ: 0.61,
   });
 
+  // Showroom West Wall (south of archway) — Sky Hangar 3D Aircraft (3 cols, all 3 active + 6 decorative)
+  const skyMachines = showroomMachines.filter((m) => m.id.startsWith('vip_sky_'));
+  const srWestX = 2.52;
+  const srWestRotY = Math.PI / 2;
+  const skyColsZ = [-0.46, -0.12, 0.22];
+
+  skyColsZ.forEach((z, idx) => {
+    columnFeet.push({ x: srWestX, z, rotY: srWestRotY });
+    pushFiller(srWestX, 2, z, srWestRotY);
+    const m = skyMachines[idx];
+    if (m) {
+      pushPlacement(m, srWestX, tierY(1), z, srWestRotY, 0.72);
+    } else {
+      pushFiller(srWestX, 1, z, srWestRotY);
+    }
+    pushFiller(srWestX, 0, z, srWestRotY);
+  });
+  dividerPanels.push(
+    { x: srWestX, z: -0.65, rotY: srWestRotY },
+    { x: srWestX, z: 0.41, rotY: srWestRotY }
+  );
+  obstacles.push({
+    minX: 2.35,
+    maxX: 2.69,
+    minZ: -0.65,
+    maxZ: 0.41,
+  });
+
   const showroomSigns: GachaStoreShowroomSign[] = [
     {
       titleEn: 'KENNEY MOTOR · 200G',
@@ -598,6 +626,15 @@ export function buildGachaStoreLayout(
       y: 2.38,
       z: -0.60,
       rotY: -Math.PI / 2,
+    },
+    {
+      titleEn: 'SKY HANGAR · 200–300G',
+      titleJa: 'スカイ格納庫 (200–300G)',
+      accentHex: 0x0ea5e9,
+      x: 2.62,
+      y: 2.38,
+      z: -0.12,
+      rotY: Math.PI / 2,
     },
   ];
 

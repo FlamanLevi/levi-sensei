@@ -122,3 +122,36 @@ test('Applies boost & turbulence penalties and detects swept ring collisions', (
   const hit = findTriggeredRing(10, 30, 15, 10, 30, -15, [ring]);
   assert.equal(hit?.id, 'r1');
 });
+
+test('Corridor spline has smooth curvature with no sharp hairpin kinks', () => {
+  const spline = buildCorridorSpline();
+  const steps = 200;
+  let maxTurnDeg = 0;
+  let prevTan = spline.getTangentAt(0);
+  for (let i = 1; i <= steps; i++) {
+    const t = (i % steps) / steps;
+    const tan = spline.getTangentAt(t);
+    const angleDeg = (prevTan.angleTo(tan) * 180) / Math.PI;
+    if (angleDeg > maxTurnDeg) maxTurnDeg = angleDeg;
+    prevTan = tan;
+  }
+  assert.ok(
+    maxTurnDeg < 15,
+    `Expected max turn per 0.5% step < 15 deg, got ${maxTurnDeg.toFixed(2)} deg`
+  );
+});
+
+test('All-Range U-turn near arena edge stays clamped inside bounds', () => {
+  const pose = createInitialPlanePose('ALL_RANGE');
+  pose.x = ARENA_HALF_EXTENT - 0.5;
+  pose.z = ARENA_HALF_EXTENT - 0.5;
+  pose.heading = -Math.PI * 0.75; // facing outward (+X, +Z)
+
+  stepFlightPhysics(pose, { ...NEUTRAL_INPUT, uTurn: true }, 1 / 60, 'ALL_RANGE');
+  for (let i = 0; i < 60; i++) {
+    stepFlightPhysics(pose, NEUTRAL_INPUT, 1 / 60, 'ALL_RANGE');
+    assert.ok(Math.abs(pose.x) <= ARENA_HALF_EXTENT);
+    assert.ok(Math.abs(pose.z) <= ARENA_HALF_EXTENT);
+    assert.ok(pose.y >= MIN_FLIGHT_ALTITUDE);
+  }
+});

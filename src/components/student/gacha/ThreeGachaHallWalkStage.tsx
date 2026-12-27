@@ -21,6 +21,8 @@ import {
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
 import { buildTomicaVehicle, type TomicaVehicleHandle } from '@/games/tomica/tomicaBuilder';
+import { buildProceduralAircraft, type BuiltAircraft } from '@/games/sky_rally/engine/planeBuilder';
+import type { SkyAircraftType } from '@/games/sky_rally/engine/types';
 import type {
   GachaMachineDef,
   GachaWingId,
@@ -240,6 +242,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     physics: GachaCapsulePhysicsWorld | null;
     prizeRoot: THREE.Group | null;
     tomicaHandle: TomicaVehicleHandle | null;
+    aircraftHandle: BuiltAircraft | null;
     placementMap: Map<string, GachaStoreMachinePlacement>;
   }>({
     ctx: null,
@@ -253,6 +256,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
     physics: null,
     prizeRoot: null,
     tomicaHandle: null,
+    aircraftHandle: null,
     placementMap: new Map(),
   });
 
@@ -309,6 +313,10 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       eng.tomicaHandle.dispose();
       eng.tomicaHandle = null;
     }
+    if (eng.aircraftHandle) {
+      eng.aircraftHandle.dispose();
+      eng.aircraftHandle = null;
+    }
     if (eng.prizeRoot) {
       eng.prizeRoot.parent?.remove(eng.prizeRoot);
       disposeObject3D(eng.prizeRoot);
@@ -349,6 +357,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
 
     const isKartBody = reward?.type === 'kart_body';
     const isKartPaint = reward?.type === 'kart_paint';
+    const isAircraftBody = reward?.type === 'aircraft_body';
 
     if (isKartBody) {
       const car = buildTomicaVehicle({
@@ -373,6 +382,16 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
       car.root.position.y = -0.04;
       car.root.rotation.set(0.14, -0.58, 0);
       root.add(car.root);
+    } else if (isAircraftBody) {
+      const aircraft = buildProceduralAircraft(reward.payload as SkyAircraftType, 'RED_COMET', {
+        scale: 0.068,
+        paintMode: 'original',
+        hideLandingGear: true,
+      });
+      eng.aircraftHandle = aircraft;
+      aircraft.group.position.set(0, 0, 0);
+      aircraft.group.rotation.set(0.18, -0.62, -0.14);
+      root.add(aircraft.group);
     } else {
       const icon = reward?.icon ?? '⭐️';
       const label = reward ? (reward.type === 'flag' ? reward.nameEn : undefined) : `+${xp ?? 300} XP`;
@@ -1277,6 +1296,7 @@ export const ThreeGachaHallWalkStage: React.FC<ThreeGachaHallWalkStageProps> = (
         physics: null,
         prizeRoot: null,
         tomicaHandle: null,
+        aircraftHandle: null,
         placementMap: new Map(),
       };
     };

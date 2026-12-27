@@ -6,6 +6,10 @@ import {
   disposeObject3D,
 } from '@/utils/classroom3d';
 import {
+  createClassroomPrecipitationSystem,
+  type ClassroomPrecipitationSystem,
+} from '@/utils/classroomPrecipitation';
+import {
   buildSuzuka3DTrack,
   SuzukaTrackWorld,
   getSuzukaCornerSpeedLimit,
@@ -330,199 +334,6 @@ function createDynamicSkyDome(theme: SuzukaTrackThemeConfig) {
   return { mesh, uniforms: skyUniforms, geometry: skyGeo, material: skyMat };
 }
 
-interface PrecipitationSystem {
-  mesh: THREE.Object3D;
-  uniforms: {
-    uTime: { value: number };
-    uCameraPos: { value: THREE.Vector3 };
-    uOpacity: { value: number };
-  };
-  dispose: () => void;
-}
-
-/**
- * 1-Draw-Call Camera-Anchored GPU Precipitation System (Rain Streaks or Snowflakes).
- * Wraps particles around `uCameraPos` inside the vertex shader (`mod(pos - uCameraPos, boxSize)`)
- * so 0 CPU particle updates occur per frame on classroom iPads and Intel Dynabooks.
- */
-function createPrecipitationSystem(
-  precipitation: SuzukaPrecipitationId | undefined,
-  isStudentView: boolean
-): PrecipitationSystem | null {
-  if (!precipitation || precipitation === 'NONE') return null;
-
-  const isRain = precipitation === 'LIGHT_RAIN' || precipitation === 'HEAVY_RAIN';
-  const isHeavy = precipitation === 'HEAVY_RAIN' || precipitation === 'HEAVY_SNOW';
-  const count = isStudentView
-    ? isHeavy
-      ? 1100
-      : 550
-    : isHeavy
-    ? 1800
-    : 850;
-
-  const uniforms = {
-    uTime: { value: 0.0 },
-    uCameraPos: { value: new THREE.Vector3() },
-    uOpacity: { value: isHeavy ? 0.82 : 0.56 },
-  };
-
-  let rng = 987654321;
-  const nextRand = () => {
-    rng = (rng * 1664525 + 1013904223) >>> 0;
-    return rng / 4294967296;
-  };
-
-  if (isRain) {
-    const geo = new THREE.BufferGeometry();
-    const positions = new Float32Array(count * 2 * 3);
-    const offsets = new Float32Array(count * 2 * 3);
-    const streakLen = isHeavy ? 1.85 : 1.35;
-
-    for (let i = 0; i < count; i++) {
-      const px = (nextRand() - 0.5) * 90.0;
-      const py = (nextRand() - 0.5) * 38.0;
-      const pz = (nextRand() - 0.5) * 90.0;
-      const v0 = i * 6;
-      positions[v0 + 0] = px;
-      positions[v0 + 1] = py;
-      positions[v0 + 2] = pz;
-      positions[v0 + 3] = px;
-      positions[v0 + 4] = py;
-      positions[v0 + 5] = pz;
-
-      offsets[v0 + 0] = 0;
-      offsets[v0 + 1] = 0;
-      offsets[v0 + 2] = 0;
-      offsets[v0 + 3] = -0.18 * streakLen;
-      offsets[v0 + 4] = -streakLen;
-      offsets[v0 + 5] = -0.12 * streakLen;
-    }
-
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aDropOffset', new THREE.BufferAttribute(offsets, 3));
-
-    const mat = new THREE.ShaderMaterial({
-      uniforms,
-      transparent: true,
-      depthWrite: false,
-      vertexShader: /* glsl */ `
-        attribute vec3 aDropOffset;
-        uniform float uTime;
-        uniform vec3 uCameraPos;
-        varying float vAlpha;
-
-        void main() {
-          vec3 boxSize = vec3(90.0, 38.0, 90.0);
-          vec3 halfBox = boxSize * 0.5;
-          vec3 animOffset = vec3(-uTime * 3.4, -uTime * 29.0, -uTime * 2.2);
-          vec3 rel = mod(position + animOffset - uCameraPos + halfBox, boxSize) - halfBox;
-          vec3 worldPos = uCameraPos + rel + aDropOffset;
-          float distXZ = length(rel.xz);
-          float edgeFade = 1.0 - smoothstep(30.0, 44.0, distXZ);
-          float tipAlpha = aDropOffset.y < -0.1 ? 0.92 : 0.18;
-          vAlpha = edgeFade * tipAlpha;
-          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uOpacity;
-        varying float vAlpha;
-
-        void main() {
-          gl_FragColor = vec4(0.78, 0.88, 0.98, vAlpha * uOpacity);
-        }
-      `,
-    });
-
-    const lines = new THREE.LineSegments(geo, mat);
-    lines.name = 'SuzukaRainPrecipitation';
-    lines.frustumCulled = false;
-    lines.renderOrder = 200;
-    return {
-      mesh: lines,
-      uniforms,
-      dispose: () => {
-        geo.dispose();
-        mat.dispose();
-      },
-    };
-  } else {
-    const geo = new THREE.BufferGeometry();
-    const positions = new Float32Array(count * 3);
-    const flakeMeta = new Float32Array(count * 2);
-
-    for (let i = 0; i < count; i++) {
-      positions[i * 3 + 0] = (nextRand() - 0.5) * 90.0;
-      positions[i * 3 + 1] = (nextRand() - 0.5) * 36.0;
-      positions[i * 3 + 2] = (nextRand() - 0.5) * 90.0;
-
-      flakeMeta[i * 2 + 0] = nextRand() * Math.PI * 2.0;
-      flakeMeta[i * 2 + 1] = 0.65 + nextRand() * 0.75;
-    }
-
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aFlakeMeta', new THREE.BufferAttribute(flakeMeta, 2));
-
-    const mat = new THREE.ShaderMaterial({
-      uniforms,
-      transparent: true,
-      depthWrite: false,
-      vertexShader: /* glsl */ `
-        attribute vec2 aFlakeMeta;
-        uniform float uTime;
-        uniform vec3 uCameraPos;
-        varying float vAlpha;
-
-        void main() {
-          float phase = aFlakeMeta.x;
-          float sizeScale = aFlakeMeta.y;
-          vec3 boxSize = vec3(90.0, 36.0, 90.0);
-          vec3 halfBox = boxSize * 0.5;
-          vec3 fallOffset = vec3(
-            sin(uTime * 1.35 + phase) * 2.4 - uTime * 1.2,
-            -uTime * 4.8,
-            cos(uTime * 1.15 + phase * 1.7) * 2.4 - uTime * 0.9
-          );
-          vec3 rel = mod(position + fallOffset - uCameraPos + halfBox, boxSize) - halfBox;
-          vec3 worldPos = uCameraPos + rel;
-          vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
-          float dist = max(1.5, -mvPosition.z);
-          gl_PointSize = clamp((125.0 * sizeScale) / dist, 2.5, 11.5);
-          float distXZ = length(rel.xz);
-          vAlpha = 1.0 - smoothstep(30.0, 44.0, distXZ);
-          gl_Position = projectionMatrix * mvPosition;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uOpacity;
-        varying float vAlpha;
-
-        void main() {
-          vec2 uv = gl_PointCoord - vec2(0.5);
-          float d = length(uv);
-          if (d > 0.5) discard;
-          float soft = smoothstep(0.5, 0.12, d);
-          gl_FragColor = vec4(0.96, 0.98, 1.0, soft * vAlpha * uOpacity);
-        }
-      `,
-    });
-
-    const points = new THREE.Points(geo, mat);
-    points.name = 'SuzukaSnowPrecipitation';
-    points.frustumCulled = false;
-    points.renderOrder = 200;
-    return {
-      mesh: points,
-      uniforms,
-      dispose: () => {
-        geo.dispose();
-        mat.dispose();
-      },
-    };
-  }
-}
-
 /**
  * 1-Draw-Call GPU Celebration Fireworks System over the Main Straight & Ferris Wheel.
  * Zero per-frame CPU particle iteration; spherical burst physics + gravity run entirely in the vertex shader.
@@ -740,7 +551,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
   languageRef.current = language;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
-  const precipSystemRef = useRef<PrecipitationSystem | null>(null);
+  const precipSystemRef = useRef<ClassroomPrecipitationSystem | null>(null);
 
   const activeTheme = getTrackTheme(trackTheme);
 
@@ -1275,7 +1086,16 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     let greenFlagStartSec: number | null = null;
     let smoothedLeMansProgress = 0;
     let currentNightFactor = 0;
-    let currentWeatherSprayMode: 'NONE' | 'RAIN' | 'SNOW' = 'NONE';
+    let baseHemiIntensity = 0.8;
+    let baseDirIntensity = 1.4;
+    let currentWeatherSprayMode:
+      | 'NONE'
+      | 'RAIN'
+      | 'SNOW'
+      | 'LIGHT_RAIN'
+      | 'HEAVY_RAIN'
+      | 'LIGHT_SNOW'
+      | 'HEAVY_SNOW' = 'NONE';
     let lastAtmoTimeOfDay: SuzukaTimeOfDayId | undefined;
     let lastAtmoCloudCover: SuzukaCloudCoverId | undefined;
     let lastAtmoPrecip: SuzukaPrecipitationId | undefined;
@@ -1298,10 +1118,15 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       });
 
       currentNightFactor = atmo.nightLightFactor;
-      if (curPrecip === 'LIGHT_RAIN' || curPrecip === 'HEAVY_RAIN') {
-        currentWeatherSprayMode = 'RAIN';
-      } else if (curPrecip === 'LIGHT_SNOW' || curPrecip === 'HEAVY_SNOW' || theme.id === 'SNOW') {
-        currentWeatherSprayMode = 'SNOW';
+      if (
+        curPrecip === 'LIGHT_RAIN' ||
+        curPrecip === 'HEAVY_RAIN' ||
+        curPrecip === 'LIGHT_SNOW' ||
+        curPrecip === 'HEAVY_SNOW'
+      ) {
+        currentWeatherSprayMode = curPrecip;
+      } else if (theme.id === 'SNOW') {
+        currentWeatherSprayMode = 'LIGHT_SNOW';
       } else {
         currentWeatherSprayMode = 'NONE';
       }
@@ -1323,12 +1148,15 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         fog.density = atmo.fogDensity;
       }
 
+      baseHemiIntensity = atmo.hemiIntensity;
+      baseDirIntensity = atmo.dirIntensity;
+
       hemiLight.color.setHex(atmo.hemiSkyHex);
       hemiLight.groundColor.setHex(atmo.hemiGroundHex);
-      hemiLight.intensity = atmo.hemiIntensity;
+      hemiLight.intensity = baseHemiIntensity;
 
       dirLight.color.setHex(atmo.dirColorHex);
-      dirLight.intensity = atmo.dirIntensity;
+      dirLight.intensity = baseDirIntensity;
       dirLight.position.set(atmo.sunDir[0], atmo.sunDir[1], atmo.sunDir[2]);
 
       renderer.toneMappingExposure = atmo.exposure;
@@ -2180,8 +2008,9 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
       const activePrecip = precipSystemRef.current;
       if (activePrecip) {
-        activePrecip.uniforms.uTime.value = elapsedTime;
-        activePrecip.uniforms.uCameraPos.value.copy(camera.position);
+        const lightning = activePrecip.update(elapsedTime, camera.position);
+        dirLight.intensity = baseDirIntensity + lightning * 1.1;
+        hemiLight.intensity = baseHemiIntensity + lightning * 0.55;
       }
 
       // Celebration Fireworks over Main Straight on green flag launch, lap crossings, final lap & finish
@@ -2275,7 +2104,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     const theme = getTrackTheme(trackTheme);
     const activePrecip = precipitation ?? theme.defaultPrecipitation;
     const isStudentView = performanceProfile === 'MOBILE' || mode === 'STUDENT_COCKPIT';
-    const nextPrecip = createPrecipitationSystem(activePrecip, isStudentView);
+    const nextPrecip = createClassroomPrecipitationSystem(activePrecip, isStudentView);
     if (nextPrecip) {
       scene.add(nextPrecip.mesh);
       precipSystemRef.current = nextPrecip;

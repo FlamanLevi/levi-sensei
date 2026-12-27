@@ -260,6 +260,9 @@ export const SkyFlightControls: React.FC<SkyFlightControlsProps> = ({
           onPointerLeave={() => {
             inputRef.current.boost = false;
           }}
+          onPointerCancel={() => {
+            inputRef.current.boost = false;
+          }}
           className={`relative w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-full border-3 shadow-2xl backdrop-blur-md flex flex-col items-center justify-center gap-0.5 transition active:scale-95 ${
             boosting
               ? 'bg-gradient-to-br from-amber-300 via-orange-400 to-rose-500 border-white text-slate-950 animate-pulse'

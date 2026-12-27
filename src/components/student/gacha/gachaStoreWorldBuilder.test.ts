@@ -100,11 +100,11 @@ function makeCameraFrustum(pos: [number, number, number], lookAt: [number, numbe
   return new THREE.Frustum().setFromProjectionMatrix(mat);
 }
 
-test('buildGachaStoreWorld builds 30 active + 76 decorative units with zero NaN, frustum culling, VIP barrier toggle, hot-swap & middle-row-only raycast', () => {
+test('buildGachaStoreWorld builds 33 active + 82 decorative units with zero NaN, frustum culling, VIP barrier toggle, hot-swap & middle-row-only raycast', () => {
   withCanvasStub(() => {
     const layout = buildGachaStoreLayout(GACHA_MACHINES);
-    assert.equal(layout.placements.length, 30);
-    assert.equal(layout.decorativeSlots.length, 76);
+    assert.equal(layout.placements.length, 33);
+    assert.equal(layout.decorativeSlots.length, 82);
 
     const world = buildGachaStoreWorld({ layout });
 
@@ -131,6 +131,7 @@ test('buildGachaStoreWorld builds 30 active + 76 decorative units with zero NaN,
       'store_wing_sign_showroom',
       'store_showroom_sign_0',
       'store_showroom_sign_1',
+      'store_showroom_sign_2',
       'vip_showroom_barrier',
     ];
     for (const name of requiredNames) {
@@ -220,10 +221,11 @@ test('Draw-call budget: First-Person Walk Mode <= 35 and Inspect Mode (Main Hall
     const walkCalls = countTrueDrawCalls(world.group);
     assert.ok(walkCalls <= 35, `Walk Mode draw calls must be <= 35, got ${walkCalls}`);
 
-    // Inspect Mode: Main Hall tomica_jdm + VIP Showroom vip_scitizia_c1
+    // Inspect Mode: Main Hall tomica_jdm + VIP Showroom vip_scitizia_c1 + vip_sky_jets
     const targets = [
       layout.placements.find((p) => p.machineId === 'tomica_jdm')!,
       layout.placements.find((p) => p.machineId === 'vip_scitizia_c1')!,
+      layout.placements.find((p) => p.machineId === 'vip_sky_jets')!,
     ];
 
     for (const target of targets) {

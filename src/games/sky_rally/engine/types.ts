@@ -1,4 +1,13 @@
 import type { KartThemeId } from '../../suzuka_grand_prix/kartPresets';
+import {
+  coercePrecipitationSelectionForCloudCover,
+  isValidCloudCoverId,
+  isValidPrecipitationId,
+  isValidTimeOfDayId,
+  type SuzukaCloudCoverId,
+  type SuzukaPrecipitationId,
+  type SuzukaTimeOfDayId,
+} from '../../suzuka_grand_prix/trackThemes';
 
 export type SkyFlightMode = 'CORRIDOR' | 'ALL_RANGE';
 
@@ -9,9 +18,19 @@ export type SkyScrambleRule =
   | 'SUDDEN_SNATCH'     // Winner-take-all: 1st pilot claims immediately, next target fires right away
   | 'PERSONAL_SCRAMBLE'; // Everyone shares the same sky arena & beacons, but each pilot hunts their own target word
 
-export type SkyAircraftType = 'JET' | 'PROP' | 'PAPER';
+export type SkyAircraftType =
+  | 'JET'
+  | 'PROP'
+  | 'PAPER'
+  | `kenney_space:${string}`
+  | `zuujis:${string}`;
+
+export type SkyAircraftPaintMode = 'original' | 'clean';
 
 export type SkyWeatherPreset = 'SUNNY' | 'SUNSET' | 'NIGHT' | 'SNOW';
+export type SkyTimeOfDayId = SuzukaTimeOfDayId;
+export type SkyCloudCoverId = SuzukaCloudCoverId;
+export type SkyPrecipitationId = SuzukaPrecipitationId;
 
 export type SkyPromptMode = 'AUDIO_EN_TO_PIC' | 'AUDIO_ONLY_TO_PIC' | 'PIC_TO_WORD';
 
@@ -132,7 +151,11 @@ export interface SkyGameSettings {
   contentSource: SkyContentSource;
   scrambleRule: SkyScrambleRule;
   promptMode: SkyPromptMode;
+  /** Legacy preset kept for backwards compatibility with older saved RTDB rooms */
   weather: SkyWeatherPreset;
+  timeOfDay: SkyTimeOfDayId;
+  cloudCover: SkyCloudCoverId;
+  precipitation: SkyPrecipitationId;
   durationSec: 60 | 90 | 120 | 180;
   /** Persistent field keeps the same 8–10 beacons across rounds for spatial memory */
   persistentField: boolean;
@@ -148,11 +171,84 @@ export const DEFAULT_SKY_SETTINGS: SkyGameSettings = {
   scrambleRule: 'CLOSING_WINDOW',
   promptMode: 'AUDIO_EN_TO_PIC',
   weather: 'SUNNY',
+  timeOfDay: 'LE_MANS_CYCLE',
+  cloudCover: 'PARTLY_CLOUDY',
+  precipitation: 'NONE',
   durationSec: 90,
   persistentField: true,
   showRadarHint: false,
   aiWingmenCount: 5,
 };
+
+export interface ResolvedSkyAtmosphere {
+  timeOfDay: SkyTimeOfDayId;
+  cloudCover: SkyCloudCoverId;
+  precipitation: SkyPrecipitationId;
+}
+
+/**
+ * Resolves explicit timeOfDay/cloudCover/precipitation fields, falling back cleanly
+ * to legacy `weather` presets when reading older saved settings or RTDB rooms.
+ */
+export function resolveSkyAtmosphereSettings(
+  settings?: Partial<SkyGameSettings> | null
+): ResolvedSkyAtmosphere {
+  let legacyTime: SkyTimeOfDayId = 'LE_MANS_CYCLE';
+  let legacyCloud: SkyCloudCoverId = 'PARTLY_CLOUDY';
+  let legacyPrecip: SkyPrecipitationId = 'NONE';
+
+  if (settings?.weather === 'SUNSET') {
+    legacyTime = 'SUNSET';
+    legacyCloud = 'PARTLY_CLOUDY';
+    legacyPrecip = 'NONE';
+  } else if (settings?.weather === 'NIGHT') {
+    legacyTime = 'NIGHT';
+    legacyCloud = 'CLEAR';
+    legacyPrecip = 'NONE';
+  } else if (settings?.weather === 'SNOW') {
+    legacyTime = 'NOON';
+    legacyCloud = 'OVERCAST';
+    legacyPrecip = 'LIGHT_SNOW';
+  }
+
+  const timeOfDay = isValidTimeOfDayId(settings?.timeOfDay) ? settings.timeOfDay : legacyTime;
+  const cloudCover = isValidCloudCoverId(settings?.cloudCover) ? settings.cloudCover : legacyCloud;
+  const precipitation = isValidPrecipitationId(settings?.precipitation)
+    ? settings.precipitation
+    : legacyPrecip;
+
+  return { timeOfDay, cloudCover, precipitation };
+}
+
+/**
+ * Keeps cloud cover and precipitation physically consistent when users toggle either control.
+ */
+export function coerceSkyWeatherChange(
+  current: { cloudCover: SkyCloudCoverId; precipitation: SkyPrecipitationId },
+  patch: { cloudCover?: SkyCloudCoverId; precipitation?: SkyPrecipitationId }
+): { cloudCover: SkyCloudCoverId; precipitation: SkyPrecipitationId; weather: SkyWeatherPreset } {
+  let cloudCover: SkyCloudCoverId = patch.cloudCover ?? current.cloudCover;
+  let precipitation: SkyPrecipitationId = patch.precipitation ?? current.precipitation;
+
+  if (patch.cloudCover !== undefined && patch.precipitation === undefined) {
+    const coerced = coercePrecipitationSelectionForCloudCover(current.precipitation, patch.cloudCover);
+    precipitation = isValidPrecipitationId(coerced) ? coerced : 'NONE';
+  } else if (patch.precipitation !== undefined && patch.cloudCover === undefined) {
+    if (patch.precipitation === 'HEAVY_RAIN' || patch.precipitation === 'HEAVY_SNOW') {
+      cloudCover = 'OVERCAST';
+    } else if (
+      (patch.precipitation === 'LIGHT_RAIN' || patch.precipitation === 'LIGHT_SNOW') &&
+      current.cloudCover === 'CLEAR'
+    ) {
+      cloudCover = 'PARTLY_CLOUDY';
+    }
+  }
+
+  const weather: SkyWeatherPreset =
+    precipitation === 'LIGHT_SNOW' || precipitation === 'HEAVY_SNOW' ? 'SNOW' : 'SUNNY';
+
+  return { cloudCover, precipitation, weather };
+}
 
 export interface SkyRoomRoundState {
   phase: 'LOBBY' | 'COUNTDOWN' | 'FLYING' | 'FINISHED';
@@ -164,6 +260,8 @@ export interface SkyRoomRoundState {
   deck: SkyPromptCard[];
   /** Shared current target index (used in CLOSING_WINDOW & SUDDEN_SNATCH) */
   sharedTargetIndex: number;
+  /** Monotonic counter incremented on every shared target transition (prevents stale claim collisions on wrap-around) */
+  targetSerial?: number;
   /** In CLOSING_WINDOW mode, timestamp when the 4-second grace window expires */
   graceWindowEndsAt: number | null;
   /** Player ID who triggered First-Strike on the active shared target */

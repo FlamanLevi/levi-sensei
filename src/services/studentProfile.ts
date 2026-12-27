@@ -1129,6 +1129,7 @@ export type EquipProfileSlot =
   | 'kartTheme'
   | 'avatar'
   | 'kartBody'
+  | 'aircraftBody'
   | 'kartPaint'
   | 'kartPlate'
   | 'kartRim';
@@ -1162,6 +1163,8 @@ export function applyEquipProfileItem(
       ...getNormalizedLoadout(existing),
       bodyId: itemId || STARTER_KART_BODY,
     };
+  } else if (slot === 'aircraftBody') {
+    updatedEquipped.aircraftId = itemId || 'JET';
   } else if (slot === 'kartPaint') {
     const [paintId, rawFinish] = (itemId || `${STARTER_KART_PAINT_ID}:${STARTER_KART_FINISH}`).split(':');
     const finish: PaintFinishId =
@@ -1315,6 +1318,11 @@ export function applySpinMachineGacha(
         ...getNormalizedLoadout(existing),
         bodyId: wonReward.payload,
       };
+    } else if (wonReward.type === 'aircraft_body') {
+      updatedInventory.aircraftBodies = Array.from(
+        new Set([...(updatedInventory.aircraftBodies || []), wonReward.payload])
+      );
+      updatedEquipped.aircraftId = wonReward.payload;
     } else if (wonReward.type === 'kart_paint') {
       const [paintId, rawFinish] = wonReward.payload.split(':');
       const finish: PaintFinishId =

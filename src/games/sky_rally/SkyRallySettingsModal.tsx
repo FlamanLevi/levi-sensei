@@ -1,12 +1,18 @@
 import React from 'react';
 import { X, Compass, Layers, Sparkles, CloudSun, Timer, Radar } from 'lucide-react';
-import type {
-  SkyContentSource,
-  SkyFlightMode,
-  SkyGameSettings,
-  SkyPromptMode,
-  SkyScrambleRule,
-  SkyWeatherPreset,
+import {
+  CLOUD_COVER_LIST,
+  PRECIPITATION_LIST,
+  TIME_OF_DAY_LIST,
+} from '../suzuka_grand_prix/trackThemes';
+import {
+  coerceSkyWeatherChange,
+  resolveSkyAtmosphereSettings,
+  type SkyContentSource,
+  type SkyFlightMode,
+  type SkyGameSettings,
+  type SkyPromptMode,
+  type SkyScrambleRule,
 } from './engine/types';
 
 export interface SkyRallySettingsModalProps {
@@ -26,6 +32,7 @@ export const SkyRallySettingsModal: React.FC<SkyRallySettingsModalProps> = ({
 }) => {
   if (!isOpen) return null;
   const isJa = lang === 'ja';
+  const activeAtmo = resolveSkyAtmosphereSettings(settings);
 
   const flightModes: Array<{ id: SkyFlightMode; en: string; ja: string; subEn: string; subJa: string }> = [
     {
@@ -77,13 +84,6 @@ export const SkyRallySettingsModal: React.FC<SkyRallySettingsModalProps> = ({
     { id: 'AUDIO_EN_TO_PIC', en: 'Audio + Word → Picture Rings', ja: '音声＋英語 → イラストリング' },
     { id: 'AUDIO_ONLY_TO_PIC', en: 'Audio Only → Picture Rings', ja: '音声のみ → イラストリング' },
     { id: 'PIC_TO_WORD', en: 'Picture HUD → Word Rings', ja: 'イラスト → 英語リング' },
-  ];
-
-  const weathers: Array<{ id: SkyWeatherPreset; icon: string; en: string; ja: string }> = [
-    { id: 'SUNNY', icon: '☀️', en: 'Sunny', ja: 'はれ' },
-    { id: 'SUNSET', icon: '🌇', en: 'Sunset', ja: 'ゆうやけ' },
-    { id: 'NIGHT', icon: '🌙', en: 'Night', ja: 'よる' },
-    { id: 'SNOW', icon: '❄️', en: 'Snow', ja: 'ゆき' },
   ];
 
   const durations: Array<60 | 90 | 120 | 180> = [60, 90, 120, 180];
@@ -237,28 +237,105 @@ export const SkyRallySettingsModal: React.FC<SkyRallySettingsModalProps> = ({
               </div>
             </div>
 
-            {/* Weather Preset */}
-            <div>
-              <div className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+            {/* Dynamic Time of Day, Cloud Cover & Precipitation (Suzuka Le Mans Engine) */}
+            <div className="space-y-2">
+              <div className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                 <CloudSun className="w-3.5 h-3.5" />
-                {isJa ? '天気・時間帯' : 'Sky Weather & Time'}
+                {isJa ? '時間帯・雲量・天気' : 'Time of Day, Clouds & Weather'}
               </div>
-              <div className="grid grid-cols-4 gap-2">
-                {weathers.map((w) => {
-                  const active = settings.weather === w.id;
+
+              {/* Time of Day */}
+              <div className="grid grid-cols-5 gap-1.5">
+                {TIME_OF_DAY_LIST.map((tod) => {
+                  const active = activeAtmo.timeOfDay === tod.id;
                   return (
                     <button
-                      key={w.id}
+                      key={tod.id}
                       type="button"
-                      onClick={() => onChange({ weather: w.id })}
-                      className={`py-2 px-1 rounded-xl border-2 font-black text-xs flex flex-col items-center gap-0.5 transition ${
+                      onClick={() => onChange({ timeOfDay: tod.id })}
+                      title={isJa ? tod.nameJa : tod.nameEn}
+                      className={`py-1.5 px-1 rounded-xl border-2 font-black text-[10px] flex flex-col items-center gap-0.5 transition leading-tight ${
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-300 shadow'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <span className="text-sm leading-none">{tod.emoji}</span>
+                      <span className="truncate w-full text-center">
+                        {tod.id === 'LE_MANS_CYCLE'
+                          ? isJa
+                            ? '朝→夜'
+                            : 'Dawn→Night'
+                          : isJa
+                          ? tod.shortJa
+                          : tod.shortEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Cloud Cover */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {CLOUD_COVER_LIST.map((cc) => {
+                  const active = activeAtmo.cloudCover === cc.id;
+                  return (
+                    <button
+                      key={cc.id}
+                      type="button"
+                      onClick={() =>
+                        onChange(
+                          coerceSkyWeatherChange(
+                            {
+                              cloudCover: activeAtmo.cloudCover,
+                              precipitation: activeAtmo.precipitation,
+                            },
+                            { cloudCover: cc.id }
+                          )
+                        )
+                      }
+                      className={`py-1.5 px-2 rounded-xl border-2 font-black text-[11px] flex items-center justify-center gap-1 transition whitespace-nowrap ${
                         active
                           ? 'bg-sky-600 text-white border-sky-300 shadow'
                           : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
                       }`}
                     >
-                      <span className="text-base">{w.icon}</span>
-                      <span>{isJa ? w.ja : w.en}</span>
+                      <span>{cc.emoji}</span>
+                      <span className="truncate">{isJa ? cc.shortJa : cc.shortEn}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Precipitation */}
+              <div className="grid grid-cols-5 gap-1.5">
+                {PRECIPITATION_LIST.map((pr) => {
+                  const active = activeAtmo.precipitation === pr.id;
+                  return (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      onClick={() =>
+                        onChange(
+                          coerceSkyWeatherChange(
+                            {
+                              cloudCover: activeAtmo.cloudCover,
+                              precipitation: activeAtmo.precipitation,
+                            },
+                            { precipitation: pr.id }
+                          )
+                        )
+                      }
+                      className={`py-1.5 px-1 rounded-xl border-2 font-black text-[10px] flex flex-col items-center gap-0.5 transition leading-tight ${
+                        active
+                          ? 'bg-cyan-600 text-white border-cyan-300 shadow'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <span className="text-sm leading-none">{pr.emoji}</span>
+                      <span className="truncate w-full text-center">
+                        {isJa ? pr.shortJa : pr.shortEn}
+                      </span>
                     </button>
                   );
                 })}

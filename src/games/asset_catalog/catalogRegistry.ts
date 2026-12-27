@@ -76,6 +76,7 @@ import {
   type GachaMachineStyle,
 } from '@/components/student/gacha/gachaMachineBuilder';
 import { CC0_VEHICLE_PACKS } from './cc0VehicleManifest';
+import { CC0_AIRCRAFT_PACKS } from './cc0AircraftManifest';
 import { KENNEY_KIT_PACKS } from './kenneyKitsManifest';
 import { OTHER_ARTIST_PACKS } from './otherArtistsManifest';
 import { mountCc0VehicleGlb } from './cc0VehicleLoader';
@@ -89,6 +90,7 @@ export type AssetCategoryId =
   | 'culinary'
   | 'sports'
   | 'cc0_vehicles'
+  | 'cc0_aircraft'
   | 'kenney_kits'
   | 'kaykit'
   | 'quaternius'
@@ -111,6 +113,7 @@ export const ASSET_CATEGORIES: readonly AssetCategoryDef[] = [
   { id: 'sports', source: 'custom', labelEn: 'Suzuka GP & Sports', labelJa: 'レース・運動会' },
   // External CC0 (Imported preview libraries)
   { id: 'cc0_vehicles', source: 'imported', labelEn: 'Vehicles', labelJa: '車両' },
+  { id: 'cc0_aircraft', source: 'imported', labelEn: 'Aircraft', labelJa: '航空機' },
   { id: 'kenney_kits', source: 'imported', labelEn: 'Kenney Kits', labelJa: 'Kenney キット' },
   { id: 'kaykit', source: 'imported', labelEn: 'KayKit', labelJa: 'KayKit' },
   { id: 'quaternius', source: 'imported', labelEn: 'Quaternius', labelJa: 'Quaternius' },
@@ -1562,6 +1565,42 @@ const CC0_VEHICLE_ASSETS: readonly CatalogAssetDef[] = CC0_VEHICLE_PACKS.map((pa
 });
 
 // =============================================================================
+// CURATED CC0 AIRCRAFT (Kenney Space Kit 8 + Zuujis 24 = 32 GLB models)
+// =============================================================================
+
+const CC0_AIRCRAFT_ASSETS: readonly CatalogAssetDef[] = CC0_AIRCRAFT_PACKS.map((pack) => ({
+  id: pack.id,
+  category: 'cc0_aircraft',
+  source: 'imported',
+  artist: pack.artist,
+  license: pack.license,
+  nameEn: pack.nameEn,
+  nameJa: pack.nameJa,
+  subtitle: pack.subtitle,
+  sourceFile: pack.sourceFile,
+  variants: pack.variants.map((v) => ({
+    id: v.id,
+    label: v.label,
+    swatch: pack.prefix === 'kenney_space' ? '#0ea5e9' : '#6366f1',
+  })),
+  actions: [...KENNEY_VEHICLE_PAINT_ACTIONS, CC0_SCALE_ACTION],
+  defaultCameraAngles: { azimuthDeg: 36, elevationDeg: 18, distanceMult: 1.15 },
+  mount: (variantId) => {
+    const variant = pack.variants.find((v) => v.id === variantId) ?? pack.variants[0];
+    return mountCc0VehicleGlb(variant.url, {
+      defaultScaleMode: 'tomica',
+      targetSpanMeters: 2.75,
+      yawOffset: variant.yawOffset ?? 0,
+      centerVertically: true,
+      hideNodeNames: variant.hideGearInFlight ? ['gear'] : undefined,
+      enableCleanPaint: true,
+      paintStrategy: pack.prefix,
+      defaultPaintMode: 'original',
+    });
+  },
+}));
+
+// =============================================================================
 // CURATED KENNEY 3D CC0 KITS (10 packs / 191 GLB models)
 // =============================================================================
 
@@ -1641,6 +1680,7 @@ export const ASSET_CATALOG: readonly CatalogAssetDef[] = [
   ...tagCustomAssets(CULINARY_ASSETS),
   ...tagCustomAssets(SPORTS_ASSETS),
   ...CC0_VEHICLE_ASSETS,
+  ...CC0_AIRCRAFT_ASSETS,
   ...KENNEY_KIT_ASSETS,
   ...OTHER_ARTIST_ASSETS,
 ];

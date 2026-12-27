@@ -176,7 +176,8 @@ export function buildCorridorGateOptions(
   deck: SkyPromptCard[],
   targetCard: SkyPromptCard,
   gateIndex: number,
-  optionCount: 3 | 4 = 4
+  optionCount: 3 | 4 = 4,
+  options?: { sessionSeed?: number; recentCorrectSlots?: number[] }
 ): Array<{
   cardId: string;
   labelEn: string;
@@ -184,12 +185,37 @@ export function buildCorridorGateOptions(
   imageUrl?: string | null;
   isCorrect: boolean;
 }> {
+  const sessionEntropy =
+    options?.sessionSeed !== undefined
+      ? options.sessionSeed | 0
+      : Math.floor(Math.random() * 0x7fffffff);
+  const baseSeed = (sessionEntropy ^ Math.imul(gateIndex + 1, 0x9e3779b1)) | 0;
+
   const others = shuffleWithSeed(
     deck.filter((c) => c.id !== targetCard.id),
-    gateIndex * 997 + 13
+    baseSeed ^ 0x517cc1b7
   ).slice(0, Math.max(2, optionCount - 1));
 
-  const combined = shuffleWithSeed([targetCard, ...others], gateIndex * 313 + 7);
+  const combined = shuffleWithSeed([targetCard, ...others], baseSeed ^ 0x85ebca6b);
+
+  // Anti-streak guard: avoid placing the correct answer in the exact same lane 3 gates in a row
+  const recent = options?.recentCorrectSlots;
+  if (recent && recent.length >= 2 && combined.length > 1) {
+    const last = recent[recent.length - 1];
+    const prev = recent[recent.length - 2];
+    if (last === prev) {
+      const correctIdx = combined.findIndex((c) => c.id === targetCard.id);
+      if (correctIdx === last) {
+        const candidates = combined
+          .map((_, idx) => idx)
+          .filter((idx) => idx !== last);
+        const rng = seededRng(baseSeed ^ 0xc2b2ae35);
+        const swapIdx = candidates[Math.floor(rng() * candidates.length)];
+        [combined[correctIdx], combined[swapIdx]] = [combined[swapIdx], combined[correctIdx]];
+      }
+    }
+  }
+
   return combined.map((c) => ({
     cardId: c.id,
     labelEn: c.english,

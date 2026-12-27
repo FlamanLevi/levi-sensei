@@ -1619,7 +1619,7 @@ export class SuzukaInstancedKartLayer {
     dt: number,
     elapsedSec: number,
     isNight: boolean | number,
-    isWet: boolean | 'NONE' | 'RAIN' | 'SNOW',
+    isWet: boolean | 'NONE' | 'RAIN' | 'SNOW' | 'LIGHT_RAIN' | 'HEAVY_RAIN' | 'LIGHT_SNOW' | 'HEAVY_SNOW',
     activeCount?: number,
     frustum?: THREE.Frustum,
     cameraPos?: THREE.Vector3,
@@ -1637,9 +1637,10 @@ export class SuzukaInstancedKartLayer {
     const farLodDistSq = farLodDist * farLodDist;
     const subPixelDetailDistSq = 220 * 220;
 
-    const sprayMode: 'NONE' | 'RAIN' | 'SNOW' =
-      typeof isWet === 'string' ? isWet : isWet ? 'RAIN' : 'NONE';
-    const wetActive = sprayMode !== 'NONE';
+    const wetActive = isWet !== false && isWet !== 'NONE';
+    const isSnowSpray = isWet === 'SNOW' || isWet === 'LIGHT_SNOW' || isWet === 'HEAVY_SNOW';
+    const isHeavySpray = isWet === 'HEAVY_RAIN' || isWet === 'HEAVY_SNOW';
+    const isLightSpray = isWet === 'LIGHT_RAIN' || isWet === 'LIGHT_SNOW';
 
     let visibleKarts = 0;
     let formulaSlot = 0;
@@ -1986,8 +1987,21 @@ export class SuzukaInstancedKartLayer {
       if (wetActive) {
         const speedRatio = Math.max(0, Math.min(1, k.speedMs / 38.0));
         if (speedRatio > 0.08) {
-          const sLen = 0.55 + speedRatio * 0.85;
-          const sWid = 0.65 + speedRatio * 0.55;
+          const sLen = isHeavySpray
+            ? 0.85 + speedRatio * 1.45
+            : isLightSpray
+            ? 0.45 + speedRatio * 0.65
+            : 0.55 + speedRatio * 0.85;
+          const sWid = isHeavySpray
+            ? 0.95 + speedRatio * 0.85
+            : isLightSpray
+            ? 0.55 + speedRatio * 0.42
+            : 0.65 + speedRatio * 0.55;
+          const sprayIntensity = isHeavySpray
+            ? Math.min(1.35, speedRatio * 1.35)
+            : isLightSpray
+            ? speedRatio * 0.72
+            : speedRatio;
           this._scratchQuat.identity();
           this._scratchScale.set(sWid, sWid, sLen);
 
@@ -1998,7 +2012,7 @@ export class SuzukaInstancedKartLayer {
             this._subWorldMat4.multiplyMatrices(this._chassisWorldMat4, this._subLocalMat4);
 
             this.tireSprayInst.setMatrixAt(sprayIdx, this._subWorldMat4);
-            sprayIntArr[sprayIdx] = speedRatio;
+            sprayIntArr[sprayIdx] = sprayIntensity;
             sprayPhaseArr[sprayIdx] = i * 1.9 + s * 3.1;
             sprayIdx++;
           }
@@ -2146,7 +2160,7 @@ export class SuzukaInstancedKartLayer {
     this.tireSprayInst.visible = sprayIdx > 0;
     if (sprayIdx > 0) {
       this.sprayUniforms.uTime.value = elapsedSec;
-      this.sprayUniforms.uIsSnow.value = sprayMode === 'SNOW' ? 1.0 : 0.0;
+      this.sprayUniforms.uIsSnow.value = isSnowSpray ? 1.0 : 0.0;
       this.tireSprayInst.instanceMatrix.needsUpdate = true;
       this.sprayIntensityAttr.needsUpdate = true;
       this.sprayPhaseAttr.needsUpdate = true;
@@ -2209,7 +2223,7 @@ export interface SingleSuzukaKartHandle {
       isBoosting?: boolean;
       isBraking?: boolean;
       nightFactor?: number;
-      weatherSprayMode?: 'NONE' | 'RAIN' | 'SNOW';
+      weatherSprayMode?: 'NONE' | 'RAIN' | 'SNOW' | 'LIGHT_RAIN' | 'HEAVY_RAIN' | 'LIGHT_SNOW' | 'HEAVY_SNOW';
       elapsedSec?: number;
     }
   ) => void;

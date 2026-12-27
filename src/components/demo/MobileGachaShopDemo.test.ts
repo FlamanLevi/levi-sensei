@@ -44,6 +44,16 @@ test('applySpinMachineGacha spins VIP Scitizia & Kenney machines in memory witho
   assert.ok(kenneyRes.profile);
   assert.equal(kenneyRes.profile.gold, 14500);
   assert.equal(kenneyRes.profile.inventory?.kartBodies?.length, 2);
+
+  const skyJetsRes = applySpinMachineGacha(kenneyRes.profile, 'vip_sky_jets');
+  assert.equal(skyJetsRes.success, true);
+  assert.ok(skyJetsRes.wonReward, 'Expected a Sky Hangar aircraft reward');
+  assert.equal(skyJetsRes.wonReward.type, 'aircraft_body');
+  assert.ok(skyJetsRes.wonReward.payload.startsWith('zuujis:'));
+  assert.ok(skyJetsRes.profile);
+  assert.equal(skyJetsRes.profile.gold, 14200);
+  assert.equal(skyJetsRes.profile.equipped?.aircraftId, skyJetsRes.wonReward.payload);
+  assert.deepEqual(skyJetsRes.profile.inventory?.aircraftBodies, [skyJetsRes.wonReward.payload]);
 });
 
 test('applyEquipProfileItem equips cleanly without mutation and fresh demo profile resets purchases and gold', () => {
@@ -52,6 +62,10 @@ test('applyEquipProfileItem equips cleanly without mutation and fresh demo profi
 
   assert.equal(equipped.equipped?.kartLoadout?.bodyId, 'kenney_car:police');
   assert.equal(base.equipped?.kartLoadout?.bodyId, undefined, 'Original profile must remain unchanged');
+
+  const equippedPlane = applyEquipProfileItem(equipped, 'aircraftBody', 'zuujis:f22');
+  assert.equal(equippedPlane.equipped?.aircraftId, 'zuujis:f22');
+  assert.equal(equipped.equipped?.aircraftId, undefined, 'Prior profile must remain unchanged');
 
   const afterSpin = applySpinMachineGacha(equipped, 'vip_scitizia_c1').profile!;
   assert.equal(afterSpin.gold, 14700);

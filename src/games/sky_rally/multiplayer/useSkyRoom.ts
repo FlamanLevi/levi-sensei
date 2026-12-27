@@ -32,6 +32,7 @@ const GRACE_WINDOW_MS = 4000;
 
 export interface SkyClaimPayload {
   targetIndex: number;
+  targetSerial?: number;
   cardId: string;
   isCorrect: boolean;
   score: number;
@@ -39,6 +40,52 @@ export interface SkyClaimPayload {
   correctCount: number;
   nickname: string;
   claimedAt: number;
+}
+
+type CompactArenaBeacon = SkyRoomRoundState['arenaBeacons'][number];
+
+function toCompactBeacon(b: ReturnType<typeof buildAllRangeArenaBeacons>[number]): CompactArenaBeacon {
+  return {
+    id: b.id,
+    cardId: b.cardId,
+    shapeIndex: b.shapeIndex,
+    colorHex: b.colorHex,
+    x: b.x,
+    y: b.y,
+    z: b.z,
+    isLandmark: b.isLandmark,
+    buildingId: b.buildingId,
+  };
+}
+
+function buildPersistentWaveBeacons(
+  deck: SkyPromptCard[],
+  targetIdx: number,
+  seed: number
+): CompactArenaBeacon[] {
+  if (deck.length === 0) return [];
+  const waveSize = Math.min(8, deck.length);
+  const waveCards: SkyPromptCard[] = [];
+  for (let i = 0; i < waveSize; i++) {
+    waveCards.push(deck[(targetIdx + i) % deck.length]);
+  }
+  return buildAllRangeArenaBeacons(waveCards, deck[targetIdx % deck.length].id, seed, 8).map(
+    toCompactBeacon
+  );
+}
+
+function resolveNextArenaBeacons(st: SkyRoomRoundState, nextIdx: number): CompactArenaBeacon[] {
+  const deck = st.deck || [];
+  if (deck.length === 0) return [];
+  const nextCard = deck[nextIdx % deck.length];
+  if (st.settings.persistentField) {
+    const alreadyPresent = (st.arenaBeacons || []).some((b) => b.cardId === nextCard.id);
+    if (alreadyPresent) return st.arenaBeacons;
+    return buildPersistentWaveBeacons(deck, nextIdx, st.townSeed + nextIdx * 37);
+  }
+  return buildAllRangeArenaBeacons(deck, nextCard.id, st.townSeed + nextIdx * 37, 8).map(
+    toCompactBeacon
+  );
 }
 
 export interface UseSkyRoomOptions {
@@ -153,8 +200,16 @@ export function useSkyRoom({
     if (skyState.settings.scrambleRule === 'PERSONAL_SCRAMBLE') return;
 
     const currIdx = skyState.sharedTargetIndex;
+    const currentSerial = skyState.targetSerial ?? currIdx;
     const matchingClaims = Object.entries(claimsMap)
-      .filter(([, c]) => c && c.isCorrect && c.targetIndex === currIdx)
+      .filter(
+        ([, c]) =>
+          c &&
+          c.isCorrect &&
+          (c.targetSerial !== undefined
+            ? c.targetSerial === currentSerial
+            : c.targetIndex === currIdx)
+      )
       .sort((a, b) => (a[1].claimedAt || 0) - (b[1].claimedAt || 0));
 
     if (matchingClaims.length === 0) return;
@@ -163,31 +218,17 @@ export function useSkyRoom({
     const now = getServerTime();
 
     const advanceToNextTarget = async () => {
-      if (resolvingTargetRef.current === currIdx) return;
-      resolvingTargetRef.current = currIdx;
+      if (resolvingTargetRef.current === currentSerial) return;
+      resolvingTargetRef.current = currentSerial;
       const deck = skyState.deck || [];
       if (deck.length === 0) return;
       const nextIdx = (currIdx + 1) % deck.length;
-      const nextCard = deck[nextIdx];
+      const nextBeacons = resolveNextArenaBeacons(skyState, nextIdx);
 
-      const nextBeacons = skyState.settings.persistentField
-        ? skyState.arenaBeacons
-        : buildAllRangeArenaBeacons(deck, nextCard.id, skyState.townSeed + nextIdx * 37, 8).map(
-            (b) => ({
-              id: b.id,
-              cardId: b.cardId,
-              shapeIndex: b.shapeIndex,
-              colorHex: b.colorHex,
-              x: b.x,
-              y: b.y,
-              z: b.z,
-              isLandmark: b.isLandmark,
-              buildingId: b.buildingId,
-            })
-          );
-
+      await safeRemove(`roomResponses/${roomCode}`).catch(() => {});
       await safeUpdate(`rooms/${roomCode}/skyState`, {
         sharedTargetIndex: nextIdx,
+        targetSerial: currentSerial + 1,
         graceWindowEndsAt: null,
         firstStrikeBy: null,
         firstStrikeNickname: null,
@@ -237,31 +278,18 @@ export function useSkyRoom({
         now >= st.graceWindowEndsAt
       ) {
         const currIdx = st.sharedTargetIndex;
-        if (resolvingTargetRef.current === currIdx) return;
-        resolvingTargetRef.current = currIdx;
+        const currentSerial = st.targetSerial ?? currIdx;
+        if (resolvingTargetRef.current === currentSerial) return;
+        resolvingTargetRef.current = currentSerial;
         const deck = st.deck || [];
         if (deck.length === 0) return;
         const nextIdx = (currIdx + 1) % deck.length;
-        const nextCard = deck[nextIdx];
+        const nextBeacons = resolveNextArenaBeacons(st, nextIdx);
 
-        const nextBeacons = st.settings.persistentField
-          ? st.arenaBeacons
-          : buildAllRangeArenaBeacons(deck, nextCard.id, st.townSeed + nextIdx * 37, 8).map(
-              (b) => ({
-                id: b.id,
-                cardId: b.cardId,
-                shapeIndex: b.shapeIndex,
-                colorHex: b.colorHex,
-                x: b.x,
-                y: b.y,
-                z: b.z,
-                isLandmark: b.isLandmark,
-                buildingId: b.buildingId,
-              })
-            );
-
+        void safeRemove(`roomResponses/${roomCode}`).catch(() => {});
         safeUpdate(`rooms/${roomCode}/skyState`, {
           sharedTargetIndex: nextIdx,
+          targetSerial: currentSerial + 1,
           graceWindowEndsAt: null,
           firstStrikeBy: null,
           firstStrikeNickname: null,
@@ -296,6 +324,7 @@ export function useSkyRoom({
           settings,
           deck: [],
           sharedTargetIndex: 0,
+          targetSerial: 0,
           graceWindowEndsAt: null,
           firstStrikeBy: null,
           firstStrikeNickname: null,
@@ -383,19 +412,24 @@ export function useSkyRoom({
       const endsAt = startedAt + st.settings.durationSec * 1000;
       resolvingTargetRef.current = -1;
 
-      const beacons = buildAllRangeArenaBeacons(deck, deck[0].id, st.townSeed, 8).map((b) => ({
-        id: b.id,
-        cardId: b.cardId,
-        shapeIndex: b.shapeIndex,
-        colorHex: b.colorHex,
-        x: b.x,
-        y: b.y,
-        z: b.z,
-        isLandmark: b.isLandmark,
-        buildingId: b.buildingId,
-      }));
+      const beacons = st.settings.persistentField
+        ? buildPersistentWaveBeacons(deck, 0, st.townSeed)
+        : buildAllRangeArenaBeacons(deck, deck[0].id, st.townSeed, 8).map(toCompactBeacon);
+
+      const resetUpdates: Record<string, unknown> = {};
+      for (const pid of Object.keys(playersRef.current)) {
+        resetUpdates[`rooms/${roomCode}/players/${pid}/score`] = 0;
+        resetUpdates[`rooms/${roomCode}/players/${pid}/currentStreak`] = 0;
+        resetUpdates[`rooms/${roomCode}/players/${pid}/correctCount`] = 0;
+        resetUpdates[`roomPlayers/${roomCode}/${pid}/s`] = 0;
+        resetUpdates[`roomPlayers/${roomCode}/${pid}/st`] = 0;
+        resetUpdates[`roomPlayers/${roomCode}/${pid}/ok`] = 0;
+      }
 
       await safeRemove(`roomResponses/${roomCode}`).catch(() => {});
+      if (Object.keys(resetUpdates).length > 0) {
+        await safeUpdate('/', resetUpdates).catch(() => {});
+      }
       await safeUpdate(`rooms/${roomCode}`, {
         status: 'SKY_RALLY',
         updatedAt: now,
@@ -406,6 +440,7 @@ export function useSkyRoom({
           endsAt,
           deck,
           sharedTargetIndex: 0,
+          targetSerial: 0,
           graceWindowEndsAt: null,
           firstStrikeBy: null,
           firstStrikeNickname: null,

@@ -141,7 +141,6 @@ export function buildSkyRingNode(
     opacity: 0.75,
   });
   const innerTorus = new THREE.Mesh(sharedInnerTorusGeo, innerMat);
-  innerTorus.scale.setScalar(ring.radius);
   torus.add(innerTorus);
 
   let pillar: THREE.Mesh | undefined;

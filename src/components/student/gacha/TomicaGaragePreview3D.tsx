@@ -8,6 +8,9 @@ import {
   type RoomEnvironmentHandle,
 } from '@/utils/classroom3d';
 import { buildTomicaVehicle, type TomicaVehicleHandle } from '@/games/tomica/tomicaBuilder';
+import { buildProceduralAircraft, type BuiltAircraft } from '@/games/sky_rally/engine/planeBuilder';
+import type { SkyAircraftPaintMode, SkyAircraftType } from '@/games/sky_rally/engine/types';
+import type { KartThemeId } from '@/games/suzuka_grand_prix/kartPresets';
 import type { PaintFinishId } from '@/types/roster';
 
 export interface TomicaGaragePreview3DProps {
@@ -19,12 +22,15 @@ export interface TomicaGaragePreview3DProps {
   number?: number;
   classLabel?: string;
   className?: string;
+  /** When set, renders a hovering 3D aircraft on the turntable instead of a Tomica car */
+  aircraftId?: SkyAircraftType;
+  aircraftPaintMode?: SkyAircraftPaintMode;
 }
 
 /**
- * Lightweight 3D turntable preview for the Student Tomica Garage.
+ * Lightweight 3D turntable preview for the Student Tomica Garage & Sky Hangar.
  * Reuses a single WebGL context (`createClassroomRenderer`) and swaps only the
- * Tomica vehicle group when loadout props change.
+ * vehicle/aircraft group when loadout props change.
  */
 export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
   bodyId = 'formula_kart',
@@ -35,6 +41,8 @@ export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
   number = 1,
   classLabel,
   className = '',
+  aircraftId,
+  aircraftPaintMode = 'original',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<{
@@ -43,12 +51,14 @@ export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
     scene: THREE.Scene | null;
     turntable: THREE.Group | null;
     vehicle: TomicaVehicleHandle | null;
+    aircraft: BuiltAircraft | null;
   }>({
     ctx: null,
     env: null,
     scene: null,
     turntable: null,
     vehicle: null,
+    aircraft: null,
   });
 
   const dragRef = useRef({
@@ -131,7 +141,7 @@ export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
     disc.position.y = 0.001;
     turntable.add(disc);
 
-    engineRef.current = { ctx, env, scene, turntable, vehicle: null };
+    engineRef.current = { ctx, env, scene, turntable, vehicle: null, aircraft: null };
 
     const dom = ctx.renderer.domElement;
     dom.style.touchAction = 'none';
@@ -217,10 +227,22 @@ export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
         engineRef.current.vehicle.dispose();
         engineRef.current.vehicle = null;
       }
+      if (engineRef.current.aircraft) {
+        turntable.remove(engineRef.current.aircraft.group);
+        engineRef.current.aircraft.dispose();
+        engineRef.current.aircraft = null;
+      }
       disposeObject3D(scene);
       env.dispose();
       ctx.cleanup();
-      engineRef.current = { ctx: null, env: null, scene: null, turntable: null, vehicle: null };
+      engineRef.current = {
+        ctx: null,
+        env: null,
+        scene: null,
+        turntable: null,
+        vehicle: null,
+        aircraft: null,
+      };
     };
   }, []);
 
@@ -232,6 +254,29 @@ export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
       turntable.remove(engineRef.current.vehicle.root);
       engineRef.current.vehicle.dispose();
       engineRef.current.vehicle = null;
+    }
+    if (engineRef.current.aircraft) {
+      turntable.remove(engineRef.current.aircraft.group);
+      engineRef.current.aircraft.dispose();
+      engineRef.current.aircraft = null;
+    }
+
+    if (aircraftId) {
+      const plane = buildProceduralAircraft(
+        aircraftId,
+        (paintId as KartThemeId) || 'RED_COMET',
+        {
+          scale: 0.92,
+          paintMode: aircraftPaintMode,
+          finish,
+          hideLandingGear: true,
+        }
+      );
+      plane.group.position.set(0, 0.62, 0);
+      plane.group.rotation.set(0.08, 0, -0.1);
+      turntable.add(plane.group);
+      engineRef.current.aircraft = plane;
+      return;
     }
 
     const handle = buildTomicaVehicle({
@@ -247,7 +292,7 @@ export const TomicaGaragePreview3D: React.FC<TomicaGaragePreview3DProps> = ({
     handle.root.position.set(0, 0, 0);
     turntable.add(handle.root);
     engineRef.current.vehicle = handle;
-  }, [bodyId, paintId, finish, plateId, rimId, number, classLabel]);
+  }, [aircraftId, aircraftPaintMode, bodyId, paintId, finish, plateId, rimId, number, classLabel]);
 
   return (
     <div

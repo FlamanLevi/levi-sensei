@@ -1154,9 +1154,10 @@ export function evaluateSuzukaAtmosphere(params: {
   let groundTintHex = lerpHexColor(a.groundTintHex, b.groundTintHex, localT);
   let foliageTintHex = lerpHexColor(a.foliageTintHex, b.foliageTintHex, localT);
   const trackTintHex = lerpHexColor(a.trackTintHex, b.trackTintHex, localT);
-  let starIntensity = lerpNumber(a.starIntensity, b.starIntensity, localT);
-  const nightLightFactor = lerpNumber(a.nightLightFactor, b.nightLightFactor, localT);
-  const cloudMeshHex = lerpHexColor(a.cloudMeshHex, b.cloudMeshHex, localT);
+  const starIntensityBase = lerpNumber(a.starIntensity, b.starIntensity, localT);
+  let starIntensity = starIntensityBase;
+  let nightLightFactor = lerpNumber(a.nightLightFactor, b.nightLightFactor, localT);
+  let cloudMeshHex = lerpHexColor(a.cloudMeshHex, b.cloudMeshHex, localT);
   const crowdBrightness = lerpNumber(a.crowdBrightness, b.crowdBrightness, localT);
 
   // Weather & Cloud Cover Modifiers
@@ -1165,9 +1166,20 @@ export function evaluateSuzukaAtmosphere(params: {
     precipPreset.intensity >= 1.0 ? 0.65 : precipPreset.intensity > 0 ? 0.38 : 0.0;
   const cloudCoverage = Math.max(cloudPreset.cloudCoverage, minPrecipCloud);
 
-  // Overcast & precipitation atmospheric softening
+  const isHeavyRain = precipPreset.kind === 'RAIN' && precipPreset.intensity >= 1.0;
+  const isHeavySnow = precipPreset.kind === 'SNOW' && precipPreset.intensity >= 1.0;
+
+  // Overcast & precipitation atmospheric softening (with dramatic contrast for Heavy Rain & Blizzard)
   const overcastFactor = Math.max(0, (cloudCoverage - 0.45) / 0.55);
-  let fogDensity = theme.fogDensity * (1.0 + overcastFactor * 0.25 + precipPreset.intensity * 0.35);
+  let fogDensity = theme.fogDensity * (1.0 + overcastFactor * 0.28 + precipPreset.intensity * 0.42);
+  if (isHeavyRain) {
+    fogDensity = theme.fogDensity * (1.0 + overcastFactor * 0.35 + 1.55);
+  } else if (isHeavySnow) {
+    fogDensity = theme.fogDensity * (1.0 + overcastFactor * 0.35 + 1.95);
+  }
+
+  let effectiveExposure = exposure;
+  let effectiveCloudLitHex = cloudLitHex;
 
   if (overcastFactor > 0.01) {
     const overcastSlate = lerpHexColor(horizonHex, cloudShadowHex, 0.65);
@@ -1182,18 +1194,47 @@ export function evaluateSuzukaAtmosphere(params: {
     starIntensity *= 1.0 - overcastFactor * 0.85;
   }
 
+  if (isHeavyRain) {
+    // Brooding storm slate clouds, stronger mist & headlights/floodlights on during downpour
+    const stormDarkZenith = 0x283447;
+    const stormDarkMid = 0x364559;
+    zenithHex = lerpHexColor(zenithHex, stormDarkZenith, 0.62);
+    midSkyHex = lerpHexColor(midSkyHex, stormDarkMid, 0.56);
+    fogHex = lerpHexColor(fogHex, 0x4b5c73, 0.48 * (1.0 - nightLightFactor * 0.5));
+    cloudShadowHex = lerpHexColor(cloudShadowHex, 0x263242, 0.62);
+    effectiveCloudLitHex = lerpHexColor(effectiveCloudLitHex, 0x6b7c93, 0.55);
+    cloudMeshHex = lerpHexColor(cloudMeshHex, 0x526174, 0.52);
+    dirIntensity *= 0.65;
+    effectiveExposure *= 0.93;
+    nightLightFactor = Math.max(nightLightFactor, 0.28);
+    starIntensity = 0.0;
+  } else if (isHeavySnow) {
+    // Frosty blizzard whiteout mist (modulated down at midnight so night blizzards stay dark & snowy)
+    const dayWeight = 1.0 - nightLightFactor * 0.72;
+    const whiteoutMist = 0xdbe7f3;
+    const whiteoutMid = 0xc5d6e6;
+    fogHex = lerpHexColor(fogHex, whiteoutMist, 0.62 * dayWeight);
+    horizonHex = lerpHexColor(horizonHex, whiteoutMist, 0.60 * dayWeight);
+    midSkyHex = lerpHexColor(midSkyHex, whiteoutMid, 0.52 * dayWeight);
+    effectiveCloudLitHex = lerpHexColor(effectiveCloudLitHex, 0xe8f0f8, 0.58 * dayWeight);
+    cloudMeshHex = lerpHexColor(cloudMeshHex, 0xdce6f0, 0.52 * dayWeight);
+    dirIntensity *= 0.72;
+    nightLightFactor = Math.max(nightLightFactor, 0.22);
+    starIntensity = 0.0;
+  }
+
   // Wet / snowy road surface physics look
   let roadRoughness = 0.62;
   let roadMetalness = 0.12;
   if (precipPreset.kind === 'RAIN') {
-    roadRoughness = precipPreset.intensity >= 1.0 ? 0.22 : 0.32;
-    roadMetalness = precipPreset.intensity >= 1.0 ? 0.38 : 0.26;
+    roadRoughness = isHeavyRain ? 0.16 : 0.32;
+    roadMetalness = isHeavyRain ? 0.45 : 0.26;
   } else if (precipPreset.kind === 'SNOW') {
     roadRoughness = 0.72;
     roadMetalness = 0.06;
   }
 
-  // Night & late-evening emissive lighting ramp (0.0 during daytime -> full glow at night)
+  // Night & late-evening emissive lighting ramp (computed after storm nightLightFactor floor)
   const floodEmissiveIntensity = lerpNumber(0.0, 4.4, nightLightFactor);
   const signEmissiveIntensity = lerpNumber(0.0, 0.95, nightLightFactor);
   const ferrisEmissiveIntensity = lerpNumber(0.0, 1.15, nightLightFactor);
@@ -1213,7 +1254,7 @@ export function evaluateSuzukaAtmosphere(params: {
     sunDir: [sx, sy, sz],
     sunColorHex,
     cloudShadowHex,
-    cloudLitHex,
+    cloudLitHex: effectiveCloudLitHex,
     starIntensity,
     cloudCoverage,
 
@@ -1222,7 +1263,7 @@ export function evaluateSuzukaAtmosphere(params: {
     hemiIntensity,
     dirColorHex,
     dirIntensity,
-    exposure,
+    exposure: effectiveExposure,
     envIntensity,
 
     groundTintHex,

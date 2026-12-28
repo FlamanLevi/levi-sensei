@@ -1,9 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createClassroomRenderer } from '@/utils/classroom3d';
+import {
+  createClassroomRenderer,
+  createRoomEnvironmentPMREM,
+} from '@/utils/classroom3d';
+import {
+  createWetPuddleUniforms,
+  patchWetPuddleMaterial,
+} from '@/utils/classroomPbrTextures';
+import {
+  createVolumetricFogUniforms,
+  applyVolumetricFogToObject3D,
+} from '@/utils/classroomVolumetricFog';
+import {
+  createClassroomPostFX,
+  type ClassroomPostFXHandle,
+} from '@/utils/classroomPostFX';
 import { generateRandomTown, type TownMap } from '../../town_navigator/townGenerator';
 import { buildPerimeterScenery } from '../../town_navigator/environmentScenery';
 import { createPerimeterRailwayController } from '../../town_navigator/perimeterRailway';
+import { collectSceneWeatherMaterials } from '../../town_navigator/weatherAndTimeSystem';
 import type { KartThemeId } from '../../suzuka_grand_prix/kartPresets';
 import {
   ARENA_HALF_EXTENT,
@@ -366,7 +382,7 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         node.group.visible = false;
       } else if (ring.state === 'GRACE_CLOSING') {
         node.group.visible = true;
-        node.torusMat.color.set('#facc15');
+        node.torusMat.color.set('#facc15').multiplyScalar(1.38);
         if (node.pillarMat) {
           node.pillarMat.color.set('#facc15');
           node.pillarMat.opacity = 0.28;
@@ -379,7 +395,7 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         }
       } else {
         node.group.visible = true;
-        node.torusMat.color.set(ring.colorHex);
+        node.torusMat.color.set(ring.colorHex).multiplyScalar(1.38);
         if (node.pillarMat) {
           node.pillarMat.color.set(ring.colorHex);
           node.pillarMat.opacity = 0.16;
@@ -409,6 +425,7 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         await yieldToPaint();
         if (cancelled) return;
 
+        let postFX: ClassroomPostFXHandle | null = null;
         const {
           renderer,
           gpuProfile,
@@ -417,6 +434,12 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         } = createClassroomRenderer(container, {
           isStudentView: lowPower,
           alpha: false,
+          onResize: (w, h, pr) => postFX?.setSize(w, h, pr),
+          onPixelRatioChange: (pr) => {
+            const w = container.clientWidth || 800;
+            const h = Math.max(1, container.clientHeight || 450);
+            postFX?.setSize(w, h, pr);
+          },
         });
         cleanups.push(cleanupRenderer);
 
@@ -429,6 +452,23 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x9bd2fc);
         scene.fog = new THREE.Fog(0x9bd2fc, 145, 410);
+
+        // Studio PBR Environment Reflections so aircraft, glass, and wet town roofs gleam
+        const envHandle = createRoomEnvironmentPMREM(renderer, 0.04);
+        scene.environment = envHandle.texture;
+        scene.environmentIntensity = 0.45;
+        cleanups.push(() => envHandle.dispose());
+
+        const wetPuddleUniforms = createWetPuddleUniforms();
+        const volumetricFogUniforms = createVolumetricFogUniforms({
+          fogColor: 0x9bd2fc,
+          sunColor: 0xfff5e0,
+          density: 0.0019,
+          baseHeight: 0,
+          heightFalloff: 0.022,
+          scatterStrength: 0.48,
+          maxFactor: 0.82,
+        });
 
         const aspect = (container.clientWidth || 800) / Math.max(1, container.clientHeight || 450);
         const camera = new THREE.PerspectiveCamera(60, aspect, 0.5, 520);
@@ -452,6 +492,7 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         const ground = new THREE.Mesh(groundGeo, groundMat);
         ground.rotation.x = -Math.PI / 2;
         ground.position.y = -0.15;
+        applyVolumetricFogToObject3D(ground, volumetricFogUniforms);
         scene.add(ground);
         cleanups.push(() => {
           groundGeo.dispose();
@@ -465,6 +506,15 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
           lowPower: effectiveLowPower,
           aerialMode: true,
         });
+        const townMaterials = collectSceneWeatherMaterials(town.buildingsGroup);
+        for (let i = 0; i < townMaterials.roadMaterials.length; i++) {
+          patchWetPuddleMaterial(townMaterials.roadMaterials[i], wetPuddleUniforms, {
+            puddleScale: 0.16,
+            maxPuddleCoverage: 0.72,
+            fresnelStrength: 0.56,
+          });
+        }
+        applyVolumetricFogToObject3D(town.buildingsGroup, volumetricFogUniforms);
         scene.add(town.buildingsGroup);
 
         onLoadProgressRef.current?.('scenery');
@@ -478,12 +528,14 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
           includeRoadBarricades: false,
           lowPower: effectiveLowPower,
         });
+        applyVolumetricFogToObject3D(perimeterScenery, volumetricFogUniforms);
         scene.add(perimeterScenery);
 
         // 3. Reuse existing Double-Track Animated Commuter Railway circling the town!
         const perimeterRailway = createPerimeterRailwayController(town.buildingsList, {
           lowPower: effectiveLowPower,
         });
+        applyVolumetricFogToObject3D(perimeterRailway.group, volumetricFogUniforms);
         scene.add(perimeterRailway.group);
         cleanups.push(() => perimeterRailway.dispose());
 
@@ -533,6 +585,18 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
           boundaryLineMat.dispose();
         });
 
+        // 5.5. Automatic hardware-tiered Post-FX (HDR Selective Bloom + Rain Color Grading)
+        postFX = createClassroomPostFX(renderer, scene, camera, gpuProfile, {
+          isStudentView: lowPower,
+          bloomThreshold: 1.08,
+          bloomStrength: 0.36,
+          bloomRadius: 0.44,
+        });
+        cleanups.push(() => {
+          postFX?.dispose();
+          postFX = null;
+        });
+
         // 6. Store atmosphere targets & mount 1-draw-call GPU Precipitation (Rain / Snow / Blizzard)
         const atmosphereTargets: SkyAtmosphereTargets & { effectiveLowPower: boolean } = {
           scene,
@@ -542,6 +606,10 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
           skyDome,
           perimeterScenery,
           renderer,
+          volumetricFogUniforms,
+          wetPuddleUniforms,
+          townMaterials,
+          postFX,
           effectiveLowPower,
         };
         sceneAtmosphereRef.current = atmosphereTargets;
@@ -684,6 +752,7 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
+          postFX?.setSize(w, h);
         };
         const resizeObserver = new ResizeObserver(handleResize);
         resizeObserver.observe(container);
@@ -744,9 +813,11 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
       // Animate commuter trains silently (ambient town life)
       perimeterRailway.update(timeSec, poseRef.current.x, poseRef.current.z, false);
 
-      // Animate GPU sky dome, camera-anchored precipitation & smooth 60fps Le Mans time-of-day cycle
+      // Animate GPU sky dome, wet puddles, volumetric mist, precipitation & smooth 60fps Le Mans cycle
       skyDome.uniforms.uTime.value = timeSec;
       skyDome.mesh.position.copy(camera.position);
+      wetPuddleUniforms.uTime.value = timeSec;
+      volumetricFogUniforms.uVFogTime.value = timeSec;
       if (timeOfDayRef.current === 'LE_MANS_CYCLE') {
         const targetProg = leMansProgressRef.current;
         const delta = targetProg - displayedProgressRef.current;
@@ -763,11 +834,14 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
         }
       }
       const activePrecip = precipSystemRef.current;
+      let lightningGlow = 0;
       if (activePrecip) {
-        const lightning = activePrecip.update(timeSec, camera.position);
-        dir.intensity = baseDirIntensityRef.current + lightning * 1.1;
-        hemi.intensity = baseHemiIntensityRef.current + lightning * 0.55;
+        lightningGlow = activePrecip.update(timeSec, camera.position);
+        dir.intensity = baseDirIntensityRef.current + lightningGlow * 1.1;
+        hemi.intensity = baseHemiIntensityRef.current + lightningGlow * 0.55;
       }
+      postFX?.setMood({ lightningFlash: lightningGlow });
+      postFX?.trackFrame(rawDt);
 
       const mode = flightModeRef.current;
       const camMode = cameraModeRef.current;
@@ -1069,7 +1143,11 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
       // Update pooled burst particles
       particles.update(dt);
 
-      renderer.render(scene, camera);
+      if (postFX) {
+        postFX.render();
+      } else {
+        renderer.render(scene, camera);
+      }
     };
 
         rafId = requestAnimationFrame(animate);

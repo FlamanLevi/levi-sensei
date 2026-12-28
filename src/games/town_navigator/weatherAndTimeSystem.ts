@@ -803,7 +803,8 @@ export interface WeatherParticleController {
 export function createWeatherParticleController(
   spanX = 48,
   heightY = 22,
-  spanZ = 48
+  spanZ = 48,
+  useExternalGpuRain = false
 ): WeatherParticleController {
   const group = new THREE.Group();
   group.name = 'WeatherParticleSystemGroup';
@@ -908,15 +909,17 @@ export function createWeatherParticleController(
     const isSnow = weather === 'LIGHT_SNOW' || weather === 'HEAVY_SNOW';
     const isSakura = weather === 'SAKURA';
 
-    rainLines.visible = isRain;
+    rainLines.visible = isRain && !useExternalGpuRain;
     splashInstanced.visible = isRain;
     snowPoints.visible = isSnow;
     sakuraInstanced.visible = isSakura;
 
     if (isRain) {
-      rainGeo.setDrawRange(0, preset.particleCount * 2);
-      rainMat.opacity = weather === 'HEAVY_RAIN' ? 0.76 : 0.56;
-      rainMat.color.setHex(weather === 'HEAVY_RAIN' ? 0xe0f2fe : 0xbae6fd);
+      if (!useExternalGpuRain) {
+        rainGeo.setDrawRange(0, preset.particleCount * 2);
+        rainMat.opacity = weather === 'HEAVY_RAIN' ? 0.76 : 0.56;
+        rainMat.color.setHex(weather === 'HEAVY_RAIN' ? 0xe0f2fe : 0xbae6fd);
+      }
       splashInstanced.count = preset.splashCount;
     } else if (isSnow) {
       snowGeo.setDrawRange(0, preset.particleCount);
@@ -935,27 +938,29 @@ export function createWeatherParticleController(
     const count = Math.min(buffer.maxParticles, preset.particleCount);
 
     if (currentWeather === 'LIGHT_RAIN' || currentWeather === 'HEAVY_RAIN') {
-      const streakScale = preset.streakLength / preset.fallSpeedMax;
-      for (let i = 0; i < count; i++) {
-        const i3 = i * 3;
-        const i6 = i * 6;
-        const px = buffer.positions[i3];
-        const py = buffer.positions[i3 + 1];
-        const pz = buffer.positions[i3 + 2];
+      if (!useExternalGpuRain) {
+        const streakScale = preset.streakLength / preset.fallSpeedMax;
+        for (let i = 0; i < count; i++) {
+          const i3 = i * 3;
+          const i6 = i * 6;
+          const px = buffer.positions[i3];
+          const py = buffer.positions[i3 + 1];
+          const pz = buffer.positions[i3 + 2];
 
-        const vx = buffer.velocities[i3];
-        const vy = buffer.velocities[i3 + 1];
-        const vz = buffer.velocities[i3 + 2];
+          const vx = buffer.velocities[i3];
+          const vy = buffer.velocities[i3 + 1];
+          const vz = buffer.velocities[i3 + 2];
 
-        rainPositions[i6] = px;
-        rainPositions[i6 + 1] = py;
-        rainPositions[i6 + 2] = pz;
+          rainPositions[i6] = px;
+          rainPositions[i6 + 1] = py;
+          rainPositions[i6 + 2] = pz;
 
-        rainPositions[i6 + 3] = px - vx * streakScale;
-        rainPositions[i6 + 4] = py - vy * streakScale;
-        rainPositions[i6 + 5] = pz - vz * streakScale;
+          rainPositions[i6 + 3] = px - vx * streakScale;
+          rainPositions[i6 + 4] = py - vy * streakScale;
+          rainPositions[i6 + 5] = pz - vz * streakScale;
+        }
+        rainPosAttr.needsUpdate = true;
       }
-      rainPosAttr.needsUpdate = true;
 
       // Update ground rain splash rings
       const sCount = Math.min(buffer.maxSplashes, preset.splashCount);
@@ -1082,6 +1087,7 @@ export function collectSceneWeatherMaterials(root: THREE.Object3D): SceneMateria
         mat.map !== roadTex &&
         !mat.map.userData?.isArchitecturalTex &&
         !mat.bumpMap &&
+        !mat.normalMap &&
         hex === 0xffffff &&
         mat.roughness <= 0.55
       ) {
@@ -1108,7 +1114,8 @@ export function applyAtmosphereToMaterials(
       // Subtle warm variation between golden amber and soft ivory across material instances
       const warmHex = i % 3 === 0 ? 0xfde68a : i % 3 === 1 ? 0xfef08a : 0xffedd5;
       mat.emissive.setHex(warmHex);
-      mat.emissiveIntensity = atmos.windowGlowIntensity * 0.78;
+      const gain = atmos.windowGlowIntensity >= 0.5 ? 1.18 : 0.85;
+      mat.emissiveIntensity = atmos.windowGlowIntensity * gain;
     } else {
       mat.emissive.setHex(0x000000);
       mat.emissiveIntensity = 0.0;

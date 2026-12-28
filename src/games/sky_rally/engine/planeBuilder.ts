@@ -71,14 +71,16 @@ export function buildProceduralAircraft(
     flameGeo.rotateX(Math.PI / 2);
     flameGeo.translate(0, 0, 0.46);
     const flameOuterMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: new THREE.Color(0x38bdf8).multiplyScalar(1.45),
       transparent: true,
       opacity: 0.78,
+      toneMapped: false,
     });
     const flameCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+      color: new THREE.Color(0xfef08a).multiplyScalar(1.45),
       transparent: true,
       opacity: 0.92,
+      toneMapped: false,
     });
     const flame = new THREE.Mesh(flameGeo, flameOuterMat);
     flame.position.set(0, -0.02, 1.38);
@@ -156,16 +158,18 @@ export function buildProceduralAircraft(
   const darkMat = trackMat(new THREE.MeshLambertMaterial({ color: 0x1e293b }));
   const flameOuterMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: new THREE.Color(0x38bdf8).multiplyScalar(1.45),
       transparent: true,
       opacity: 0.85,
+      toneMapped: false,
     })
   );
   const flameCoreMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+      color: new THREE.Color(0xfef08a).multiplyScalar(1.45),
       transparent: true,
       opacity: 0.95,
+      toneMapped: false,
     })
   );
 

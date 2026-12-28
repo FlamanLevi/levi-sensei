@@ -9,6 +9,16 @@ import {
   createClassroomPrecipitationSystem,
   type ClassroomPrecipitationSystem,
 } from '@/utils/classroomPrecipitation';
+import { applyVolumetricFogToObject3D } from '@/utils/classroomVolumetricFog';
+import {
+  createClassroomPlanarReflector,
+  type ClassroomPlanarReflectorHandle,
+} from '@/utils/classroomPlanarReflector';
+import {
+  createClassroomPostFX,
+  computeMoodFromWeather,
+  type ClassroomPostFXHandle,
+} from '@/utils/classroomPostFX';
 import {
   buildSuzuka3DTrack,
   SuzukaTrackWorld,
@@ -38,6 +48,8 @@ import {
   getTrackTheme,
   evaluateSuzukaAtmosphere,
   getLeMansPhaseBadge,
+  computeSuzukaLeMansLapTarget,
+  shouldTriggerSuzukaFireworks,
   type SuzukaTrackThemeId,
   type SuzukaTrackThemeConfig,
   type SuzukaTimeOfDayId,
@@ -579,6 +591,9 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     const skyDome = createDynamicSkyDome(theme);
     scene.add(skyDome.mesh);
 
+    let postFX: ClassroomPostFXHandle | null = null;
+    let lakeReflector: ClassroomPlanarReflectorHandle | null = null;
+
     const {
       renderer,
       camera,
@@ -592,6 +607,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       isStudentView,
       enableDrs: true,
       toneMappingExposure: theme.exposure,
+      onResize: (w, h, pr) => postFX?.setSize(w, h, pr),
+      onPixelRatioChange: (pr) => {
+        const w = container.clientWidth || 960;
+        const h = container.clientHeight || 540;
+        postFX?.setSize(w, h, pr);
+      },
       onContextLost: () => {
         console.warn('[Suzuka3DStage] WebGL context lost; default prevented to allow GPU restoration.');
       },
@@ -647,7 +668,49 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
     // Unified 40-Kart Instanced Fleet (~8–12 draw calls total for all classroom karts!)
     const kartLayer = new SuzukaInstancedKartLayer(40);
+    if (trackWorld.volumetricFogUniforms) {
+      applyVolumetricFogToObject3D(kartLayer.root, trackWorld.volumetricFogUniforms);
+    }
     scene.add(kartLayer.root);
+
+    // Automatic hardware-tiered Post-FX (HDR Selective Bloom + Rain Color Grading)
+    postFX = createClassroomPostFX(renderer, scene, camera, gpuProfile, {
+      isStudentView,
+      bloomThreshold: 1.08,
+      bloomStrength: 0.36,
+      bloomRadius: 0.45,
+      onDegrade: () => lakeReflector?.setEnabled(false),
+    });
+
+    // Tier-3 Desktop planar reflector on Suzuka's infield lake (auto-skipped on iPads / Dynabooks)
+    if (trackWorld.lakeInfo) {
+      const lakeGeo = new THREE.CircleGeometry(trackWorld.lakeInfo.radius, 32);
+      lakeReflector = createClassroomPlanarReflector({
+        geometry: lakeGeo,
+        gpuProfile,
+        isStudentView,
+        textureSize: 512,
+        color: 0x8fb8d8,
+        maxOpacity: 0.48,
+        puddleMasked: false,
+        name: 'SuzukaLakePlanarReflector',
+      });
+      if (lakeReflector) {
+        lakeReflector.mesh.rotation.x = -Math.PI / 2;
+        lakeReflector.mesh.position.set(
+          trackWorld.lakeInfo.x,
+          trackWorld.lakeInfo.y + 0.02,
+          trackWorld.lakeInfo.z
+        );
+        lakeReflector.mesh.scale.set(
+          trackWorld.lakeInfo.scaleX,
+          trackWorld.lakeInfo.scaleZ,
+          1
+        );
+        lakeReflector.setWetness(1.0);
+        scene.add(lakeReflector.mesh);
+      }
+    }
 
     interface KartInstance extends InstancedKartFrameState {
       distanceMeters: number;
@@ -1084,8 +1147,11 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     let telemetryTimer = 0;
     let atmoThrottleTimer = 0;
     let greenFlagStartSec: number | null = null;
-    let smoothedLeMansProgress = 0;
+    let smoothedContinuousLaps = 0;
     let currentNightFactor = 0;
+    let currentWetness = 0;
+    let currentRainIntensity = 0;
+    let currentFogHex = theme.fogHex;
     let baseHemiIntensity = 0.8;
     let baseDirIntensity = 1.4;
     let currentWeatherSprayMode:
@@ -1100,7 +1166,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     let lastAtmoCloudCover: SuzukaCloudCoverId | undefined;
     let lastAtmoPrecip: SuzukaPrecipitationId | undefined;
 
-    const applyEvaluatedAtmosphere = (leMansProgress01: number) => {
+    const applyEvaluatedAtmosphere = (leMansCycleT: number) => {
       const curTimeOfDay = timeOfDayRef.current;
       const curCloudCover = cloudCoverRef.current;
       const curPrecipProp = precipitationRef.current;
@@ -1114,10 +1180,16 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         timeOfDay: curTimeOfDay ?? 'NOON',
         cloudCover: curCloudCover ?? theme.defaultCloudCover,
         precipitation: curPrecip,
-        leMansProgress: leMansProgress01,
+        leMansProgress: leMansCycleT,
+        leMansMode: 'MIDNIGHT_LOOP',
       });
 
       currentNightFactor = atmo.nightLightFactor;
+      currentWetness =
+        curPrecip === 'HEAVY_RAIN' ? 1.0 : curPrecip === 'LIGHT_RAIN' ? 0.62 : 0.0;
+      currentRainIntensity =
+        curPrecip === 'HEAVY_RAIN' ? 1.0 : curPrecip === 'LIGHT_RAIN' ? 0.45 : 0.0;
+      currentFogHex = atmo.fogHex;
       if (
         curPrecip === 'LIGHT_RAIN' ||
         curPrecip === 'HEAVY_RAIN' ||
@@ -1163,6 +1235,36 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       scene.environmentIntensity = atmo.envIntensity;
 
       trackWorld.applyAtmosphere?.(atmo);
+      trackWorld.updateVisualFX?.(
+        (performance.now() - clockStartTime) / 1000,
+        currentRainIntensity,
+        currentWetness,
+        currentFogHex
+      );
+
+      const timeKind =
+        curTimeOfDay === 'SUNRISE'
+          ? 'MORNING'
+          : curTimeOfDay === 'SUNSET'
+          ? 'SUNSET'
+          : curTimeOfDay === 'NIGHT'
+          ? 'NIGHT'
+          : curTimeOfDay === 'LE_MANS_CYCLE'
+          ? leMansCycleT < 0.16 || leMansCycleT >= 0.88
+            ? 'NIGHT'
+            : leMansCycleT < 0.28
+            ? 'MORNING'
+            : leMansCycleT < 0.72
+            ? 'DAY'
+            : 'SUNSET'
+          : 'DAY';
+      postFX?.setMood(
+        computeMoodFromWeather({
+          timeKind,
+          precipitation: curPrecip,
+          nightLightFactor: atmo.nightLightFactor,
+        })
+      );
     };
 
     applyEvaluatedAtmosphere(0);
@@ -1894,33 +1996,33 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         camera.lookAt(currentCamLook);
       }
 
-      // 4. Dynamic 24 Hours of Le Mans Time-of-Day Progression & Atmosphere Update
+      // 4. Dynamic 24 Hours of Le Mans Time-of-Day Progression (1 full 0:00 -> 24:00 day per lap)
       if (!isGreenFlag) {
         greenFlagStartSec = null;
-        smoothedLeMansProgress += (0 - smoothedLeMansProgress) * Math.min(1.0, dt * 3.0);
+        smoothedContinuousLaps += (0 - smoothedContinuousLaps) * Math.min(1.0, dt * 3.0);
       } else {
         if (greenFlagStartSec === null) {
           greenFlagStartSec = elapsedTime;
         }
         const raceElapsedSec = Math.max(0, elapsedTime - greenFlagStartSec);
         const maxLeaderDist = leaderTelem ? Math.max(0, leaderTelem.distanceMeters) : 0;
-        const totalRaceDist = totalCircuitLength * Math.max(1, targetLapsRef.current || 2);
-        const distProgress = Math.max(0, Math.min(1, maxLeaderDist / totalRaceDist));
-
-        let targetLeMansProgress = distProgress;
-        const timeLimit = timeTrialLimitSecondsRef.current;
-        if (timeLimit && timeLimit > 0) {
-          const timeProgress = Math.max(0, Math.min(1, raceElapsedSec / timeLimit));
-          targetLeMansProgress = Math.max(timeProgress, distProgress * 0.5);
-        } else {
-          // Ensure smooth ambient progression even if leaders pause on a question
-          const nominalRaceSec = Math.max(45, (targetLapsRef.current || 2) * 58);
-          const timeFloor = Math.min(0.94, raceElapsedSec / nominalRaceSec);
-          targetLeMansProgress = Math.max(distProgress, timeFloor);
-        }
-        smoothedLeMansProgress +=
-          (targetLeMansProgress - smoothedLeMansProgress) * Math.min(1.0, dt * 1.8);
+        const targetContinuous = computeSuzukaLeMansLapTarget({
+          isGreenFlag,
+          maxLeaderDistanceMeters: maxLeaderDist,
+          circuitLengthMeters: totalCircuitLength,
+          targetLaps: Math.max(1, targetLapsRef.current || 2),
+          raceElapsedSec,
+          timeTrialLimitSeconds: timeTrialLimitSecondsRef.current,
+        });
+        smoothedContinuousLaps +=
+          (targetContinuous - smoothedContinuousLaps) * Math.min(1.0, dt * 2.2);
       }
+
+      const wrappedLeMansT =
+        smoothedContinuousLaps > 0.5 &&
+        Math.abs(smoothedContinuousLaps - Math.round(smoothedContinuousLaps)) < 1e-4
+          ? 1.0
+          : ((smoothedContinuousLaps % 1) + 1) % 1;
 
       // Evaluate atmosphere only when props change in static modes, or at ~15 Hz during LE_MANS_CYCLE
       atmoThrottleTimer += dt;
@@ -1933,11 +2035,11 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         (timeOfDayRef.current === 'LE_MANS_CYCLE' && atmoThrottleTimer >= 0.066)
       ) {
         atmoThrottleTimer = 0;
-        applyEvaluatedAtmosphere(smoothedLeMansProgress);
+        applyEvaluatedAtmosphere(wrappedLeMansT);
       }
 
       if (timeOfDayRef.current === 'LE_MANS_CYCLE' && nextBadgeText) {
-        const lmBadge = getLeMansPhaseBadge(smoothedLeMansProgress);
+        const lmBadge = getLeMansPhaseBadge(wrappedLeMansT, 'MIDNIGHT_LOOP');
         const lmLabel = languageRef.current === 'ja' ? lmBadge.labelJa : lmBadge.labelEn;
         nextBadgeText = `${lmBadge.emoji} ${lmLabel} · ${nextBadgeText}`;
       }
@@ -2006,42 +2108,46 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
       skyDome.uniforms.uTime.value = elapsedTime;
       skyDome.mesh.position.copy(camera.position);
 
-      const activePrecip = precipSystemRef.current;
-      if (activePrecip) {
-        const lightning = activePrecip.update(elapsedTime, camera.position);
-        dirLight.intensity = baseDirIntensity + lightning * 1.1;
-        hemiLight.intensity = baseHemiIntensity + lightning * 0.55;
-      }
+      trackWorld.updateVisualFX?.(
+        elapsedTime,
+        currentRainIntensity,
+        currentWetness,
+        currentFogHex
+      );
+      lakeReflector?.setWetness(1.0, elapsedTime);
 
-      // Celebration Fireworks over Main Straight on green flag launch, lap crossings, final lap & finish
+      const activePrecip = precipSystemRef.current;
+      let lightningGlow = 0;
+      if (activePrecip) {
+        lightningGlow = activePrecip.update(elapsedTime, camera.position);
+        dirLight.intensity = baseDirIntensity + lightningGlow * 1.1;
+        hemiLight.intensity = baseHemiIntensity + lightningGlow * 0.55;
+      }
+      postFX?.setMood({ lightningFlash: lightningGlow });
+      postFX?.trackFrame(rawDt);
+
+      // Celebration Fireworks: strictly gated to nightfall on the final lap or finish (never at 0:00 start or early lap crossings)
       const targetLapCount = Math.max(1, targetLapsRef.current || 2);
       const anyRacerFinished =
         currentRacers.some((r) => !!r.isFinished) ||
         (!!leaderTelem && leaderTelem.lap > targetLapCount);
-      const onFinalLap =
-        !!leaderTelem &&
-        leaderTelem.lap >= targetLapCount &&
-        leaderTelem.progress > 0.65;
-      let lapCrossingSalute = false;
-      for (let i = 0; i < telemetryCount; i++) {
-        const t = _telemetryPool[i];
-        if (
-          t.distanceMeters > totalCircuitLength * 0.92 &&
-          (t.progress < 0.09 || t.progress > 0.92)
-        ) {
-          lapCrossingSalute = true;
-          break;
-        }
-      }
-      const greenFlagSalute =
-        greenFlagStartSec !== null && elapsedTime - greenFlagStartSec < 5.5;
-      const leMansFinale =
-        timeOfDayRef.current === 'LE_MANS_CYCLE' && smoothedLeMansProgress > 0.78;
-      const isDarkEnoughForFireworks = currentNightFactor > 0.15;
-      const shouldShowFireworks =
-        isGreenFlag &&
-        isDarkEnoughForFireworks &&
-        (anyRacerFinished || onFinalLap || lapCrossingSalute || greenFlagSalute || leMansFinale);
+      const leaderLapProgress = leaderTelem
+        ? leaderTelem.progress >= targetLapCount
+          ? 1.0
+          : leaderTelem.progress % 1
+        : 0;
+      const raceElapsedForFireworks =
+        greenFlagStartSec !== null ? Math.max(0, elapsedTime - greenFlagStartSec) : 0;
+      const shouldShowFireworks = shouldTriggerSuzukaFireworks({
+        isGreenFlag,
+        nightLightFactor: currentNightFactor,
+        anyRacerFinished,
+        leaderLap: leaderTelem?.lap ?? 1,
+        leaderLapProgress,
+        targetLaps: targetLapCount,
+        raceElapsedSec: raceElapsedForFireworks,
+        timeTrialLimitSeconds: timeTrialLimitSecondsRef.current,
+      });
       fireworksSystem.mesh.visible = shouldShowFireworks;
       if (shouldShowFireworks) {
         fireworksSystem.uniforms.uTime.value = elapsedTime;
@@ -2050,7 +2156,11 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         fireworksSystem.uniforms.uActive.value = 0.0;
       }
 
-      renderer.render(scene, camera);
+      if (postFX) {
+        postFX.render();
+      } else {
+        renderer.render(scene, camera);
+      }
 
       if (isLobbyPreviewRef.current && !isGreenFlag) {
         // Low-power ~8fps backdrop cadence while sitting behind blurred Lobby UI (saves laptop/iPad GPU & fan noise)
@@ -2076,6 +2186,16 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         scene.remove(precipSystemRef.current.mesh);
         precipSystemRef.current.dispose();
         precipSystemRef.current = null;
+      }
+
+      if (lakeReflector) {
+        scene.remove(lakeReflector.mesh);
+        lakeReflector.dispose();
+        lakeReflector = null;
+      }
+      if (postFX) {
+        postFX.dispose();
+        postFX = null;
       }
 
       fireworksSystem.dispose();

@@ -40,7 +40,8 @@ import { buildAmusementParkMesh } from './models/amusementPark';
 import { buildRoadTile, RoadTileType, RoadTileOptions, IntersectionInfo } from './models/roadTiles';
 import { populateStreetscapeProps } from './models/streetProps';
 import { buildSidewalkTotemSign } from './models/sidewalkTotemSign';
-import { enhanceBuildingGroup } from './models/wallTextures';
+import { enhanceBuildingGroup, getArchitecturalBumpMap } from './models/wallTextures';
+import { getArchitecturalNormalMap } from '../../utils/classroomPbrTextures';
 import { batchStaticMeshes } from './staticBatcher';
 
 export interface GenerateTownOptions {
@@ -1149,6 +1150,28 @@ export function generateRandomTown(
     ],
     batchOpts
   );
+
+  // Attach procedural PBR tangent normal maps POST-batch so staticBatcher never splits buckets (0 extra draw calls)
+  if (!options?.lowPower) {
+    const archBump = getArchitecturalBumpMap();
+    const archNormal = getArchitecturalNormalMap();
+    const upgradedMats = new Set<THREE.Material>();
+    buildingsGroup.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (let i = 0; i < mats.length; i++) {
+        const mat = mats[i] as THREE.MeshStandardMaterial;
+        if (!mat || !mat.isMeshStandardMaterial || upgradedMats.has(mat)) continue;
+        upgradedMats.add(mat);
+        if (mat.bumpMap === archBump && !mat.normalMap) {
+          mat.normalMap = archNormal;
+          mat.normalScale.set(0.25, 0.25);
+          mat.needsUpdate = true;
+        }
+      }
+    });
+  }
 
   return {
     seed,

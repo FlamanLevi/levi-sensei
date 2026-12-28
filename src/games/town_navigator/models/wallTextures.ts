@@ -1796,6 +1796,7 @@ export function enhanceBuildingGroup(
       if (
         mat.map &&
         !mat.bumpMap &&
+        !mat.normalMap &&
         !mat.emissiveMap &&
         (mat.map.userData?.isArchitecturalTex || mat.map.wrapS === THREE.RepeatWrapping)
       ) {

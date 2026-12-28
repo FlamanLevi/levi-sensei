@@ -14,6 +14,21 @@ import {
   SpatialCullUpdateOptions,
 } from './spatialInstancedCuller';
 import { disposeObject3D } from '../../../utils/classroom3d';
+import {
+  getAsphaltNormalMap,
+  getAsphaltRoughnessMap,
+  getKerbNormalMap,
+  getWaterRippleNormalMap,
+  createWetPuddleUniforms,
+  patchWetPuddleMaterial,
+  type WetPuddleUniforms,
+} from '../../../utils/classroomPbrTextures';
+import {
+  createVolumetricFogUniforms,
+  syncVolumetricFogUniforms,
+  applyVolumetricFogToObject3D,
+  type VolumetricFogUniforms,
+} from '../../../utils/classroomVolumetricFog';
 
 export interface SuzukaTrackSample {
   index: number;
@@ -43,6 +58,10 @@ export interface SuzukaTrackWorld {
     options?: SpatialCullUpdateOptions
   ) => void;
   applyAtmosphere?: (atmo: EvaluatedSuzukaAtmosphere) => void;
+  wetPuddleUniforms?: WetPuddleUniforms;
+  volumetricFogUniforms?: VolumetricFogUniforms;
+  lakeInfo?: { x: number; y: number; z: number; radius: number; scaleX: number; scaleZ: number } | null;
+  updateVisualFX?: (elapsedSec: number, rainIntensity: number, wetness: number, skyTintHex: number) => void;
   setStartLights: (count: number) => void;
   samples: SuzukaTrackSample[];
   totalLengthMeters: number;
@@ -2753,6 +2772,16 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const root = new THREE.Group();
   root.name = 'Suzuka3DTrackRoot';
   const spatialCuller = new SpatialInstancedCuller();
+  const wetPuddleUniforms = createWetPuddleUniforms();
+  const volumetricFogUniforms = createVolumetricFogUniforms({
+    fogColor: theme.fogHex,
+    sunColor: theme.sunColorHex,
+    density: theme.fogDensity,
+    baseHeight: 0,
+    heightFalloff: 0.016,
+    scatterStrength: 0.45,
+    maxFactor: 0.86,
+  });
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const path = document.createElementNS(svgNS, 'path');
@@ -2971,15 +3000,25 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   roadGeo.computeVertexNormals();
 
   const roadTex = createHighContrastAsphaltTexture(false, theme);
+  const asphaltNormal = getAsphaltNormalMap();
+  const asphaltRoughness = getAsphaltRoughnessMap();
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
+    normalMap: asphaltNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: asphaltRoughness,
     color: 0xffffff,
-    roughness: 0.62,
+    roughness: 0.78,
     metalness: 0.12,
     side: THREE.FrontSide,
     emissive: theme.roadEmissiveHex,
     emissiveMap: roadTex,
     emissiveIntensity: theme.roadEmissiveIntensity,
+  });
+  patchWetPuddleMaterial(roadMat, wetPuddleUniforms, {
+    puddleScale: 0.14,
+    maxPuddleCoverage: 0.72,
+    fresnelStrength: 0.55,
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
@@ -2994,13 +3033,21 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const redRoadTex = createHighContrastAsphaltTexture(true, theme);
   const redRoadMat = new THREE.MeshStandardMaterial({
     map: redRoadTex,
+    normalMap: asphaltNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: asphaltRoughness,
     color: 0xffffff,
-    roughness: 0.66,
+    roughness: 0.82,
     metalness: 0.08,
     side: THREE.FrontSide,
     emissive: theme.redRoadEmissiveHex,
     emissiveMap: redRoadTex,
     emissiveIntensity: theme.redRoadEmissiveIntensity,
+  });
+  patchWetPuddleMaterial(redRoadMat, wetPuddleUniforms, {
+    puddleScale: 0.14,
+    maxPuddleCoverage: 0.72,
+    fresnelStrength: 0.55,
   });
   const redRoadMesh = new THREE.Mesh(redRoadGeo, redRoadMat);
   redRoadMesh.receiveShadow = true;
@@ -3221,6 +3268,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const kerbTex = createFiaKerbTexture();
   const kerbMat = new THREE.MeshStandardMaterial({
     map: kerbTex,
+    normalMap: getKerbNormalMap(),
+    normalScale: new THREE.Vector2(0.55, 0.55),
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.42,
@@ -4391,6 +4440,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const lakeWaterTex = createLakeWaterTexture(theme);
   const lakeWaterMat = new THREE.MeshStandardMaterial({
     map: lakeWaterTex,
+    normalMap: getWaterRippleNormalMap(),
+    normalScale: new THREE.Vector2(0.35, 0.35),
     color: 0xffffff,
     roughness: theme.id === 'SNOW' ? 0.08 : 0.14,
     metalness: theme.id === 'SNOW' ? 0.32 : 0.62,
@@ -4402,6 +4453,11 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     roughness: 0.9,
     metalness: 0.02,
   });
+
+  const lakeInfo =
+    bestClearance >= 32
+      ? { x: bestLakeX, y: -0.045, z: bestLakeZ, radius: lakeRadius * 0.96, scaleX: 1.12, scaleZ: 0.94 }
+      : null;
 
   if (bestClearance >= 32) {
     appendInfieldLakeDecorParts(
@@ -4738,10 +4794,10 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     kerbMat.color.setHex(atmo.trackTintHex);
 
     // 2. Road asphalt wet/snow sheen & floodlit night emissive glow
-    roadMat.roughness = atmo.roadRoughness;
+    roadMat.roughness = Math.min(0.95, atmo.roadRoughness * 1.22);
     roadMat.metalness = atmo.roadMetalness;
     roadMat.emissiveIntensity = atmo.roadEmissiveIntensity;
-    redRoadMat.roughness = Math.min(0.95, atmo.roadRoughness + 0.03);
+    redRoadMat.roughness = Math.min(0.95, atmo.roadRoughness * 1.22 + 0.03);
     redRoadMat.metalness = atmo.roadMetalness * 0.6;
     redRoadMat.emissiveIntensity = atmo.redRoadEmissiveIntensity;
 
@@ -4753,7 +4809,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
       floodConeMat.opacity = coneOp;
       spatialCuller.setLogicalVisible(floodConeInst, coneOp > 0.01);
     }
-    ferrisRimMat.emissiveIntensity = atmo.ferrisEmissiveIntensity;
+    ferrisRimMat.emissiveIntensity = atmo.ferrisEmissiveIntensity * 1.25;
     if (ferrisGondolaMat.userData.uVColEmissive) {
       ferrisGondolaMat.userData.uVColEmissive.value = atmo.ferrisEmissiveIntensity * 0.65;
     }
@@ -4773,6 +4829,28 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     spatialCuller.setLogicalVisible(cloudInstanced, atmo.cloudCoverage > 0.16);
 
     crowdUniforms.uCrowdBrightness.value = atmo.crowdBrightness;
+
+    // 4. Sync volumetric height fog & Mie sun scattering uniforms
+    syncVolumetricFogUniforms(volumetricFogUniforms, {
+      fogHex: atmo.fogHex,
+      sunColorHex: atmo.sunColorHex,
+      sunDir: atmo.sunDir,
+      density: atmo.fogDensity,
+      scatterStrength: 0.25 + (1 - atmo.cloudCoverage * 0.6) * 0.35,
+    });
+  }
+
+  function updateVisualFX(
+    elapsedSec: number,
+    rainIntensity: number,
+    wetness: number,
+    skyTintHex: number
+  ) {
+    wetPuddleUniforms.uTime.value = elapsedSec;
+    wetPuddleUniforms.uRainIntensity.value = rainIntensity;
+    wetPuddleUniforms.uWetness.value = wetness;
+    wetPuddleUniforms.uSkyTint.value.setHex(skyTintHex);
+    volumetricFogUniforms.uVFogTime.value = elapsedSec;
   }
 
   function updateFrustumCulling(
@@ -4782,6 +4860,9 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   ) {
     spatialCuller.update(frustum, cameraPos, options);
   }
+
+  // Chain volumetric height fog onto all eligible track/scenery materials (after all shader hooks are registered)
+  applyVolumetricFogToObject3D(root, volumetricFogUniforms);
 
   return {
     root,
@@ -4795,6 +4876,10 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     updateFrustumCulling,
     setStartLights,
     applyAtmosphere,
+    wetPuddleUniforms,
+    volumetricFogUniforms,
+    lakeInfo,
+    updateVisualFX,
     samples,
     totalLengthMeters,
     evaluate,
@@ -4878,8 +4963,11 @@ function appendGroundedRoadStrip(
   const roadTex = createHighContrastAsphaltTexture(false, theme);
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
+    normalMap: getAsphaltNormalMap(),
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: getAsphaltRoughnessMap(),
     color: atmo.trackTintHex,
-    roughness: atmo.roadRoughness,
+    roughness: Math.min(0.95, atmo.roadRoughness * 1.2),
     metalness: atmo.roadMetalness,
     emissive: theme.roadEmissiveHex,
     emissiveIntensity: atmo.roadEmissiveIntensity,

@@ -472,7 +472,7 @@ export const GrandPrixRulesCard: React.FC<GrandPrixRulesCardProps> = ({
                   </span>
                   <span className="text-[10px] font-black text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 rounded-full">
                     {timeOfDaySelection === 'LE_MANS_CYCLE'
-                      ? t('⏱️ Sunrise → Midnight', '⏱️ 日の出→真夜中')
+                      ? t('⏱️ 0:00 → 24:00 / Lap', '⏱️ 1周24時間 (0:00→24:00)')
                       : timeOfDaySelection === 'RANDOM'
                       ? t('🎲 Random', '🎲 ランダム')
                       : t('Fixed', '時刻固定')}

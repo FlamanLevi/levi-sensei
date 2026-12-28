@@ -1,10 +1,52 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { createClassroomRenderer, disposeObject3D } from '../../utils/classroom3d';
+import {
+  createClassroomRenderer,
+  createRoomEnvironmentPMREM,
+  disposeObject3D,
+} from '../../utils/classroom3d';
+import {
+  createClassroomPrecipitationSystem,
+  type ClassroomPrecipitationSystem,
+} from '@/utils/classroomPrecipitation';
+import {
+  createWetPuddleUniforms,
+  patchWetPuddleMaterial,
+  type WetPuddleUniforms,
+} from '@/utils/classroomPbrTextures';
+import {
+  createVolumetricFogUniforms,
+  syncVolumetricFogUniforms,
+  applyVolumetricFogToObject3D,
+  type VolumetricFogUniforms,
+} from '@/utils/classroomVolumetricFog';
+import {
+  createClassroomPlanarReflector,
+  type ClassroomPlanarReflectorHandle,
+} from '@/utils/classroomPlanarReflector';
+import {
+  createClassroomPostFX,
+  computeMoodFromWeather,
+  type ClassroomPostFXHandle,
+} from '@/utils/classroomPostFX';
 import { generateRandomTown, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
 import { clampToWalkableCorridor } from './roadMovement';
 import { createPerimeterRailwayController } from './perimeterRailway';
+import {
+  buildAtmosphericSkybox,
+  updateAtmosphericSkybox,
+  buildTexturedGroundPlane,
+} from './environmentScenery';
+import {
+  getCompositeAtmosphere,
+  WEATHER_PRESETS,
+  collectSceneWeatherMaterials,
+  applyAtmosphereToMaterials,
+  type TimeOfDay,
+  type WeatherMode,
+  type SceneMaterialBuckets,
+} from './weatherAndTimeSystem';
 import { soundEffects } from '@/services/soundEffects';
 import type { TownCameraMode, TownReplayRecording, TownReplayFrame } from './multiplayer/types';
 
@@ -68,6 +110,10 @@ export interface Town3DStageProps {
   respawnTrigger?: number;
   /** Split-screen camera layout for HOST_REPLAY ('1' | '2' | '4', default '2') */
   replayLayout?: '1' | '2' | '4';
+  /** Optional synchronized time-of-day atmosphere (defaults to 'DAY') */
+  timeOfDay?: TimeOfDay;
+  /** Optional synchronized weather atmosphere (defaults to 'CLEAR') */
+  weather?: WeatherMode;
   /** Called if WebGL context is lost or student iPad FPS drops critically */
   onRequest2DFallback?: () => void;
   className?: string;
@@ -151,6 +197,8 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   replayTrigger = 0,
   respawnTrigger = 0,
   replayLayout = '2',
+  timeOfDay = 'DAY',
+  weather = 'CLEAR',
   onRequest2DFallback,
   className = '',
 }) => {
@@ -167,6 +215,8 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   const guideCameraStyleRef = useRef(guideCameraStyle);
   const replayRecordingRef = useRef(replayRecording);
   const replayLayoutRef = useRef(replayLayout);
+  const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
+  const weatherRef = useRef<WeatherMode>(weather);
   const onLocalPoseRef = useRef(onLocalPoseChange);
   const onFallbackRef = useRef(onRequest2DFallback);
 
@@ -180,8 +230,12 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
   guideCameraStyleRef.current = guideCameraStyle;
   replayRecordingRef.current = replayRecording;
   replayLayoutRef.current = replayLayout;
+  timeOfDayRef.current = timeOfDay;
+  weatherRef.current = weather;
   onLocalPoseRef.current = onLocalPoseChange;
   onFallbackRef.current = onRequest2DFallback;
+
+  const atmoSyncRef = useRef<((tod: TimeOfDay, w: WeatherMode) => void) | null>(null);
 
   // Local student avatar state + smooth Heading-Up ISO camera yaw & round-start swoop
   const localPoseRef = useRef({ x: spawnPos[0], z: spawnPos[1], yaw: spawnHeading });
@@ -207,13 +261,26 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const { renderer, trackFrameRate, cleanup } = createClassroomRenderer(container, {
+    let postFX: ClassroomPostFXHandle | null = null;
+    let roadReflector: ClassroomPlanarReflectorHandle | null = null;
+    let precipSystem: ClassroomPrecipitationSystem | null = null;
+    let activePrecipId: WeatherMode = 'CLEAR';
+
+    const initAtmos = getCompositeAtmosphere(timeOfDayRef.current, weatherRef.current);
+    const initWeatherPreset = WEATHER_PRESETS[weatherRef.current];
+
+    const { renderer, gpuProfile, trackFrameRate, cleanup } = createClassroomRenderer(container, {
       isStudentView: lowPower,
       alpha: false,
+      toneMapping: THREE.ACESFilmicToneMapping,
+      toneMappingExposure: initAtmos.toneMappingExposure,
+      onResize: (w, h, pr) => postFX?.setSize(w, h, pr),
+      onPixelRatioChange: (pr) => postFX?.setSize(viewW, viewH, pr),
       onContextLost: () => onFallbackRef.current?.(),
     });
 
     const isLowPower = lowPower;
+    const isStudentMode = isLowPower || modeRef.current === 'STUDENT_DRIVE';
     let viewW = container.clientWidth || 640;
     let viewH = container.clientHeight || 360;
     renderer.shadowMap.enabled = false; // Zero dynamic shadows for smooth 60fps across 40 iPads + Intel Dynabooks
@@ -221,10 +288,19 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     renderer.setSize(viewW, viewH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // Scene & Lighting
+    // Scene, Skybox & Volumetric Height Fog
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#bae6fd');
-    scene.fog = new THREE.Fog('#bae6fd', 95, 230);
+    scene.background = new THREE.Color(initAtmos.skyColor);
+    scene.fog = new THREE.FogExp2(initAtmos.fogColor, initAtmos.fogDensity);
+
+    const skybox = buildAtmosphericSkybox(timeOfDayRef.current, 260);
+    updateAtmosphericSkybox(skybox, timeOfDayRef.current, initAtmos.skyboxTintHex);
+    scene.add(skybox);
+
+    // Studio PBR Environment Reflections
+    const envHandle = createRoomEnvironmentPMREM(renderer);
+    scene.environment = envHandle.texture;
+    scene.environmentIntensity = initAtmos.environmentIntensity;
 
     const initAspect = viewW / Math.max(1, viewH);
     let lastSingleAspect = initAspect;
@@ -233,17 +309,47 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     const finishCam = new THREE.PerspectiveCamera(54, initAspect, 0.5, 320);
     const actionCam = new THREE.PerspectiveCamera(58, initAspect, 0.4, 280);
 
-    const hemi = new THREE.HemisphereLight('#ffffff', '#86efac', 1.15);
+    const hemi = new THREE.HemisphereLight(
+      initAtmos.hemiSkyColor,
+      initAtmos.hemiGroundColor,
+      initAtmos.hemiIntensity + 0.35
+    );
     scene.add(hemi);
-    const dir = new THREE.DirectionalLight('#fff7ed', 1.1);
-    dir.position.set(55, 85, 45);
+    const dir = new THREE.DirectionalLight(initAtmos.sunColor, initAtmos.sunIntensity);
+    dir.position.set(
+      initAtmos.sunPosition[0],
+      initAtmos.sunPosition[1],
+      initAtmos.sunPosition[2]
+    );
     scene.add(dir);
 
-    // Ground plane
-    const groundGeo = new THREE.PlaneGeometry(340, 340);
-    const groundMat = new THREE.MeshLambertMaterial({ color: '#86efac' });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
+    let baseHemiIntensity = hemi.intensity;
+    let baseDirIntensity = dir.intensity;
+
+    const wetPuddleUniforms: WetPuddleUniforms = createWetPuddleUniforms();
+    wetPuddleUniforms.uWetness.value = initWeatherPreset.wetness;
+    wetPuddleUniforms.uRainIntensity.value =
+      weatherRef.current === 'HEAVY_RAIN' ? 1.0 : weatherRef.current === 'LIGHT_RAIN' ? 0.45 : 0.0;
+    wetPuddleUniforms.uSkyTint.value.setHex(initAtmos.fogColor);
+
+    const volumetricFogUniforms: VolumetricFogUniforms = createVolumetricFogUniforms({
+      fogColor: initAtmos.fogColor,
+      sunColor: initAtmos.sunColor,
+      density: initAtmos.fogDensity,
+      baseHeight: 0,
+      heightFalloff: 0.03,
+      scatterStrength: 0.4,
+      maxFactor: 0.85,
+    });
+    syncVolumetricFogUniforms(volumetricFogUniforms, {
+      fogHex: initAtmos.fogColor,
+      sunColorHex: initAtmos.sunColor,
+      sunDir: initAtmos.sunPosition,
+      density: initAtmos.fogDensity,
+    });
+
+    // Textured Botanical Grass Ground Plane (replaces flat Lambert plane)
+    const { mesh: ground, material: groundMat } = buildTexturedGroundPlane(340, 56, initAtmos.groundColor);
     ground.position.y = -0.08;
     scene.add(ground);
 
@@ -260,6 +366,111 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       lowPower: isLowPower,
     });
     scene.add(perimeterRailway.group);
+
+    // Collect town weather materials, patch wet puddles & chain volumetric height fog
+    const weatherMaterials: SceneMaterialBuckets = collectSceneWeatherMaterials(town.buildingsGroup);
+    applyAtmosphereToMaterials(weatherMaterials, initAtmos);
+    for (let i = 0; i < weatherMaterials.roadMaterials.length; i++) {
+      patchWetPuddleMaterial(weatherMaterials.roadMaterials[i], wetPuddleUniforms, {
+        puddleScale: 0.18,
+        maxPuddleCoverage: 0.75,
+        fresnelStrength: 0.56,
+      });
+    }
+
+    // Automatic hardware-tiered Post-FX (HDR Selective Bloom + Rain Color Grading)
+    postFX = createClassroomPostFX(renderer, scene, camera, gpuProfile, {
+      isStudentView: isStudentMode,
+      bloomThreshold: 1.08,
+      bloomStrength: 0.34,
+      bloomRadius: 0.42,
+      onDegrade: () => roadReflector?.setEnabled(false),
+    });
+
+    // Tier-3 Desktop Wet-Street Planar Reflector (hidden automatically when dry)
+    roadReflector = createClassroomPlanarReflector({
+      geometry: new THREE.PlaneGeometry(148, 148),
+      gpuProfile,
+      isStudentView: isStudentMode,
+      textureSize: 512,
+      color: 0x94a3b8,
+      maxOpacity: 0.32,
+      puddleMasked: true,
+      puddleScale: 0.16,
+      name: 'Town3DStageWetRoadReflector',
+    });
+    if (roadReflector) {
+      roadReflector.mesh.rotation.x = -Math.PI / 2;
+      roadReflector.mesh.position.set(0, 0.015, 0);
+      roadReflector.setWetness(initWeatherPreset.wetness);
+      scene.add(roadReflector.mesh);
+    }
+
+    const syncAtmosphere = (tod: TimeOfDay, w: WeatherMode) => {
+      const a = getCompositeAtmosphere(tod, w);
+      const wp = WEATHER_PRESETS[w];
+      if (scene.background instanceof THREE.Color) {
+        scene.background.setHex(a.skyColor);
+      }
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.setHex(a.fogColor);
+        scene.fog.density = a.fogDensity;
+      }
+      scene.environmentIntensity = a.environmentIntensity;
+      renderer.toneMappingExposure = a.toneMappingExposure;
+
+      hemi.color.setHex(a.hemiSkyColor);
+      hemi.groundColor.setHex(a.hemiGroundColor);
+      hemi.intensity = a.hemiIntensity + (tod === 'NIGHT' ? 0.15 : 0.35);
+      baseHemiIntensity = hemi.intensity;
+
+      dir.color.setHex(a.sunColor);
+      dir.intensity = a.sunIntensity;
+      dir.position.set(a.sunPosition[0], a.sunPosition[1], a.sunPosition[2]);
+      baseDirIntensity = dir.intensity;
+
+      groundMat.color.setHex(a.groundColor);
+      updateAtmosphericSkybox(skybox, tod, a.skyboxTintHex);
+      applyAtmosphereToMaterials(weatherMaterials, a);
+
+      syncVolumetricFogUniforms(volumetricFogUniforms, {
+        fogHex: a.fogColor,
+        sunColorHex: a.sunColor,
+        sunDir: a.sunPosition,
+        density: a.fogDensity,
+      });
+      wetPuddleUniforms.uWetness.value = wp.wetness;
+      wetPuddleUniforms.uRainIntensity.value =
+        w === 'HEAVY_RAIN' ? 1.0 : w === 'LIGHT_RAIN' ? 0.45 : 0.0;
+      wetPuddleUniforms.uSkyTint.value.setHex(a.fogColor);
+
+      roadReflector?.setWetness(wp.wetness);
+      postFX?.setMood(
+        computeMoodFromWeather({
+          timeKind: tod,
+          precipitation: w,
+          nightLightFactor: a.streetlightLevel,
+        })
+      );
+
+      if (activePrecipId !== w) {
+        if (precipSystem) {
+          scene.remove(precipSystem.mesh);
+          precipSystem.dispose();
+          precipSystem = null;
+        }
+        if (w === 'LIGHT_RAIN' || w === 'HEAVY_RAIN' || w === 'LIGHT_SNOW' || w === 'HEAVY_SNOW') {
+          const nextPrecip = createClassroomPrecipitationSystem(w, isLowPower);
+          if (nextPrecip) {
+            scene.add(nextPrecip.mesh);
+            precipSystem = nextPrecip;
+          }
+        }
+        activePrecipId = w;
+      }
+    };
+    atmoSyncRef.current = syncAtmosphere;
+    syncAtmosphere(timeOfDayRef.current, weatherRef.current);
 
     // Detailed articulated student avatar (used for local player in STUDENT_DRIVE & Gold winner in HOST_REPLAY)
     const detailedAvatar = buildPlayerAvatar();
@@ -308,6 +519,9 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     targetBeacon.visible = false;
     scene.add(targetBeacon);
 
+    // Chain volumetric height fog onto town, railway, ground, and avatars (skips skybox & reflector)
+    applyVolumetricFogToObject3D(scene, volumetricFogUniforms);
+
     // Keyboard state for STUDENT_DRIVE (WASD/Arrows + Q/E 90° snap turns)
     const keys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
@@ -341,6 +555,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(viewW, viewH);
+      postFX?.setSize(viewW, viewH);
     });
     ro.observe(container);
 
@@ -363,9 +578,22 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       const rawDt = Math.max(0.001, (now - lastTime) / 1000);
       const dt = Math.min(0.1, rawDt);
       lastTime = now;
+      const elapsedSec = now * 0.001;
 
       // Adaptive Dynamic Resolution Scaling (DRS) across iPads & Intel Dynabooks
       trackFrameRate(rawDt);
+      wetPuddleUniforms.uTime.value = elapsedSec;
+      volumetricFogUniforms.uVFogTime.value = elapsedSec;
+      roadReflector?.setWetness(WEATHER_PRESETS[weatherRef.current].wetness, elapsedSec);
+      skybox.position.copy(camera.position);
+      let lightningGlow = 0;
+      if (precipSystem) {
+        lightningGlow = precipSystem.update(elapsedSec, camera.position);
+        dir.intensity = baseDirIntensity + lightningGlow * 1.1;
+        hemi.intensity = baseHemiIntensity + lightningGlow * 0.55;
+      }
+      postFX?.setMood({ lightningFlash: lightningGlow });
+      postFX?.trackFrame(rawDt);
 
       // Student iPad FPS watchdog -> auto-fallback to 2D if struggling
       if (modeRef.current === 'STUDENT_DRIVE' && onFallbackRef.current) {
@@ -855,7 +1083,11 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
           }
           renderer.setScissorTest(false);
           renderer.setViewport(0, 0, w, h);
-          renderer.render(scene, camera);
+          if (postFX) {
+            postFX.render();
+          } else {
+            renderer.render(scene, camera);
+          }
           return;
         } else {
           detailedAvatar.group.visible = false;
@@ -877,7 +1109,11 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       }
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, viewW, viewH);
-      renderer.render(scene, camera);
+      if (postFX) {
+        postFX.render();
+      } else {
+        renderer.render(scene, camera);
+      }
     };
 
     rafId = requestAnimationFrame(animate);
@@ -888,11 +1124,32 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       ro.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      atmoSyncRef.current = null;
+      if (precipSystem) {
+        scene.remove(precipSystem.mesh);
+        precipSystem.dispose();
+        precipSystem = null;
+      }
+      if (roadReflector) {
+        scene.remove(roadReflector.mesh);
+        roadReflector.dispose();
+        roadReflector = null;
+      }
+      if (postFX) {
+        postFX.dispose();
+        postFX = null;
+      }
+      envHandle.dispose();
       perimeterRailway.dispose();
       disposeObject3D(scene);
       cleanup();
     };
   }, [townSeed, schoolId, lowPower]);
+
+  // Sync dynamic timeOfDay & weather without rebuilding the WebGL scene
+  useEffect(() => {
+    atmoSyncRef.current?.(timeOfDay, weather);
+  }, [timeOfDay, weather]);
 
   return (
     <div className={`w-full h-full relative overflow-hidden ${className}`}>

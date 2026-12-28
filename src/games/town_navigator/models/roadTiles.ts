@@ -4,6 +4,10 @@ import {
   getBoulevardPaverTexture,
   getTactilePavingTexture,
 } from './wallTextures';
+import {
+  getAsphaltNormalMap,
+  getAsphaltRoughnessMap,
+} from '../../../utils/classroomPbrTextures';
 
 export type RoadTileType = 
   | 'STRAIGHT_Z' 
@@ -686,7 +690,10 @@ function ensureRoadResources(): void {
   asphaltMat = new THREE.MeshStandardMaterial({
     color: 0x475569,
     map: getAsphaltRoadTexture(),
-    roughness: 0.86,
+    normalMap: getAsphaltNormalMap(),
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: getAsphaltRoughnessMap(),
+    roughness: 0.92,
   });
   asphaltMat.userData.batchUnique = true;
   asphaltMat.userData.noVertexColorBake = true;

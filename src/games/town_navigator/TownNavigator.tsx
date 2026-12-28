@@ -7,6 +7,30 @@ import {
   disposeObject3D,
   ClassroomGpuProfile,
 } from '@/utils/classroom3d';
+import {
+  createClassroomPrecipitationSystem,
+  type ClassroomPrecipitationSystem,
+} from '@/utils/classroomPrecipitation';
+import {
+  createWetPuddleUniforms,
+  patchWetPuddleMaterial,
+  type WetPuddleUniforms,
+} from '@/utils/classroomPbrTextures';
+import {
+  createVolumetricFogUniforms,
+  syncVolumetricFogUniforms,
+  applyVolumetricFogToObject3D,
+  type VolumetricFogUniforms,
+} from '@/utils/classroomVolumetricFog';
+import {
+  createClassroomPlanarReflector,
+  type ClassroomPlanarReflectorHandle,
+} from '@/utils/classroomPlanarReflector';
+import {
+  createClassroomPostFX,
+  computeMoodFromWeather,
+  type ClassroomPostFXHandle,
+} from '@/utils/classroomPostFX';
 import { generateRandomTown, TownMap, PlacedBuilding } from './townGenerator';
 import { buildPlayerAvatar, PlayerAvatar } from './models/playerAvatar';
 import { buildBicycleMesh } from './models/bicycle';
@@ -361,6 +385,15 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   const routeChevronPointsRef = useRef<Array<{ x: number; z: number; angle: number }>>([]);
   const materialBucketsRef = useRef<SceneMaterialBuckets | null>(null);
   const weatherControllerRef = useRef<WeatherParticleController | null>(null);
+  const postFXRef = useRef<ClassroomPostFXHandle | null>(null);
+  const roadReflectorRef = useRef<ClassroomPlanarReflectorHandle | null>(null);
+  const gpuRainRef = useRef<ClassroomPrecipitationSystem | null>(null);
+  const lampConesMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const lampConesMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const wetPuddleUniformsRef = useRef<WetPuddleUniforms | null>(null);
+  const volumetricFogUniformsRef = useRef<VolumetricFogUniforms | null>(null);
+  const baseDirIntensityRef = useRef<number>(1.65);
+  const baseHemiIntensityRef = useRef<number>(0.65);
 
   // Decoupled town lifecycle & cached kinetic prop refs (zero getObjectByName per frame)
   const townMapRef = useRef<TownMap | null>(null);
@@ -738,6 +771,22 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     materialBucketsRef.current = buckets;
     applyAtmosphereToMaterials(buckets, atmos);
 
+    if (wetPuddleUniformsRef.current) {
+      for (let i = 0; i < buckets.roadMaterials.length; i++) {
+        patchWetPuddleMaterial(buckets.roadMaterials[i], wetPuddleUniformsRef.current, {
+          puddleScale: 0.18,
+          maxPuddleCoverage: 0.75,
+          fresnelStrength: 0.58,
+        });
+      }
+    }
+    if (volumetricFogUniformsRef.current) {
+      applyVolumetricFogToObject3D(nextMap.roadsGroup, volumetricFogUniformsRef.current);
+      applyVolumetricFogToObject3D(nextMap.buildingsGroup, volumetricFogUniformsRef.current);
+      applyVolumetricFogToObject3D(livingTown.group, volumetricFogUniformsRef.current);
+      applyVolumetricFogToObject3D(railway.group, volumetricFogUniformsRef.current);
+    }
+
     // Snap player, lights, and camera to spawn so camera never lerps through buildings
     const [spawnX, spawnY, spawnZ] = nextMap.spawnPoint;
     const spawnHeading = nextMap.spawnHeading ?? 0;
@@ -825,12 +874,80 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       toneMapping: THREE.ACESFilmicToneMapping,
       toneMappingExposure: atmos.toneMappingExposure,
       enableDrs: true,
+      onResize: (w, h, pr) => postFXRef.current?.setSize(w, h, pr),
+      onPixelRatioChange: (pr) => {
+        const w = container.clientWidth || 960;
+        const h = container.clientHeight || 540;
+        postFXRef.current?.setSize(w, h, pr);
+      },
     });
     const { renderer, camera, gpuProfile: gpu } = ctx3d;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     rendererRef.current = renderer;
     cameraRef.current = camera;
     gpuProfileRef.current = gpu;
+
+    const wetPuddleUniforms = createWetPuddleUniforms();
+    const wInitPreset = WEATHER_PRESETS[weatherRef.current];
+    wetPuddleUniforms.uWetness.value = wInitPreset.wetness;
+    wetPuddleUniforms.uRainIntensity.value =
+      weatherRef.current === 'HEAVY_RAIN' ? 1.0 : weatherRef.current === 'LIGHT_RAIN' ? 0.45 : 0.0;
+    wetPuddleUniforms.uSkyTint.value.setHex(atmos.fogColor);
+    wetPuddleUniformsRef.current = wetPuddleUniforms;
+
+    const volumetricFogUniforms = createVolumetricFogUniforms({
+      fogColor: atmos.fogColor,
+      sunColor: atmos.sunColor,
+      density: atmos.fogDensity,
+      baseHeight: 0,
+      heightFalloff: 0.032,
+      scatterStrength: 0.42,
+      maxFactor: 0.88,
+    });
+    syncVolumetricFogUniforms(volumetricFogUniforms, {
+      fogHex: atmos.fogColor,
+      sunColorHex: atmos.sunColor,
+      sunDir: atmos.sunPosition,
+      density: atmos.fogDensity,
+    });
+    volumetricFogUniformsRef.current = volumetricFogUniforms;
+
+    // 2.5. Automatic hardware-tiered Post-FX (HDR Selective Bloom + Rain Color Grading)
+    const postFX = createClassroomPostFX(renderer, scene, camera, gpu, {
+      isStudentView: false,
+      bloomThreshold: 1.08,
+      bloomStrength: 0.34,
+      bloomRadius: 0.42,
+      onDegrade: () => roadReflectorRef.current?.setEnabled(false),
+    });
+    postFX.setMood(
+      computeMoodFromWeather({
+        timeKind: timeOfDayRef.current,
+        precipitation: weatherRef.current,
+        nightLightFactor: atmos.streetlightLevel,
+      })
+    );
+    postFXRef.current = postFX;
+
+    // 2.6. Tier-3 Desktop Wet-Street Planar Reflector (auto-hidden when dry)
+    const roadReflector = createClassroomPlanarReflector({
+      geometry: new THREE.PlaneGeometry(148, 148),
+      gpuProfile: gpu,
+      isStudentView: false,
+      textureSize: 512,
+      color: 0x94a3b8,
+      maxOpacity: 0.34,
+      puddleMasked: true,
+      puddleScale: 0.16,
+      name: 'TownWetRoadPlanarReflector',
+    });
+    if (roadReflector) {
+      roadReflector.mesh.rotation.x = -Math.PI / 2;
+      roadReflector.mesh.position.set(0, 0.015, 0);
+      roadReflector.setWetness(wInitPreset.wetness);
+      scene.add(roadReflector.mesh);
+    }
+    roadReflectorRef.current = roadReflector;
 
     // 3. Studio PBR Environment Reflections (disposes temporary PMREM/RoomEnvironment immediately)
     const envHandle = createRoomEnvironmentPMREM(renderer);
@@ -844,10 +961,12 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
 
     const hemiLight = new THREE.HemisphereLight(atmos.hemiSkyColor, atmos.hemiGroundColor, atmos.hemiIntensity);
     hemiLightRef.current = hemiLight;
+    baseHemiIntensityRef.current = atmos.hemiIntensity;
     scene.add(hemiLight);
 
     const dirLight = new THREE.DirectionalLight(atmos.sunColor, atmos.sunIntensity);
     dirLightRef.current = dirLight;
+    baseDirIntensityRef.current = atmos.sunIntensity;
     sunOffsetRef.current.set(...atmos.sunPosition);
     dirLight.position.set(
       playerPosRef.current.x + atmos.sunPosition[0],
@@ -886,9 +1005,41 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
 
     setStreetlightLevel(atmos.streetlightLevel);
 
+    // 4.5. Pooled 1-Draw-Call Volumetric Streetlamp Glow Cones at major intersections
+    const roadCoords = [-63, -33, 0, 33, 63];
+    const lampConeGeo = new THREE.ConeGeometry(4.2, 6.4, 12, 1, true);
+    const lampConeMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: atmos.streetlightLevel * (0.12 + wInitPreset.wetness * 0.12),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    const lampConesMesh = new THREE.InstancedMesh(lampConeGeo, lampConeMat, roadCoords.length * roadCoords.length);
+    lampConesMesh.name = 'TownStreetlampVolumetricCones';
+    const coneDummy = new THREE.Object3D();
+    let coneIdx = 0;
+    for (const rx of roadCoords) {
+      for (const rz of roadCoords) {
+        coneDummy.position.set(rx, 3.2, rz);
+        coneDummy.rotation.set(0, 0, 0);
+        coneDummy.scale.set(1, 1, 1);
+        coneDummy.updateMatrix();
+        lampConesMesh.setMatrixAt(coneIdx++, coneDummy.matrix);
+      }
+    }
+    lampConesMesh.instanceMatrix.needsUpdate = true;
+    lampConesMesh.visible = atmos.streetlightLevel > 0.15;
+    lampConesMatRef.current = lampConeMat;
+    lampConesMeshRef.current = lampConesMesh;
+    scene.add(lampConesMesh);
+
     // 5. Surrounding Textured Botanical Grass Meadow & 360° Perimeter Vista Scenery
     const { mesh: ground, material: groundMat } = buildTexturedGroundPlane(560, 84, atmos.groundColor);
     groundMatRef.current = groundMat;
+    applyVolumetricFogToObject3D(ground, volumetricFogUniforms);
     scene.add(ground);
 
     const perimeterScenery = buildPerimeterScenery({
@@ -899,13 +1050,22 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     });
     perimeterSceneryRef.current = perimeterScenery;
     updatePerimeterSceneryLighting(perimeterScenery, atmos.streetlightLevel, atmos.groundColor);
+    applyVolumetricFogToObject3D(perimeterScenery, volumetricFogUniforms);
     scene.add(perimeterScenery);
 
-    // 6.2. 3D Weather Particle System (Rain Streaks + Ground Splash Ripples, Snowflakes, 3D Sakura Petals)
-    const weatherController = createWeatherParticleController(48, 22, 48);
+    // 6.2. 3D Weather Particle System (Ground Splash Ripples, Snowflakes, 3D Sakura) + Shared GPU Rain Ribbons
+    const weatherController = createWeatherParticleController(48, 22, 48, true);
     weatherController.setWeather(weatherRef.current);
     weatherControllerRef.current = weatherController;
     scene.add(weatherController.group);
+
+    if (weatherRef.current === 'LIGHT_RAIN' || weatherRef.current === 'HEAVY_RAIN') {
+      const nextGpuRain = createClassroomPrecipitationSystem(weatherRef.current, gpu.isLowPower);
+      if (nextGpuRain) {
+        scene.add(nextGpuRain.mesh);
+        gpuRainRef.current = nextGpuRain;
+      }
+    }
 
     // 6.5. Pooled 3D Road Route Chevrons (1 InstancedMesh, 1 draw call, zero per-update leaks)
     const chevronGeo = new THREE.ConeGeometry(0.42, 0.95, 3);
@@ -929,12 +1089,14 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     playerRef.current = player;
     player.group.position.copy(playerPosRef.current);
     player.group.rotation.y = playerRotRef.current;
+    applyVolumetricFogToObject3D(player.group, volumetricFogUniforms);
     scene.add(player.group);
 
     // 7.1. 3D Mamachari City Bicycle (attaches to player group)
     const bike = buildBicycleMesh(0x0284c7);
     bike.group.position.set(0, 0, 0);
     bike.group.visible = false;
+    applyVolumetricFogToObject3D(bike.group, volumetricFogUniforms);
     player.group.add(bike.group);
 
     // 7.2. 3D Suzuka Formula Kart (unified SuzukaInstancedKartLayer single-slot wrapper)
@@ -948,6 +1110,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     });
     kart.kartRoot.position.set(0, 0, 0);
     kart.kartRoot.visible = false;
+    applyVolumetricFogToObject3D(kart.kartRoot, volumetricFogUniforms);
     player.group.add(kart.kartRoot);
 
     // Attach already-generated townMap if present on mount (e.g. StrictMode remount)
@@ -1260,6 +1423,24 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
         );
       }
 
+      if (wetPuddleUniformsRef.current) {
+        wetPuddleUniformsRef.current.uTime.value = elapsed;
+      }
+      if (volumetricFogUniformsRef.current) {
+        volumetricFogUniformsRef.current.uVFogTime.value = elapsed;
+      }
+      if (roadReflectorRef.current) {
+        roadReflectorRef.current.setWetness(WEATHER_PRESETS[weatherRef.current].wetness, elapsed);
+      }
+      let lightningGlow = 0;
+      if (gpuRainRef.current) {
+        lightningGlow = gpuRainRef.current.update(elapsed, camera.position);
+        dirLight.intensity = baseDirIntensityRef.current + lightningGlow * 1.1;
+        hemiLight.intensity = baseHemiIntensityRef.current + lightningGlow * 0.55;
+      }
+      postFXRef.current?.setMood({ lightningFlash: lightningGlow });
+      postFXRef.current?.trackFrame(rawDt);
+
       // 3. DYNAMIC CAMERA TRACKING MODES (Auto-pulls back for high speeds + anti-clipping spring)
       const activeCamMode = cameraModeRef.current;
       if (activeCamMode === 'FIRST_PERSON') {
@@ -1444,7 +1625,11 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
         }
       }
 
-      renderer.render(scene, camera);
+      if (postFXRef.current) {
+        postFXRef.current.render();
+      } else {
+        renderer.render(scene, camera);
+      }
       if (import.meta.env.DEV && (renderer.info.render.frame % 60 === 0)) {
         (window as unknown as Record<string, unknown>).__TOWN_DEBUG_BUDGET = {
           calls: renderer.info.render.calls,
@@ -1468,6 +1653,24 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
         clearTimeout(timeoutId);
         timeoutId = null;
       }
+      if (gpuRainRef.current) {
+        scene.remove(gpuRainRef.current.mesh);
+        gpuRainRef.current.dispose();
+        gpuRainRef.current = null;
+      }
+      if (roadReflectorRef.current) {
+        scene.remove(roadReflectorRef.current.mesh);
+        roadReflectorRef.current.dispose();
+        roadReflectorRef.current = null;
+      }
+      if (postFXRef.current) {
+        postFXRef.current.dispose();
+        postFXRef.current = null;
+      }
+      lampConesMatRef.current = null;
+      lampConesMeshRef.current = null;
+      wetPuddleUniformsRef.current = null;
+      volumetricFogUniformsRef.current = null;
       weatherController.dispose();
       envHandle.dispose();
       livingTownRef.current?.dispose();
@@ -1505,6 +1708,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   useEffect(() => {
     if (!sceneRef.current || !ambientLightRef.current || !dirLightRef.current) return;
     const atmos = getCompositeAtmosphere(timeOfDay, weather);
+    const wPreset = WEATHER_PRESETS[weather];
     streetlightLevelRef.current = atmos.streetlightLevel;
 
     if (sceneRef.current.background instanceof THREE.Color) {
@@ -1527,12 +1731,14 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     ambientLightRef.current.color.setHex(atmos.ambientColor);
     ambientLightRef.current.intensity = atmos.ambientIntensity;
 
+    baseHemiIntensityRef.current = atmos.hemiIntensity;
     if (hemiLightRef.current) {
       hemiLightRef.current.color.setHex(atmos.hemiSkyColor);
       hemiLightRef.current.groundColor.setHex(atmos.hemiGroundColor);
       hemiLightRef.current.intensity = atmos.hemiIntensity;
     }
 
+    baseDirIntensityRef.current = atmos.sunIntensity;
     dirLightRef.current.color.setHex(atmos.sunColor);
     dirLightRef.current.intensity = atmos.sunIntensity;
     sunOffsetRef.current.set(...atmos.sunPosition);
@@ -1566,6 +1772,53 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     if (weatherControllerRef.current) {
       weatherControllerRef.current.setWeather(weather);
     }
+
+    // Sync shared GPU rain ribbons
+    if (gpuRainRef.current) {
+      sceneRef.current.remove(gpuRainRef.current.mesh);
+      gpuRainRef.current.dispose();
+      gpuRainRef.current = null;
+    }
+    if (weather === 'LIGHT_RAIN' || weather === 'HEAVY_RAIN') {
+      const nextGpuRain = createClassroomPrecipitationSystem(
+        weather,
+        gpuProfileRef.current?.isLowPower ?? false
+      );
+      if (nextGpuRain) {
+        sceneRef.current.add(nextGpuRain.mesh);
+        gpuRainRef.current = nextGpuRain;
+      }
+    }
+
+    // Sync volumetric fog, wet puddles, streetlamp cones, planar reflector & PostFX mood
+    if (volumetricFogUniformsRef.current) {
+      syncVolumetricFogUniforms(volumetricFogUniformsRef.current, {
+        fogHex: atmos.fogColor,
+        sunColorHex: atmos.sunColor,
+        sunDir: atmos.sunPosition,
+        density: atmos.fogDensity,
+      });
+    }
+    if (wetPuddleUniformsRef.current) {
+      wetPuddleUniformsRef.current.uWetness.value = wPreset.wetness;
+      wetPuddleUniformsRef.current.uRainIntensity.value =
+        weather === 'HEAVY_RAIN' ? 1.0 : weather === 'LIGHT_RAIN' ? 0.45 : 0.0;
+      wetPuddleUniformsRef.current.uSkyTint.value.setHex(atmos.fogColor);
+    }
+    if (roadReflectorRef.current) {
+      roadReflectorRef.current.setWetness(wPreset.wetness);
+    }
+    if (lampConesMeshRef.current && lampConesMatRef.current) {
+      lampConesMeshRef.current.visible = atmos.streetlightLevel > 0.15;
+      lampConesMatRef.current.opacity = atmos.streetlightLevel * (0.12 + wPreset.wetness * 0.12);
+    }
+    postFXRef.current?.setMood(
+      computeMoodFromWeather({
+        timeKind: timeOfDay,
+        precipitation: weather,
+        nightLightFactor: atmos.streetlightLevel,
+      })
+    );
   }, [timeOfDay, weather]);
 
   // Clear Quest Toast after 4 seconds

@@ -8,6 +8,19 @@ import {
   createClassroomPrecipitationSystem as createSkyRallyPrecipitation,
   type ClassroomPrecipitationSystem as SkyPrecipitationSystem,
 } from '@/utils/classroomPrecipitation';
+import {
+  syncVolumetricFogUniforms,
+  type VolumetricFogUniforms,
+} from '@/utils/classroomVolumetricFog';
+import type { WetPuddleUniforms } from '@/utils/classroomPbrTextures';
+import {
+  computeMoodFromWeather,
+  type ClassroomPostFXHandle,
+} from '@/utils/classroomPostFX';
+import {
+  applyAtmosphereToMaterials,
+  type SceneMaterialBuckets,
+} from '../../town_navigator/weatherAndTimeSystem';
 import type {
   SkyCloudCoverId,
   SkyPrecipitationId,
@@ -42,6 +55,10 @@ export interface SkyAtmosphereTargets {
   skyDome: SkyDynamicDome;
   perimeterScenery: THREE.Group | null;
   renderer?: THREE.WebGLRenderer | null;
+  volumetricFogUniforms?: VolumetricFogUniforms;
+  wetPuddleUniforms?: WetPuddleUniforms;
+  townMaterials?: SceneMaterialBuckets;
+  postFX?: ClassroomPostFXHandle | null;
 }
 
 export interface SkyAtmosphereParams {
@@ -343,6 +360,105 @@ export function applySkyRallyAtmosphere(
 
   if (targets.renderer) {
     targets.renderer.toneMappingExposure = Math.max(0.88, Math.min(1.18, atmo.exposure));
+  }
+
+  targets.scene.environmentIntensity = Math.max(0.22, atmo.envIntensity);
+
+  if (targets.volumetricFogUniforms) {
+    const vDensity = isHeavySnow
+      ? 0.0052
+      : isHeavyRain
+      ? 0.0044
+      : isLightPrecip
+      ? 0.0028
+      : 0.0019;
+    syncVolumetricFogUniforms(targets.volumetricFogUniforms, {
+      fogHex: atmo.fogHex,
+      sunColorHex: atmo.sunColorHex,
+      sunDir: _tmpSunVec,
+      density: vDensity,
+      baseHeight: 0,
+      heightFalloff: 0.022,
+      scatterStrength: 0.48,
+      maxFactor: 0.82,
+    });
+  }
+
+  const wetness = isHeavyRain ? 1.0 : params.precipitation === 'LIGHT_RAIN' ? 0.6 : 0.0;
+  const rainIntensity = isHeavyRain ? 1.0 : params.precipitation === 'LIGHT_RAIN' ? 0.45 : 0.0;
+  if (targets.wetPuddleUniforms) {
+    targets.wetPuddleUniforms.uWetness.value = wetness;
+    targets.wetPuddleUniforms.uRainIntensity.value = rainIntensity;
+    targets.wetPuddleUniforms.uSkyTint.value.setHex(atmo.fogHex);
+  }
+
+  if (targets.townMaterials) {
+    const roadRoughness =
+      wetness > 0
+        ? Number(Math.max(0.14, 0.86 - wetness * 0.72).toFixed(2))
+        : isHeavySnow || params.precipitation === 'LIGHT_SNOW'
+        ? 0.92
+        : 0.86;
+    const roadMetalness = Number((0.05 + wetness * 0.26).toFixed(2));
+    const windowGlow = Math.max(
+      atmo.nightLightFactor,
+      isHeavyRain ? 0.45 : params.precipitation === 'LIGHT_RAIN' ? 0.25 : 0
+    );
+    applyAtmosphereToMaterials(targets.townMaterials, {
+      timeOfDay: params.timeOfDay === 'NIGHT' ? 'NIGHT' : params.timeOfDay === 'SUNSET' ? 'SUNSET' : params.timeOfDay === 'SUNRISE' ? 'MORNING' : 'DAY',
+      weather: params.precipitation === 'NONE' ? 'CLEAR' : params.precipitation,
+      skyColor: atmo.horizonHex,
+      fogColor: atmo.fogHex,
+      fogDensity: atmo.fogDensity,
+      groundColor: _tmpMeadowColor.getHex(),
+      ambientColor: atmo.hemiSkyHex,
+      ambientIntensity: atmo.hemiIntensity,
+      hemiSkyColor: atmo.hemiSkyHex,
+      hemiGroundColor: atmo.hemiGroundHex,
+      hemiIntensity: atmo.hemiIntensity,
+      sunColor: atmo.dirColorHex,
+      sunIntensity: atmo.dirIntensity,
+      sunPosition: [atmo.sunDir[0], atmo.sunDir[1], atmo.sunDir[2]],
+      toneMappingExposure: atmo.exposure,
+      environmentIntensity: atmo.envIntensity,
+      windowGlowColor: 0xfef08a,
+      windowGlowIntensity: Math.min(1, windowGlow),
+      signageGlowIntensity: Math.min(1, windowGlow * 0.9),
+      streetlightLevel: atmo.nightLightFactor,
+      playerLampIntensity: 0,
+      playerHeadlightIntensity: 0,
+      roadRoughness,
+      roadMetalness,
+      roadColorHex: wetness > 0 ? 0x1e293b : 0x475569,
+      skyboxTintHex: 0xffffff,
+    });
+  }
+
+  if (targets.postFX) {
+    const p = params.leMansProgress ?? 0;
+    const timeKind =
+      params.timeOfDay === 'SUNRISE'
+        ? 'MORNING'
+        : params.timeOfDay === 'SUNSET'
+        ? 'SUNSET'
+        : params.timeOfDay === 'NIGHT'
+        ? 'NIGHT'
+        : params.timeOfDay === 'LE_MANS_CYCLE'
+        ? p < 0.2
+          ? 'MORNING'
+          : p > 0.85
+          ? 'NIGHT'
+          : p > 0.65
+          ? 'SUNSET'
+          : 'DAY'
+        : 'DAY';
+    targets.postFX.setMood(
+      computeMoodFromWeather({
+        timeKind,
+        precipitation: params.precipitation === 'NONE' ? 'NONE' : params.precipitation,
+        nightLightFactor: atmo.nightLightFactor,
+      })
+    );
   }
 
   return atmo;

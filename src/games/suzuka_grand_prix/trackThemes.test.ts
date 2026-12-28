@@ -21,6 +21,8 @@ import {
   coercePrecipitationSelectionForCloudCover,
   evaluateSuzukaAtmosphere,
   getLeMansPhaseBadge,
+  computeSuzukaLeMansLapTarget,
+  shouldTriggerSuzukaFireworks,
   SuzukaTrackThemeId,
 } from './trackThemes';
 
@@ -224,4 +226,228 @@ test('TRACK_THEME_LIST invariants: 3 distinct biomes, safe exposures, emoji-free
       `Canvas2D text on ${theme.id} should not contain emoji glyphs`
     );
   }
+});
+
+test('MIDNIGHT_LOOP wraps seamlessly from 00:00 through sunrise, noon, sunset back to 24:00', () => {
+  const start = evaluateSuzukaAtmosphere({
+    biome: 'TEMPERATE',
+    timeOfDay: 'LE_MANS_CYCLE',
+    cloudCover: 'CLEAR',
+    precipitation: 'NONE',
+    leMansProgress: 0.0,
+    leMansMode: 'MIDNIGHT_LOOP',
+  });
+  const end = evaluateSuzukaAtmosphere({
+    biome: 'TEMPERATE',
+    timeOfDay: 'LE_MANS_CYCLE',
+    cloudCover: 'CLEAR',
+    precipitation: 'NONE',
+    leMansProgress: 1.0,
+    leMansMode: 'MIDNIGHT_LOOP',
+  });
+  const sunrise = evaluateSuzukaAtmosphere({
+    biome: 'TEMPERATE',
+    timeOfDay: 'LE_MANS_CYCLE',
+    cloudCover: 'CLEAR',
+    precipitation: 'NONE',
+    leMansProgress: 0.22,
+    leMansMode: 'MIDNIGHT_LOOP',
+  });
+  const noon = evaluateSuzukaAtmosphere({
+    biome: 'TEMPERATE',
+    timeOfDay: 'LE_MANS_CYCLE',
+    cloudCover: 'CLEAR',
+    precipitation: 'NONE',
+    leMansProgress: 0.5,
+    leMansMode: 'MIDNIGHT_LOOP',
+  });
+  const sunset = evaluateSuzukaAtmosphere({
+    biome: 'TEMPERATE',
+    timeOfDay: 'LE_MANS_CYCLE',
+    cloudCover: 'CLEAR',
+    precipitation: 'NONE',
+    leMansProgress: 0.8,
+    leMansMode: 'MIDNIGHT_LOOP',
+  });
+
+  // Exact match at 0:00 and 24:00 for zero lap-boundary pop
+  assert.equal(start.nightLightFactor, 1.0);
+  assert.equal(end.nightLightFactor, 1.0);
+  assert.equal(start.starIntensity, end.starIntensity);
+  assert.equal(start.zenithHex, end.zenithHex);
+  assert.equal(start.fogHex, end.fogHex);
+
+  assert.equal(sunrise.nightLightFactor, 0);
+  assert.equal(noon.nightLightFactor, 0);
+  assert.ok(sunset.nightLightFactor > 0.5);
+
+  assert.equal(getLeMansPhaseBadge(0.0, 'MIDNIGHT_LOOP').labelEn, 'Midnight');
+  assert.equal(getLeMansPhaseBadge(0.12, 'MIDNIGHT_LOOP').labelEn, 'Pre-Dawn');
+  assert.equal(getLeMansPhaseBadge(0.22, 'MIDNIGHT_LOOP').labelEn, 'Sunrise');
+  assert.equal(getLeMansPhaseBadge(0.35, 'MIDNIGHT_LOOP').labelEn, 'Morning');
+  assert.equal(getLeMansPhaseBadge(0.5, 'MIDNIGHT_LOOP').labelEn, 'High Noon');
+  assert.equal(getLeMansPhaseBadge(0.68, 'MIDNIGHT_LOOP').labelEn, 'Afternoon');
+  assert.equal(getLeMansPhaseBadge(0.8, 'MIDNIGHT_LOOP').labelEn, 'Sunset');
+  assert.equal(getLeMansPhaseBadge(1.0, 'MIDNIGHT_LOOP').labelEn, 'Midnight');
+});
+
+test('computeSuzukaLeMansLapTarget runs 1 full 24h cycle per lap and clamps at finish', () => {
+  const L = 2566.6;
+  assert.equal(
+    computeSuzukaLeMansLapTarget({
+      isGreenFlag: false,
+      maxLeaderDistanceMeters: L * 0.5,
+      circuitLengthMeters: L,
+      targetLaps: 2,
+      raceElapsedSec: 30,
+    }),
+    0
+  );
+  // 1-lap race: half lap = 0.5 (noon), past finish = clamped to 1.0 (00:00)
+  assert.equal(
+    computeSuzukaLeMansLapTarget({
+      isGreenFlag: true,
+      maxLeaderDistanceMeters: L * 0.5,
+      circuitLengthMeters: L,
+      targetLaps: 1,
+      raceElapsedSec: 400, // timer must NOT drag lap races ahead!
+    }),
+    0.5
+  );
+  assert.equal(
+    computeSuzukaLeMansLapTarget({
+      isGreenFlag: true,
+      maxLeaderDistanceMeters: L * 1.4,
+      circuitLengthMeters: L,
+      targetLaps: 1,
+      raceElapsedSec: 90,
+    }),
+    1.0
+  );
+  // 2-lap & 5-lap races progress continuously in laps
+  assert.equal(
+    computeSuzukaLeMansLapTarget({
+      isGreenFlag: true,
+      maxLeaderDistanceMeters: L * 1.25,
+      circuitLengthMeters: L,
+      targetLaps: 2,
+      raceElapsedSec: 180,
+    }),
+    1.25
+  );
+  assert.equal(
+    computeSuzukaLeMansLapTarget({
+      isGreenFlag: true,
+      maxLeaderDistanceMeters: L * 3.75,
+      circuitLengthMeters: L,
+      targetLaps: 5,
+      raceElapsedSec: 500,
+    }),
+    3.75
+  );
+  // Time Trial scales strictly across timeTrialLimitSeconds
+  assert.equal(
+    computeSuzukaLeMansLapTarget({
+      isGreenFlag: true,
+      maxLeaderDistanceMeters: 500,
+      circuitLengthMeters: L,
+      targetLaps: 1,
+      raceElapsedSec: 45,
+      timeTrialLimitSeconds: 90,
+    }),
+    0.5
+  );
+});
+
+test('shouldTriggerSuzukaFireworks fires only during final-lap nightfall or finish', () => {
+  // 0:00 green-flag start in the dark -> NO fireworks
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: true,
+      nightLightFactor: 1.0,
+      anyRacerFinished: false,
+      leaderLap: 1,
+      leaderLapProgress: 0.0,
+      targetLaps: 2,
+      raceElapsedSec: 0.5,
+    }),
+    false
+  );
+  // Crossing Lap 1 -> Lap 2 in the dark during a 2-lap race -> NO fireworks
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: true,
+      nightLightFactor: 1.0,
+      anyRacerFinished: false,
+      leaderLap: 1,
+      leaderLapProgress: 0.98,
+      targetLaps: 2,
+      raceElapsedSec: 120,
+    }),
+    false
+  );
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: true,
+      nightLightFactor: 1.0,
+      anyRacerFinished: false,
+      leaderLap: 2,
+      leaderLapProgress: 0.05,
+      targetLaps: 2,
+      raceElapsedSec: 125,
+    }),
+    false
+  );
+  // Bright daytime on final lap -> NO fireworks
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: true,
+      nightLightFactor: 0.0,
+      anyRacerFinished: false,
+      leaderLap: 2,
+      leaderLapProgress: 0.5,
+      targetLaps: 2,
+      raceElapsedSec: 180,
+    }),
+    false
+  );
+  // Late on the final lap as dusk/night settles -> YES fireworks
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: true,
+      nightLightFactor: 0.58,
+      anyRacerFinished: false,
+      leaderLap: 2,
+      leaderLapProgress: 0.80,
+      targetLaps: 2,
+      raceElapsedSec: 210,
+    }),
+    true
+  );
+  // Any racer finishes in the dark -> YES fireworks
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: true,
+      nightLightFactor: 0.95,
+      anyRacerFinished: true,
+      leaderLap: 2,
+      leaderLapProgress: 1.0,
+      targetLaps: 2,
+      raceElapsedSec: 220,
+    }),
+    true
+  );
+  // Pre-race lobby -> NO fireworks
+  assert.equal(
+    shouldTriggerSuzukaFireworks({
+      isGreenFlag: false,
+      nightLightFactor: 1.0,
+      anyRacerFinished: false,
+      leaderLap: 2,
+      leaderLapProgress: 0.95,
+      targetLaps: 2,
+      raceElapsedSec: 0,
+    }),
+    false
+  );
 });

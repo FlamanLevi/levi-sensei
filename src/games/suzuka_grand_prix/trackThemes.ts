@@ -630,8 +630,22 @@ export interface LeMansPhaseBadge {
 /**
  * Returns a human-readable phase label for the current Le Mans progression (`0.0` = Sunrise -> `1.0` = Midnight).
  */
-export function getLeMansPhaseBadge(progress01: number): LeMansPhaseBadge {
+export type SuzukaLeMansMode = 'SUNRISE_TO_MIDNIGHT' | 'MIDNIGHT_LOOP';
+
+export function getLeMansPhaseBadge(
+  progress01: number,
+  mode: SuzukaLeMansMode = 'SUNRISE_TO_MIDNIGHT'
+): LeMansPhaseBadge {
   const p = Math.max(0, Math.min(1, progress01));
+  if (mode === 'MIDNIGHT_LOOP') {
+    if (p < 0.09 || p >= 0.90) return { emoji: '🌃', labelEn: 'Midnight', labelJa: '深夜' };
+    if (p < 0.17) return { emoji: '🌌', labelEn: 'Pre-Dawn', labelJa: '夜明け前' };
+    if (p < 0.28) return { emoji: '🌅', labelEn: 'Sunrise', labelJa: '日の出' };
+    if (p < 0.42) return { emoji: '🌤️', labelEn: 'Morning', labelJa: '午前' };
+    if (p < 0.60) return { emoji: '☀️', labelEn: 'High Noon', labelJa: '真昼' };
+    if (p < 0.74) return { emoji: '🌤️', labelEn: 'Afternoon', labelJa: '午後' };
+    return { emoji: '🌇', labelEn: 'Sunset', labelJa: '夕焼け' };
+  }
   if (p < 0.14) return { emoji: '🌅', labelEn: 'Sunrise', labelJa: '日の出' };
   if (p < 0.34) return { emoji: '🌤️', labelEn: 'Morning', labelJa: '午前' };
   if (p < 0.56) return { emoji: '☀️', labelEn: 'High Noon', labelJa: '真昼' };
@@ -1037,6 +1051,123 @@ const LE_MANS_KEYFRAMES: TimeKeyframe[] = [
   },
 ];
 
+const LE_MANS_MIDNIGHT_LOOP_KEYFRAMES: TimeKeyframe[] = [
+  // 0.00 — Starry Midnight (00:00 — exact match with t = 1.00 for seamless lap wrap)
+  { ...LE_MANS_KEYFRAMES[5], t: 0.0 },
+  // 0.12 — Pre-Dawn / Blue Hour
+  {
+    t: 0.12,
+    sunDir: [490, 22, 160],
+    zenithHex: 0x0c1733,
+    midSkyHex: 0x223059,
+    horizonHex: 0x7c5a68,
+    fogHex: 0x253252,
+    sunColorHex: 0xffb38a,
+    cloudShadowHex: 0x1a2645,
+    cloudLitHex: 0x5c6180,
+    hemiSkyHex: 0x5872a8,
+    hemiGroundMul: 0.30,
+    hemiIntensity: 0.44,
+    dirColorHex: 0x93c5fd,
+    dirIntensity: 0.65,
+    exposure: 0.90,
+    envIntensity: 0.34,
+    groundTintHex: 0x58688c,
+    foliageTintHex: 0x627396,
+    trackTintHex: 0x9cb0cc,
+    starIntensity: 0.52,
+    nightLightFactor: 0.72,
+    cloudMeshHex: 0x3b4968,
+    crowdBrightness: 0.78,
+  },
+  // 0.22 — Golden Sunrise
+  { ...LE_MANS_KEYFRAMES[0], t: 0.22 },
+  // 0.34 — Bright Morning
+  { ...LE_MANS_KEYFRAMES[1], t: 0.34 },
+  // 0.50 — High Noon (substituted with biome's native Noon palette in resolveKf)
+  { ...LE_MANS_KEYFRAMES[2], t: 0.50 },
+  // 0.68 — Late Afternoon
+  { ...LE_MANS_KEYFRAMES[3], t: 0.68 },
+  // 0.80 — Crimson Sunset / Dusk
+  { ...LE_MANS_KEYFRAMES[4], t: 0.80 },
+  // 0.92 — Deepening Night
+  {
+    t: 0.92,
+    sunDir: [-200, 230, -490],
+    zenithHex: 0x060b1d,
+    midSkyHex: 0x111f45,
+    horizonHex: 0x1e325e,
+    fogHex: 0x0d1a38,
+    sunColorHex: 0xdbeafe,
+    cloudShadowHex: 0x0f1e3f,
+    cloudLitHex: 0x355085,
+    hemiSkyHex: 0x3b6cb8,
+    hemiGroundMul: 0.21,
+    hemiIntensity: 0.39,
+    dirColorHex: 0x7dd3fc,
+    dirIntensity: 0.56,
+    exposure: 0.88,
+    envIntensity: 0.26,
+    groundTintHex: 0x3a527c,
+    foliageTintHex: 0x455f8c,
+    trackTintHex: 0x86a0c8,
+    starIntensity: 0.88,
+    nightLightFactor: 0.94,
+    cloudMeshHex: 0x243248,
+    crowdBrightness: 0.75,
+  },
+  // 1.00 — Starry Midnight (24:00 — exact match with t = 0.00)
+  { ...LE_MANS_KEYFRAMES[5], t: 1.0 },
+];
+
+/**
+ * Pure helper computing continuous Le Mans progression:
+ * - Lap races: 1 full 24h cycle (`0.0 → 1.0`) per lap, parked at `targetLaps` (`00:00` finish).
+ * - Time Trials: single `0.0 → 1.0` progression over `timeTrialLimitSeconds`.
+ */
+export function computeSuzukaLeMansLapTarget(params: {
+  isGreenFlag: boolean;
+  maxLeaderDistanceMeters: number;
+  circuitLengthMeters: number;
+  targetLaps: number;
+  raceElapsedSec: number;
+  timeTrialLimitSeconds?: number;
+}): number {
+  if (!params.isGreenFlag) return 0;
+  const timeLimit = params.timeTrialLimitSeconds;
+  if (timeLimit && timeLimit > 0) {
+    return Math.max(0, Math.min(1, params.raceElapsedSec / timeLimit));
+  }
+  const safeLaps = Math.max(1, params.targetLaps);
+  const safeLen = Math.max(1, params.circuitLengthMeters);
+  return Math.max(0, Math.min(safeLaps, params.maxLeaderDistanceMeters / safeLen));
+}
+
+/**
+ * Pure helper deciding when celebration fireworks fire in Suzuka:
+ * - Never at `00:00` start and never on non-final lap crossings in the dark.
+ * - Only once nightfall arrives late on the final lap (`leaderLapProgress >= 0.72`),
+ *   late in a Time Trial (`>= 76%`), or when any racer finishes while dark.
+ */
+export function shouldTriggerSuzukaFireworks(params: {
+  isGreenFlag: boolean;
+  nightLightFactor: number;
+  anyRacerFinished: boolean;
+  leaderLap: number;
+  leaderLapProgress: number;
+  targetLaps: number;
+  raceElapsedSec: number;
+  timeTrialLimitSeconds?: number;
+}): boolean {
+  if (!params.isGreenFlag || params.nightLightFactor <= 0.15) return false;
+  if (params.anyRacerFinished) return true;
+  const timeLimit = params.timeTrialLimitSeconds;
+  if (timeLimit && timeLimit > 0) {
+    return params.raceElapsedSec >= timeLimit * 0.76;
+  }
+  return params.leaderLap >= Math.max(1, params.targetLaps) && params.leaderLapProgress >= 0.72;
+}
+
 function lerpNumber(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -1075,11 +1206,15 @@ export function evaluateSuzukaAtmosphere(params: {
   cloudCover?: SuzukaCloudCoverId | string | null;
   precipitation?: SuzukaPrecipitationId | string | null;
   leMansProgress?: number;
+  leMansMode?: SuzukaLeMansMode;
 }): EvaluatedSuzukaAtmosphere {
   const theme = getTrackTheme(params.biome);
   const tod = isValidTimeOfDayId(params.timeOfDay) ? params.timeOfDay : 'NOON';
   const cloudPreset = getCloudCoverPreset(params.cloudCover);
   const precipPreset = getPrecipitationPreset(params.precipitation);
+  const useMidnightLoop = tod === 'LE_MANS_CYCLE' && params.leMansMode === 'MIDNIGHT_LOOP';
+  const keyframes = useMidnightLoop ? LE_MANS_MIDNIGHT_LOOP_KEYFRAMES : LE_MANS_KEYFRAMES;
+  const noonT = useMidnightLoop ? 0.50 : 0.46;
 
   // Map fixed time of day or dynamic Le Mans progress onto the [0..1] keyframe timeline
   let cycleT = 0.46; // Noon default
@@ -1092,19 +1227,19 @@ export function evaluateSuzukaAtmosphere(params: {
   }
 
   // Locate surrounding keyframes
-  let kf0 = LE_MANS_KEYFRAMES[0];
-  let kf1 = LE_MANS_KEYFRAMES[LE_MANS_KEYFRAMES.length - 1];
-  for (let i = 0; i < LE_MANS_KEYFRAMES.length - 1; i++) {
-    if (cycleT >= LE_MANS_KEYFRAMES[i].t && cycleT <= LE_MANS_KEYFRAMES[i + 1].t) {
-      kf0 = LE_MANS_KEYFRAMES[i];
-      kf1 = LE_MANS_KEYFRAMES[i + 1];
+  let kf0 = keyframes[0];
+  let kf1 = keyframes[keyframes.length - 1];
+  for (let i = 0; i < keyframes.length - 1; i++) {
+    if (cycleT >= keyframes[i].t && cycleT <= keyframes[i + 1].t) {
+      kf0 = keyframes[i];
+      kf1 = keyframes[i + 1];
       break;
     }
   }
 
-  // Substitute the biome's own tailored Noon palette into the Noon keyframe (t = 0.46)
+  // Substitute the biome's own tailored Noon palette into the Noon keyframe
   const resolveKf = (kf: TimeKeyframe): TimeKeyframe => {
-    if (Math.abs(kf.t - 0.46) > 0.01) return kf;
+    if (Math.abs(kf.t - noonT) > 0.01) return kf;
     return {
       ...kf,
       sunDir: theme.sunDir,

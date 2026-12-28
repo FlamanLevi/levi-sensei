@@ -48,6 +48,8 @@ export interface Classroom3DOptions {
   clearAlpha?: number;
   onContextLost?: (event: Event) => void;
   onContextRestored?: () => void;
+  onResize?: (width: number, height: number, pixelRatio: number) => void;
+  onPixelRatioChange?: (pixelRatio: number) => void;
 }
 
 export interface Classroom3DContext {
@@ -420,6 +422,7 @@ export function createClassroomRenderer(
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    options.onResize?.(w, h, currentPixelRatio);
   };
 
   window.addEventListener('resize', handleResize);
@@ -446,10 +449,12 @@ export function createClassroomRenderer(
         if (rollingFrameMs > 19.5 && currentPixelRatio > 0.70) {
           currentPixelRatio = Math.max(0.70, Math.round((currentPixelRatio - 0.15) * 100) / 100);
           renderer.setPixelRatio(currentPixelRatio);
+          options.onPixelRatioChange?.(currentPixelRatio);
         } else if (rollingFrameMs < 14.5 && currentPixelRatio < gpuProfile.targetPixelRatio) {
           // If frame rate recovers to > 65 FPS, step back up
           currentPixelRatio = Math.min(gpuProfile.targetPixelRatio, Math.round((currentPixelRatio + 0.10) * 100) / 100);
           renderer.setPixelRatio(currentPixelRatio);
+          options.onPixelRatioChange?.(currentPixelRatio);
         }
       }
     }

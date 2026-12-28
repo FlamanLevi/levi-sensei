@@ -129,7 +129,8 @@ export function buildSkyRingNode(
   group.rotation.y = ring.yaw;
 
   const torusMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(ring.colorHex),
+    color: new THREE.Color(ring.colorHex).multiplyScalar(1.38),
+    toneMapped: false,
   });
   const torus = new THREE.Mesh(sharedTorusGeo, torusMat);
   torus.scale.setScalar(ring.radius);

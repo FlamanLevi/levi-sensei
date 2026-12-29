@@ -869,6 +869,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
     const targetCamPos = new THREE.Vector3();
     const currentCamLook = new THREE.Vector3(0, 0, 0);
     const targetCamLook = new THREE.Vector3();
+    const _grassAnchor = new THREE.Vector3();
     const _packCentroid = new THREE.Vector3();
     const _telemetryPool: RacerTelemetry[] = [];
     const _sortedTelemetry: RacerTelemetry[] = [];
@@ -2167,7 +2168,16 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         currentWetness,
         currentFogHex
       );
-      grassField?.update(elapsedTime, camera.position);
+      if (grassField) {
+        if (currentCamMode === 'ISOMETRIC') {
+          _grassAnchor.copy(currentCamLook);
+        } else {
+          const camDist = camera.position.distanceTo(currentCamLook);
+          const lookBias = camDist > 32 ? 0.85 : 0.65;
+          _grassAnchor.copy(camera.position).lerp(currentCamLook, lookBias);
+        }
+        grassField.update(elapsedTime, _grassAnchor);
+      }
       lakeReflector?.setWetness(1.0, elapsedTime);
 
       const activePrecip = precipSystemRef.current;

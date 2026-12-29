@@ -4927,15 +4927,19 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     }
   };
 
-  // Exclude road + kerb + verge (7.85m half-width + safety margin) along the full circuit
+  // Exclude road + kerb + inner verge edge (road+kerb = 5.45m, verge = 7.85m) so grass hugs trackside cleanly
   for (let i = 0; i < samples.length; i++) {
     const p = samples[i].position;
-    stampExclusionCircle(p.x, p.z, 9.4, 2.2);
+    stampExclusionCircle(p.x, p.z, 7.2, 1.4);
   }
-  // Exclude grandstands, pits, Ferris wheel, bridges, flags, and trees
+  // Exclude large structures fully, but let grass grow naturally right up to tree trunks/flags
   for (let i = 0; i < exclusionZones.length; i++) {
     const ez = exclusionZones[i];
-    stampExclusionCircle(ez.x, ez.z, ez.r, 1.8);
+    if (ez.r <= 5.0) {
+      stampExclusionCircle(ez.x, ez.z, Math.min(ez.r, 1.6), 0.9);
+    } else {
+      stampExclusionCircle(ez.x, ez.z, ez.r, 1.5);
+    }
   }
   // Exclude infield lake ellipse precisely
   if (lakeInfo) {

@@ -41,25 +41,25 @@ export interface GrassStylePreset {
 export const GRASS_STYLE_PRESETS: Record<GrassStyleId, GrassStylePreset> = {
   MANICURED: {
     id: 'MANICURED',
-    minHeight: 0.12,
-    maxHeight: 0.19,
-    bladeWidth: 0.048,
-    windAmp: 0.045,
+    minHeight: 0.22,
+    maxHeight: 0.34,
+    bladeWidth: 0.11,
+    windAmp: 0.08,
     windFreq: 1.55,
-    checkerStrength: 0.14,
-    clumpStrength: 0.15,
-    tipWarmth: 0.08,
+    checkerStrength: 0.18,
+    clumpStrength: 0.14,
+    tipWarmth: 0.10,
   },
   MEADOW: {
     id: 'MEADOW',
-    minHeight: 0.26,
-    maxHeight: 0.44,
-    bladeWidth: 0.068,
-    windAmp: 0.145,
-    windFreq: 1.15,
-    checkerStrength: 0.04,
-    clumpStrength: 0.48,
-    tipWarmth: 0.24,
+    minHeight: 0.42,
+    maxHeight: 0.78,
+    bladeWidth: 0.145,
+    windAmp: 0.26,
+    windFreq: 1.20,
+    checkerStrength: 0.05,
+    clumpStrength: 0.42,
+    tipWarmth: 0.36,
   },
 };
 
@@ -147,16 +147,19 @@ export function resolveGrassTierConfig(
   gpuProfile: ClassroomGpuProfile,
   isStudentView: boolean = false
 ): GrassTierConfig {
-  if ((gpuProfile.isLowPower || gpuProfile.tier === 'LOW_POWER') && isStudentView) {
+  if (gpuProfile.isSoftware && isStudentView) {
     return { enabled: false, bladeCount: 0, ringSpan: 0, fadeStartRatio: 0.72 };
   }
   if (gpuProfile.tier === 'HIGH_PERFORMANCE' && !isStudentView) {
-    return { enabled: true, bladeCount: 11000, ringSpan: 68, fadeStartRatio: 0.70 };
+    return { enabled: true, bladeCount: 18000, ringSpan: 92, fadeStartRatio: 0.72 };
   }
   if (gpuProfile.tier === 'BALANCED' || (gpuProfile.tier === 'HIGH_PERFORMANCE' && isStudentView)) {
-    return { enabled: true, bladeCount: 5200, ringSpan: 48, fadeStartRatio: 0.68 };
+    return { enabled: true, bladeCount: 10000, ringSpan: 72, fadeStartRatio: 0.70 };
   }
-  return { enabled: true, bladeCount: 2000, ringSpan: 34, fadeStartRatio: 0.65 };
+  if (isStudentView) {
+    return { enabled: true, bladeCount: 2400, ringSpan: 40, fadeStartRatio: 0.66 };
+  }
+  return { enabled: true, bladeCount: 4600, ringSpan: 56, fadeStartRatio: 0.68 };
 }
 
 /**
@@ -220,9 +223,9 @@ interface BiomePalette {
 
 const BIOME_PALETTES: Record<GrassBiomeId, BiomePalette> = {
   TEMPERATE: {
-    baseHex: 0x2d6a2e,
-    tipHex: 0x74c648,
-    warmTipHex: 0xd9e85f,
+    baseHex: 0x226828,
+    tipHex: 0x9ce84c,
+    warmTipHex: 0xfde047,
     heightMul: 1.0,
     densityMul: 1.0,
   },
@@ -390,13 +393,13 @@ varying float vWindGust;
 
 void main() {
   // Base-to-tip ambient occlusion gradient (richer dark roots, sunlit tips)
-  float ao = mix(0.56, 1.08, smoothstep(0.0, 0.92, vHeight));
-  vec3 col = mix(uBaseColor, uTipColor, pow(clamp(vHeight, 0.0, 1.0), 0.78));
+  float ao = mix(0.44, 1.14, smoothstep(0.0, 0.88, vHeight));
+  vec3 col = mix(uBaseColor, uTipColor, pow(clamp(vHeight, 0.0, 1.0), 0.72));
 
   // Subtle golden/wildflower sunlit tips (concentrated in MEADOW style)
-  float warmMask = smoothstep(0.84, 0.99, vTintRand) * smoothstep(0.45, 1.0, vHeight);
-  float subtleVar = (vTintRand - 0.5) * 0.14;
-  col = mix(col, uWarmTipColor, clamp(warmMask * uTipWarmth * 3.0 + vHeight * uTipWarmth * 0.35, 0.0, 0.75));
+  float warmMask = smoothstep(0.76, 0.99, vTintRand) * smoothstep(0.40, 1.0, vHeight);
+  float subtleVar = (vTintRand - 0.5) * 0.16;
+  col = mix(col, uWarmTipColor, clamp(warmMask * uTipWarmth * 2.8 + vHeight * uTipWarmth * 0.42, 0.0, 0.82));
   col *= (1.0 + subtleVar);
 
   // Preserve manicured mowed checkerboard stripes through the 3D blades
@@ -409,12 +412,17 @@ void main() {
     col = mix(col, vec3(0.88, 0.92, 0.97), frostMask * 0.72);
   }
 
-  // Dynamic time-of-day lighting modulation
-  float sunBoost = clamp(uSunIntensity * 0.42, 0.0, 0.65);
-  vec3 lightTint = mix(uHemiSkyColor, uSunColor, 0.55) * (0.48 + sunBoost);
-  vec3 litTint = mix(uGroundTint, uGroundTint * (0.65 + lightTint * 0.65), 0.55);
-  float nightDim = mix(1.0, 0.44, clamp(uNightFactor, 0.0, 1.0));
-  float windSheen = 1.0 + vWindGust * vHeight * 0.12 * (1.0 - uNightFactor * 0.7);
+  // Normalized ground tint prevents green×green flattening while preserving time-of-day warmth/night shifts
+  float gtMax = max(0.25, max(uGroundTint.r, max(uGroundTint.g, uGroundTint.b)));
+  vec3 gtChroma = mix(vec3(1.0), uGroundTint / gtMax, 0.35);
+  float gtLuma = clamp(dot(uGroundTint, vec3(0.299, 0.587, 0.114)) * 1.18, 0.32, 1.15);
+  vec3 envTint = gtChroma * gtLuma;
+
+  float sunBoost = clamp(uSunIntensity * 0.35, 0.0, 0.55);
+  vec3 lightTint = mix(uHemiSkyColor, uSunColor, 0.58) * (0.58 + sunBoost);
+  vec3 litTint = mix(envTint, envTint * (0.72 + lightTint * 0.52), 0.48);
+  float nightDim = mix(1.0, 0.42, clamp(uNightFactor, 0.0, 1.0));
+  float windSheen = 1.0 + vWindGust * vHeight * 0.22 * (1.0 - uNightFactor * 0.75);
   col = col * ao * litTint * nightDim * windSheen;
 
   // Integrated zero-draw-call volumetric height fog + Mie sun inscattering
@@ -441,8 +449,8 @@ void main() {
 `;
 
 /**
- * Builds an opaque tapered 2-blade curved V-tuft geometry (6 triangles total)
- * for lush 360-degree silhouette coverage from chase and overhead isometric cameras.
+ * Builds an opaque tapered 4-blade fanned curved tuft geometry (12 triangles total)
+ * for lush 360-degree silhouette coverage from chase, street, and overhead cameras.
  */
 function createTuftBaseGeometry(): {
   positions: Float32Array;
@@ -454,23 +462,26 @@ function createTuftBaseGeometry(): {
     yaw: number,
     tiltX: number,
     heightScale: number,
-    curveZ: number
+    curveZ: number,
+    offsetDist: number
   ) => {
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
+    const ox = -sy * offsetDist;
+    const oz = cy * offsetDist;
     const xform = (lx: number, ly: number, lz: number) => {
       const tx = lx + ly * tiltX;
-      const rx = tx * cy - lz * sy;
-      const rz = tx * sy + lz * cy;
+      const rx = tx * cy - lz * sy + ox;
+      const rz = tx * sy + lz * cy + oz;
       outPos.push(rx, ly * heightScale, rz);
       outH.push(ly);
     };
 
     // Lower quad (2 triangles): y = 0.0 -> 0.56
-    const w0 = 0.5;
-    const w1 = 0.34;
+    const w0 = 0.52;
+    const w1 = 0.36;
     const y1 = 0.56;
-    const z1 = curveZ * 0.36;
+    const z1 = curveZ * 0.38;
 
     // Triangle 1
     xform(-w0, 0.0, 0.0);
@@ -488,9 +499,11 @@ function createTuftBaseGeometry(): {
 
   const posArr: number[] = [];
   const hArr: number[] = [];
-  // Two crossed/fanned blades per tuft = 6 triangles total
-  pushBlade(posArr, hArr, 0.0, -0.14, 1.0, 0.16);
-  pushBlade(posArr, hArr, Math.PI * 0.42, 0.18, 0.86, 0.19);
+  // Four fanned/crossed curved blades per tuft = 12 triangles total
+  pushBlade(posArr, hArr, 0.0, -0.18, 1.0, 0.22, 0.0);
+  pushBlade(posArr, hArr, Math.PI * 0.36, 0.22, 0.90, 0.24, 0.55);
+  pushBlade(posArr, hArr, Math.PI * 0.68, -0.14, 0.82, 0.20, -0.55);
+  pushBlade(posArr, hArr, Math.PI * 0.95, 0.16, 0.74, 0.26, 0.38);
 
   return {
     positions: new Float32Array(posArr),

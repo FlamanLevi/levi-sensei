@@ -229,23 +229,27 @@ test('resolveGrassStyleForSeed and pickRandomGrassStyle distribute MANICURED and
   assert.ok(meadowCount >= 10, `Expected varied MEADOW seeds, got ${meadowCount}`);
 });
 
-test('resolveGrassTierConfig gates student low-power devices and scales blade counts', () => {
+test('resolveGrassTierConfig gates software student views and scales blade counts across classroom tiers', () => {
+  const sw = makeProfile({ tier: 'LOW_POWER', isLowPower: true, isSoftware: true });
   const low = makeProfile({ tier: 'LOW_POWER', isLowPower: true, isIntegratedIntel: true });
   const bal = makeProfile({ tier: 'BALANCED' });
   const high = makeProfile({ tier: 'HIGH_PERFORMANCE', enableDynamicShadows: true, shadowMapRes: 1024 });
 
-  assert.equal(resolveGrassTierConfig(low, true).enabled, false);
-  assert.equal(resolveGrassTierConfig(low, true).bladeCount, 0);
+  assert.equal(resolveGrassTierConfig(sw, true).enabled, false);
+  assert.equal(resolveGrassTierConfig(sw, true).bladeCount, 0);
 
+  const lowStudent = resolveGrassTierConfig(low, true);
   const lowHost = resolveGrassTierConfig(low, false);
   const balHost = resolveGrassTierConfig(bal, false);
   const highHost = resolveGrassTierConfig(high, false);
 
+  assert.equal(lowStudent.enabled, true);
   assert.equal(lowHost.enabled, true);
   assert.equal(balHost.enabled, true);
   assert.equal(highHost.enabled, true);
   assert.ok(highHost.bladeCount > balHost.bladeCount);
   assert.ok(balHost.bladeCount > lowHost.bladeCount);
+  assert.ok(lowHost.bladeCount > lowStudent.bladeCount);
 });
 
 test('createGrassPlacementMaskTexture clamps <= 256 and encodes density and elevation accurately', () => {
@@ -274,7 +278,7 @@ test('createGrassPlacementMaskTexture clamps <= 256 and encodes density and elev
 });
 
 test('createClassroomGrassField builds headless-safe non-NaN geometry and handles lifecycle methods', () => {
-  const low = makeProfile({ tier: 'LOW_POWER', isLowPower: true });
+  const sw = makeProfile({ tier: 'LOW_POWER', isLowPower: true, isSoftware: true });
   const bal = makeProfile({ tier: 'BALANCED' });
   const bounds = { minX: -20, maxX: 20, minZ: -20, maxZ: 20, yMin: -0.2, yMax: 0.2 };
   const maskTex = createGrassPlacementMaskTexture(32, bounds, () => ({ density: 1.0, groundY: 0.0 }));
@@ -282,7 +286,7 @@ test('createClassroomGrassField builds headless-safe non-NaN geometry and handle
   assert.equal(
     createClassroomGrassField({
       style: 'MANICURED',
-      gpuProfile: low,
+      gpuProfile: sw,
       isStudentView: true,
       maskTexture: maskTex,
       maskBounds: bounds,

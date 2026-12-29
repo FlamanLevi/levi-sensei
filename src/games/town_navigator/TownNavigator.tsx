@@ -110,6 +110,7 @@ import {
 const MAX_ROUTE_CHEVRONS = 120;
 const _camTarget = new THREE.Vector3();
 const _camResolved = new THREE.Vector3();
+const _grassAnchor = new THREE.Vector3();
 const _chevronDummy = new THREE.Object3D();
 
 function isInsideJunctionWindow(v: number): boolean {
@@ -1490,7 +1491,14 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       if (volumetricFogUniformsRef.current) {
         volumetricFogUniformsRef.current.uVFogTime.value = elapsed;
       }
-      grassFieldRef.current?.update(elapsed, camera.position, playerPosRef.current);
+      if (grassFieldRef.current) {
+        _grassAnchor.set(
+          playerPosRef.current.x + Math.sin(playerRotRef.current) * 10,
+          0,
+          playerPosRef.current.z + Math.cos(playerRotRef.current) * 10
+        );
+        grassFieldRef.current.update(elapsed, _grassAnchor, playerPosRef.current);
+      }
       if (roadReflectorRef.current) {
         roadReflectorRef.current.setWetness(WEATHER_PRESETS[weatherRef.current].wetness, elapsed);
       }

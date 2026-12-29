@@ -273,6 +273,8 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     let grassField: ClassroomGrassFieldHandle | null = null;
     let townGrassMaskTex: THREE.DataTexture | null = null;
     const _grassPlayerPos = new THREE.Vector3();
+    const _grassAnchor = new THREE.Vector3();
+    const _townOrigin = new THREE.Vector3(0, 0, 0);
     let activePrecipId: WeatherMode = 'CLEAR';
 
     const initAtmos = getCompositeAtmosphere(timeOfDayRef.current, weatherRef.current);
@@ -631,11 +633,24 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       wetPuddleUniforms.uTime.value = elapsedSec;
       volumetricFogUniforms.uVFogTime.value = elapsedSec;
       if (grassField) {
-        const activePlayerPos =
-          modeRef.current === 'STUDENT_DRIVE'
-            ? _grassPlayerPos.set(localPoseRef.current.x, 0, localPoseRef.current.z)
-            : null;
-        grassField.update(elapsedSec, camera.position, activePlayerPos);
+        const activeMode = modeRef.current;
+        if (activeMode === 'STUDENT_DRIVE') {
+          _grassAnchor.set(
+            localPoseRef.current.x + Math.sin(localPoseRef.current.yaw) * 8,
+            0,
+            localPoseRef.current.z + Math.cos(localPoseRef.current.yaw) * 8
+          );
+          _grassPlayerPos.set(localPoseRef.current.x, 0, localPoseRef.current.z);
+          grassField.update(elapsedSec, _grassAnchor, _grassPlayerPos);
+        } else if (activeMode === 'GUIDE_FOLLOW' && guidePoseRef?.current) {
+          _grassAnchor.set(guidePoseRef.current.x, 0, guidePoseRef.current.z);
+          grassField.update(elapsedSec, _grassAnchor, null);
+        } else if (cameraModeRef.current === 'OVERVIEW') {
+          grassField.update(elapsedSec, _townOrigin, null);
+        } else {
+          _grassAnchor.copy(camera.position).lerp(_townOrigin, 0.5);
+          grassField.update(elapsedSec, _grassAnchor, null);
+        }
       }
       roadReflector?.setWetness(WEATHER_PRESETS[weatherRef.current].wetness, elapsedSec);
       skybox.position.copy(camera.position);

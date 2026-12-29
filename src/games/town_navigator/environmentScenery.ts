@@ -1636,7 +1636,6 @@ export function buildTownGrassMask(
   const lots: TownGrassLotRect[] = [];
   for (let i = 0; i < buildingsList.length; i++) {
     const b = buildingsList[i];
-    if (b.id !== 'EMPTY_LOT' && b.id !== 'PARK' && b.id !== 'GARDEN') continue;
     const rot = b.rotationY ?? 0;
     const cosR = Math.cos(rot);
     const sinR = Math.sin(rot);
@@ -1646,38 +1645,97 @@ export function buildTownGrassMask(
         bz: b.worldPos[2],
         cosR,
         sinR,
-        minX: -2.55,
-        maxX: 2.55,
-        minZ: -2.55,
-        maxZ: 1.05,
+        minX: -2.85,
+        maxX: 2.85,
+        minZ: -2.85,
+        maxZ: 1.35,
         excludePond: false,
       });
-    } else {
+    } else if (b.id === 'PARK' || b.id === 'GARDEN') {
       lots.push({
         bx: b.worldPos[0],
         bz: b.worldPos[2],
         cosR,
         sinR,
-        minX: -5.4,
-        maxX: 5.4,
-        minZ: -5.4,
-        maxZ: 2.4,
+        minX: -5.75,
+        maxX: 5.75,
+        minZ: -5.75,
+        maxZ: 2.80,
         excludePond: b.id === 'GARDEN',
+      });
+    } else if (b.id === 'HOUSE') {
+      // Two front-yard strips straddling the flagstone walkway on each residential lot
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: -2.85,
+        maxX: 0.15,
+        minZ: 0.80,
+        maxZ: 1.40,
+        excludePond: false,
+      });
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: 1.35,
+        maxX: 2.85,
+        minZ: 0.80,
+        maxZ: 1.40,
+        excludePond: false,
+      });
+    } else if (b.id === 'HOSPITAL') {
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: -5.6,
+        maxX: -1.8,
+        minZ: 1.6,
+        maxZ: 2.85,
+        excludePond: false,
+      });
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: 1.8,
+        maxX: 5.6,
+        minZ: 1.6,
+        maxZ: 2.85,
+        excludePond: false,
+      });
+    } else if (b.id === 'BOOKSTORE') {
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: -2.8,
+        maxX: 2.8,
+        minZ: 0.85,
+        maxZ: 1.35,
+        excludePond: false,
       });
     }
   }
 
   const pondCenterZ = 0.2;
-  const pondRadiusSq = 3.1 * 3.1;
-  const feather = 0.5;
-  const outerTrackClear = Math.max(79.8, OUTER_TRACK_HALF + 4.0);
+  const pondRadiusSq = 2.85 * 2.85;
+  const feather = 0.3;
+  const outerTrackClear = Math.max(78.5, OUTER_TRACK_HALF + 2.7);
 
   const texture = createGrassPlacementMaskTexture(256, bounds, (worldX, worldZ) => {
     const maxAbs = Math.max(Math.abs(worldX), Math.abs(worldZ));
     const groundY = maxAbs < 74.0 ? 0.15 : outerGroundY;
 
     if (maxAbs >= outerTrackClear) {
-      const ramp = (maxAbs - outerTrackClear) / 2.2;
+      const ramp = (maxAbs - outerTrackClear) / 2.0;
       return { density: ramp > 1 ? 1 : ramp, groundY };
     }
 

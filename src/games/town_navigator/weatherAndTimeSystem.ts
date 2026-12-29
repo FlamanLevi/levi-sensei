@@ -87,6 +87,7 @@ export interface CompositeAtmosphere {
   playerHeadlightIntensity: number;
   roadRoughness: number;
   roadMetalness: number;
+  roadEnvMapIntensity: number;
   roadColorHex: number;
   skyboxTintHex: number;
 }
@@ -449,17 +450,18 @@ export function getCompositeAtmosphere(
     Math.max(tPreset.playerHeadlightIntensity, weatherLampBoost * 2.1).toFixed(2)
   );
 
-  // Wet asphalt road reflection in rain vs frosted road in snow
-  const baseRoadRoughness = 0.86;
+  // Dry matte Japanese street asphalt vs wet mirror sheen in rain or frosted tint in snow
+  const baseRoadRoughness = 0.96;
   const roadRoughness = Number(
-    Math.max(0.12, baseRoadRoughness - wPreset.wetness * 0.72 + wPreset.snowCover * 0.08).toFixed(2)
+    Math.max(0.14, baseRoadRoughness - wPreset.wetness * 0.80 + wPreset.snowCover * 0.04).toFixed(2)
   );
-  const roadMetalness = Number((0.05 + wPreset.wetness * 0.26).toFixed(2));
-  let roadColorHex = 0x475569;
+  const roadMetalness = Number((wPreset.wetness * 0.22).toFixed(2));
+  const roadEnvMapIntensity = Number((0.26 + wPreset.wetness * 0.94).toFixed(2));
+  let roadColorHex = 0x626a73;
   if (wPreset.wetness > 0) {
-    roadColorHex = lerpHexColor(0x475569, 0x1e293b, wPreset.wetness * 0.65);
+    roadColorHex = lerpHexColor(0x626a73, 0x242e3b, wPreset.wetness * 0.65);
   } else if (wPreset.snowCover > 0) {
-    roadColorHex = lerpHexColor(0x475569, 0x94a3b8, wPreset.snowCover * 0.65);
+    roadColorHex = lerpHexColor(0x626a73, 0x9ea9b5, wPreset.snowCover * 0.65);
   }
 
   const skyboxTintHex = lerpHexColor(0xffffff, effectiveSkyTint, wPreset.skyTintStrength * 0.85);
@@ -496,6 +498,7 @@ export function getCompositeAtmosphere(
     playerHeadlightIntensity,
     roadRoughness,
     roadMetalness,
+    roadEnvMapIntensity,
     roadColorHex,
     skyboxTintHex,
   };
@@ -1138,11 +1141,12 @@ export function applyAtmosphereToMaterials(
     }
   }
 
-  // 3. Asphalt Roads: Wet mirror sheen in rain or frosted tint in snow
+  // 3. Asphalt Roads: Matte dry mineral pavement vs wet mirror sheen in rain or frosted tint in snow
   for (let i = 0; i < buckets.roadMaterials.length; i++) {
     const mat = buckets.roadMaterials[i];
     mat.roughness = atmos.roadRoughness;
     mat.metalness = atmos.roadMetalness;
+    mat.envMapIntensity = atmos.roadEnvMapIntensity;
     mat.color.setHex(atmos.roadColorHex);
   }
 }

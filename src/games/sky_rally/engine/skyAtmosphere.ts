@@ -395,11 +395,12 @@ export function applySkyRallyAtmosphere(
   if (targets.townMaterials) {
     const roadRoughness =
       wetness > 0
-        ? Number(Math.max(0.14, 0.86 - wetness * 0.72).toFixed(2))
+        ? Number(Math.max(0.14, 0.96 - wetness * 0.80).toFixed(2))
         : isHeavySnow || params.precipitation === 'LIGHT_SNOW'
-        ? 0.92
-        : 0.86;
-    const roadMetalness = Number((0.05 + wetness * 0.26).toFixed(2));
+        ? 0.98
+        : 0.96;
+    const roadMetalness = Number((wetness * 0.22).toFixed(2));
+    const roadEnvMapIntensity = Number((0.26 + wetness * 0.94).toFixed(2));
     const windowGlow = Math.max(
       atmo.nightLightFactor,
       isHeavyRain ? 0.45 : params.precipitation === 'LIGHT_RAIN' ? 0.25 : 0
@@ -429,7 +430,8 @@ export function applySkyRallyAtmosphere(
       playerHeadlightIntensity: 0,
       roadRoughness,
       roadMetalness,
-      roadColorHex: wetness > 0 ? 0x1e293b : 0x475569,
+      roadEnvMapIntensity,
+      roadColorHex: wetness > 0 ? 0x242e3b : 0x626a73,
       skyboxTintHex: 0xffffff,
     });
   }

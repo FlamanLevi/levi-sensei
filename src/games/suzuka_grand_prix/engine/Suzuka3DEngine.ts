@@ -3008,11 +3008,12 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
     normalMap: asphaltNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.26, 0.26),
     roughnessMap: asphaltRoughness,
     color: 0xffffff,
-    roughness: 0.78,
-    metalness: 0.12,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
     side: THREE.FrontSide,
     emissive: theme.roadEmissiveHex,
     emissiveMap: roadTex,
@@ -3037,11 +3038,12 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   const redRoadMat = new THREE.MeshStandardMaterial({
     map: redRoadTex,
     normalMap: asphaltNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.26, 0.26),
     roughnessMap: asphaltRoughness,
     color: 0xffffff,
-    roughness: 0.82,
-    metalness: 0.08,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
     side: THREE.FrontSide,
     emissive: theme.redRoadEmissiveHex,
     emissiveMap: redRoadTex,
@@ -4854,6 +4856,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     wetPuddleUniforms.uWetness.value = wetness;
     wetPuddleUniforms.uSkyTint.value.setHex(skyTintHex);
     volumetricFogUniforms.uVFogTime.value = elapsedSec;
+    roadMat.envMapIntensity = 0.35 + wetness * 0.85;
+    redRoadMat.envMapIntensity = 0.35 + wetness * 0.75;
   }
 
   function updateFrustumCulling(

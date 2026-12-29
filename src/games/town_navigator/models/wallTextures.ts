@@ -272,38 +272,67 @@ export function getSidewalkPaverTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Seamless 512px Asphalt Road Aggregate Texture
+ * Seamless 256px Dry Japanese Asphalt Aggregate Texture
+ * Fine salt-and-pepper mineral grit (quartz specks + dark basalt pores + subtle weathering)
+ * matching sunlit urban pavement in Takatsu Ward, Kawasaki.
  */
 export function getAsphaltRoadTexture(): THREE.CanvasTexture {
   if (cachedAsphaltRoadTexture) return cachedAsphaltRoadTexture;
   if (typeof document === 'undefined') return createFallbackTexture();
 
+  const size = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return createFallbackTexture();
 
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#c4c7cb';
+  ctx.fillRect(0, 0, size, size);
 
-  const img = ctx.getImageData(0, 0, 256, 256);
+  const img = ctx.getImageData(0, 0, size, size);
   const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const px = (i / 4) % 256;
-    const py = Math.floor(i / 4 / 256);
-    const pebble = ((px * 67 + py * 131) % 39) - 19;
-    const v = Math.max(150, Math.min(245, 205 + pebble));
-    d[i] = v;
-    d[i + 1] = v;
-    d[i + 2] = v;
+  const twoPi = Math.PI * 2;
+  const hash01 = (x: number, y: number, seed: number) => {
+    const n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) >>> 0;
+    const m = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+    return ((m ^ (m >>> 16)) >>> 0) / 4294967295;
+  };
+
+  for (let py = 0; py < size; py++) {
+    const ny = (py / size) * twoPi;
+    for (let px = 0; px < size; px++) {
+      const nx = (px / size) * twoPi;
+      const idx = (py * size + px) * 4;
+      // Subtle tileable weathering drift (±6)
+      const drift =
+        Math.sin(nx * 2 + ny) * 3.0 +
+        Math.cos(nx - ny * 3) * 2.5 +
+        Math.sin(nx * 5 + ny * 4) * 1.2;
+
+      const r = hash01(px, py, 17);
+      const r2 = hash01(px, py, 53);
+      let speck = (r2 - 0.5) * 14;
+      if (r > 0.82) {
+        // Fine bright quartz / granite mineral flecks
+        speck += 20 + r2 * 22;
+      } else if (r < 0.22) {
+        // Fine dark basalt aggregate pores
+        speck -= 18 + r2 * 16;
+      }
+
+      const v = Math.max(128, Math.min(246, Math.round(196 + drift + speck)));
+      d[idx] = v;
+      d[idx + 1] = v;
+      d[idx + 2] = Math.min(248, v + 1);
+    }
   }
   ctx.putImageData(img, 0, 0);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
+  tex.repeat.set(4, 4);
   tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.userData.isSharedResource = true;

@@ -115,7 +115,7 @@ function heightfieldToNormalTexture(
   return tex;
 }
 
-/** 256x256 seamless asphalt normal map (coarse aggregate, tire-wear lanes, subtle tar crack). */
+/** 256x256 seamless asphalt normal map (fine Japanese stone-aggregate micro-grit, subtle wear seam). */
 export function getAsphaltNormalMap(): THREE.CanvasTexture {
   if (cachedAsphaltNormalTex) return cachedAsphaltNormalTex;
   if (typeof document === 'undefined') {
@@ -129,24 +129,23 @@ export function getAsphaltNormalMap(): THREE.CanvasTexture {
     for (let x = 0; x < TEX_SIZE; x++) {
       const u = x / TEX_SIZE;
       const agg =
-        seamlessValueNoise(u, v, 32, 11) * 0.45 +
-        seamlessValueNoise(u, v, 64, 29) * 0.35 +
-        hash2D(x, y, TEX_SIZE, 7) * 0.2;
-      // Subtle longitudinal compacted tire grooves
-      const laneGroove = -Math.pow(Math.sin(u * Math.PI * 2.0), 4.0) * 0.14;
-      // Faint winding tar-crack seam
+        seamlessValueNoise(u, v, 48, 11) * 0.35 +
+        seamlessValueNoise(u, v, 96, 29) * 0.35 +
+        hash2D(x, y, TEX_SIZE, 7) * 0.30;
+      // Very subtle compacted lane undulation & delicate hairline seam
+      const laneGroove = -Math.pow(Math.sin(u * Math.PI * 2.0), 4.0) * 0.04;
       const crackWave = Math.sin(v * Math.PI * 4.0 + Math.cos(u * Math.PI * 2.0) * 1.4) * 0.04;
       const crackDist = Math.abs(u - (0.5 + crackWave));
-      const crack = crackDist < 0.008 ? -0.22 * (1.0 - crackDist / 0.008) : 0;
+      const crack = crackDist < 0.006 ? -0.10 * (1.0 - crackDist / 0.006) : 0;
       h[y * TEX_SIZE + x] = agg + laneGroove + crack;
     }
   }
 
-  cachedAsphaltNormalTex = heightfieldToNormalTexture(h, TEX_SIZE, 2.2);
+  cachedAsphaltNormalTex = heightfieldToNormalTexture(h, TEX_SIZE, 1.15);
   return cachedAsphaltNormalTex;
 }
 
-/** 256x256 seamless asphalt roughness map (smooth tire lanes/basins 0.25-0.42 vs porous aggregate 0.72-0.92). */
+/** 256x256 seamless dry asphalt roughness map (matte mineral aggregate 0.84-0.98; wet puddles come dynamically from patchWetPuddleMaterial). */
 export function getAsphaltRoughnessMap(): THREE.CanvasTexture {
   if (cachedAsphaltRoughnessTex) return cachedAsphaltRoughnessTex;
   if (typeof document === 'undefined') {
@@ -169,12 +168,12 @@ export function getAsphaltRoughnessMap(): THREE.CanvasTexture {
     const v = y / TEX_SIZE;
     for (let x = 0; x < TEX_SIZE; x++) {
       const u = x / TEX_SIZE;
-      const macro = seamlessValueNoise(u, v, 4, 41) * 0.6 + seamlessValueNoise(u, v, 8, 59) * 0.4;
-      const micro = seamlessValueNoise(u, v, 32, 73) * 0.6 + hash2D(x, y, TEX_SIZE, 19) * 0.4;
-      const laneSmooth = Math.pow(Math.sin(u * Math.PI * 2.0), 2.0);
-      // Lower roughness in compacted wheel tracks & micro-basins
-      const roughBase = 0.76 + micro * 0.16 - laneSmooth * 0.24 - Math.max(0, 0.46 - macro) * 0.68;
-      const rVal = Math.max(0.25, Math.min(0.94, roughBase));
+      const macroWear = (seamlessValueNoise(u, v, 6, 41) - 0.5) * 0.06;
+      const micro =
+        seamlessValueNoise(u, v, 48, 73) * 0.45 +
+        hash2D(x, y, TEX_SIZE, 19) * 0.55;
+      const roughBase = 0.86 + micro * 0.11 + macroWear;
+      const rVal = Math.max(0.84, Math.min(0.98, roughBase));
       const byte = Math.round(rVal * 255);
       const idx = (y * TEX_SIZE + x) * 4;
       data[idx] = byte;

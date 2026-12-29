@@ -688,12 +688,14 @@ function ensureRoadResources(): void {
   roadResourcesReady = true;
 
   asphaltMat = new THREE.MeshStandardMaterial({
-    color: 0x475569,
+    color: 0x626a73,
     map: getAsphaltRoadTexture(),
     normalMap: getAsphaltNormalMap(),
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.16, 0.16),
     roughnessMap: getAsphaltRoughnessMap(),
-    roughness: 0.92,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.26,
   });
   asphaltMat.userData.batchUnique = true;
   asphaltMat.userData.noVertexColorBake = true;

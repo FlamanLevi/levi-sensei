@@ -21,6 +21,15 @@ import {
   createWetPuddleUniforms,
   patchWetPuddleMaterial,
 } from './classroomPbrTextures';
+import {
+  resolveGrassStyleForSeed,
+  pickRandomGrassStyle,
+  resolveGrassTierConfig,
+  createGrassPlacementMaskTexture,
+  createClassroomGrassField,
+} from './classroomGrassField';
+import { buildTownGrassMask } from '../games/town_navigator/environmentScenery';
+import { generateRandomTown } from '../games/town_navigator/townGenerator';
 
 function makeProfile(overrides: Partial<ClassroomGpuProfile>): ClassroomGpuProfile {
   return {
@@ -201,4 +210,231 @@ test('patchWetPuddleMaterial and patchMaterialVolumetricFog chain existing onBef
   assert.ok(mockShader.fragmentShader.includes('uVFogHeightFalloff'));
   assert.equal(mockShader.uniforms.uWetness, puddleU.uWetness);
   assert.equal(mockShader.uniforms.uVFogColor, fogU.uVFogColor);
+});
+
+test('resolveGrassStyleForSeed and pickRandomGrassStyle distribute MANICURED and MEADOW cleanly', () => {
+  assert.equal(pickRandomGrassStyle(() => 0.1), 'MANICURED');
+  assert.equal(pickRandomGrassStyle(() => 0.9), 'MEADOW');
+
+  let manicuredCount = 0;
+  let meadowCount = 0;
+  for (let s = 100000; s < 100050; s++) {
+    const first = resolveGrassStyleForSeed(s);
+    const second = resolveGrassStyleForSeed(s);
+    assert.equal(first, second, `Seed ${s} must be deterministic`);
+    if (first === 'MANICURED') manicuredCount++;
+    else meadowCount++;
+  }
+  assert.ok(manicuredCount >= 10, `Expected varied MANICURED seeds, got ${manicuredCount}`);
+  assert.ok(meadowCount >= 10, `Expected varied MEADOW seeds, got ${meadowCount}`);
+});
+
+test('resolveGrassTierConfig gates student low-power devices and scales blade counts', () => {
+  const low = makeProfile({ tier: 'LOW_POWER', isLowPower: true, isIntegratedIntel: true });
+  const bal = makeProfile({ tier: 'BALANCED' });
+  const high = makeProfile({ tier: 'HIGH_PERFORMANCE', enableDynamicShadows: true, shadowMapRes: 1024 });
+
+  assert.equal(resolveGrassTierConfig(low, true).enabled, false);
+  assert.equal(resolveGrassTierConfig(low, true).bladeCount, 0);
+
+  const lowHost = resolveGrassTierConfig(low, false);
+  const balHost = resolveGrassTierConfig(bal, false);
+  const highHost = resolveGrassTierConfig(high, false);
+
+  assert.equal(lowHost.enabled, true);
+  assert.equal(balHost.enabled, true);
+  assert.equal(highHost.enabled, true);
+  assert.ok(highHost.bladeCount > balHost.bladeCount);
+  assert.ok(balHost.bladeCount > lowHost.bladeCount);
+});
+
+test('createGrassPlacementMaskTexture clamps <= 256 and encodes density and elevation accurately', () => {
+  const bounds = { minX: -50, maxX: 50, minZ: -50, maxZ: 50, yMin: -0.5, yMax: 0.5 };
+  const tex = createGrassPlacementMaskTexture(512, bounds, (wx, wz) => ({
+    density: wx >= 0 && wz >= 0 ? 1.0 : 0.0,
+    groundY: wx >= 0 ? 0.25 : -0.25,
+  }));
+
+  assert.equal(tex.image.width, 256);
+  assert.equal(tex.image.height, 256);
+  assert.equal(tex.flipY, false);
+
+  const data = tex.image.data as Uint8Array;
+  // Pixel near (+25, +25) -> ix=192, iz=192
+  const idxPos = (192 * 256 + 192) * 4;
+  assert.equal(data[idxPos], 255);
+  assert.ok(Math.abs(data[idxPos + 1] - Math.round(0.75 * 255)) <= 1);
+
+  // Pixel near (-25, -25) -> ix=64, iz=64
+  const idxNeg = (64 * 256 + 64) * 4;
+  assert.equal(data[idxNeg], 0);
+  assert.ok(Math.abs(data[idxNeg + 1] - Math.round(0.25 * 255)) <= 1);
+
+  tex.dispose();
+});
+
+test('createClassroomGrassField builds headless-safe non-NaN geometry and handles lifecycle methods', () => {
+  const low = makeProfile({ tier: 'LOW_POWER', isLowPower: true });
+  const bal = makeProfile({ tier: 'BALANCED' });
+  const bounds = { minX: -20, maxX: 20, minZ: -20, maxZ: 20, yMin: -0.2, yMax: 0.2 };
+  const maskTex = createGrassPlacementMaskTexture(32, bounds, () => ({ density: 1.0, groundY: 0.0 }));
+
+  assert.equal(
+    createClassroomGrassField({
+      style: 'MANICURED',
+      gpuProfile: low,
+      isStudentView: true,
+      maskTexture: maskTex,
+      maskBounds: bounds,
+    }),
+    null
+  );
+
+  const fogU = createVolumetricFogUniforms();
+  const field = createClassroomGrassField({
+    style: 'MANICURED',
+    biome: 'TEMPERATE',
+    gpuProfile: bal,
+    isStudentView: false,
+    maskTexture: maskTex,
+    maskBounds: bounds,
+    volumetricFogUniforms: fogU,
+  });
+
+  assert.ok(field);
+  assert.equal(field.style, 'MANICURED');
+  assert.ok(field.bladeCount > 0);
+  assert.equal(field.mesh.frustumCulled, false);
+
+  for (const attrName of ['position', 'aHeight', 'aOffset', 'aScaleRot']) {
+    const attr = field.mesh.geometry.getAttribute(attrName);
+    assert.ok(attr, `Missing attribute ${attrName}`);
+    const arr = attr.array as Float32Array;
+    for (let i = 0; i < arr.length; i++) {
+      assert.ok(Number.isFinite(arr[i]), `Non-finite value in ${attrName}[${i}]`);
+    }
+  }
+
+  field.setStyle('MEADOW');
+  assert.equal(field.style, 'MEADOW');
+  field.setAtmosphere({
+    groundTintHex: 0x86efac,
+    hemiSkyHex: 0xcceeff,
+    sunColorHex: 0xfff7ed,
+    sunIntensity: 1.2,
+    nightLightFactor: 0.3,
+    windMultiplier: 1.8,
+    snowCover: 0.25,
+  });
+  field.update(12.34, new THREE.Vector3(2, 5, -3), new THREE.Vector3(1, 0, -1));
+  field.dispose();
+  maskTex.dispose();
+});
+
+test('buildTownGrassMask masks outer meadow, railway corridor, roads, and green lot interiors accurately', () => {
+  const prevDoc = (globalThis as { document?: unknown }).document;
+  const prevCanvas = (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement;
+  if (typeof globalThis.document === 'undefined') {
+    const noop = () => {};
+    class FakeCanvas {
+      width = 256;
+      height = 256;
+      getContext() {
+        const base: Record<string, unknown> = {
+          fillStyle: '#000',
+          strokeStyle: '#000',
+          lineWidth: 1,
+          font: '16px sans-serif',
+          textAlign: 'left',
+          textBaseline: 'alphabetic',
+          globalAlpha: 1,
+          shadowColor: 'transparent',
+          shadowBlur: 0,
+          shadowOffsetX: 0,
+          shadowOffsetY: 0,
+          measureText: (t: string) => ({ width: t.length * 8 }),
+          createLinearGradient: () => ({ addColorStop: noop }),
+          createRadialGradient: () => ({ addColorStop: noop }),
+          createPattern: () => null,
+          getImageData: (_x: number, _y: number, w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+            width: w,
+            height: h,
+          }),
+          createImageData: (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+            width: w,
+            height: h,
+          }),
+        };
+        return new Proxy(base, {
+          get(target, prop) {
+            if (prop in target) return target[prop as string];
+            return noop;
+          },
+        });
+      }
+    }
+    (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement = FakeCanvas;
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => (tag === 'canvas' ? new FakeCanvas() : {}),
+    };
+  }
+
+  let town: ReturnType<typeof generateRandomTown>;
+  try {
+    town = generateRandomTown(123456);
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as { document?: unknown }).document;
+    else (globalThis as { document?: unknown }).document = prevDoc;
+    if (prevCanvas === undefined) delete (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement;
+    else (globalThis as { HTMLCanvasElement?: unknown }).HTMLCanvasElement = prevCanvas;
+  }
+
+  const outerGroundY = -0.08;
+  const { texture, bounds } = buildTownGrassMask(town.buildingsList, outerGroundY);
+  const size = texture.image.width;
+  const data = texture.image.data as Uint8Array;
+
+  const sampleAt = (wx: number, wz: number) => {
+    const ix = Math.max(0, Math.min(size - 1, Math.floor(((wx - bounds.minX) / (bounds.maxX - bounds.minX)) * size)));
+    const iz = Math.max(0, Math.min(size - 1, Math.floor(((wz - bounds.minZ) / (bounds.maxZ - bounds.minZ)) * size)));
+    const o = (iz * size + ix) * 4;
+    const density = data[o] / 255;
+    const groundY = bounds.yMin + (data[o + 1] / 255) * (bounds.yMax - bounds.yMin);
+    return { density, groundY };
+  };
+
+  // Outer meadow well outside perimeter railway
+  const meadow = sampleAt(90, 0);
+  assert.ok(meadow.density > 0.9, `Expected outer meadow density > 0.9, got ${meadow.density}`);
+  assert.ok(Math.abs(meadow.groundY - outerGroundY) < 0.02, `Expected outer groundY ~ ${outerGroundY}, got ${meadow.groundY}`);
+
+  // Perimeter railway corridor must be grass-free
+  const rail = sampleAt(75, 0);
+  assert.equal(rail.density, 0, `Expected railway corridor density 0, got ${rail.density}`);
+
+  // Central road intersection must be grass-free
+  const road = sampleAt(0, 0);
+  assert.equal(road.density, 0, `Expected main road density 0, got ${road.density}`);
+
+  // At least one PARK or EMPTY_LOT interior must have lush grass at slab elevation 0.15m
+  const greenLots = town.buildingsList.filter((b) => b.id === 'PARK' || b.id === 'EMPTY_LOT');
+  assert.ok(greenLots.length > 0, 'Expected generated town to include PARK or EMPTY_LOT entries');
+
+  let foundGreenInterior = false;
+  for (const lot of greenLots) {
+    const rot = lot.rotationY ?? 0;
+    const localZ = lot.id === 'EMPTY_LOT' ? -0.8 : -1.5;
+    const wx = lot.worldPos[0] + localZ * Math.sin(rot);
+    const wz = lot.worldPos[2] + localZ * Math.cos(rot);
+    const s = sampleAt(wx, wz);
+    if (s.density > 0.8 && Math.abs(s.groundY - 0.15) < 0.02) {
+      foundGreenInterior = true;
+      break;
+    }
+  }
+  assert.equal(foundGreenInterior, true, 'Expected at least one PARK/EMPTY_LOT interior with density > 0.8 and groundY ~ 0.15');
+
+  texture.dispose();
 });

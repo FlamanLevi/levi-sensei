@@ -29,6 +29,11 @@ import {
   computeMoodFromWeather,
   type ClassroomPostFXHandle,
 } from '@/utils/classroomPostFX';
+import {
+  createClassroomGrassField,
+  resolveGrassStyleForSeed,
+  type ClassroomGrassFieldHandle,
+} from '@/utils/classroomGrassField';
 import { generateRandomTown, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
 import { clampToWalkableCorridor } from './roadMovement';
@@ -37,6 +42,7 @@ import {
   buildAtmosphericSkybox,
   updateAtmosphericSkybox,
   buildTexturedGroundPlane,
+  buildTownGrassMask,
 } from './environmentScenery';
 import {
   getCompositeAtmosphere,
@@ -264,6 +270,9 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     let postFX: ClassroomPostFXHandle | null = null;
     let roadReflector: ClassroomPlanarReflectorHandle | null = null;
     let precipSystem: ClassroomPrecipitationSystem | null = null;
+    let grassField: ClassroomGrassFieldHandle | null = null;
+    let townGrassMaskTex: THREE.DataTexture | null = null;
+    const _grassPlayerPos = new THREE.Vector3();
     let activePrecipId: WeatherMode = 'CLEAR';
 
     const initAtmos = getCompositeAtmosphere(timeOfDayRef.current, weatherRef.current);
@@ -367,6 +376,29 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     });
     scene.add(perimeterRailway.group);
 
+    // Seed-deterministic 1-draw-call GPU instanced grass field (auto-skipped on LOW_POWER student views)
+    const grassStyle = resolveGrassStyleForSeed(townSeed);
+    const townGrassMask = buildTownGrassMask(town.buildingsList, -0.08);
+    grassField = createClassroomGrassField({
+      style: grassStyle,
+      biome: 'TEMPERATE',
+      gpuProfile,
+      isStudentView: isStudentMode,
+      maskTexture: townGrassMask.texture,
+      maskBounds: townGrassMask.bounds,
+      outsideMaskDensity: 1.0,
+      outsideMaskY: -0.08,
+      checkerCellMeters: 6.0,
+      volumetricFogUniforms,
+      name: 'Town3DStageGrassField',
+    });
+    if (grassField) {
+      scene.add(grassField.mesh);
+      townGrassMaskTex = townGrassMask.texture;
+    } else {
+      townGrassMask.texture.dispose();
+    }
+
     // Collect town weather materials, patch wet puddles & chain volumetric height fog
     const weatherMaterials: SceneMaterialBuckets = collectSceneWeatherMaterials(town.buildingsGroup);
     applyAtmosphereToMaterials(weatherMaterials, initAtmos);
@@ -432,6 +464,20 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       groundMat.color.setHex(a.groundColor);
       updateAtmosphericSkybox(skybox, tod, a.skyboxTintHex);
       applyAtmosphereToMaterials(weatherMaterials, a);
+      grassField?.setAtmosphere({
+        groundTintHex: a.groundColor,
+        hemiSkyHex: a.hemiSkyColor,
+        sunColorHex: a.sunColor,
+        sunIntensity: a.sunIntensity,
+        nightLightFactor: a.streetlightLevel,
+        windMultiplier:
+          w === 'HEAVY_RAIN' || w === 'HEAVY_SNOW'
+            ? 2.1
+            : w === 'LIGHT_RAIN' || w === 'LIGHT_SNOW'
+            ? 1.45
+            : 1.0,
+        snowCover: w === 'HEAVY_SNOW' ? 0.65 : w === 'LIGHT_SNOW' ? 0.28 : 0.0,
+      });
 
       syncVolumetricFogUniforms(volumetricFogUniforms, {
         fogHex: a.fogColor,
@@ -584,6 +630,13 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       trackFrameRate(rawDt);
       wetPuddleUniforms.uTime.value = elapsedSec;
       volumetricFogUniforms.uVFogTime.value = elapsedSec;
+      if (grassField) {
+        const activePlayerPos =
+          modeRef.current === 'STUDENT_DRIVE'
+            ? _grassPlayerPos.set(localPoseRef.current.x, 0, localPoseRef.current.z)
+            : null;
+        grassField.update(elapsedSec, camera.position, activePlayerPos);
+      }
       roadReflector?.setWetness(WEATHER_PRESETS[weatherRef.current].wetness, elapsedSec);
       skybox.position.copy(camera.position);
       let lightningGlow = 0;
@@ -1134,6 +1187,15 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
         scene.remove(roadReflector.mesh);
         roadReflector.dispose();
         roadReflector = null;
+      }
+      if (grassField) {
+        scene.remove(grassField.mesh);
+        grassField.dispose();
+        grassField = null;
+      }
+      if (townGrassMaskTex) {
+        townGrassMaskTex.dispose();
+        townGrassMaskTex = null;
       }
       if (postFX) {
         postFX.dispose();

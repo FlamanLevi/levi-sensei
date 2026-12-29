@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { getLawnGrassTexture, getGrassBumpMap, getIshigakiStoneTexture } from './models/wallTextures';
 import { batchStaticMeshes } from './staticBatcher';
 import { OUTER_TRACK_HALF, OUTER_CORNER_RADIUS } from './perimeterRailway';
+import {
+  createGrassPlacementMaskTexture,
+  type GrassMaskBounds,
+} from '../../utils/classroomGrassField';
+import type { PlacedBuilding } from './townGenerator';
 
 export type SkyPreset = 'MORNING' | 'DAY' | 'SUNSET' | 'NIGHT' | 'SUNRISE' | 'NOON' | 'MIDNIGHT';
 
@@ -1595,4 +1600,120 @@ export function updatePerimeterSceneryLighting(
   if (grassHillMat && groundColorHex !== undefined) {
     grassHillMat.color.setHex(groundColorHex);
   }
+}
+
+interface TownGrassLotRect {
+  bx: number;
+  bz: number;
+  cosR: number;
+  sinR: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  excludePond: boolean;
+}
+
+/**
+ * Builds a deterministic 256×256 RGBA grass placement mask for 3D Town stages
+ * (mounted at stage level so staticBatcher.test.ts draw calls remain untouched).
+ * Covers outer meadow outside the perimeter railway and green interiors of
+ * `EMPTY_LOT`, `PARK`, and `GARDEN` lots (excluding Garden's central koi pond).
+ */
+export function buildTownGrassMask(
+  buildingsList: PlacedBuilding[],
+  outerGroundY: number
+): { texture: THREE.DataTexture; bounds: GrassMaskBounds } {
+  const bounds: GrassMaskBounds = {
+    minX: -102,
+    maxX: 102,
+    minZ: -102,
+    maxZ: 102,
+    yMin: -0.25,
+    yMax: 0.45,
+  };
+
+  const lots: TownGrassLotRect[] = [];
+  for (let i = 0; i < buildingsList.length; i++) {
+    const b = buildingsList[i];
+    if (b.id !== 'EMPTY_LOT' && b.id !== 'PARK' && b.id !== 'GARDEN') continue;
+    const rot = b.rotationY ?? 0;
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    if (b.id === 'EMPTY_LOT') {
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: -2.55,
+        maxX: 2.55,
+        minZ: -2.55,
+        maxZ: 1.05,
+        excludePond: false,
+      });
+    } else {
+      lots.push({
+        bx: b.worldPos[0],
+        bz: b.worldPos[2],
+        cosR,
+        sinR,
+        minX: -5.4,
+        maxX: 5.4,
+        minZ: -5.4,
+        maxZ: 2.4,
+        excludePond: b.id === 'GARDEN',
+      });
+    }
+  }
+
+  const pondCenterZ = 0.2;
+  const pondRadiusSq = 3.1 * 3.1;
+  const feather = 0.5;
+  const outerTrackClear = Math.max(79.8, OUTER_TRACK_HALF + 4.0);
+
+  const texture = createGrassPlacementMaskTexture(256, bounds, (worldX, worldZ) => {
+    const maxAbs = Math.max(Math.abs(worldX), Math.abs(worldZ));
+    const groundY = maxAbs < 74.0 ? 0.15 : outerGroundY;
+
+    if (maxAbs >= outerTrackClear) {
+      const ramp = (maxAbs - outerTrackClear) / 2.2;
+      return { density: ramp > 1 ? 1 : ramp, groundY };
+    }
+
+    if (maxAbs >= 71.0) {
+      return { density: 0, groundY };
+    }
+
+    let bestDensity = 0;
+    for (let i = 0; i < lots.length; i++) {
+      const lot = lots[i];
+      const dx = worldX - lot.bx;
+      const dz = worldZ - lot.bz;
+      if (Math.abs(dx) > 8.5 || Math.abs(dz) > 8.5) continue;
+
+      const lx = dx * lot.cosR - dz * lot.sinR;
+      const lz = dx * lot.sinR + dz * lot.cosR;
+      if (lx < lot.minX || lx > lot.maxX || lz < lot.minZ || lz > lot.maxZ) continue;
+
+      if (lot.excludePond) {
+        const pdz = lz - pondCenterZ;
+        if (lx * lx + pdz * pdz <= pondRadiusSq) continue;
+      }
+
+      const edgeDist = Math.min(
+        lx - lot.minX,
+        lot.maxX - lx,
+        lz - lot.minZ,
+        lot.maxZ - lz
+      );
+      const d = edgeDist >= feather ? 1.0 : Math.max(0, edgeDist / feather);
+      if (d > bestDensity) bestDensity = d;
+      if (bestDensity >= 1.0) break;
+    }
+
+    return { density: bestDensity, groundY };
+  });
+
+  return { texture, bounds };
 }

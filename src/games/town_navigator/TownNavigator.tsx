@@ -31,6 +31,11 @@ import {
   computeMoodFromWeather,
   type ClassroomPostFXHandle,
 } from '@/utils/classroomPostFX';
+import {
+  createClassroomGrassField,
+  resolveGrassStyleForSeed,
+  type ClassroomGrassFieldHandle,
+} from '@/utils/classroomGrassField';
 import { generateRandomTown, TownMap, PlacedBuilding } from './townGenerator';
 import { buildPlayerAvatar, PlayerAvatar } from './models/playerAvatar';
 import { buildBicycleMesh } from './models/bicycle';
@@ -81,6 +86,7 @@ import {
   buildTexturedGroundPlane,
   buildPerimeterScenery,
   updatePerimeterSceneryLighting,
+  buildTownGrassMask,
 } from './environmentScenery';
 import {
   createPerimeterRailwayController,
@@ -406,6 +412,8 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   const mantaRayRef = useRef<THREE.Object3D | null>(null);
   const livingTownRef = useRef<LivingTownController | null>(null);
   const perimeterRailwayRef = useRef<PerimeterRailwayController | null>(null);
+  const grassFieldRef = useRef<ClassroomGrassFieldHandle | null>(null);
+  const grassMaskTexRef = useRef<THREE.DataTexture | null>(null);
   const streetlightLevelRef = useRef<number>(0);
 
   // Deduplicated HUD & proximity state trackers (zero idle React re-renders)
@@ -758,6 +766,59 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     });
     scene.add(railway.group);
     perimeterRailwayRef.current = railway;
+
+    // Mount seed-deterministic 1-draw-call GPU instanced grass field (MANICURED vs MEADOW)
+    if (grassFieldRef.current) {
+      scene.remove(grassFieldRef.current.mesh);
+      grassFieldRef.current.dispose();
+      grassFieldRef.current = null;
+    }
+    if (grassMaskTexRef.current) {
+      grassMaskTexRef.current.dispose();
+      grassMaskTexRef.current = null;
+    }
+    const grassStyle = resolveGrassStyleForSeed(nextMap.seed);
+    const { texture: townMaskTex, bounds: townMaskBounds } = buildTownGrassMask(
+      nextMap.buildingsList,
+      -0.015
+    );
+    const nextGrassField = createClassroomGrassField({
+      style: grassStyle,
+      biome: 'TEMPERATE',
+      gpuProfile: gpuProfileRef.current,
+      isStudentView: false,
+      maskTexture: townMaskTex,
+      maskBounds: townMaskBounds,
+      outsideMaskDensity: 1.0,
+      outsideMaskY: -0.015,
+      checkerCellMeters: 6.0,
+      volumetricFogUniforms: volumetricFogUniformsRef.current,
+      name: 'TownNavigatorGrassField',
+    });
+    if (nextGrassField) {
+      const initAtmos = getCompositeAtmosphere(timeOfDayRef.current, weatherRef.current);
+      const curW = weatherRef.current;
+      nextGrassField.setAtmosphere({
+        groundTintHex: initAtmos.groundColor,
+        hemiSkyHex: initAtmos.hemiSkyColor,
+        sunColorHex: initAtmos.sunColor,
+        sunIntensity: initAtmos.sunIntensity,
+        nightLightFactor: initAtmos.streetlightLevel,
+        windMultiplier:
+          curW === 'HEAVY_RAIN' || curW === 'HEAVY_SNOW'
+            ? 2.1
+            : curW === 'LIGHT_RAIN' || curW === 'LIGHT_SNOW'
+            ? 1.45
+            : 1.0,
+        snowCover: curW === 'HEAVY_SNOW' ? 0.65 : curW === 'LIGHT_SNOW' ? 0.28 : 0.0,
+      });
+      scene.add(nextGrassField.mesh);
+      grassFieldRef.current = nextGrassField;
+      grassMaskTexRef.current = townMaskTex;
+    } else {
+      townMaskTex.dispose();
+    }
+
     const currentTarget = questTargetRef.current;
     livingTown.setTargetBeacon(
       currentTarget?.entrancePos ?? null,
@@ -1429,6 +1490,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       if (volumetricFogUniformsRef.current) {
         volumetricFogUniformsRef.current.uVFogTime.value = elapsed;
       }
+      grassFieldRef.current?.update(elapsed, camera.position, playerPosRef.current);
       if (roadReflectorRef.current) {
         roadReflectorRef.current.setWetness(WEATHER_PRESETS[weatherRef.current].wetness, elapsed);
       }
@@ -1677,6 +1739,15 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       livingTownRef.current = null;
       perimeterRailwayRef.current?.dispose();
       perimeterRailwayRef.current = null;
+      if (grassFieldRef.current) {
+        scene.remove(grassFieldRef.current.mesh);
+        grassFieldRef.current.dispose();
+        grassFieldRef.current = null;
+      }
+      if (grassMaskTexRef.current) {
+        grassMaskTexRef.current.dispose();
+        grassMaskTexRef.current = null;
+      }
       kart.dispose();
       disposeObject3D(scene);
       ctx3d.cleanup();
@@ -1769,6 +1840,20 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     if (materialBucketsRef.current) {
       applyAtmosphereToMaterials(materialBucketsRef.current, atmos);
     }
+    grassFieldRef.current?.setAtmosphere({
+      groundTintHex: atmos.groundColor,
+      hemiSkyHex: atmos.hemiSkyColor,
+      sunColorHex: atmos.sunColor,
+      sunIntensity: atmos.sunIntensity,
+      nightLightFactor: atmos.streetlightLevel,
+      windMultiplier:
+        weather === 'HEAVY_RAIN' || weather === 'HEAVY_SNOW'
+          ? 2.1
+          : weather === 'LIGHT_RAIN' || weather === 'LIGHT_SNOW'
+          ? 1.45
+          : 1.0,
+      snowCover: weather === 'HEAVY_SNOW' ? 0.65 : weather === 'LIGHT_SNOW' ? 0.28 : 0.0,
+    });
     if (weatherControllerRef.current) {
       weatherControllerRef.current.setWeather(weather);
     }

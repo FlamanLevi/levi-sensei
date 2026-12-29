@@ -20,6 +20,12 @@ import {
   type ClassroomPostFXHandle,
 } from '@/utils/classroomPostFX';
 import {
+  createClassroomGrassField,
+  pickRandomGrassStyle,
+  type ClassroomGrassFieldHandle,
+  type GrassStyleId,
+} from '@/utils/classroomGrassField';
+import {
   buildSuzuka3DTrack,
   SuzukaTrackWorld,
   getSuzukaCornerSpeedLimit,
@@ -593,6 +599,8 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
     let postFX: ClassroomPostFXHandle | null = null;
     let lakeReflector: ClassroomPlanarReflectorHandle | null = null;
+    let grassField: ClassroomGrassFieldHandle | null = null;
+    let activeGrassStyle: GrassStyleId = pickRandomGrassStyle();
 
     const {
       renderer,
@@ -709,6 +717,26 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         );
         lakeReflector.setWetness(1.0);
         scene.add(lakeReflector.mesh);
+      }
+    }
+
+    // 1-Draw-Call GPU Instanced Wind-Swaying Grass Field (random MANICURED vs MEADOW per race)
+    if (trackWorld.grassMaskTex && trackWorld.grassMaskBounds) {
+      grassField = createClassroomGrassField({
+        style: activeGrassStyle,
+        biome: theme.id,
+        gpuProfile,
+        isStudentView,
+        maskTexture: trackWorld.grassMaskTex,
+        maskBounds: trackWorld.grassMaskBounds,
+        outsideMaskDensity: 1.0,
+        outsideMaskY: -0.10,
+        checkerCellMeters: 8.5,
+        volumetricFogUniforms: trackWorld.volumetricFogUniforms ?? null,
+        name: 'SuzukaGrassField',
+      });
+      if (grassField) {
+        scene.add(grassField.mesh);
       }
     }
 
@@ -1241,6 +1269,27 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         currentWetness,
         currentFogHex
       );
+      grassField?.setAtmosphere({
+        groundTintHex: atmo.groundTintHex,
+        hemiSkyHex: atmo.hemiSkyHex,
+        sunColorHex: atmo.dirColorHex,
+        sunIntensity: atmo.dirIntensity,
+        nightLightFactor: atmo.nightLightFactor,
+        windMultiplier:
+          curPrecip === 'HEAVY_RAIN' || curPrecip === 'HEAVY_SNOW'
+            ? 2.1
+            : curPrecip === 'LIGHT_RAIN' || curPrecip === 'LIGHT_SNOW'
+            ? 1.45
+            : 1.0,
+        snowCover:
+          theme.id === 'SNOW'
+            ? 0.8
+            : curPrecip === 'HEAVY_SNOW'
+            ? 0.55
+            : curPrecip === 'LIGHT_SNOW'
+            ? 0.25
+            : 0.0,
+      });
 
       const timeKind =
         curTimeOfDay === 'SUNRISE'
@@ -1316,6 +1365,10 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
 
       const curLights = lightsCountRef.current;
       if (curLights !== lastLightsCount) {
+        if ((lastLightsCount === 0 && curLights === 1) || (lastLightsCount === 6 && curLights < 6)) {
+          activeGrassStyle = pickRandomGrassStyle();
+          grassField?.setStyle(activeGrassStyle);
+        }
         lastLightsCount = curLights;
         trackWorld.setStartLights(curLights);
       }
@@ -2114,6 +2167,7 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         currentWetness,
         currentFogHex
       );
+      grassField?.update(elapsedTime, camera.position);
       lakeReflector?.setWetness(1.0, elapsedTime);
 
       const activePrecip = precipSystemRef.current;
@@ -2193,6 +2247,12 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
         lakeReflector.dispose();
         lakeReflector = null;
       }
+      if (grassField) {
+        scene.remove(grassField.mesh);
+        grassField.dispose();
+        grassField = null;
+      }
+      trackWorld.grassMaskTex?.dispose();
       if (postFX) {
         postFX.dispose();
         postFX = null;

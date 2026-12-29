@@ -29,6 +29,7 @@ import {
   applyVolumetricFogToObject3D,
   type VolumetricFogUniforms,
 } from '../../../utils/classroomVolumetricFog';
+import type { GrassMaskBounds } from '../../../utils/classroomGrassField';
 
 export interface SuzukaTrackSample {
   index: number;
@@ -61,6 +62,8 @@ export interface SuzukaTrackWorld {
   wetPuddleUniforms?: WetPuddleUniforms;
   volumetricFogUniforms?: VolumetricFogUniforms;
   lakeInfo?: { x: number; y: number; z: number; radius: number; scaleX: number; scaleZ: number } | null;
+  grassMaskTex?: THREE.DataTexture;
+  grassMaskBounds?: GrassMaskBounds;
   updateVisualFX?: (elapsedSec: number, rainIntensity: number, wetness: number, skyTintHex: number) => void;
   setStartLights: (count: number) => void;
   samples: SuzukaTrackSample[];
@@ -4864,6 +4867,130 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   // Chain volumetric height fog onto all eligible track/scenery materials (after all shader hooks are registered)
   applyVolumetricFogToObject3D(root, volumetricFogUniforms);
 
+  // Build fast 256x256 RGBA grass placement mask via disk stamping (<2ms on CPU)
+  let tMinX = Infinity;
+  let tMaxX = -Infinity;
+  let tMinZ = Infinity;
+  let tMaxZ = -Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const p = samples[i].position;
+    if (p.x < tMinX) tMinX = p.x;
+    if (p.x > tMaxX) tMaxX = p.x;
+    if (p.z < tMinZ) tMinZ = p.z;
+    if (p.z > tMaxZ) tMaxZ = p.z;
+  }
+  const maskPad = 65;
+  const grassMaskBounds: GrassMaskBounds = {
+    minX: tMinX - maskPad,
+    maxX: tMaxX + maskPad,
+    minZ: tMinZ - maskPad,
+    maxZ: tMaxZ + maskPad,
+    yMin: -0.25,
+    yMax: 0.25,
+  };
+  const MASK_SIZE = 256;
+  const maskSpanX = Math.max(1, grassMaskBounds.maxX - grassMaskBounds.minX);
+  const maskSpanZ = Math.max(1, grassMaskBounds.maxZ - grassMaskBounds.minZ);
+  const grassDensity = new Float32Array(MASK_SIZE * MASK_SIZE);
+  grassDensity.fill(1.0);
+
+  const stampExclusionCircle = (cx: number, cz: number, innerR: number, featherR: number) => {
+    const outerR = innerR + featherR;
+    const minIx = Math.max(0, Math.floor(((cx - outerR - grassMaskBounds.minX) / maskSpanX) * MASK_SIZE));
+    const maxIx = Math.min(MASK_SIZE - 1, Math.ceil(((cx + outerR - grassMaskBounds.minX) / maskSpanX) * MASK_SIZE));
+    const minIz = Math.max(0, Math.floor(((cz - outerR - grassMaskBounds.minZ) / maskSpanZ) * MASK_SIZE));
+    const maxIz = Math.min(MASK_SIZE - 1, Math.ceil(((cz + outerR - grassMaskBounds.minZ) / maskSpanZ) * MASK_SIZE));
+    const innerRSq = innerR * innerR;
+    const outerRSq = outerR * outerR;
+    const invFeather = featherR > 1e-4 ? 1.0 / featherR : 1.0;
+
+    for (let iz = minIz; iz <= maxIz; iz++) {
+      const wz = grassMaskBounds.minZ + ((iz + 0.5) / MASK_SIZE) * maskSpanZ;
+      const dz = wz - cz;
+      const dzSq = dz * dz;
+      const rowOff = iz * MASK_SIZE;
+      for (let ix = minIx; ix <= maxIx; ix++) {
+        const wx = grassMaskBounds.minX + ((ix + 0.5) / MASK_SIZE) * maskSpanX;
+        const dx = wx - cx;
+        const dSq = dx * dx + dzSq;
+        if (dSq >= outerRSq) continue;
+        if (dSq <= innerRSq) {
+          grassDensity[rowOff + ix] = 0.0;
+        } else {
+          const d = Math.sqrt(dSq);
+          const f = (d - innerR) * invFeather;
+          if (f < grassDensity[rowOff + ix]) {
+            grassDensity[rowOff + ix] = f;
+          }
+        }
+      }
+    }
+  };
+
+  // Exclude road + kerb + verge (7.85m half-width + safety margin) along the full circuit
+  for (let i = 0; i < samples.length; i++) {
+    const p = samples[i].position;
+    stampExclusionCircle(p.x, p.z, 9.4, 2.2);
+  }
+  // Exclude grandstands, pits, Ferris wheel, bridges, flags, and trees
+  for (let i = 0; i < exclusionZones.length; i++) {
+    const ez = exclusionZones[i];
+    stampExclusionCircle(ez.x, ez.z, ez.r, 1.8);
+  }
+  // Exclude infield lake ellipse precisely
+  if (lakeInfo) {
+    const rx = lakeInfo.radius * lakeInfo.scaleX * 1.15;
+    const rz = lakeInfo.radius * lakeInfo.scaleZ * 1.15;
+    const feather = 2.0;
+    const minIx = Math.max(0, Math.floor(((lakeInfo.x - rx - feather - grassMaskBounds.minX) / maskSpanX) * MASK_SIZE));
+    const maxIx = Math.min(MASK_SIZE - 1, Math.ceil(((lakeInfo.x + rx + feather - grassMaskBounds.minX) / maskSpanX) * MASK_SIZE));
+    const minIz = Math.max(0, Math.floor(((lakeInfo.z - rz - feather - grassMaskBounds.minZ) / maskSpanZ) * MASK_SIZE));
+    const maxIz = Math.min(MASK_SIZE - 1, Math.ceil(((lakeInfo.z + rz + feather - grassMaskBounds.minZ) / maskSpanZ) * MASK_SIZE));
+    for (let iz = minIz; iz <= maxIz; iz++) {
+      const wz = grassMaskBounds.minZ + ((iz + 0.5) / MASK_SIZE) * maskSpanZ;
+      const nz = (wz - lakeInfo.z) / Math.max(0.5, rz);
+      const rowOff = iz * MASK_SIZE;
+      for (let ix = minIx; ix <= maxIx; ix++) {
+        const wx = grassMaskBounds.minX + ((ix + 0.5) / MASK_SIZE) * maskSpanX;
+        const nx = (wx - lakeInfo.x) / Math.max(0.5, rx);
+        const e = Math.sqrt(nx * nx + nz * nz);
+        if (e <= 1.0) {
+          grassDensity[rowOff + ix] = 0.0;
+        } else if (e < 1.14) {
+          const f = (e - 1.0) / 0.14;
+          if (f < grassDensity[rowOff + ix]) grassDensity[rowOff + ix] = f;
+        }
+      }
+    }
+  }
+
+  const grassGroundYByte = Math.round(
+    Math.max(0, Math.min(1, (-0.10 - grassMaskBounds.yMin) / (grassMaskBounds.yMax - grassMaskBounds.yMin))) * 255
+  );
+  const maskRgba = new Uint8Array(MASK_SIZE * MASK_SIZE * 4);
+  for (let i = 0; i < MASK_SIZE * MASK_SIZE; i++) {
+    const o = i * 4;
+    maskRgba[o] = Math.round(Math.max(0, Math.min(1, grassDensity[i])) * 255);
+    maskRgba[o + 1] = grassGroundYByte;
+    maskRgba[o + 2] = 255;
+    maskRgba[o + 3] = 255;
+  }
+  const grassMaskTex = new THREE.DataTexture(
+    maskRgba,
+    MASK_SIZE,
+    MASK_SIZE,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType
+  );
+  grassMaskTex.magFilter = THREE.LinearFilter;
+  grassMaskTex.minFilter = THREE.LinearFilter;
+  grassMaskTex.wrapS = THREE.ClampToEdgeWrapping;
+  grassMaskTex.wrapT = THREE.ClampToEdgeWrapping;
+  grassMaskTex.flipY = false;
+  grassMaskTex.generateMipmaps = false;
+  grassMaskTex.colorSpace = THREE.NoColorSpace;
+  grassMaskTex.needsUpdate = true;
+
   return {
     root,
     roadMesh,
@@ -4879,6 +5006,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     wetPuddleUniforms,
     volumetricFogUniforms,
     lakeInfo,
+    grassMaskTex,
+    grassMaskBounds,
     updateVisualFX,
     samples,
     totalLengthMeters,

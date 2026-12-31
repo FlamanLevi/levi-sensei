@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  getSharedTownTreeFoliageMaterial,
+  buildSculptedTrunkGeometry,
+  buildOrganicLobeCanopyGeometry,
+} from '../../../utils/classroomTreeFoliage';
 import { createStandardSignTexture } from './signCanvasHelper';
 import {
   buildJapaneseEaveBrackets,
@@ -99,12 +104,6 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
   const metalRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 });
-  const blossomMat = new THREE.MeshStandardMaterial({
-    color: 0xf472b6,
-    emissive: 0xf472b6,
-    emissiveIntensity: 0.22,
-    roughness: 0.7,
-  });
   const warmGlowMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
     emissive: 0xfde047,
@@ -123,6 +122,7 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
   const yard = new THREE.Mesh(yardGeo, grassMat);
   yard.position.set(0, 0.075, -1.5);
   yard.receiveShadow = true;
+  yard.userData.isGrassSurface = true;
   group.add(yard);
 
   const plazaGeo = new THREE.BoxGeometry(lotSize, 0.152, 1.5);
@@ -307,25 +307,42 @@ export function buildParkMesh(options: ParkOptions = {}): THREE.Group {
   sandGroup.add(rim, sandFill, sandCastle, redBucket);
   group.add(sandGroup);
 
-  // 3b. Blooming Sakura Cherry Blossom Trees framing the Sandbox & Backyard
+  // 3b. Blooming Sculpted Sakura Cherry Blossom Trees framing the Sandbox & Backyard
   if (includeLandscaping) {
+    const sharedTreeFoliageMat = getSharedTownTreeFoliageMaterial();
     const sakuraPositions = [
       { x: 3.8, z: -0.6, h: 3.8, r: 1.55 },
       { x: 1.2, z: -2.2, h: 4.1, r: 1.65 },
       { x: -3.2, z: -3.6, h: 3.9, r: 1.50 },
     ];
-    sakuraPositions.forEach((sp) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 2.2, 8), woodMat);
-      trunk.position.set(sp.x, 1.25, sp.z);
+    sakuraPositions.forEach((sp, idx) => {
+      const trunkGeo = buildSculptedTrunkGeometry({
+        height: sp.h - 1.15,
+        baseRadius: 0.27,
+        topRadius: 0.16,
+        radialSegments: 7,
+        branchCount: 3,
+        includeBranches: true,
+      });
+      const trunk = new THREE.Mesh(trunkGeo, woodMat);
+      trunk.position.set(sp.x, 0.15, sp.z);
+      trunk.rotation.y = idx * 1.9;
       trunk.castShadow = true;
 
-      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(sp.r, 1), blossomMat);
-      c1.position.set(sp.x, sp.h - 0.6, sp.z);
-      c1.castShadow = true;
-      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(sp.r * 0.75, 1), blossomMat);
-      c2.position.set(sp.x - 0.65, sp.h - 0.9, sp.z + 0.45);
-      c2.castShadow = true;
-      group.add(trunk, c1, c2);
+      const canopyGeo = buildOrganicLobeCanopyGeometry(
+        [
+          { x: 0.0, y: sp.h - 0.6, z: 0.0, rx: sp.r * 1.05, ry: sp.r * 0.72, rz: sp.r * 1.0, detail: 1, tintShift: 0.96 },
+          { x: sp.r * 0.45, y: sp.h - 0.35, z: sp.r * 0.25, rx: sp.r * 0.76, ry: sp.r * 0.56, rz: sp.r * 0.72, detail: 1, tintShift: 1.05 },
+          { x: -sp.r * 0.45, y: sp.h - 0.75, z: -sp.r * 0.2, rx: sp.r * 0.72, ry: sp.r * 0.55, rz: sp.r * 0.70, detail: 1, tintShift: 0.99 },
+          { x: -0.05, y: sp.h + 0.15, z: 0.1, rx: sp.r * 0.65, ry: sp.r * 0.52, rz: sp.r * 0.65, detail: 1, tintShift: 1.10 },
+        ],
+        { baseColorHex: 0xf9a8d4, minY: sp.h - 1.5, maxY: sp.h + 1.0, bottomShade: 0.68, topBoost: 1.14, bumpAmp: 0.14 }
+      );
+      const canopy = new THREE.Mesh(canopyGeo, sharedTreeFoliageMat);
+      canopy.position.set(sp.x, 0, sp.z);
+      canopy.rotation.y = idx * 1.9;
+      canopy.castShadow = true;
+      group.add(trunk, canopy);
     });
   }
 

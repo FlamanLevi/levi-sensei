@@ -232,6 +232,7 @@ export function buildHospitalMesh(options: HospitalOptions = {}): THREE.Group {
   const lawn = new THREE.Mesh(lawnGeo, grassMat);
   lawn.position.set(0, 0.075, -1.5);
   lawn.receiveShadow = true;
+  lawn.userData.isGrassSurface = true;
   group.add(lawn);
 
   // Extended paved forecourt apron covering z = 1.9..4.5 so Ambulance parks on pavement

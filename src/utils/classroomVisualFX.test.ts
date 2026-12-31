@@ -28,6 +28,19 @@ import {
   createGrassPlacementMaskTexture,
   createClassroomGrassField,
 } from './classroomGrassField';
+import {
+  getTreeBarkAlbedoMap,
+  getTreeBarkNormalMap,
+  getTreeFoliageAlbedoMap,
+  getTreeFoliageNormalMap,
+  createTreeFoliageUniforms,
+  patchTreeFoliageMaterial,
+  buildSculptedTrunkGeometry,
+  buildScallopedPineCanopyGeometry,
+  buildOrganicLobeCanopyGeometry,
+  buildDesertPalmTrunkGeometry,
+  buildDesertPalmCanopyGeometry,
+} from './classroomTreeFoliage';
 import { buildTownGrassMask } from '../games/town_navigator/environmentScenery';
 import { generateRandomTown } from '../games/town_navigator/townGenerator';
 
@@ -396,7 +409,12 @@ test('buildTownGrassMask masks outer meadow, railway corridor, roads, and green 
   }
 
   const outerGroundY = -0.08;
-  const { texture, bounds } = buildTownGrassMask(town.buildingsList, outerGroundY);
+  const obstacles = town.grassObstacleRects ?? [];
+  assert.ok(obstacles.length > 50, `Expected > 50 extracted grass obstacle rects, got ${obstacles.length}`);
+  const largeObstacles = obstacles.filter(([minX, maxX, minZ, maxZ]) => maxX - minX >= 2.0 || maxZ - minZ >= 2.0);
+  assert.ok(largeObstacles.length > 0, 'Expected extracted obstacles to include large concrete pads, ponds, or sandboxes (>= 2m)');
+
+  const { texture, bounds } = buildTownGrassMask(town.buildingsList, outerGroundY, obstacles);
   const size = texture.image.width;
   const data = texture.image.data as Uint8Array;
 
@@ -410,7 +428,7 @@ test('buildTownGrassMask masks outer meadow, railway corridor, roads, and green 
   };
 
   // Outer meadow well outside perimeter railway
-  const meadow = sampleAt(90, 0);
+  const meadow = sampleAt(81, 0);
   assert.ok(meadow.density > 0.9, `Expected outer meadow density > 0.9, got ${meadow.density}`);
   assert.ok(Math.abs(meadow.groundY - outerGroundY) < 0.02, `Expected outer groundY ~ ${outerGroundY}, got ${meadow.groundY}`);
 
@@ -422,23 +440,129 @@ test('buildTownGrassMask masks outer meadow, railway corridor, roads, and green 
   const road = sampleAt(0, 0);
   assert.equal(road.density, 0, `Expected main road density 0, got ${road.density}`);
 
-  // At least one PARK or EMPTY_LOT interior must have lush grass at slab elevation 0.15m
+  // Every extracted ground obstacle center (concrete pads, ponds, sandboxes, benches, vending machines) must be grass-free
+  for (let i = 0; i < obstacles.length; i++) {
+    const [oMinX, oMaxX, oMinZ, oMaxZ] = obstacles[i];
+    const cx = (oMinX + oMaxX) * 0.5;
+    const cz = (oMinZ + oMaxZ) * 0.5;
+    if (Math.abs(cx) > 70 || Math.abs(cz) > 70) continue;
+    const s = sampleAt(cx, cz);
+    assert.equal(
+      s.density,
+      0,
+      `Expected grass obstacle #${i} center (${cx.toFixed(2)}, ${cz.toFixed(2)}) density 0, got ${s.density}`
+    );
+  }
+
+  // Open grass areas inside PARK or EMPTY_LOT lots must still have lush grass at slab elevation 0.15m
   const greenLots = town.buildingsList.filter((b) => b.id === 'PARK' || b.id === 'EMPTY_LOT');
   assert.ok(greenLots.length > 0, 'Expected generated town to include PARK or EMPTY_LOT entries');
 
   let foundGreenInterior = false;
   for (const lot of greenLots) {
     const rot = lot.rotationY ?? 0;
-    const localZ = lot.id === 'EMPTY_LOT' ? -0.8 : -1.5;
-    const wx = lot.worldPos[0] + localZ * Math.sin(rot);
-    const wz = lot.worldPos[2] + localZ * Math.cos(rot);
-    const s = sampleAt(wx, wz);
-    if (s.density > 0.8 && Math.abs(s.groundY - 0.15) < 0.02) {
-      foundGreenInterior = true;
-      break;
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const samplePts =
+      lot.id === 'PARK'
+        ? [
+            [-4.5, -4.5],
+            [4.0, -4.0],
+            [0, -4.5],
+            [4.2, 1.5],
+          ]
+        : [
+            [-2.2, 0.8],
+            [2.2, 0.8],
+            [-2.2, -2.2],
+            [2.2, -2.2],
+          ];
+    for (const [lx, lz] of samplePts) {
+      const wx = lot.worldPos[0] + lx * cosR + lz * sinR;
+      const wz = lot.worldPos[2] - lx * sinR + lz * cosR;
+      const s = sampleAt(wx, wz);
+      if (s.density > 0.8 && Math.abs(s.groundY - 0.15) < 0.02) {
+        foundGreenInterior = true;
+        break;
+      }
     }
+    if (foundGreenInterior) break;
   }
-  assert.equal(foundGreenInterior, true, 'Expected at least one PARK/EMPTY_LOT interior with density > 0.8 and groundY ~ 0.15');
+  assert.equal(foundGreenInterior, true, 'Expected at least one PARK/EMPTY_LOT open lawn sample with density > 0.8 and groundY ~ 0.15');
 
   texture.dispose();
+});
+
+test('tree bark and foliage procedural textures are Node-safe shared resources', () => {
+  const albedoMaps = [getTreeBarkAlbedoMap(), getTreeFoliageAlbedoMap()];
+  const normalMaps = [getTreeBarkNormalMap(), getTreeFoliageNormalMap()];
+
+  for (const tex of albedoMaps) {
+    assert.equal(tex.userData?.isSharedResource, true);
+    assert.equal(tex.wrapS, THREE.RepeatWrapping);
+    assert.equal(tex.wrapT, THREE.RepeatWrapping);
+    assert.equal(tex.colorSpace, THREE.SRGBColorSpace);
+  }
+  for (const tex of normalMaps) {
+    assert.equal(tex.userData?.isSharedResource, true);
+    assert.equal(tex.wrapS, THREE.RepeatWrapping);
+    assert.equal(tex.wrapT, THREE.RepeatWrapping);
+    assert.equal(tex.colorSpace, THREE.NoColorSpace);
+  }
+});
+
+test('sculpted tree geometry builders emit valid non-NaN position, normal, uv, and color attributes', () => {
+  const geos = [
+    buildSculptedTrunkGeometry({ height: 3.6, branchCount: 3 }),
+    buildScallopedPineCanopyGeometry({ tiers: 4, baseRadius: 3.2, startY: 2.0, totalHeight: 7.0 }),
+    buildOrganicLobeCanopyGeometry([
+      { x: 0, y: 3.2, z: 0, rx: 1.8, ry: 1.3, rz: 1.7, detail: 1 },
+      { x: 0.9, y: 3.7, z: 0.3, rx: 1.2, ry: 1.0, rz: 1.2, detail: 1 },
+    ]),
+    buildDesertPalmTrunkGeometry(5.6),
+    buildDesertPalmCanopyGeometry(5.55, 9),
+  ];
+
+  for (const g of geos) {
+    assert.ok(g.attributes.position.count > 0);
+    for (const attrName of ['position', 'normal', 'uv', 'color']) {
+      const attr = g.getAttribute(attrName);
+      assert.ok(attr, `Missing attribute ${attrName}`);
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < arr.length; i++) {
+        assert.ok(Number.isFinite(arr[i]), `Non-finite value in ${attrName}[${i}]`);
+      }
+    }
+    g.dispose();
+  }
+});
+
+test('patchTreeFoliageMaterial chains idempotently with volumetric height fog', () => {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true });
+  const treeU = createTreeFoliageUniforms({ windAmp: 0.18, snowCover: 0.5 });
+  const fogU = createVolumetricFogUniforms();
+
+  patchTreeFoliageMaterial(mat, treeU, { swayBaseY: 1.6, swayScale: 1.1 });
+  patchTreeFoliageMaterial(mat, treeU, { swayBaseY: 1.6, swayScale: 1.1 }); // idempotent
+  patchMaterialVolumetricFog(mat, fogU);
+
+  const key = mat.customProgramCacheKey();
+  assert.ok(key.includes('treeFoliage_'));
+  assert.ok(key.includes('classroomVolFog_v1'));
+
+  const mockShader = {
+    uniforms: {} as Record<string, { value: unknown }>,
+    vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',
+    fragmentShader: '#include <common>\n#include <color_fragment>\n#include <fog_fragment>',
+  };
+
+  mat.onBeforeCompile(mockShader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+
+  assert.equal(mockShader.uniforms.uTreeWindAmp, treeU.uTreeWindAmp);
+  assert.equal(mockShader.uniforms.uTreeSnowCover, treeU.uTreeSnowCover);
+  assert.equal(mockShader.uniforms.uVFogColor, fogU.uVFogColor);
+  assert.ok(mockShader.vertexShader.includes('uTreeWindAmp'));
+  assert.ok(mockShader.fragmentShader.includes('uTreeSnowCover'));
+  assert.ok(mockShader.fragmentShader.includes('uVFogHeightFalloff'));
+  mat.dispose();
 });

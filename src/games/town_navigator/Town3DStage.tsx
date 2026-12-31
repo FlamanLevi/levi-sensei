@@ -34,6 +34,10 @@ import {
   resolveGrassStyleForSeed,
   type ClassroomGrassFieldHandle,
 } from '@/utils/classroomGrassField';
+import {
+  createTreeFoliageUniforms,
+  applyTreeFoliageFXToObject3D,
+} from '@/utils/classroomTreeFoliage';
 import { generateRandomTown, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
 import { clampToWalkableCorridor } from './roadMovement';
@@ -372,6 +376,27 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     });
     scene.add(town.buildingsGroup);
 
+    // Post-batch wind sway & snow dusting on street/park/pocket-park trees (0 extra draw calls)
+    const treeFoliageUniforms = createTreeFoliageUniforms({
+      windAmp:
+        weatherRef.current === 'HEAVY_RAIN' || weatherRef.current === 'HEAVY_SNOW'
+          ? 0.30
+          : weatherRef.current === 'LIGHT_RAIN' || weatherRef.current === 'LIGHT_SNOW'
+          ? 0.21
+          : 0.13,
+      snowCover:
+        weatherRef.current === 'HEAVY_SNOW'
+          ? 0.78
+          : weatherRef.current === 'LIGHT_SNOW'
+          ? 0.35
+          : 0.0,
+    });
+    applyTreeFoliageFXToObject3D(town.buildingsGroup, treeFoliageUniforms, {
+      attachNormalMap: !isLowPower,
+      swayBaseY: 1.5,
+      swayScale: 1.0,
+    });
+
     // Full perimeter double-track railway loop + 20 fumikiri crossings + 2+2 animated commuter trains
     const perimeterRailway = createPerimeterRailwayController(town.buildingsList, {
       lowPower: isLowPower,
@@ -380,7 +405,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
 
     // Seed-deterministic 1-draw-call GPU instanced grass field (auto-skipped on LOW_POWER student views)
     const grassStyle = resolveGrassStyleForSeed(townSeed);
-    const townGrassMask = buildTownGrassMask(town.buildingsList, -0.08);
+    const townGrassMask = buildTownGrassMask(town.buildingsList, -0.08, town.grassObstacleRects);
     grassField = createClassroomGrassField({
       style: grassStyle,
       biome: 'TEMPERATE',
@@ -480,6 +505,14 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
             : 1.0,
         snowCover: w === 'HEAVY_SNOW' ? 0.65 : w === 'LIGHT_SNOW' ? 0.28 : 0.0,
       });
+      treeFoliageUniforms.uTreeWindAmp.value =
+        w === 'HEAVY_RAIN' || w === 'HEAVY_SNOW'
+          ? 0.30
+          : w === 'LIGHT_RAIN' || w === 'LIGHT_SNOW'
+          ? 0.21
+          : 0.13;
+      treeFoliageUniforms.uTreeSnowCover.value =
+        w === 'HEAVY_SNOW' ? 0.78 : w === 'LIGHT_SNOW' ? 0.35 : 0.0;
 
       syncVolumetricFogUniforms(volumetricFogUniforms, {
         fogHex: a.fogColor,
@@ -632,6 +665,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       trackFrameRate(rawDt);
       wetPuddleUniforms.uTime.value = elapsedSec;
       volumetricFogUniforms.uVFogTime.value = elapsedSec;
+      treeFoliageUniforms.uTreeTime.value = elapsedSec;
       if (grassField) {
         const activeMode = modeRef.current;
         if (activeMode === 'STUDENT_DRIVE') {

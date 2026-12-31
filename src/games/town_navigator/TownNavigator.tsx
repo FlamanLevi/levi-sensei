@@ -36,6 +36,11 @@ import {
   resolveGrassStyleForSeed,
   type ClassroomGrassFieldHandle,
 } from '@/utils/classroomGrassField';
+import {
+  createTreeFoliageUniforms,
+  applyTreeFoliageFXToObject3D,
+  type TreeFoliageUniforms,
+} from '@/utils/classroomTreeFoliage';
 import { generateRandomTown, TownMap, PlacedBuilding } from './townGenerator';
 import { buildPlayerAvatar, PlayerAvatar } from './models/playerAvatar';
 import { buildBicycleMesh } from './models/bicycle';
@@ -86,6 +91,7 @@ import {
   buildTexturedGroundPlane,
   buildPerimeterScenery,
   updatePerimeterSceneryLighting,
+  updatePerimeterTreeWeather,
   buildTownGrassMask,
 } from './environmentScenery';
 import {
@@ -112,6 +118,52 @@ const _camTarget = new THREE.Vector3();
 const _camResolved = new THREE.Vector3();
 const _grassAnchor = new THREE.Vector3();
 const _chevronDummy = new THREE.Object3D();
+
+let cachedLampConeAlphaTex: THREE.CanvasTexture | null = null;
+function getSoftLampConeAlphaTexture(): THREE.CanvasTexture {
+  if (cachedLampConeAlphaTex) return cachedLampConeAlphaTex;
+  if (typeof document === 'undefined') {
+    const tex = new THREE.Texture() as unknown as THREE.CanvasTexture;
+    tex.userData = { isSharedResource: true };
+    cachedLampConeAlphaTex = tex;
+    return tex;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // In Three.js CanvasTexture (flipY=true), y=0 is top of cylinder (fixture lens) and y=128 is bottom (street)
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.0, '#d9d9d9');
+    grad.addColorStop(0.18, '#a0a0a0');
+    grad.addColorStop(0.55, '#424242');
+    grad.addColorStop(1.0, '#000000');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 16, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.userData = { isSharedResource: true };
+  cachedLampConeAlphaTex = tex;
+  return tex;
+}
+
+/** Returns road asphalt top (0.05m) on roadways vs sidewalk/park slab top (0.155m) off-road. */
+function resolveGroundYAt(px: number, pz: number): number {
+  const ax = Math.abs(px);
+  const az = Math.abs(pz);
+  const onRoad =
+    ax < 4.85 ||
+    az < 4.85 ||
+    Math.abs(ax - 33) < 2.25 ||
+    Math.abs(az - 33) < 2.25 ||
+    Math.abs(ax - 63) < 2.25 ||
+    Math.abs(az - 63) < 2.25;
+  return onRoad ? 0.05 : 0.155;
+}
 
 function isInsideJunctionWindow(v: number): boolean {
   return Math.abs(v) < 6.4 || Math.abs(Math.abs(v) - 33) < 3.4 || Math.abs(Math.abs(v) - 63) < 3.4;
@@ -415,6 +467,9 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   const perimeterRailwayRef = useRef<PerimeterRailwayController | null>(null);
   const grassFieldRef = useRef<ClassroomGrassFieldHandle | null>(null);
   const grassMaskTexRef = useRef<THREE.DataTexture | null>(null);
+  const treeFoliageUniformsRef = useRef<TreeFoliageUniforms>(
+    createTreeFoliageUniforms({ windAmp: 0.13, snowCover: 0.0 })
+  );
   const streetlightLevelRef = useRef<number>(0);
 
   // Deduplicated HUD & proximity state trackers (zero idle React re-renders)
@@ -781,7 +836,8 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     const grassStyle = resolveGrassStyleForSeed(nextMap.seed);
     const { texture: townMaskTex, bounds: townMaskBounds } = buildTownGrassMask(
       nextMap.buildingsList,
-      -0.015
+      -0.015,
+      nextMap.grassObstacleRects
     );
     const nextGrassField = createClassroomGrassField({
       style: grassStyle,
@@ -842,6 +898,11 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
         });
       }
     }
+    applyTreeFoliageFXToObject3D(nextMap.buildingsGroup, treeFoliageUniformsRef.current, {
+      attachNormalMap: !(gpuProfileRef.current?.isLowPower ?? false),
+      swayBaseY: 1.5,
+      swayScale: 1.0,
+    });
     if (volumetricFogUniformsRef.current) {
       applyVolumetricFogToObject3D(nextMap.roadsGroup, volumetricFogUniformsRef.current);
       applyVolumetricFogToObject3D(nextMap.buildingsGroup, volumetricFogUniformsRef.current);
@@ -849,8 +910,50 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       applyVolumetricFogToObject3D(railway.group, volumetricFogUniformsRef.current);
     }
 
+    // Rebuild 1-Draw-Call Volumetric Streetlamp Cones anchored directly to physical lamp fixtures
+    if (lampConesMeshRef.current) {
+      scene.remove(lampConesMeshRef.current);
+      lampConesMeshRef.current.geometry.dispose();
+      lampConesMatRef.current?.dispose();
+      lampConesMeshRef.current = null;
+      lampConesMatRef.current = null;
+    }
+    const lampHeads = nextMap.streetlampHeadPositions ?? [];
+    if (lampHeads.length > 0) {
+      const wPresetInit = WEATHER_PRESETS[weatherRef.current];
+      const lampConeGeo = new THREE.CylinderGeometry(0.18, 1.85, 4.15, 10, 1, true);
+      const lampConeMat = new THREE.MeshBasicMaterial({
+        color: 0xfde68a,
+        alphaMap: getSoftLampConeAlphaTexture(),
+        transparent: true,
+        opacity: atmos.streetlightLevel * (0.16 + wPresetInit.wetness * 0.14),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
+      const lampConesMesh = new THREE.InstancedMesh(lampConeGeo, lampConeMat, lampHeads.length);
+      lampConesMesh.name = 'TownStreetlampVolumetricCones';
+      lampConesMesh.frustumCulled = false;
+      const coneDummy = new THREE.Object3D();
+      for (let i = 0; i < lampHeads.length; i++) {
+        const [lx, ly, lz] = lampHeads[i];
+        coneDummy.position.set(lx, ly - 2.08, lz);
+        coneDummy.rotation.set(0, 0, 0);
+        coneDummy.scale.set(1, 1, 1);
+        coneDummy.updateMatrix();
+        lampConesMesh.setMatrixAt(i, coneDummy.matrix);
+      }
+      lampConesMesh.instanceMatrix.needsUpdate = true;
+      lampConesMesh.visible = atmos.streetlightLevel > 0.15;
+      lampConesMatRef.current = lampConeMat;
+      lampConesMeshRef.current = lampConesMesh;
+      scene.add(lampConesMesh);
+    }
+
     // Snap player, lights, and camera to spawn so camera never lerps through buildings
-    const [spawnX, spawnY, spawnZ] = nextMap.spawnPoint;
+    const [spawnX, _spawnYIgnored, spawnZ] = nextMap.spawnPoint;
+    const spawnY = resolveGroundYAt(spawnX, spawnZ);
     const spawnHeading = nextMap.spawnHeading ?? 0;
     playerPosRef.current.set(spawnX, spawnY, spawnZ);
     playerRotRef.current = spawnHeading;
@@ -1066,37 +1169,6 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     scene.add(playerHeadlight.target);
 
     setStreetlightLevel(atmos.streetlightLevel);
-
-    // 4.5. Pooled 1-Draw-Call Volumetric Streetlamp Glow Cones at major intersections
-    const roadCoords = [-63, -33, 0, 33, 63];
-    const lampConeGeo = new THREE.ConeGeometry(4.2, 6.4, 12, 1, true);
-    const lampConeMat = new THREE.MeshBasicMaterial({
-      color: 0xfde68a,
-      transparent: true,
-      opacity: atmos.streetlightLevel * (0.12 + wInitPreset.wetness * 0.12),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
-    const lampConesMesh = new THREE.InstancedMesh(lampConeGeo, lampConeMat, roadCoords.length * roadCoords.length);
-    lampConesMesh.name = 'TownStreetlampVolumetricCones';
-    const coneDummy = new THREE.Object3D();
-    let coneIdx = 0;
-    for (const rx of roadCoords) {
-      for (const rz of roadCoords) {
-        coneDummy.position.set(rx, 3.2, rz);
-        coneDummy.rotation.set(0, 0, 0);
-        coneDummy.scale.set(1, 1, 1);
-        coneDummy.updateMatrix();
-        lampConesMesh.setMatrixAt(coneIdx++, coneDummy.matrix);
-      }
-    }
-    lampConesMesh.instanceMatrix.needsUpdate = true;
-    lampConesMesh.visible = atmos.streetlightLevel > 0.15;
-    lampConesMatRef.current = lampConeMat;
-    lampConesMeshRef.current = lampConesMesh;
-    scene.add(lampConesMesh);
 
     // 5. Surrounding Textured Botanical Grass Meadow & 360° Perimeter Vista Scenery
     const { mesh: ground, material: groundMat } = buildTexturedGroundPlane(560, 84, atmos.groundColor);
@@ -1409,17 +1481,23 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
         player.group.position.copy(playerPosRef.current);
       }
 
+      // Smoothly seat sneakers flush on road asphalt (0.05m) vs sidewalks/parks (0.155m)
+      const targetGroundY = resolveGroundYAt(playerPosRef.current.x, playerPosRef.current.z);
+      playerPosRef.current.y = THREE.MathUtils.lerp(
+        playerPosRef.current.y,
+        targetGroundY,
+        Math.min(1, delta * 18)
+      );
+      player.group.position.copy(playerPosRef.current);
+
       player.group.rotation.y = playerRotRef.current;
       player.group.rotation.z =
         -velTurnRef.current * (currentMode === 'BIKE' ? 0.14 : currentMode === 'KART' ? 0.06 : 0);
 
-      // Update 3D Vehicle & Avatar attachment postures
+      // Update 3D Vehicle visibility (player.updateAnimation owns body.position & HIP_Y grounding)
       if (currentMode === 'KART') {
         bike.group.visible = false;
         kart.kartRoot.visible = true;
-        player.body.position.set(0, 0.06, 0.05);
-        player.leftLeg.visible = false;
-        player.rightLeg.visible = false;
         const tod = timeOfDayRef.current;
         const nightFactor = tod === 'NIGHT' ? 1.0 : tod === 'SUNSET' ? 0.5 : 0.0;
         const wMode = weatherRef.current;
@@ -1442,16 +1520,10 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       } else if (currentMode === 'BIKE') {
         bike.group.visible = true;
         kart.kartRoot.visible = false;
-        player.body.position.set(0, 0.18, -0.06);
-        player.leftLeg.visible = true;
-        player.rightLeg.visible = true;
         bike.updateAnimation(isMoving, delta, baseSpeed);
       } else {
         bike.group.visible = false;
         kart.kartRoot.visible = false;
-        player.body.position.set(0, 0, 0);
-        player.leftLeg.visible = true;
-        player.rightLeg.visible = true;
       }
 
       player.updateAnimation(isMoving, delta, speedRatio, currentMode);
@@ -1491,6 +1563,8 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
       if (volumetricFogUniformsRef.current) {
         volumetricFogUniformsRef.current.uVFogTime.value = elapsed;
       }
+      treeFoliageUniformsRef.current.uTreeTime.value = elapsed;
+      updatePerimeterTreeWeather(perimeterSceneryRef.current, elapsed);
       if (grassFieldRef.current) {
         _grassAnchor.set(
           playerPosRef.current.x + Math.sin(playerRotRef.current) * 10,
@@ -1737,6 +1811,11 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
         postFXRef.current.dispose();
         postFXRef.current = null;
       }
+      if (lampConesMeshRef.current) {
+        scene.remove(lampConesMeshRef.current);
+        lampConesMeshRef.current.geometry.dispose();
+        lampConesMatRef.current?.dispose();
+      }
       lampConesMatRef.current = null;
       lampConesMeshRef.current = null;
       wetPuddleUniformsRef.current = null;
@@ -1862,6 +1941,17 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
           : 1.0,
       snowCover: weather === 'HEAVY_SNOW' ? 0.65 : weather === 'LIGHT_SNOW' ? 0.28 : 0.0,
     });
+    const treeWindAmp =
+      weather === 'HEAVY_RAIN' || weather === 'HEAVY_SNOW'
+        ? 0.30
+        : weather === 'LIGHT_RAIN' || weather === 'LIGHT_SNOW'
+        ? 0.21
+        : 0.13;
+    const treeSnowCover =
+      weather === 'HEAVY_SNOW' ? 0.78 : weather === 'LIGHT_SNOW' ? 0.35 : 0.0;
+    treeFoliageUniformsRef.current.uTreeWindAmp.value = treeWindAmp;
+    treeFoliageUniformsRef.current.uTreeSnowCover.value = treeSnowCover;
+    updatePerimeterTreeWeather(perimeterSceneryRef.current, undefined, treeWindAmp, treeSnowCover);
     if (weatherControllerRef.current) {
       weatherControllerRef.current.setWeather(weather);
     }
@@ -1903,7 +1993,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     }
     if (lampConesMeshRef.current && lampConesMatRef.current) {
       lampConesMeshRef.current.visible = atmos.streetlightLevel > 0.15;
-      lampConesMatRef.current.opacity = atmos.streetlightLevel * (0.12 + wPreset.wetness * 0.12);
+      lampConesMatRef.current.opacity = atmos.streetlightLevel * (0.16 + wPreset.wetness * 0.14);
     }
     postFXRef.current?.setMood(
       computeMoodFromWeather({

@@ -3,7 +3,10 @@ import {
   evaluateSuzukaAtmosphere,
   type EvaluatedSuzukaAtmosphere,
 } from '../../suzuka_grand_prix/trackThemes';
-import { updatePerimeterSceneryLighting } from '../../town_navigator/environmentScenery';
+import {
+  updatePerimeterSceneryLighting,
+  updatePerimeterTreeWeather,
+} from '../../town_navigator/environmentScenery';
 import {
   createClassroomPrecipitationSystem as createSkyRallyPrecipitation,
   type ClassroomPrecipitationSystem as SkyPrecipitationSystem,
@@ -356,6 +359,16 @@ export function applySkyRallyAtmosphere(
     targets.perimeterScenery,
     atmo.nightLightFactor,
     _tmpMeadowColor.getHex()
+  );
+  updatePerimeterTreeWeather(
+    targets.perimeterScenery,
+    undefined,
+    isHeavyRain || isHeavySnow
+      ? 0.30
+      : params.precipitation === 'LIGHT_RAIN' || params.precipitation === 'LIGHT_SNOW'
+      ? 0.21
+      : 0.13,
+    isHeavySnow ? 0.78 : params.precipitation === 'LIGHT_SNOW' ? 0.35 : 0.0
   );
 
   if (targets.renderer) {

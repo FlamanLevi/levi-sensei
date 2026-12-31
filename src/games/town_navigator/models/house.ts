@@ -931,6 +931,7 @@ export function buildHouseMesh(options: HouseOptions = {}): THREE.Group {
   const lawn = new THREE.Mesh(lawnGeo, grassMat);
   lawn.position.set(0, 0.075, -0.75);
   lawn.receiveShadow = true;
+  lawn.userData.isGrassSurface = true;
   group.add(lawn);
 
   // Sidewalk slab in front: 6.0m wide, 1.5m deep (Z in [+1.5, +3.0] — 100% UNOBSTRUCTED)

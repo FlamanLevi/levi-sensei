@@ -98,6 +98,7 @@ export function buildGardenMesh(options: GardenOptions = {}): THREE.Group {
   const lawn = new THREE.Mesh(lawnGeo, mossMat);
   lawn.position.set(0, 0.075, -1.5);
   lawn.receiveShadow = true;
+  lawn.userData.isGrassSurface = true;
   group.add(lawn);
 
   const plazaGeo = new THREE.BoxGeometry(lotSize, 0.152, 1.5);

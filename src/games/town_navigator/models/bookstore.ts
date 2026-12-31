@@ -345,6 +345,7 @@ export function buildBookstoreMesh(options: BookstoreOptions = {}): THREE.Group 
   const lawn = new THREE.Mesh(lawnGeo, grassMat);
   lawn.position.set(0, 0.075, -1.15);
   lawn.receiveShadow = true;
+  lawn.userData.isGrassSurface = true;
   group.add(lawn);
 
   const apronGeo = new THREE.BoxGeometry(lotWidth, 0.152, 0.8);

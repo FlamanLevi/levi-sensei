@@ -42,6 +42,10 @@ import { populateStreetscapeProps } from './models/streetProps';
 import { buildSidewalkTotemSign } from './models/sidewalkTotemSign';
 import { enhanceBuildingGroup, getArchitecturalBumpMap } from './models/wallTextures';
 import { getArchitecturalNormalMap } from '../../utils/classroomPbrTextures';
+import {
+  getTreeFoliageAlbedoMap,
+  getTreeFoliageNormalMap,
+} from '../../utils/classroomTreeFoliage';
 import { batchStaticMeshes } from './staticBatcher';
 
 export interface GenerateTownOptions {
@@ -337,6 +341,9 @@ export interface TownLayout {
   homeBuilding?: PlacedBuilding;
 }
 
+/** World-space XZ footprint of a non-grass ground surface/prop (`isEllipse: 1` for round ponds/sandboxes). */
+export type TownGrassObstacle = [minX: number, maxX: number, minZ: number, maxZ: number, isEllipse: 0 | 1];
+
 export interface TownMap {
   seed: number;
   gridSize: number; // 24 cells (144m x 144m)
@@ -347,6 +354,8 @@ export interface TownMap {
   spawnPoint: [number, number, number];
   spawnHeading?: number;
   homeBuilding?: PlacedBuilding;
+  streetlampHeadPositions?: Array<[number, number, number]>;
+  grassObstacleRects?: TownGrassObstacle[];
 }
 
 // TIER 1 UNIQUE FACILITIES: Each appears EXACTLY ONCE per town!
@@ -997,6 +1006,17 @@ export function generateRandomTown(
   const roadIndicesX = new Set([1, 6, 11, 12, 17, 22]);
   const roadIndicesZ = new Set([1, 6, 11, 12, 17, 22]);
 
+  const GRASS_LOT_IDS = new Set<ActiveModel>([
+    'EMPTY_LOT',
+    'PARK',
+    'GARDEN',
+    'HOUSE',
+    'HOSPITAL',
+    'BOOKSTORE',
+  ]);
+  const grassObstacleRects: TownGrassObstacle[] = [];
+  const _obsBox = new THREE.Box3();
+
   // Instantiate 3D building meshes + sidewalk totem signs from the pure-data layout
   for (let i = 0; i < placements.length; i++) {
     const spec = placements[i];
@@ -1013,6 +1033,36 @@ export function generateRandomTown(
     mesh.position.set(wx, 0, wz);
     mesh.rotation.y = spec.rotationY;
     buildingsGroup.add(mesh);
+
+    if (GRASS_LOT_IDS.has(spec.id)) {
+      mesh.updateMatrixWorld(true);
+      mesh.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        if (m.userData?.isGrassSurface === true) return;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        if (mats.some((mat) => mat?.userData?.isTreeFoliage === true)) return;
+
+        _obsBox.setFromObject(m);
+        if (_obsBox.isEmpty()) return;
+        if (_obsBox.min.y >= 0.70 || _obsBox.max.y <= 0.151) return;
+
+        const boxW = _obsBox.max.x - _obsBox.min.x;
+        const boxH = _obsBox.max.y - _obsBox.min.y;
+        const boxD = _obsBox.max.z - _obsBox.min.z;
+        const isEllipse: 0 | 1 =
+          m.geometry.type === 'CylinderGeometry' && boxW >= 1.0 && boxD >= 1.0 && boxH <= 0.5
+            ? 1
+            : 0;
+        grassObstacleRects.push([
+          Number(_obsBox.min.x.toFixed(3)),
+          Number(_obsBox.max.x.toFixed(3)),
+          Number(_obsBox.min.z.toFixed(3)),
+          Number(_obsBox.max.z.toFixed(3)),
+          isEllipse,
+        ]);
+      });
+    }
 
     if (spec.tier > 0 && bInfo && !options?.aerialMode) {
       const totem = buildSidewalkTotemSign({
@@ -1123,6 +1173,22 @@ export function generateRandomTown(
     populateStreetscapeProps(roadsGroup, buildingsList, rng, { lowPower: options?.lowPower });
   }
 
+  // Record real overhead streetlamp bulb/lens world coordinates before static batching
+  // so volumetric light cones originate directly from physical lamp fixtures (0 extra meshes in batch).
+  roadsGroup.updateMatrixWorld(true);
+  const streetlampHeadPositions: Array<[number, number, number]> = [];
+  const _lampHeadPos = new THREE.Vector3();
+  roadsGroup.traverse((obj) => {
+    if (obj.userData?.isOverheadLampHead === true) {
+      obj.getWorldPosition(_lampHeadPos);
+      streetlampHeadPositions.push([
+        Number(_lampHeadPos.x.toFixed(2)),
+        Number(_lampHeadPos.y.toFixed(2)),
+        Number(_lampHeadPos.z.toFixed(2)),
+      ]);
+    }
+  });
+
   // Unify roads + streetscape props + buildings into a single static batch pass so shared
   // PBR buckets, pavers, and CanvasTexture sign atlases merge town-wide (~10-14 fewer draw calls).
   // Keep `roadsGroup` as an empty container on TownMap for backward API/disposal compatibility.
@@ -1155,6 +1221,8 @@ export function generateRandomTown(
   if (!options?.lowPower) {
     const archBump = getArchitecturalBumpMap();
     const archNormal = getArchitecturalNormalMap();
+    const foliageAlbedo = getTreeFoliageAlbedoMap();
+    const foliageNormal = getTreeFoliageNormalMap();
     const upgradedMats = new Set<THREE.Material>();
     buildingsGroup.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
@@ -1167,6 +1235,10 @@ export function generateRandomTown(
         if (mat.bumpMap === archBump && !mat.normalMap) {
           mat.normalMap = archNormal;
           mat.normalScale.set(0.25, 0.25);
+          mat.needsUpdate = true;
+        } else if ((mat.map === foliageAlbedo || mat.userData?.isTreeFoliage) && !mat.normalMap) {
+          mat.normalMap = foliageNormal;
+          mat.normalScale.set(0.35, 0.35);
           mat.needsUpdate = true;
         }
       }
@@ -1183,5 +1255,7 @@ export function generateRandomTown(
     spawnPoint,
     spawnHeading,
     homeBuilding,
+    streetlampHeadPositions,
+    grassObstacleRects,
   };
 }

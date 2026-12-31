@@ -30,6 +30,19 @@ import {
   type VolumetricFogUniforms,
 } from '../../../utils/classroomVolumetricFog';
 import type { GrassMaskBounds } from '../../../utils/classroomGrassField';
+import {
+  getTreeBarkAlbedoMap,
+  getTreeBarkNormalMap,
+  getTreeFoliageAlbedoMap,
+  getTreeFoliageNormalMap,
+  createTreeFoliageUniforms,
+  patchTreeFoliageMaterial,
+  buildSculptedTrunkGeometry,
+  buildScallopedPineCanopyGeometry,
+  buildOrganicLobeCanopyGeometry,
+  buildDesertPalmTrunkGeometry,
+  buildDesertPalmCanopyGeometry,
+} from '../../../utils/classroomTreeFoliage';
 
 export interface SuzukaTrackSample {
   index: number;
@@ -65,6 +78,7 @@ export interface SuzukaTrackWorld {
   grassMaskTex?: THREE.DataTexture;
   grassMaskBounds?: GrassMaskBounds;
   updateVisualFX?: (elapsedSec: number, rainIntensity: number, wetness: number, skyTintHex: number) => void;
+  setTreeWeather?: (windAmp: number, snowCover: number) => void;
   setStartLights: (count: number) => void;
   samples: SuzukaTrackSample[];
   totalLengthMeters: number;
@@ -4250,16 +4264,37 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   }
   floodPoleGeo.dispose();
 
-  // J. Lush Multi-Tiered InstancedMesh Forest / Desert Cacti & Rock Outcrops (520+ items in 4 GPU draw calls!)
+  // J. Lush Multi-Tiered InstancedMesh Forest / Desert Cacti, Palms & Rock Outcrops (520+ items in 4 GPU draw calls!)
   const isDesertBiome = theme.id === 'DESERT';
-  const treeTrunkGeo = new THREE.CylinderGeometry(0.32, 0.5, 3.4, 6);
-  treeTrunkGeo.translate(0, 1.7, 0);
+  const treeFoliageUniforms = createTreeFoliageUniforms({
+    windAmp: 0.13,
+    snowCover: theme.id === 'SNOW' ? 0.78 : 0.0,
+  });
+  const barkAlbedo = getTreeBarkAlbedoMap();
+  const barkNormal = getTreeBarkNormalMap();
+  const foliageAlbedo = getTreeFoliageAlbedoMap();
+  const foliageNormal = getTreeFoliageNormalMap();
+
+  const treeTrunkGeo = isDesertBiome
+    ? buildDesertPalmTrunkGeometry(5.6)
+    : buildSculptedTrunkGeometry({
+        height: 3.8,
+        baseRadius: 0.52,
+        topRadius: 0.28,
+        radialSegments: 8,
+        branchCount: 3,
+        includeBranches: true,
+      });
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: isDesertBiome ? 0x784c24 : 0x4a2e18,
+    color: isDesertBiome ? 0x8b6239 : 0x5c3a21,
+    map: barkAlbedo,
+    normalMap: barkNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    vertexColors: true,
     roughness: 0.9,
   });
 
-  // 1) Pine slot: Multi-tiered Japanese Pine OR 3D Desert Saguaro Cactus
+  // 1) Pine slot: Scalloped Multi-Tiered Japanese Pine OR 3D Desert Saguaro Cactus
   let pineCanopyGeo: THREE.BufferGeometry;
   if (isDesertBiome) {
     // Sculpted 3D Saguaro Cactus (central trunk + left & right elbow arms, grounded at y=0)
@@ -4294,28 +4329,32 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
       }
     );
   } else {
-    const pineTier1 = new THREE.ConeGeometry(3.35, 3.6, 14);
-    pineTier1.translate(0, 3.6, 0);
-    const pineTier2 = new THREE.ConeGeometry(2.75, 3.3, 14);
-    pineTier2.translate(0, 5.2, 0);
-    const pineTier3 = new THREE.ConeGeometry(2.05, 2.9, 14);
-    pineTier3.translate(0, 6.7, 0);
-    const pineTier4 = new THREE.ConeGeometry(1.35, 2.3, 12);
-    pineTier4.translate(0, 8.0, 0);
-    pineCanopyGeo = mergeSimpleGeometries([pineTier1, pineTier2, pineTier3, pineTier4], {
-      minY: 1.8,
-      maxY: 9.2,
-      bottomShade: 0.60,
-      topBoost: 1.10,
+    pineCanopyGeo = buildScallopedPineCanopyGeometry({
+      tiers: 4,
+      baseRadius: 3.55,
+      startY: 2.0,
+      totalHeight: 7.4,
+      lobeCount: 7,
+      droop: 0.42,
     });
   }
   const pineMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.84,
+    ...(isDesertBiome
+      ? {}
+      : {
+          map: foliageAlbedo,
+          normalMap: foliageNormal,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+        }),
   });
+  if (!isDesertBiome) {
+    patchTreeFoliageMaterial(pineMat, treeFoliageUniforms, { swayBaseY: 2.0, swayScale: 1.0 });
+  }
 
-  // 2) Cedar slot: Lush Japanese Cedar OR 3D Red-Rock Sandstone Boulders / Hoodoo Outcrop
+  // 2) Cedar slot: Sculpted Organic Japanese Cedar/Broadleaf OR 3D Red-Rock Sandstone Hoodoo Outcrop
   let cedarCanopyGeo: THREE.BufferGeometry;
   if (isDesertBiome) {
     // 3D Red-Rock Sandstone Boulder & Hoodoo Outcrop grounded directly on desert sand (y=0)
@@ -4335,56 +4374,59 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
       topBoost: 1.08,
     });
   } else {
-    const cedarTier1 = new THREE.IcosahedronGeometry(3.05, 2);
-    cedarTier1.scale(1.06, 0.80, 1.06);
-    cedarTier1.translate(0, 4.2, 0);
-    const cedarTier2 = new THREE.IcosahedronGeometry(2.45, 2);
-    cedarTier2.scale(1.02, 0.84, 1.02);
-    cedarTier2.translate(0.55, 5.9, 0.35);
-    const cedarTier3 = new THREE.IcosahedronGeometry(2.15, 2);
-    cedarTier3.scale(0.98, 0.84, 0.98);
-    cedarTier3.translate(-0.6, 6.2, -0.4);
-    const cedarTier4 = new THREE.IcosahedronGeometry(1.75, 2);
-    cedarTier4.translate(0.05, 7.6, -0.1);
-    cedarCanopyGeo = mergeSimpleGeometries([cedarTier1, cedarTier2, cedarTier3, cedarTier4], {
-      minY: 2.1,
-      maxY: 9.3,
-      bottomShade: 0.62,
-      topBoost: 1.08,
-    });
+    cedarCanopyGeo = buildOrganicLobeCanopyGeometry(
+      [
+        { x: 0.0, y: 4.3, z: 0.0, rx: 3.15, ry: 2.45, rz: 3.15, detail: 2, tintShift: 0.94 },
+        { x: 0.75, y: 5.95, z: 0.45, rx: 2.45, ry: 2.05, rz: 2.4, detail: 2, tintShift: 1.0 },
+        { x: -0.75, y: 6.15, z: -0.5, rx: 2.25, ry: 1.9, rz: 2.2, detail: 2, tintShift: 0.98 },
+        { x: 0.1, y: 7.75, z: -0.1, rx: 1.85, ry: 1.75, rz: 1.85, detail: 2, tintShift: 1.06 },
+        { x: -0.45, y: 4.6, z: 1.35, rx: 1.95, ry: 1.55, rz: 1.9, detail: 1, tintShift: 0.96 },
+      ],
+      { minY: 2.0, maxY: 9.6, bottomShade: 0.56, topBoost: 1.12, bumpAmp: 0.14 }
+    );
   }
   const cedarMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: isDesertBiome ? 0.92 : 0.85,
+    ...(isDesertBiome
+      ? {}
+      : {
+          map: foliageAlbedo,
+          normalMap: foliageNormal,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+        }),
   });
+  if (!isDesertBiome) {
+    patchTreeFoliageMaterial(cedarMat, treeFoliageUniforms, { swayBaseY: 2.2, swayScale: 1.05 });
+  }
 
-  // 3) Sakura slot: Multi-puff Sakura Cherry Blossom Tree OR Desert Oasis Fan-Palm Crown
-  const sakPuff1 = new THREE.IcosahedronGeometry(2.8, 2);
-  sakPuff1.scale(isDesertBiome ? 1.35 : 1.15, isDesertBiome ? 0.48 : 0.76, isDesertBiome ? 1.35 : 1.15);
-  sakPuff1.translate(0, 4.25, 0);
-  const sakPuff2 = new THREE.IcosahedronGeometry(2.25, 2);
-  sakPuff2.scale(isDesertBiome ? 1.25 : 1.10, isDesertBiome ? 0.45 : 0.78, isDesertBiome ? 1.25 : 1.10);
-  sakPuff2.translate(1.5, 5.05, 0.65);
-  const sakPuff3 = new THREE.IcosahedronGeometry(2.15, 2);
-  sakPuff3.scale(isDesertBiome ? 1.25 : 1.10, isDesertBiome ? 0.45 : 0.78, isDesertBiome ? 1.25 : 1.10);
-  sakPuff3.translate(-1.4, 4.9, -0.7);
-  const sakPuff4 = new THREE.IcosahedronGeometry(1.9, 2);
-  sakPuff4.scale(1.08, isDesertBiome ? 0.48 : 0.76, 1.08);
-  sakPuff4.translate(-0.2, 5.1, 1.35);
-  const sakPuff5 = new THREE.IcosahedronGeometry(1.85, 2);
-  sakPuff5.scale(1.12, isDesertBiome ? 0.55 : 0.80, 1.12);
-  sakPuff5.translate(0.1, 6.15, -0.2);
-  const sakuraCanopyGeo = mergeSimpleGeometries([sakPuff1, sakPuff2, sakPuff3, sakPuff4, sakPuff5], {
-    minY: 2.3,
-    maxY: 7.7,
-    bottomShade: 0.64,
-    topBoost: 1.06,
-  });
+  // 3) Sakura slot: Broad Sculpted Cherry Blossom Tree OR Real Arched 3D Desert Oasis Palm Crown
+  const sakuraCanopyGeo = isDesertBiome
+    ? buildDesertPalmCanopyGeometry(5.55, 9)
+    : buildOrganicLobeCanopyGeometry(
+        [
+          { x: 0.0, y: 4.35, z: 0.0, rx: 3.15, ry: 2.05, rz: 3.1, detail: 2, tintShift: 0.96 },
+          { x: 1.65, y: 5.05, z: 0.7, rx: 2.45, ry: 1.72, rz: 2.35, detail: 2, tintShift: 1.02 },
+          { x: -1.55, y: 4.95, z: -0.75, rx: 2.35, ry: 1.68, rz: 2.25, detail: 2, tintShift: 0.98 },
+          { x: -0.25, y: 5.15, z: 1.5, rx: 2.1, ry: 1.5, rz: 2.05, detail: 1, tintShift: 1.0 },
+          { x: 0.55, y: 5.0, z: -1.45, rx: 2.0, ry: 1.45, rz: 1.95, detail: 1, tintShift: 0.99 },
+          { x: 0.1, y: 6.25, z: -0.15, rx: 2.05, ry: 1.55, rz: 2.0, detail: 2, tintShift: 1.08 },
+        ],
+        { minY: 2.2, maxY: 7.9, bottomShade: 0.62, topBoost: 1.12, bumpAmp: 0.15 }
+      );
   const sakuraMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.82,
+    map: foliageAlbedo,
+    normalMap: foliageNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    side: isDesertBiome ? THREE.DoubleSide : THREE.FrontSide,
+  });
+  patchTreeFoliageMaterial(sakuraMat, treeFoliageUniforms, {
+    swayBaseY: isDesertBiome ? 4.4 : 2.3,
+    swayScale: isDesertBiome ? 1.28 : 1.15,
   });
 
   function isClearOfAllSceneryAndTrack(x: number, z: number, minTrackDist: number): boolean {
@@ -4408,6 +4450,8 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     z: number;
     scale: number;
     rotY: number;
+    tiltX?: number;
+    tiltZ?: number;
     type: string;
     tint: THREE.Color;
   }
@@ -4604,7 +4648,16 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
         fRange.lMin + nextRng() * fRange.lRange
       );
 
-      placements.push({ x: tx, z: tz, scale, rotY, type: tc.type, tint });
+      placements.push({
+        x: tx,
+        z: tz,
+        scale,
+        rotY,
+        tiltX: (nextRng() - 0.5) * 0.085,
+        tiltZ: (nextRng() - 0.5) * 0.085,
+        type: tc.type,
+        tint,
+      });
       exclusionZones.push({ x: tx, z: tz, r: 4.2 });
       placed++;
     }
@@ -4647,7 +4700,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     const trunkInstanced = new THREE.InstancedMesh(treeTrunkGeo, trunkMat, trunkPlacements.length);
     trunkPlacements.forEach((p, idx) => {
       dummyObj.position.set(p.x, 0, p.z);
-      dummyObj.rotation.set(0, p.rotY, 0);
+      dummyObj.rotation.set(isDesertBiome ? 0 : p.tiltX ?? 0, p.rotY, isDesertBiome ? 0 : p.tiltZ ?? 0);
       dummyObj.scale.setScalar(p.scale);
       dummyObj.updateMatrix();
       trunkInstanced.setMatrixAt(idx, dummyObj.matrix);
@@ -4661,7 +4714,12 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     trunkMat.dispose();
   }
 
-  const buildCanopyInstanced = (geo: THREE.BufferGeometry, mat: THREE.Material, list: TreePlacement[]) => {
+  const buildCanopyInstanced = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    list: TreePlacement[],
+    allowLean = true
+  ) => {
     if (list.length === 0) {
       geo.dispose();
       mat.dispose();
@@ -4670,7 +4728,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     const inst = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((p, idx) => {
       dummyObj.position.set(p.x, 0, p.z);
-      dummyObj.rotation.set(0, p.rotY, 0);
+      dummyObj.rotation.set(allowLean ? p.tiltX ?? 0 : 0, p.rotY, allowLean ? p.tiltZ ?? 0 : 0);
       dummyObj.scale.setScalar(p.scale);
       dummyObj.updateMatrix();
       inst.setMatrixAt(idx, dummyObj.matrix);
@@ -4684,9 +4742,9 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     sceneryGroup.add(inst);
   };
 
-  buildCanopyInstanced(pineCanopyGeo, pineMat, pinePlacements);
-  buildCanopyInstanced(cedarCanopyGeo, cedarMat, cedarPlacements);
-  buildCanopyInstanced(sakuraCanopyGeo, sakuraMat, sakuraPlacements);
+  buildCanopyInstanced(pineCanopyGeo, pineMat, pinePlacements, !isDesertBiome);
+  buildCanopyInstanced(cedarCanopyGeo, cedarMat, cedarPlacements, !isDesertBiome);
+  buildCanopyInstanced(sakuraCanopyGeo, sakuraMat, sakuraPlacements, !isDesertBiome);
 
   root.add(sceneryGroup);
 
@@ -4761,6 +4819,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     sceneryClock += dt;
     crowdUniforms.uTime.value = sceneryClock;
     flagWindUniforms.uFlagTime.value = sceneryClock;
+    treeFoliageUniforms.uTreeTime.value = sceneryClock;
     if (ferrisWheelRotating) {
       ferrisWheelRotating.rotation.x += dt * 0.08;
     }
@@ -4999,6 +5058,11 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
   grassMaskTex.colorSpace = THREE.NoColorSpace;
   grassMaskTex.needsUpdate = true;
 
+  function setTreeWeather(windAmp: number, snowCover: number) {
+    treeFoliageUniforms.uTreeWindAmp.value = Math.max(0.02, Math.min(0.45, windAmp));
+    treeFoliageUniforms.uTreeSnowCover.value = Math.max(0, Math.min(1, snowCover));
+  }
+
   return {
     root,
     roadMesh,
@@ -5017,6 +5081,7 @@ export function buildSuzuka3DTrack(themeId?: SuzukaTrackThemeId): SuzukaTrackWor
     grassMaskTex,
     grassMaskBounds,
     updateVisualFX,
+    setTreeWeather,
     samples,
     totalLengthMeters,
     evaluate,

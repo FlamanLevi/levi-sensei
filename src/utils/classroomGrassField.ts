@@ -298,7 +298,8 @@ void main() {
 
   // Sparse biome culling via deterministic blade tint hash (keeps surviving tufts natural)
   float biomeKeep = step(1.0 - uBiomeDensityMul, aScaleRot.w + 0.001);
-  float finalScale = maskDensity * edgeFade * biomeKeep;
+  float maskCut = smoothstep(0.45, 0.85, maskDensity);
+  float finalScale = maskCut * edgeFade * biomeKeep;
 
   if (finalScale < 0.12) {
     vHeight = 0.0;

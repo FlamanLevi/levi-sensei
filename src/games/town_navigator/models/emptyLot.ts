@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  getSharedTownTreeFoliageMaterial,
+  buildSculptedTrunkGeometry,
+  buildOrganicLobeCanopyGeometry,
+} from '../../../utils/classroomTreeFoliage';
 import { getRakedGravelTexture, getLawnGrassTexture } from './wallTextures';
 
 export type EmptyLotVariant =
@@ -213,6 +218,7 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
   const lawn = new THREE.Mesh(lawnGeo, grassMat);
   lawn.position.set(0, 0.075, -0.75);
   lawn.receiveShadow = true;
+  lawn.userData.isGrassSurface = true;
   group.add(lawn);
 
   // Subtle stone lawn edging curb separating lawn from sidewalk
@@ -398,20 +404,31 @@ export function buildEmptyLotMesh(options: EmptyLotOptions = {}): THREE.Group {
   // THEME 4: JIZO_AUTUMN_MAPLE (Roadside O-Jizō-sama Shelter & Crimson Maple)
   // =========================================================================
   else if (variant === 'JIZO_AUTUMN_MAPLE') {
-    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 });
-    const amberMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.7 });
-
-    // Autumn Momiji Maple Tree at Left-Rear
-    const mTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.24, 2.3, 6), trunkMat);
-    mTrunk.position.set(-1.4, 1.3, -1.3);
+    // Sculpted Autumn Momiji Maple Tree at Left-Rear
+    const mTrunkGeo = buildSculptedTrunkGeometry({
+      height: 2.35,
+      baseRadius: 0.25,
+      topRadius: 0.14,
+      radialSegments: 7,
+      branchCount: 3,
+      includeBranches: true,
+    });
+    const mTrunk = new THREE.Mesh(mTrunkGeo, trunkMat);
+    mTrunk.position.set(-1.4, 0.15, -1.3);
     mTrunk.castShadow = true;
-    const mCanopy1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), crimsonMat);
-    mCanopy1.position.set(-1.4, 2.9, -1.3);
-    mCanopy1.castShadow = true;
-    const mCanopy2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), amberMat);
-    mCanopy2.position.set(-0.6, 2.5, -0.8);
-    mCanopy2.castShadow = true;
-    group.add(mTrunk, mCanopy1, mCanopy2);
+    const mCanopyGeo = buildOrganicLobeCanopyGeometry(
+      [
+        { x: 0.0, y: 2.85, z: 0.0, rx: 1.35, ry: 0.85, rz: 1.3, detail: 1, tintShift: 0.94 },
+        { x: 0.72, y: 2.55, z: 0.45, rx: 0.95, ry: 0.68, rz: 0.92, detail: 1, tintShift: 1.06 },
+        { x: -0.62, y: 2.75, z: -0.35, rx: 0.88, ry: 0.64, rz: 0.85, detail: 1, tintShift: 1.0 },
+        { x: 0.05, y: 3.4, z: 0.05, rx: 0.88, ry: 0.66, rz: 0.86, detail: 1, tintShift: 1.12 },
+      ],
+      { baseColorHex: 0xdc3f26, minY: 1.9, maxY: 4.1, bottomShade: 0.62, topBoost: 1.18, bumpAmp: 0.15 }
+    );
+    const mCanopy = new THREE.Mesh(mCanopyGeo, getSharedTownTreeFoliageMaterial());
+    mCanopy.position.set(-1.4, 0.0, -1.3);
+    mCanopy.castShadow = true;
+    group.add(mTrunk, mCanopy);
 
     // Wooden Roadside Hokora Shelter for 3 O-Jizō-sama Statues on Right
     const hokoraGroup = new THREE.Group();

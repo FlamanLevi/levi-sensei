@@ -1291,6 +1291,20 @@ const Suzuka3DStageComponent: React.FC<Suzuka3DStageProps> = ({
             ? 0.25
             : 0.0,
       });
+      trackWorld.setTreeWeather?.(
+        curPrecip === 'HEAVY_RAIN' || curPrecip === 'HEAVY_SNOW'
+          ? 0.30
+          : curPrecip === 'LIGHT_RAIN' || curPrecip === 'LIGHT_SNOW'
+          ? 0.21
+          : 0.13,
+        theme.id === 'SNOW'
+          ? 0.78
+          : curPrecip === 'HEAVY_SNOW'
+          ? 0.62
+          : curPrecip === 'LIGHT_SNOW'
+          ? 0.28
+          : 0.0
+      );
 
       const timeKind =
         curTimeOfDay === 'SUNRISE'

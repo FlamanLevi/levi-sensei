@@ -6,7 +6,19 @@ import {
   createGrassPlacementMaskTexture,
   type GrassMaskBounds,
 } from '../../utils/classroomGrassField';
-import type { PlacedBuilding } from './townGenerator';
+import type { PlacedBuilding, TownGrassObstacle } from './townGenerator';
+import { getSharedContactShadowTexture } from '../../utils/classroom3d';
+import {
+  getTreeBarkAlbedoMap,
+  getTreeBarkNormalMap,
+  getTreeFoliageAlbedoMap,
+  createTreeFoliageUniforms,
+  applyTreeFoliageFXToObject3D,
+  buildSculptedTrunkGeometry,
+  buildScallopedPineCanopyGeometry,
+  buildOrganicLobeCanopyGeometry,
+  type TreeFoliageUniforms,
+} from '../../utils/classroomTreeFoliage';
 
 export type SkyPreset = 'MORNING' | 'DAY' | 'SUNSET' | 'NIGHT' | 'SUNRISE' | 'NOON' | 'MIDNIGHT';
 
@@ -986,11 +998,28 @@ export function buildPerimeterScenery(options: {
   // ============================================================================
   // 2. OUTER MEADOW ROLLING HILLOCKS & COUNTRYSIDE TREE BELT
   // ============================================================================
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c2d0c, roughness: 0.9 });
-  const pineDarkMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.85 });
-  const pineBrightMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 });
-  const sakuraLeafMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.75 });
-  const ginkgoGoldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.8 });
+  const treeBarkMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4226,
+    map: getTreeBarkAlbedoMap(),
+    normalMap: getTreeBarkNormalMap(),
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    vertexColors: true,
+    roughness: 0.9,
+  });
+  const treeFoliageMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: getTreeFoliageAlbedoMap(),
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  treeFoliageMat.userData = { isTreeFoliage: true };
+  const treeShadowMat = new THREE.MeshBasicMaterial({
+    map: getSharedContactShadowTexture(),
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
 
   // Rolling grassy meadow mounds outside the 4 sides of town
   const hillConfigs = isExpanded
@@ -1026,9 +1055,56 @@ export function buildPerimeterScenery(options: {
 
   // Countryside Trees along the outer meadow belt (conformal rounded-square offset outside railway & road exits)
   const numMeadowTrees = 48;
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.4, 7);
-  const coneGeo = new THREE.ConeGeometry(1.65, 3.2, 8);
-  const crownGeo = new THREE.DodecahedronGeometry(1.75, 1);
+  const trunkGeo = buildSculptedTrunkGeometry({
+    height: 2.65,
+    baseRadius: 0.36,
+    topRadius: 0.19,
+    radialSegments: 7,
+    branchCount: 3,
+    includeBranches: true,
+  });
+  const pineGeo = buildScallopedPineCanopyGeometry({
+    tiers: 4,
+    baseRadius: 2.1,
+    startY: 1.45,
+    totalHeight: 4.5,
+    lobeCount: 7,
+    droop: 0.28,
+    baseColorHex: 0x1e6b38,
+  });
+  const sakuraGeo = buildOrganicLobeCanopyGeometry(
+    [
+      { x: 0.0, y: 3.15, z: 0.0, rx: 2.1, ry: 1.4, rz: 2.05, detail: 1, tintShift: 0.96 },
+      { x: 1.05, y: 3.45, z: 0.45, rx: 1.55, ry: 1.15, rz: 1.5, detail: 1, tintShift: 1.03 },
+      { x: -1.0, y: 3.3, z: -0.45, rx: 1.45, ry: 1.08, rz: 1.4, detail: 1, tintShift: 0.98 },
+      { x: -0.15, y: 3.5, z: 0.95, rx: 1.3, ry: 1.0, rz: 1.3, detail: 1, tintShift: 1.01 },
+      { x: 0.1, y: 4.15, z: -0.1, rx: 1.35, ry: 1.05, rz: 1.35, detail: 1, tintShift: 1.08 },
+    ],
+    { baseColorHex: 0xf9a8d4, minY: 1.7, maxY: 5.3, bottomShade: 0.68, topBoost: 1.14, bumpAmp: 0.14 }
+  );
+  // Fan-crowned Golden Ginkgo (replaces the old single yellow cone!)
+  const ginkgoGeo = buildOrganicLobeCanopyGeometry(
+    [
+      { x: 0.0, y: 3.3, z: 0.0, rx: 1.6, ry: 1.55, rz: 1.55, detail: 1, tintShift: 0.94 },
+      { x: 0.85, y: 3.9, z: 0.3, rx: 1.18, ry: 1.25, rz: 1.15, detail: 1, tintShift: 1.04 },
+      { x: -0.82, y: 3.8, z: -0.32, rx: 1.12, ry: 1.2, rz: 1.12, detail: 1, tintShift: 1.01 },
+      { x: 0.05, y: 4.7, z: 0.08, rx: 1.15, ry: 1.3, rz: 1.1, detail: 1, tintShift: 1.10 },
+      { x: -0.1, y: 3.65, z: 0.8, rx: 1.05, ry: 1.1, rz: 1.02, detail: 1, tintShift: 1.0 },
+    ],
+    { baseColorHex: 0xf4c430, minY: 1.7, maxY: 6.1, bottomShade: 0.64, topBoost: 1.14, bumpAmp: 0.14 }
+  );
+  // Layered Japanese Momiji Maple
+  const momijiGeo = buildOrganicLobeCanopyGeometry(
+    [
+      { x: 0.0, y: 2.95, z: 0.0, rx: 1.95, ry: 1.15, rz: 1.9, detail: 1, tintShift: 0.92 },
+      { x: 0.95, y: 3.35, z: -0.35, rx: 1.45, ry: 0.95, rz: 1.4, detail: 1, tintShift: 1.04 },
+      { x: -0.92, y: 3.2, z: 0.48, rx: 1.4, ry: 0.92, rz: 1.35, detail: 1, tintShift: 1.0 },
+      { x: 0.05, y: 3.9, z: 0.05, rx: 1.35, ry: 0.95, rz: 1.3, detail: 1, tintShift: 1.10 },
+    ],
+    { baseColorHex: 0xdc3f26, minY: 1.7, maxY: 4.9, bottomShade: 0.62, topBoost: 1.16, bumpAmp: 0.15 }
+  );
+  const shadowDiscGeo = new THREE.PlaneGeometry(4.8, 4.8);
+  shadowDiscGeo.rotateX(-Math.PI / 2);
 
   for (let i = 0; i < numMeadowTrees; i++) {
     const angle = (i / numMeadowTrees) * Math.PI * 2;
@@ -1062,40 +1138,33 @@ export function buildPerimeterScenery(options: {
       continue;
     }
 
-    const scale = 0.82 + ((i * 13) % 6) * 0.12;
+    const scale = 0.85 + ((i * 13) % 6) * 0.12;
 
     const tree = new THREE.Group();
     tree.position.set(tx, 0, tz);
+    tree.rotation.y = (i * 1.618) % (Math.PI * 2);
     tree.scale.setScalar(scale);
 
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = 1.2;
+    const trunk = new THREE.Mesh(trunkGeo, treeBarkMat);
     trunk.castShadow = false;
     tree.add(trunk);
 
-    if (i % 4 === 0) {
-      // Flowering Sakura Cherry Tree
-      const c1 = new THREE.Mesh(crownGeo, sakuraLeafMat);
-      c1.position.set(0, 3.1, 0);
-      c1.scale.set(1.2, 0.85, 1.2);
-      const c2 = new THREE.Mesh(crownGeo, sakuraLeafMat);
-      c2.position.set(0.7, 2.6, 0.4);
-      c2.scale.setScalar(0.75);
-      tree.add(c1, c2);
-    } else if (i % 5 === 0) {
-      // Golden Ginkgo Tree
-      const g1 = new THREE.Mesh(coneGeo, ginkgoGoldMat);
-      g1.position.set(0, 3.3, 0);
-      tree.add(g1);
-    } else {
-      // Layered Japanese Cedar / Pine Tree
-      const p1 = new THREE.Mesh(coneGeo, pineDarkMat);
-      p1.position.set(0, 2.6, 0);
-      const p2 = new THREE.Mesh(coneGeo, pineBrightMat);
-      p2.position.set(0, 4.1, 0);
-      p2.scale.setScalar(0.78);
-      tree.add(p1, p2);
-    }
+    const canopyGeo =
+      i % 4 === 0
+        ? sakuraGeo
+        : i % 5 === 0
+        ? ginkgoGeo
+        : i % 7 === 0
+        ? momijiGeo
+        : pineGeo;
+    const canopy = new THREE.Mesh(canopyGeo, treeFoliageMat);
+    canopy.castShadow = false;
+    tree.add(canopy);
+
+    const shadowDisc = new THREE.Mesh(shadowDiscGeo, treeShadowMat);
+    shadowDisc.position.y = 0.025;
+    tree.add(shadowDisc);
+
     scenery.add(tree);
   }
 
@@ -1569,7 +1638,32 @@ export function buildPerimeterScenery(options: {
 
   scenery.add(mountainsGroup);
   batchStaticMeshes(scenery, [], { ignoreShadowFlags: true, bakeVertexColors: true });
+
+  const treeFoliageUniforms = createTreeFoliageUniforms({ windAmp: 0.13, snowCover: 0.0 });
+  applyTreeFoliageFXToObject3D(scenery, treeFoliageUniforms, {
+    attachNormalMap: true,
+    swayBaseY: 1.5,
+    swayScale: 1.0,
+  });
+  scenery.userData.treeFoliageUniforms = treeFoliageUniforms;
+
   return scenery;
+}
+
+/**
+ * Updates outer meadow tree wind animation, gust intensity, and snow dusting.
+ */
+export function updatePerimeterTreeWeather(
+  sceneryGroup: THREE.Group | null,
+  elapsedSec?: number,
+  windAmp?: number,
+  snowCover?: number
+): void {
+  const u = sceneryGroup?.userData.treeFoliageUniforms as TreeFoliageUniforms | undefined;
+  if (!u) return;
+  if (elapsedSec !== undefined) u.uTreeTime.value = elapsedSec;
+  if (windAmp !== undefined) u.uTreeWindAmp.value = Math.max(0.02, Math.min(0.45, windAmp));
+  if (snowCover !== undefined) u.uTreeSnowCover.value = Math.max(0, Math.min(1, snowCover));
 }
 
 /**
@@ -1618,17 +1712,21 @@ interface TownGrassLotRect {
  * Builds a deterministic 256×256 RGBA grass placement mask for 3D Town stages
  * (mounted at stage level so staticBatcher.test.ts draw calls remain untouched).
  * Covers outer meadow outside the perimeter railway and green interiors of
- * `EMPTY_LOT`, `PARK`, and `GARDEN` lots (excluding Garden's central koi pond).
+ * `EMPTY_LOT`, `PARK`, `GARDEN`, `HOUSE`, `HOSPITAL`, and `BOOKSTORE` lots,
+ * subtracting exact pre-batch ground obstacle footprints (concrete pads,
+ * walkways, ponds, sandboxes, playground equipment, benches, vending machines).
  */
 export function buildTownGrassMask(
   buildingsList: PlacedBuilding[],
-  outerGroundY: number
+  outerGroundY: number,
+  obstacleRects?: TownGrassObstacle[]
 ): { texture: THREE.DataTexture; bounds: GrassMaskBounds } {
+  const hasObstacles = Boolean(obstacleRects && obstacleRects.length > 0);
   const bounds: GrassMaskBounds = {
-    minX: -102,
-    maxX: 102,
-    minZ: -102,
-    maxZ: 102,
+    minX: -82,
+    maxX: 82,
+    minZ: -82,
+    maxZ: 82,
     yMin: -0.25,
     yMax: 0.45,
   };
@@ -1664,29 +1762,43 @@ export function buildTownGrassMask(
         excludePond: b.id === 'GARDEN',
       });
     } else if (b.id === 'HOUSE') {
-      // Two front-yard strips straddling the flagstone walkway on each residential lot
-      lots.push({
-        bx: b.worldPos[0],
-        bz: b.worldPos[2],
-        cosR,
-        sinR,
-        minX: -2.85,
-        maxX: 0.15,
-        minZ: 0.80,
-        maxZ: 1.40,
-        excludePond: false,
-      });
-      lots.push({
-        bx: b.worldPos[0],
-        bz: b.worldPos[2],
-        cosR,
-        sinR,
-        minX: 1.35,
-        maxX: 2.85,
-        minZ: 0.80,
-        maxZ: 1.40,
-        excludePond: false,
-      });
+      if (hasObstacles) {
+        lots.push({
+          bx: b.worldPos[0],
+          bz: b.worldPos[2],
+          cosR,
+          sinR,
+          minX: -2.85,
+          maxX: 2.85,
+          minZ: 0.75,
+          maxZ: 1.40,
+          excludePond: false,
+        });
+      } else {
+        // Two front-yard strips straddling the flagstone walkway on each residential lot
+        lots.push({
+          bx: b.worldPos[0],
+          bz: b.worldPos[2],
+          cosR,
+          sinR,
+          minX: -2.85,
+          maxX: 0.15,
+          minZ: 0.80,
+          maxZ: 1.40,
+          excludePond: false,
+        });
+        lots.push({
+          bx: b.worldPos[0],
+          bz: b.worldPos[2],
+          cosR,
+          sinR,
+          minX: 1.35,
+          maxX: 2.85,
+          minZ: 0.80,
+          maxZ: 1.40,
+          excludePond: false,
+        });
+      }
     } else if (b.id === 'HOSPITAL') {
       lots.push({
         bx: b.worldPos[0],
@@ -1772,6 +1884,59 @@ export function buildTownGrassMask(
 
     return { density: bestDensity, groundY };
   });
+
+  if (obstacleRects && obstacleRects.length > 0) {
+    const size = texture.image.width;
+    const data = texture.image.data as Uint8Array;
+    const spanX = bounds.maxX - bounds.minX;
+    const spanZ = bounds.maxZ - bounds.minZ;
+
+    for (let i = 0; i < obstacleRects.length; i++) {
+      const [oMinX, oMaxX, oMinZ, oMaxZ, isEllipse] = obstacleRects[i];
+      const w = oMaxX - oMinX;
+      const d = oMaxZ - oMinZ;
+      const padX = w >= 0.9 ? 0.50 : w >= 0.30 ? 0.36 : 0.20;
+      const padZ = d >= 0.9 ? 0.50 : d >= 0.30 ? 0.36 : 0.20;
+      const pMinX = oMinX - padX;
+      const pMaxX = oMaxX + padX;
+      const pMinZ = oMinZ - padZ;
+      const pMaxZ = oMaxZ + padZ;
+
+      const ix0 = Math.max(0, Math.floor(((pMinX - bounds.minX) / spanX) * size));
+      const ix1 = Math.min(size - 1, Math.floor(((pMaxX - bounds.minX) / spanX) * size));
+      const iz0 = Math.max(0, Math.floor(((pMinZ - bounds.minZ) / spanZ) * size));
+      const iz1 = Math.min(size - 1, Math.floor(((pMaxZ - bounds.minZ) / spanZ) * size));
+      if (ix0 > ix1 || iz0 > iz1) continue;
+
+      const cx = (oMinX + oMaxX) * 0.5;
+      const cz = (oMinZ + oMaxZ) * 0.5;
+      const invRxSq = 1.0 / Math.max(0.01, (w * 0.5 + padX) * (w * 0.5 + padX));
+      const invRzSq = 1.0 / Math.max(0.01, (d * 0.5 + padZ) * (d * 0.5 + padZ));
+
+      if (cx >= bounds.minX && cx <= bounds.maxX && cz >= bounds.minZ && cz <= bounds.maxZ) {
+        const cix = Math.max(0, Math.min(size - 1, Math.floor(((cx - bounds.minX) / spanX) * size)));
+        const ciz = Math.max(0, Math.min(size - 1, Math.floor(((cz - bounds.minZ) / spanZ) * size)));
+        data[(ciz * size + cix) * 4] = 0;
+      }
+
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const tz = bounds.minZ + ((iz + 0.5) / size) * spanZ;
+        const rowOffset = iz * size * 4;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const tx = bounds.minX + ((ix + 0.5) / size) * spanX;
+          if (isEllipse === 1) {
+            const dx = tx - cx;
+            const dz = tz - cz;
+            if (dx * dx * invRxSq + dz * dz * invRzSq > 1.0) continue;
+          } else {
+            if (tx < pMinX || tx > pMaxX || tz < pMinZ || tz > pMaxZ) continue;
+          }
+          data[rowOffset + ix * 4] = 0;
+        }
+      }
+    }
+    texture.needsUpdate = true;
+  }
 
   return { texture, bounds };
 }

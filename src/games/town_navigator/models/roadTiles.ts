@@ -8,6 +8,11 @@ import {
   getAsphaltNormalMap,
   getAsphaltRoughnessMap,
 } from '../../../utils/classroomPbrTextures';
+import {
+  getSharedTownTreeFoliageMaterial,
+  buildSculptedTrunkGeometry,
+  buildOrganicLobeCanopyGeometry,
+} from '../../../utils/classroomTreeFoliage';
 
 export type RoadTileType = 
   | 'STRAIGHT_Z' 
@@ -1043,6 +1048,7 @@ function buildStreetlight(
       cap.position.set(side * 0.68, 4.55, 0);
       const globe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lampGlowMat);
       globe.position.set(side * 0.68, 4.38, 0);
+      globe.userData.isOverheadLampHead = true;
       lightGroup.add(arm, brace, cap, globe);
     });
 
@@ -1084,6 +1090,7 @@ function buildStreetlight(
     fixture.position.set(0.76, 4.28, 0);
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.18), lampGlowMat);
     lens.position.set(0.76, 4.21, 0);
+    lens.userData.isOverheadLampHead = true;
     lightGroup.add(fixture, lens);
   }
 
@@ -1406,44 +1413,57 @@ function buildBoulevardMedianTree(
   grate.position.y = 0.205;
   tree.add(grate);
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 2.35, 7), medianTreeTrunkMat);
-  trunk.position.y = 1.32;
+  const trunkGeo = buildSculptedTrunkGeometry({
+    height: 2.38,
+    baseRadius: 0.145,
+    topRadius: 0.08,
+    radialSegments: 7,
+    branchCount: 2,
+    includeBranches: true,
+  });
+  const trunk = new THREE.Mesh(trunkGeo, medianTreeTrunkMat);
+  trunk.position.y = 0.2;
   tree.add(trunk);
 
-  // Two angled structural limbs
-  const limbA = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, 0.9, 6), medianTreeTrunkMat);
-  limbA.position.set(0.24, 2.45, 0.12);
-  limbA.rotation.z = -0.58;
-  limbA.rotation.x = 0.25;
-  const limbB = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, 0.85, 6), medianTreeTrunkMat);
-  limbB.position.set(-0.22, 2.55, -0.14);
-  limbB.rotation.z = 0.55;
-  limbB.rotation.x = -0.22;
-  tree.add(limbA, limbB);
-
-  const leafMat =
+  const speciesHex =
     species === 'GINKGO'
-      ? medianGinkgoMat
+      ? 0xf4c430
       : species === 'SAKURA'
-        ? medianSakuraMat
-        : medianTreeLeafMat;
+      ? 0xf9a8d4
+      : 0x22a34a;
 
-  const crownMain = new THREE.Mesh(new THREE.DodecahedronGeometry(0.84, 1), leafMat);
-  crownMain.position.set(0, 2.95, 0);
-  crownMain.scale.set(1.05, 1.12, 1.05);
-  const crownTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.60, 1), leafMat);
-  crownTop.position.set(0.18, 3.65, -0.10);
-  const crownLeft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.54, 0), leafMat);
-  crownLeft.position.set(-0.42, 2.82, -0.22);
-  tree.add(crownMain, crownTop, crownLeft);
+  const crownLobes = lowPower
+    ? [
+        { x: 0.0, y: 2.95, z: 0.0, rx: 0.90, ry: 0.92, rz: 0.88, detail: 0, tintShift: 0.97 },
+        { x: 0.22, y: 3.60, z: -0.10, rx: 0.62, ry: 0.62, rz: 0.60, detail: 0, tintShift: 1.08 },
+        { x: -0.38, y: 2.82, z: -0.18, rx: 0.56, ry: 0.52, rz: 0.56, detail: 0, tintShift: 0.94 },
+      ]
+    : species === 'GINKGO'
+    ? [
+        { x: 0.0, y: 2.95, z: 0.0, rx: 0.82, ry: 0.96, rz: 0.82, detail: 1, tintShift: 0.95 },
+        { x: 0.16, y: 3.72, z: -0.06, rx: 0.62, ry: 0.72, rz: 0.60, detail: 1, tintShift: 1.10 },
+        { x: -0.40, y: 3.05, z: -0.18, rx: 0.52, ry: 0.62, rz: 0.52, detail: 0, tintShift: 0.98 },
+        { x: 0.42, y: 3.00, z: 0.18, rx: 0.50, ry: 0.58, rz: 0.50, detail: 0, tintShift: 1.04 },
+        { x: -0.06, y: 3.35, z: 0.36, rx: 0.46, ry: 0.52, rz: 0.46, detail: 0, tintShift: 1.02 },
+      ]
+    : [
+        { x: 0.0, y: 2.92, z: 0.0, rx: 0.92, ry: 0.84, rz: 0.90, detail: 1, tintShift: 0.96 },
+        { x: 0.18, y: 3.60, z: -0.10, rx: 0.64, ry: 0.58, rz: 0.62, detail: 1, tintShift: 1.09 },
+        { x: -0.44, y: 2.82, z: -0.22, rx: 0.58, ry: 0.52, rz: 0.56, detail: 0, tintShift: 0.94 },
+        { x: 0.46, y: 2.78, z: 0.22, rx: 0.56, ry: 0.50, rz: 0.54, detail: 0, tintShift: 1.03 },
+        { x: -0.10, y: 3.22, z: 0.42, rx: 0.48, ry: 0.46, rz: 0.48, detail: 0, tintShift: 1.02 },
+      ];
 
-  if (!lowPower) {
-    const crownRight = new THREE.Mesh(new THREE.DodecahedronGeometry(0.52, 0), leafMat);
-    crownRight.position.set(0.45, 2.75, 0.22);
-    const crownFront = new THREE.Mesh(new THREE.DodecahedronGeometry(0.44, 0), leafMat);
-    crownFront.position.set(-0.10, 3.25, 0.40);
-    tree.add(crownRight, crownFront);
-  }
+  const crownGeo = buildOrganicLobeCanopyGeometry(crownLobes, {
+    baseColorHex: speciesHex,
+    minY: 2.2,
+    maxY: 4.3,
+    bottomShade: 0.62,
+    topBoost: 1.14,
+    bumpAmp: 0.14,
+  });
+  const crown = new THREE.Mesh(crownGeo, getSharedTownTreeFoliageMaterial());
+  tree.add(crown);
   return tree;
 }
 

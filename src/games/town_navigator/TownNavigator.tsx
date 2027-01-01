@@ -41,7 +41,8 @@ import {
   applyTreeFoliageFXToObject3D,
   type TreeFoliageUniforms,
 } from '@/utils/classroomTreeFoliage';
-import { generateRandomTown, TownMap, PlacedBuilding } from './townGenerator';
+import { buildTownFromLayout, generateRandomTown, TownMap, PlacedBuilding } from './townGenerator';
+import { layoutFromBlueprint, type TownBlueprint } from './townBlueprint';
 import { buildPlayerAvatar, PlayerAvatar } from './models/playerAvatar';
 import { buildBicycleMesh } from './models/bicycle';
 import { createSingleSuzukaKart } from '../suzuka_grand_prix/engine/SuzukaInstancedKartLayer';
@@ -248,6 +249,7 @@ interface TownNavigatorProps {
   initialGrade?: 5 | 6;
   initialTimeOfDay?: TimeOfDay;
   initialWeather?: WeatherMode;
+  customBlueprint?: TownBlueprint | null;
   onWeatherChange?: (weather: WeatherMode) => void;
   onTimeOfDayChange?: (time: TimeOfDay) => void;
 }
@@ -269,6 +271,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
   initialGrade: initialGradeProp,
   initialTimeOfDay = 'DAY',
   initialWeather = 'CLEAR',
+  customBlueprint = null,
   onWeatherChange,
   onTimeOfDayChange,
 }) => {
@@ -538,11 +541,22 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     const build = () => {
       if (cancelled) return;
       const activeGpu = gpuProfileRef.current ?? gpuProfile;
-      const map = generateRandomTown(seed, {
-        schoolId: activeSchool,
-        enableDynamicShadows: activeGpu.enableDynamicShadows,
-        lowPower: activeGpu.isLowPower,
-      });
+      const map = customBlueprint
+        ? buildTownFromLayout(
+            layoutFromBlueprint(customBlueprint, { schoolId: activeSchool }),
+            {
+              schoolId: activeSchool,
+              townNameEn: customBlueprint.name,
+              townNameJa: customBlueprint.name,
+              enableDynamicShadows: activeGpu.enableDynamicShadows,
+              lowPower: activeGpu.isLowPower,
+            }
+          )
+        : generateRandomTown(seed, {
+            schoolId: activeSchool,
+            enableDynamicShadows: activeGpu.enableDynamicShadows,
+            lowPower: activeGpu.isLowPower,
+          });
       setTownMap(map);
       setCompletedQuestCount(0);
       setTravelMode('WALK');
@@ -579,7 +593,7 @@ export const TownNavigator: React.FC<TownNavigatorProps> = ({
     }
 
     return () => { cancelled = true; };
-  }, [seed, activeSchool, gpuProfile, getProgressiveQuestTarget, assignNewQuest]);
+  }, [seed, customBlueprint, activeSchool, gpuProfile, getProgressiveQuestTarget, assignNewQuest]);
 
   // Audio Pronunciation Helper
   const speakBuildingName = useCallback((building: PlacedBuilding) => {

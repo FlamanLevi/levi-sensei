@@ -191,7 +191,20 @@ function getFallbackJunctionName(
  * 3. Remaining residential/perimeter junctions receive clean *Chōme* (`一丁目`–`四丁目`)
  *    or tree-avenue (`さくら通り`, `けやき通り`, `いちょう通り`, `かえで通り`) names.
  */
-function buildTownIntersectionNameMap(
+export const TOWN_GRID_SIZE = 24;
+export const TOWN_CELL_SIZE = 6.0;
+export const TOWN_HALF_GRID = 11.5;
+export const TOWN_ROAD_INDICES_X = new Set([1, 6, 11, 12, 17, 22]);
+export const TOWN_ROAD_INDICES_Z = new Set([1, 6, 11, 12, 17, 22]);
+export const TOWN_KINETIC_MESH_NAMES = [
+  'AmusementPark_WheelRotor',
+  'AmusementPark_CarouselRotor',
+  'Park_SwingSeat_0',
+  'Park_SwingSeat_1',
+  'MantaRay',
+];
+
+export function buildTownIntersectionNameMap(
   options?: GenerateTownOptions,
   buildingsList?: PlacedBuilding[]
 ): Map<string, IntersectionInfo> {
@@ -496,6 +509,69 @@ export function instantiateModelMesh(
     default: group = buildHouseMesh({ includeRoad: false, palette }); break;
   }
   return enhanceBuildingGroup(group, { lowPower: custom?.lowPower });
+}
+
+/**
+ * Computes full `PlacedBuilding` world coordinates, entrance position, corner flags,
+ * and catalog metadata for a single `BuildingPlacementSpec` on the canonical 24x24 grid.
+ */
+export function computePlacedBuildingFromSpec(
+  spec: BuildingPlacementSpec,
+  gridSize = TOWN_GRID_SIZE,
+  cellSize = TOWN_CELL_SIZE
+): PlacedBuilding {
+  const halfGrid = (gridSize - 1) / 2;
+  const widthMeters = spec.wCells * cellSize;
+  const depthMeters = spec.dCells * cellSize;
+
+  const wx = (spec.centerGx - halfGrid) * cellSize;
+  const wz = (spec.centerGz - halfGrid) * cellSize;
+
+  const startX = Math.round(spec.centerGx - (spec.wCells - 1) / 2);
+  const startZ = Math.round(spec.centerGz - (spec.dCells - 1) / 2);
+  const bordersRoadZ =
+    (startZ - 1 >= 0 && TOWN_ROAD_INDICES_Z.has(startZ - 1)) ||
+    (startZ + spec.dCells < gridSize && TOWN_ROAD_INDICES_Z.has(startZ + spec.dCells));
+  const bordersRoadX =
+    (startX - 1 >= 0 && TOWN_ROAD_INDICES_X.has(startX - 1)) ||
+    (startX + spec.wCells < gridSize && TOWN_ROAD_INDICES_X.has(startX + spec.wCells));
+  const isOnCorner = bordersRoadX && bordersRoadZ;
+
+  const isApartment = spec.id === 'APARTMENT';
+  const isStation = spec.id === 'STATION';
+  const fwdDist = (isStation ? 6.0 : depthMeters) / 2 - 0.65;
+  const ex = wx + Math.sin(spec.rotationY) * fwdDist;
+  const ez = wz + Math.cos(spec.rotationY) * fwdDist;
+  const entrancePos: [number, number, number] = [ex, 0.18, ez];
+
+  const def =
+    spec.tier === 3
+      ? TIER3_CATALOG[spec.id as Tier3Model]
+      : spec.tier === 2
+      ? TIER2_CATALOG[spec.id as Tier2Model]
+      : TIER1_CATALOG[spec.id as Tier1Model];
+
+  const grade = def?.grade ?? 5;
+  const modelWidthMeters = isApartment ? 6.0 : isStation ? 24.0 : widthMeters;
+  const modelDepthMeters = isApartment ? 12.0 : isStation ? 6.0 : depthMeters;
+
+  return {
+    id: spec.id,
+    nameEn: def.nameEn,
+    nameJa: def.nameJa,
+    rubyName: def.rubyName,
+    tier: spec.tier,
+    worldPos: [wx, 0, wz],
+    entrancePos,
+    rotationY: spec.rotationY,
+    widthMeters: modelWidthMeters,
+    depthMeters: modelDepthMeters,
+    audioPath: def.audioPath,
+    features: def.features,
+    isOnCorner,
+    grade,
+    palette: spec.palette,
+  };
 }
 
 /**
@@ -984,27 +1060,170 @@ export function generateTownLayout(
 }
 
 /**
- * Procedurally generates a living 24x24 grid 3D town (144m x 144m) from a deterministic TownLayout:
- * - Every T1, T2, and T3 vocabulary facility appears at most once and directly fronts a road.
- * - Every House, Apartment, and Pocket Park is dealt from a shuffled non-repeating DNA deck so no two are alike!
+ * Attach procedural PBR tangent normal maps POST-batch so staticBatcher never splits buckets
+ * (0 extra draw calls). Shared by `buildTownFromLayout` and Mayor Mode chunk rebuilds.
  */
-export function generateRandomTown(
-  seed: number = Math.floor(Math.random() * 100000),
-  options?: GenerateTownOptions
-): TownMap {
-  const layout = generateTownLayout(seed, options);
-  const { gridSize, cellSize, buildingsList, placements, intersectionNameMap, spawnPoint, spawnHeading, homeBuilding } = layout;
-  const halfGrid = 11.5;
+export function upgradeTownPbrNormalMaps(root: THREE.Object3D, lowPower?: boolean): void {
+  if (lowPower) return;
+  const archBump = getArchitecturalBumpMap();
+  const archNormal = getArchitecturalNormalMap();
+  const foliageAlbedo = getTreeFoliageAlbedoMap();
+  const foliageNormal = getTreeFoliageNormalMap();
+  const upgradedMats = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i] as THREE.MeshStandardMaterial;
+      if (!mat || !mat.isMeshStandardMaterial || upgradedMats.has(mat)) continue;
+      upgradedMats.add(mat);
+      if (mat.bumpMap === archBump && !mat.normalMap) {
+        mat.normalMap = archNormal;
+        mat.normalScale.set(0.25, 0.25);
+        mat.needsUpdate = true;
+      } else if ((mat.map === foliageAlbedo || mat.userData?.isTreeFoliage) && !mat.normalMap) {
+        mat.normalMap = foliageNormal;
+        mat.normalScale.set(0.35, 0.35);
+        mat.needsUpdate = true;
+      }
+    }
+  });
+}
+
+/**
+ * Builds the canonical 5×5 avenue + boulevard road network and optional streetscape props
+ * for any `TownLayout`, returning the unbatched `roadsGroup` and overhead streetlamp fixture positions.
+ */
+export function buildRoadNetworkGroup(
+  layout: Pick<TownLayout, 'seed' | 'gridSize' | 'cellSize' | 'buildingsList' | 'intersectionNameMap'>,
+  options?: GenerateTownOptions & { skipStreetscapeProps?: boolean }
+): { roadsGroup: THREE.Group; streetlampHeadPositions: Array<[number, number, number]> } {
+  const { seed, gridSize, cellSize, buildingsList, intersectionNameMap } = layout;
+  const halfGrid = (gridSize - 1) / 2;
   const rng = createRng(seed ^ 0x5f3759df);
 
   const roadsGroup = new THREE.Group();
   roadsGroup.name = 'Town_RoadNetwork';
 
+  for (let gx = 0; gx < gridSize; gx++) {
+    for (let gz = 0; gz < gridSize; gz++) {
+      const isRoadX = TOWN_ROAD_INDICES_X.has(gx);
+      const isRoadZ = TOWN_ROAD_INDICES_Z.has(gz);
+
+      if (isRoadX || isRoadZ) {
+        let type: RoadTileType;
+        let intersectionInfo: IntersectionInfo | undefined;
+        let boulevardPart: RoadTileOptions['boulevardPart'];
+        let includeMedianTree = false;
+
+        if (isRoadX && isRoadZ) {
+          intersectionInfo = getIntersectionDirectionInfo(gx, gz, options, buildingsList, intersectionNameMap);
+          if ((gx === 11 || gx === 12) && (gz === 11 || gz === 12)) {
+            type = 'BOULEVARD_CENTER_4WAY';
+            boulevardPart =
+              gx === 11 && gz === 11
+                ? 'NW'
+                : gx === 12 && gz === 11
+                ? 'NE'
+                : gx === 11 && gz === 12
+                ? 'SW'
+                : 'SE';
+          } else if (gx === 11 || gx === 12) {
+            type = 'BOULEVARD_JUNCTION_Z';
+            boulevardPart = gx === 11 ? 'W' : 'E';
+          } else if (gz === 11 || gz === 12) {
+            type = 'BOULEVARD_JUNCTION_X';
+            boulevardPart = gz === 11 ? 'N' : 'S';
+          } else {
+            type = 'INTERSECTION_4WAY';
+          }
+        } else if (isRoadX) {
+          if (gx === 11) {
+            type = 'BOULEVARD_Z_WEST';
+            includeMedianTree =
+              (gx + gz) % 2 === 0 && !TOWN_ROAD_INDICES_Z.has(gz - 1) && !TOWN_ROAD_INDICES_Z.has(gz + 1);
+          } else if (gx === 12) {
+            type = 'BOULEVARD_Z_EAST';
+          } else {
+            type = 'STRAIGHT_Z';
+          }
+        } else {
+          if (gz === 11) {
+            type = 'BOULEVARD_X_NORTH';
+            includeMedianTree =
+              (gx + gz) % 2 === 0 && !TOWN_ROAD_INDICES_X.has(gx - 1) && !TOWN_ROAD_INDICES_X.has(gx + 1);
+          } else if (gz === 12) {
+            type = 'BOULEVARD_X_SOUTH';
+          } else {
+            type = 'STRAIGHT_X';
+          }
+        }
+
+        const isZRoad = isRoadX && !isRoadZ;
+        const nearIntersectionNeg = isZRoad
+          ? TOWN_ROAD_INDICES_Z.has(gz - 1)
+          : TOWN_ROAD_INDICES_X.has(gx - 1);
+        const nearIntersectionPos = isZRoad
+          ? TOWN_ROAD_INDICES_Z.has(gz + 1)
+          : TOWN_ROAD_INDICES_X.has(gx + 1);
+        const includeBikeMark = (gx + gz) % 2 === 0;
+        const includeManhole = (gx + gz) % 3 === 0;
+
+        const tile = buildRoadTile(type, {
+          intersectionInfo,
+          boulevardPart,
+          includeMedianTree,
+          nearIntersectionNeg,
+          nearIntersectionPos,
+          includeBikeMark,
+          includeManhole,
+          lowPower: options?.lowPower,
+        });
+        const wx = (gx - halfGrid) * cellSize;
+        const wz = (gz - halfGrid) * cellSize;
+        tile.position.set(wx, 0, wz);
+        roadsGroup.add(tile);
+      }
+    }
+  }
+
+  if (!options?.aerialMode && !options?.skipStreetscapeProps) {
+    populateStreetscapeProps(roadsGroup, buildingsList, rng, { lowPower: options?.lowPower });
+  }
+
+  // Record real overhead streetlamp bulb/lens world coordinates before static batching
+  // so volumetric light cones originate directly from physical lamp fixtures (0 extra meshes in batch).
+  roadsGroup.updateMatrixWorld(true);
+  const streetlampHeadPositions: Array<[number, number, number]> = [];
+  const _lampHeadPos = new THREE.Vector3();
+  roadsGroup.traverse((obj) => {
+    if (obj.userData?.isOverheadLampHead === true) {
+      obj.getWorldPosition(_lampHeadPos);
+      streetlampHeadPositions.push([
+        Number(_lampHeadPos.x.toFixed(2)),
+        Number(_lampHeadPos.y.toFixed(2)),
+        Number(_lampHeadPos.z.toFixed(2)),
+      ]);
+    }
+  });
+
+  return { roadsGroup, streetlampHeadPositions };
+}
+
+/**
+ * Instantiates a complete, statically batched 3D `TownMap` from any pure-data `TownLayout`
+ * (either procedurally generated via `generateTownLayout` or custom-built via `layoutFromBlueprint`).
+ */
+export function buildTownFromLayout(
+  layout: TownLayout,
+  options?: GenerateTownOptions
+): TownMap {
+  const { seed, gridSize, cellSize, buildingsList, placements, spawnPoint, spawnHeading, homeBuilding } = layout;
+  const halfGrid = (gridSize - 1) / 2;
+
   const buildingsGroup = new THREE.Group();
   buildingsGroup.name = 'Town_Buildings';
-
-  const roadIndicesX = new Set([1, 6, 11, 12, 17, 22]);
-  const roadIndicesZ = new Set([1, 6, 11, 12, 17, 22]);
 
   const GRASS_LOT_IDS = new Set<ActiveModel>([
     'EMPTY_LOT',
@@ -1087,107 +1306,7 @@ export function generateRandomTown(
     }
   }
 
-  for (let gx = 0; gx < gridSize; gx++) {
-    for (let gz = 0; gz < gridSize; gz++) {
-      const isRoadX = roadIndicesX.has(gx);
-      const isRoadZ = roadIndicesZ.has(gz);
-
-      if (isRoadX || isRoadZ) {
-        let type: RoadTileType;
-        let intersectionInfo: IntersectionInfo | undefined;
-        let boulevardPart: RoadTileOptions['boulevardPart'];
-        let includeMedianTree = false;
-
-        if (isRoadX && isRoadZ) {
-          intersectionInfo = getIntersectionDirectionInfo(gx, gz, options, buildingsList, intersectionNameMap);
-          if ((gx === 11 || gx === 12) && (gz === 11 || gz === 12)) {
-            type = 'BOULEVARD_CENTER_4WAY';
-            boulevardPart =
-              gx === 11 && gz === 11
-                ? 'NW'
-                : gx === 12 && gz === 11
-                ? 'NE'
-                : gx === 11 && gz === 12
-                ? 'SW'
-                : 'SE';
-          } else if (gx === 11 || gx === 12) {
-            type = 'BOULEVARD_JUNCTION_Z';
-            boulevardPart = gx === 11 ? 'W' : 'E';
-          } else if (gz === 11 || gz === 12) {
-            type = 'BOULEVARD_JUNCTION_X';
-            boulevardPart = gz === 11 ? 'N' : 'S';
-          } else {
-            type = 'INTERSECTION_4WAY';
-          }
-        } else if (isRoadX) {
-          if (gx === 11) {
-            type = 'BOULEVARD_Z_WEST';
-            includeMedianTree =
-              (gx + gz) % 2 === 0 && !roadIndicesZ.has(gz - 1) && !roadIndicesZ.has(gz + 1);
-          } else if (gx === 12) {
-            type = 'BOULEVARD_Z_EAST';
-          } else {
-            type = 'STRAIGHT_Z';
-          }
-        } else {
-          if (gz === 11) {
-            type = 'BOULEVARD_X_NORTH';
-            includeMedianTree =
-              (gx + gz) % 2 === 0 && !roadIndicesX.has(gx - 1) && !roadIndicesX.has(gx + 1);
-          } else if (gz === 12) {
-            type = 'BOULEVARD_X_SOUTH';
-          } else {
-            type = 'STRAIGHT_X';
-          }
-        }
-
-        const isZRoad = isRoadX && !isRoadZ;
-        const nearIntersectionNeg = isZRoad
-          ? roadIndicesZ.has(gz - 1)
-          : roadIndicesX.has(gx - 1);
-        const nearIntersectionPos = isZRoad
-          ? roadIndicesZ.has(gz + 1)
-          : roadIndicesX.has(gx + 1);
-        const includeBikeMark = (gx + gz) % 2 === 0;
-        const includeManhole = (gx + gz) % 3 === 0;
-
-        const tile = buildRoadTile(type, {
-          intersectionInfo,
-          boulevardPart,
-          includeMedianTree,
-          nearIntersectionNeg,
-          nearIntersectionPos,
-          includeBikeMark,
-          includeManhole,
-          lowPower: options?.lowPower,
-        });
-        const wx = (gx - halfGrid) * cellSize;
-        const wz = (gz - halfGrid) * cellSize;
-        tile.position.set(wx, 0, wz);
-        roadsGroup.add(tile);
-      }
-    }
-  }
-
-  if (!options?.aerialMode) {
-    populateStreetscapeProps(roadsGroup, buildingsList, rng, { lowPower: options?.lowPower });
-  }
-
-  // Record real overhead streetlamp bulb/lens world coordinates before static batching
-  // so volumetric light cones originate directly from physical lamp fixtures (0 extra meshes in batch).
-  roadsGroup.updateMatrixWorld(true);
-  const streetlampHeadPositions: Array<[number, number, number]> = [];
-  const _lampHeadPos = new THREE.Vector3();
-  roadsGroup.traverse((obj) => {
-    if (obj.userData?.isOverheadLampHead === true) {
-      obj.getWorldPosition(_lampHeadPos);
-      streetlampHeadPositions.push([
-        Number(_lampHeadPos.x.toFixed(2)),
-        Number(_lampHeadPos.y.toFixed(2)),
-        Number(_lampHeadPos.z.toFixed(2)),
-      ]);
-    }
-  });
+  const { roadsGroup, streetlampHeadPositions } = buildRoadNetworkGroup(layout, options);
 
   // Unify roads + streetscape props + buildings into a single static batch pass so shared
   // PBR buckets, pavers, and CanvasTexture sign atlases merge town-wide (~10-14 fewer draw calls).
@@ -1205,45 +1324,8 @@ export function generateRandomTown(
     spatialQuadrantThresholdTris: 4500,
     spatialGrid4x4ThresholdTris: 175000,
   };
-  batchStaticMeshes(
-    buildingsGroup,
-    [
-      'AmusementPark_WheelRotor',
-      'AmusementPark_CarouselRotor',
-      'Park_SwingSeat_0',
-      'Park_SwingSeat_1',
-      'MantaRay',
-    ],
-    batchOpts
-  );
-
-  // Attach procedural PBR tangent normal maps POST-batch so staticBatcher never splits buckets (0 extra draw calls)
-  if (!options?.lowPower) {
-    const archBump = getArchitecturalBumpMap();
-    const archNormal = getArchitecturalNormalMap();
-    const foliageAlbedo = getTreeFoliageAlbedoMap();
-    const foliageNormal = getTreeFoliageNormalMap();
-    const upgradedMats = new Set<THREE.Material>();
-    buildingsGroup.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.material) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (let i = 0; i < mats.length; i++) {
-        const mat = mats[i] as THREE.MeshStandardMaterial;
-        if (!mat || !mat.isMeshStandardMaterial || upgradedMats.has(mat)) continue;
-        upgradedMats.add(mat);
-        if (mat.bumpMap === archBump && !mat.normalMap) {
-          mat.normalMap = archNormal;
-          mat.normalScale.set(0.25, 0.25);
-          mat.needsUpdate = true;
-        } else if ((mat.map === foliageAlbedo || mat.userData?.isTreeFoliage) && !mat.normalMap) {
-          mat.normalMap = foliageNormal;
-          mat.normalScale.set(0.35, 0.35);
-          mat.needsUpdate = true;
-        }
-      }
-    });
-  }
+  batchStaticMeshes(buildingsGroup, TOWN_KINETIC_MESH_NAMES, batchOpts);
+  upgradeTownPbrNormalMaps(buildingsGroup, options?.lowPower);
 
   return {
     seed,
@@ -1258,4 +1340,17 @@ export function generateRandomTown(
     streetlampHeadPositions,
     grassObstacleRects,
   };
+}
+
+/**
+ * Procedurally generates a living 24x24 grid 3D town (144m x 144m) from a deterministic TownLayout:
+ * - Every T1, T2, and T3 vocabulary facility appears at most once and directly fronts a road.
+ * - Every House, Apartment, and Pocket Park is dealt from a shuffled non-repeating DNA deck so no two are alike!
+ */
+export function generateRandomTown(
+  seed: number = Math.floor(Math.random() * 100000),
+  options?: GenerateTownOptions
+): TownMap {
+  const layout = generateTownLayout(seed, options);
+  return buildTownFromLayout(layout, options);
 }

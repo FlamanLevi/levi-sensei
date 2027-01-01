@@ -38,7 +38,7 @@ import {
   createTreeFoliageUniforms,
   applyTreeFoliageFXToObject3D,
 } from '@/utils/classroomTreeFoliage';
-import { generateRandomTown, TownMap } from './townGenerator';
+import { buildTownFromLayout, generateRandomTown, TownLayout, TownMap } from './townGenerator';
 import { buildPlayerAvatar } from './models/playerAvatar';
 import { clampToWalkableCorridor } from './roadMovement';
 import { createPerimeterRailwayController } from './perimeterRailway';
@@ -85,6 +85,8 @@ export interface LiveAvatarPose {
 export interface Town3DStageProps {
   mode: Town3DStageMode;
   townSeed: number;
+  /** Optional pre-built custom TownLayout (e.g. from Mayor Mode TownBlueprint) overriding townSeed */
+  customLayout?: TownLayout | null;
   schoolId?: string;
   lowPower?: boolean;
   /** Spawn point & heading for STUDENT_DRIVE or MYSTERY_SKY camera */
@@ -188,6 +190,7 @@ function sampleTrackAt(frames: TownReplayFrame[], elapsedMs: number): [number, n
 export const Town3DStage: React.FC<Town3DStageProps> = ({
   mode,
   townSeed,
+  customLayout = null,
   schoolId,
   lowPower = false,
   spawnPos = [0, 33],
@@ -368,12 +371,18 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
     ground.position.y = -0.08;
     scene.add(ground);
 
-    // Generate deterministic 3D town
-    const town: TownMap = generateRandomTown(townSeed, {
-      schoolId,
-      enableDynamicShadows: false,
-      lowPower: isLowPower,
-    });
+    // Generate deterministic 3D town (or instantiate custom Mayor Mode blueprint layout)
+    const town: TownMap = customLayout
+      ? buildTownFromLayout(customLayout, {
+          schoolId,
+          enableDynamicShadows: false,
+          lowPower: isLowPower,
+        })
+      : generateRandomTown(townSeed, {
+          schoolId,
+          enableDynamicShadows: false,
+          lowPower: isLowPower,
+        });
     scene.add(town.buildingsGroup);
 
     // Post-batch wind sway & snow dusting on street/park/pocket-park trees (0 extra draw calls)
@@ -1255,7 +1264,7 @@ export const Town3DStage: React.FC<Town3DStageProps> = ({
       disposeObject3D(scene);
       cleanup();
     };
-  }, [townSeed, schoolId, lowPower]);
+  }, [townSeed, customLayout, schoolId, lowPower]);
 
   // Sync dynamic timeOfDay & weather without rebuilding the WebGL scene
   useEffect(() => {

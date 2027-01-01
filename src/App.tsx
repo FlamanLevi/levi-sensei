@@ -108,6 +108,9 @@ const AssetCatalog3D = React.lazy(() =>
 const TownNavigatorHub = React.lazy(() =>
   import('./games/town_navigator/TownNavigatorHub').then((m) => ({ default: m.TownNavigatorHub }))
 );
+const MayorTownContainer = React.lazy(() =>
+  import('./games/town_navigator/mayor/MayorTownContainer').then((m) => ({ default: m.MayorTownContainer }))
+);
 const SkyRallyHub = React.lazy(() =>
   import('./games/sky_rally/SkyRallyHub').then((m) => ({ default: m.SkyRallyHub }))
 );
@@ -206,6 +209,8 @@ export const App: React.FC = () => {
   const { t } = useLanguage();
   const [activeGameExitHandler, setActiveGameExitHandler] = useState<(() => void) | null>(null);
   const [hostQuizStep, setHostQuizStep] = useState<string>('SETUP');
+  const [launchTownBlueprint, setLaunchTownBlueprint] = useState<import('./games/town_navigator/townBlueprint').TownBlueprint | null>(null);
+  const [launchTownHubMode, setLaunchTownHubMode] = useState<'HUB' | 'FREE_EXPLORE'>('HUB');
 
   // Eagerly establish verified anonymous session & mobile/tablet fullscreen listener
   React.useEffect(() => {
@@ -534,11 +539,55 @@ export const App: React.FC = () => {
       }
 
       if (activeGameId === 'town_navigator') {
-        return <TownNavigatorHub onExit={exitToHub} />;
+        return (
+          <TownNavigatorHub
+            initialMode={launchTownHubMode}
+            initialBlueprint={launchTownBlueprint}
+            onLaunchSkyRally={(bp) => {
+              setLaunchTownBlueprint(bp);
+              launchGame('sky_rally');
+            }}
+            onExit={() => {
+              setLaunchTownBlueprint(null);
+              setLaunchTownHubMode('HUB');
+              exitToHub();
+            }}
+          />
+        );
+      }
+
+      if (activeGameId === 'mayor_town') {
+        return (
+          <MayorTownContainer
+            initialBlueprint={launchTownBlueprint}
+            onLaunchTownNavigator={(bp) => {
+              setLaunchTownBlueprint(bp);
+              setLaunchTownHubMode('FREE_EXPLORE');
+              launchGame('town_navigator');
+            }}
+            onLaunchSkyRally={(bp) => {
+              setLaunchTownBlueprint(bp);
+              launchGame('sky_rally');
+            }}
+            onExit={() => {
+              setLaunchTownBlueprint(null);
+              setLaunchTownHubMode('HUB');
+              exitToHub();
+            }}
+          />
+        );
       }
 
       if (activeGameId === 'sky_rally') {
-        return <SkyRallyHub onExit={exitToHub} />;
+        return (
+          <SkyRallyHub
+            initialBlueprint={launchTownBlueprint}
+            onExit={() => {
+              setLaunchTownBlueprint(null);
+              exitToHub();
+            }}
+          />
+        );
       }
 
       if (activeGameId === 'typing_race') {

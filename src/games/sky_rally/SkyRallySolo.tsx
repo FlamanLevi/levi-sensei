@@ -18,6 +18,7 @@ import { STARTER_KART_THEMES } from '@/services/shopCatalog';
 import type { KartThemeId } from '../suzuka_grand_prix/kartPresets';
 import { getLeMansPhaseBadge } from '../suzuka_grand_prix/trackThemes';
 import { generateTownLayout } from '../town_navigator/townGenerator';
+import { layoutFromBlueprint, type TownBlueprint } from '../town_navigator/townBlueprint';
 import { getPlayerColor } from '../town_navigator/multiplayer/useTownRoom';
 import {
   buildCorridorGateRings,
@@ -54,6 +55,7 @@ export interface SkyRallySoloProps {
   aircraftType: SkyAircraftType;
   aircraftPaintMode?: SkyAircraftPaintMode;
   themeId: KartThemeId;
+  customBlueprint?: TownBlueprint | null;
   onBackToHub: () => void;
 }
 
@@ -77,6 +79,7 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
   aircraftType,
   aircraftPaintMode = 'original',
   themeId,
+  customBlueprint = null,
   onBackToHub,
 }) => {
   const { language } = useLanguage();
@@ -87,7 +90,9 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
 
   const [settings, setSettings] = useState<SkyGameSettings>(initialSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [townSeed, setTownSeed] = useState(() => Math.floor(Math.random() * 900000) + 100000);
+  const [townSeed, setTownSeed] = useState(
+    () => customBlueprint?.ambientSeed ?? Math.floor(Math.random() * 900000) + 100000
+  );
   const [phase, setPhase] = useState<'COUNTDOWN' | 'FLYING' | 'FINISHED'>('COUNTDOWN');
   const [countdownVal, setCountdownVal] = useState(3);
   const [timeLeftSec, setTimeLeftSec] = useState<number>(initialSettings.durationSec);
@@ -137,10 +142,13 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
 
   const splineRef = useRef(buildCorridorSpline());
 
-  // Deterministic Town Layout for landmark anchors
+  // Deterministic Town Layout for landmark anchors (or custom Mayor Mode blueprint!)
   const townLayout = useMemo(
-    () => generateTownLayout(townSeed, { schoolId: activeSchool || 'futakotamagawa' }),
-    [townSeed, activeSchool]
+    () =>
+      customBlueprint
+        ? layoutFromBlueprint(customBlueprint, { schoolId: activeSchool || 'futakotamagawa' })
+        : generateTownLayout(townSeed, { schoolId: activeSchool || 'futakotamagawa' }),
+    [customBlueprint, townSeed, activeSchool]
   );
 
   // Build prompt deck from either active textbook unit or 3D town buildings
@@ -705,6 +713,7 @@ export const SkyRallySolo: React.FC<SkyRallySoloProps> = ({
       {/* 3D Town Sky Stage */}
       <SkyRally3DStage
         townSeed={townSeed}
+        customLayout={customBlueprint ? townLayout : null}
         schoolId={activeSchool || 'futakotamagawa'}
         flightMode={settings.flightMode}
         promptMode={settings.promptMode}

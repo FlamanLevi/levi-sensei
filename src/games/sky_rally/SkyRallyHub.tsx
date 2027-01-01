@@ -34,6 +34,7 @@ import { SkyRallySolo } from './SkyRallySolo';
 import { SkyRallyHostContainer } from './SkyRallyHostContainer';
 import { SkyRallySettingsModal } from './SkyRallySettingsModal';
 import { SkyRallyInstructionsModal } from './SkyRallyInstructionsModal';
+import { listTownBlueprints, type TownBlueprint } from '../town_navigator/townBlueprint';
 import {
   DEFAULT_SKY_SETTINGS,
   coerceSkyWeatherChange,
@@ -54,6 +55,7 @@ function isValidAircraftId(id: string | null | undefined): id is SkyAircraftType
 
 export interface SkyRallyHubProps {
   onExit: () => void;
+  initialBlueprint?: TownBlueprint | null;
 }
 
 const FEATURED_LIVERIES: KartThemeId[] = [
@@ -67,14 +69,22 @@ const FEATURED_LIVERIES: KartThemeId[] = [
   'COSMIC_GALAXY',
 ];
 
-export const SkyRallyHub: React.FC<SkyRallyHubProps> = ({ onExit }) => {
+export const SkyRallyHub: React.FC<SkyRallyHubProps> = ({ onExit, initialBlueprint = null }) => {
   const { language } = useLanguage();
   const isJa = language === 'ja';
   const { activeGrade: selectedGrade, activeUnit: selectedUnit } = useClassroom();
   const { filteredWords } = useVocabulary();
 
-  const [view, setView] = useState<ActiveSkyView>('HUB');
-  const [settings, setSettings] = useState<SkyGameSettings>(DEFAULT_SKY_SETTINGS);
+  const [savedBlueprints] = useState<TownBlueprint[]>(() => listTownBlueprints());
+  const [selectedBlueprint, setSelectedBlueprint] = useState<TownBlueprint | null>(
+    () => initialBlueprint ?? null
+  );
+  const [view, setView] = useState<ActiveSkyView>(() => (initialBlueprint ? 'SOLO' : 'HUB'));
+  const [settings, setSettings] = useState<SkyGameSettings>(() =>
+    initialBlueprint
+      ? { ...DEFAULT_SKY_SETTINGS, flightMode: 'ALL_RANGE', contentSource: 'TOWN_LANDMARKS' }
+      : DEFAULT_SKY_SETTINGS
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [launchingMode, setLaunchingMode] = useState<'CORRIDOR' | 'ALL_RANGE' | null>(null);
@@ -167,6 +177,7 @@ export const SkyRallyHub: React.FC<SkyRallyHubProps> = ({ onExit }) => {
         aircraftType={aircraftType}
         aircraftPaintMode={aircraftPaintMode}
         themeId={themeId}
+        customBlueprint={selectedBlueprint}
         onBackToHub={() => {
           setLaunchingMode(null);
           setView('HUB');
@@ -223,6 +234,26 @@ export const SkyRallyHub: React.FC<SkyRallyHubProps> = ({ onExit }) => {
 
         {/* Right Action Cluster */}
         <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+          {savedBlueprints.length > 0 && (
+            <select
+              value={selectedBlueprint?.id ?? ''}
+              onChange={(e) => {
+                const next = savedBlueprints.find((b) => b.id === e.target.value) ?? null;
+                setSelectedBlueprint(next);
+              }}
+              className="h-10 max-w-[165px] px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-black text-xs cursor-pointer focus:outline-none"
+              title={isJa ? '飛行する3Dタウンを選択' : 'Select 3D Town Map'}
+            >
+              <option value="">
+                {isJa ? '🎲 ランダムな街' : '🎲 Random Town'}
+              </option>
+              {savedBlueprints.map((bp) => (
+                <option key={bp.id} value={bp.id}>
+                  🏙️ {bp.name}
+                </option>
+              ))}
+            </select>
+          )}
           {/* Quick Target Deck Toggle */}
           <div className="hidden sm:grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
             <button

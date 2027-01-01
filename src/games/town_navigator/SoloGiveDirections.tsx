@@ -20,6 +20,7 @@ import { useClassroom } from '@/context/ClassroomContext';
 import { useAudio } from '@/context/AudioContext';
 import { soundEffects } from '@/services/soundEffects';
 import { generateTownLayout, PlacedBuilding } from './townGenerator';
+import { layoutFromBlueprint, type TownBlueprint } from './townBlueprint';
 import { buildRaceRoundPlan } from './multiplayer/roundBuilder';
 import type {
   HostSecretRoundPlan,
@@ -47,6 +48,7 @@ interface SoloGiveDirectionsProps {
   initialViewMode?: TownViewMode;
   initialGrade?: TownCurriculumGrade;
   initialSeed?: number;
+  customBlueprint?: TownBlueprint | null;
   onBackToHub: () => void;
 }
 
@@ -62,6 +64,7 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   initialViewMode = '3D_ISO',
   initialGrade,
   initialSeed,
+  customBlueprint = null,
   onBackToHub,
 }) => {
   const { language: lang } = useLanguage();
@@ -77,7 +80,7 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   }, [initialGrade, activeGrade, activeClassId]);
 
   const [townSeed, setTownSeed] = useState<number>(
-    () => initialSeed ?? Math.floor(Math.random() * 899999) + 100000
+    () => customBlueprint?.ambientSeed ?? initialSeed ?? Math.floor(Math.random() * 899999) + 100000
   );
   const [viewMode, setViewMode] = useState<TownViewMode>(initialViewMode);
   const viewModeRef = useRef<TownViewMode>(viewMode);
@@ -99,8 +102,11 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
   const roundVoiceRef = useRef<string | undefined>(undefined);
 
   const layout = useMemo(
-    () => generateTownLayout(townSeed, { schoolId: activeSchool || 'futakotamagawa' }),
-    [townSeed, activeSchool]
+    () =>
+      customBlueprint
+        ? layoutFromBlueprint(customBlueprint, { schoolId: activeSchool || 'futakotamagawa' })
+        : generateTownLayout(townSeed, { schoolId: activeSchool || 'futakotamagawa' }),
+    [customBlueprint, townSeed, activeSchool]
   );
 
   const mission: HostSecretRoundPlan = useMemo(() => {
@@ -678,6 +684,7 @@ export const SoloGiveDirections: React.FC<SoloGiveDirectionsProps> = ({
             <Town3DStage
               mode="GUIDE_FOLLOW"
               townSeed={townSeed}
+              customLayout={customBlueprint ? layout : null}
               schoolId={activeSchool || 'futakotamagawa'}
               lowPower
               spawnPos={mission.spawnPos}

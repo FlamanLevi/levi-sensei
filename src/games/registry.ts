@@ -1392,6 +1392,20 @@ export const GAME_REGISTRY: GameDefinition[] = [
     status: 'ready'
   },
   {
+    id: 'mayor_town',
+    title: '3D Town Mayor (Machi-Maker)',
+    jaTitle: '3D まちづくり市長',
+    description: 'Walk at street level as Mayor, listen to English resident requests, build & customize your own 3D Japanese town (Campaign or Sandbox), save/share blueprints, and explore or fly over your town in Town Navigator & Sky Rally!',
+    jaDescription: '市長になって3Dの町を歩き、住人の英語リクエストを叶えて理想の町をつくろう！セーブした自分の町は「3D道案内」や「3Dスカイラリー」でもそのまま遊べるよ！',
+    stream: 'STREAM_C',
+    targetGrades: ['ES_G5', 'ES_G6'],
+    skills: ['Listening Comprehension', 'Vocabulary', 'Creativity & Art', 'Spatial Navigation'],
+    icon: 'Building2',
+    color: 'from-emerald-500 via-teal-600 to-sky-600',
+    minPlayers: 'Solo Student / Creative Studio',
+    status: 'ready'
+  },
+  {
     id: 'sky_rally',
     title: '3D Town Sky Rally',
     jaTitle: '3D 大空スカイラリー',

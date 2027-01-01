@@ -2,6 +2,7 @@ import React, { Suspense, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Building2,
   Compass,
   Flag,
   Headphones,
@@ -16,6 +17,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useClassroom } from '@/context/ClassroomContext';
 import { getBuildingSpriteUrl } from './buildingSprites';
 import type { TownCurriculumGrade } from './multiplayer/types';
+import { listTownBlueprints, type TownBlueprint } from './townBlueprint';
 
 const SoloGetDirections = React.lazy(() =>
   import('./SoloGetDirections').then((m) => ({ default: m.SoloGetDirections }))
@@ -38,8 +40,11 @@ const TownMapSketchHost = React.lazy(() =>
 const TownMapTVQuiz = React.lazy(() =>
   import('./TownMapTVQuiz').then((m) => ({ default: m.TownMapTVQuiz }))
 );
+const MayorTownContainer = React.lazy(() =>
+  import('./mayor/MayorTownContainer').then((m) => ({ default: m.MayorTownContainer }))
+);
 
-type ActiveTownMode =
+export type ActiveTownMode =
   | 'HUB'
   | 'TV_CLASS_QUIZ'
   | 'MAP_SKETCH'
@@ -47,10 +52,14 @@ type ActiveTownMode =
   | 'SOLO_GET'
   | 'SOLO_GIVE'
   | 'PAIR_COOP'
-  | 'FREE_EXPLORE';
+  | 'FREE_EXPLORE'
+  | 'MAYOR_MODE';
 
 interface TownNavigatorHubProps {
   onExit: () => void;
+  initialMode?: ActiveTownMode;
+  initialBlueprint?: TownBlueprint | null;
+  onLaunchSkyRally?: (blueprint: TownBlueprint) => void;
 }
 
 const ModeLoadingFallback: React.FC<{ lang: 'en' | 'ja' }> = ({ lang }) => (
@@ -64,10 +73,17 @@ const ModeLoadingFallback: React.FC<{ lang: 'en' | 'ja' }> = ({ lang }) => (
 
 export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
   onExit,
+  initialMode = 'HUB',
+  initialBlueprint = null,
+  onLaunchSkyRally,
 }) => {
   const { language: lang } = useLanguage();
   const { activeGrade, activeClassId } = useClassroom();
-  const [activeMode, setActiveMode] = useState<ActiveTownMode>('HUB');
+  const [activeMode, setActiveMode] = useState<ActiveTownMode>(initialMode);
+  const [savedBlueprints, setSavedBlueprints] = useState<TownBlueprint[]>(() => listTownBlueprints());
+  const [selectedBlueprint, setSelectedBlueprint] = useState<TownBlueprint | null>(
+    () => initialBlueprint ?? null
+  );
   const [curriculumGrade, setCurriculumGrade] = useState<TownCurriculumGrade>(() => {
     if (activeGrade === 'ES_G6' || (activeClassId && activeClassId.startsWith('6'))) {
       return 6;
@@ -75,27 +91,32 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
     return 5;
   });
 
+  const refreshSavedAndBack = () => {
+    setSavedBlueprints(listTownBlueprints());
+    setActiveMode('HUB');
+  };
+
   if (activeMode !== 'HUB') {
     let activeView: React.ReactNode = null;
     if (activeMode === 'TV_CLASS_QUIZ') {
       activeView = (
         <TownMapTVQuiz
           initialGrade={curriculumGrade}
-          onExit={() => setActiveMode('HUB')}
+          onExit={refreshSavedAndBack}
         />
       );
     } else if (activeMode === 'MAP_SKETCH') {
       activeView = (
         <TownMapSketchHost
           initialGrade={curriculumGrade}
-          onExit={() => setActiveMode('HUB')}
+          onExit={refreshSavedAndBack}
         />
       );
     } else if (activeMode === 'CLASS_RACE') {
       activeView = (
         <TownNavigatorHostContainer
           initialGrade={curriculumGrade}
-          onExit={() => setActiveMode('HUB')}
+          onExit={refreshSavedAndBack}
         />
       );
     } else if (activeMode === 'SOLO_GET') {
@@ -103,7 +124,8 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
         <SoloGetDirections
           initialViewMode="3D_ISO"
           initialGrade={curriculumGrade}
-          onBackToHub={() => setActiveMode('HUB')}
+          customBlueprint={selectedBlueprint}
+          onBackToHub={refreshSavedAndBack}
         />
       );
     } else if (activeMode === 'SOLO_GIVE') {
@@ -111,7 +133,8 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
         <SoloGiveDirections
           initialViewMode="3D_ISO"
           initialGrade={curriculumGrade}
-          onBackToHub={() => setActiveMode('HUB')}
+          customBlueprint={selectedBlueprint}
+          onBackToHub={refreshSavedAndBack}
         />
       );
     } else if (activeMode === 'PAIR_COOP') {
@@ -119,14 +142,29 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
         <PairCoopDirections
           initialViewMode="3D_ISO"
           initialGrade={curriculumGrade}
-          onBackToHub={() => setActiveMode('HUB')}
+          onBackToHub={refreshSavedAndBack}
         />
       );
     } else if (activeMode === 'FREE_EXPLORE') {
       activeView = (
         <TownNavigator
           initialGrade={curriculumGrade}
-          onExit={() => setActiveMode('HUB')}
+          customBlueprint={selectedBlueprint}
+          onExit={refreshSavedAndBack}
+        />
+      );
+    } else if (activeMode === 'MAYOR_MODE') {
+      activeView = (
+        <MayorTownContainer
+          initialGrade={curriculumGrade}
+          initialBlueprint={selectedBlueprint}
+          onExit={refreshSavedAndBack}
+          onLaunchTownNavigator={(bp) => {
+            setSelectedBlueprint(bp);
+            setSavedBlueprints(listTownBlueprints());
+            setActiveMode('FREE_EXPLORE');
+          }}
+          onLaunchSkyRally={onLaunchSkyRally}
         />
       );
     }
@@ -170,8 +208,29 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
           </div>
         </div>
 
-        {/* Right Utility Cluster: G5/G6 Curriculum Pill + 3D Town Explorer */}
-        <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+        {/* Right Utility Cluster: Saved Town Selector + G5/G6 Pill + Mayor Mode + 3D Explorer */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap">
+          {savedBlueprints.length > 0 && (
+            <select
+              value={selectedBlueprint?.id ?? ''}
+              onChange={(e) => {
+                const next = savedBlueprints.find((b) => b.id === e.target.value) ?? null;
+                setSelectedBlueprint(next);
+              }}
+              className="hidden md:block h-9 max-w-[155px] px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-black text-xs cursor-pointer focus:outline-none"
+              title={lang === 'ja' ? '使用する町を選択（ランダム / マイタウン）' : 'Choose Town Map (Random or Saved Custom Town)'}
+            >
+              <option value="">
+                {lang === 'ja' ? '🎲 ランダムな街' : '🎲 Random Town'}
+              </option>
+              {savedBlueprints.map((bp) => (
+                <option key={bp.id} value={bp.id}>
+                  🏙️ {bp.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           <div
             className="grid grid-cols-2 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700"
             role="group"
@@ -200,6 +259,19 @@ export const TownNavigatorHub: React.FC<TownNavigatorHubProps> = ({
               {lang === 'ja' ? '小6' : 'G6'}
             </button>
           </div>
+
+          <button
+            onClick={() => setActiveMode('MAYOR_MODE')}
+            className="px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black text-xs flex items-center gap-1.5 shadow transition active:scale-95 whitespace-nowrap cursor-pointer"
+            title={
+              lang === 'ja'
+                ? '3Dまちづくり市長モード — 住人の英語リクエストで自分の町をつくろう！'
+                : '3D Town Mayor Mode — Build your own town by fulfilling resident requests!'
+            }
+          >
+            <Building2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{lang === 'ja' ? 'まちづくり市長' : 'Town Mayor'}</span>
+          </button>
 
           <button
             onClick={() => setActiveMode('FREE_EXPLORE')}

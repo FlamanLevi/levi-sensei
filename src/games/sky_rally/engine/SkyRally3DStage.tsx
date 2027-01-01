@@ -16,7 +16,7 @@ import {
   createClassroomPostFX,
   type ClassroomPostFXHandle,
 } from '@/utils/classroomPostFX';
-import { generateRandomTown, type TownMap } from '../../town_navigator/townGenerator';
+import { buildTownFromLayout, generateRandomTown, type TownLayout, type TownMap } from '../../town_navigator/townGenerator';
 import { buildPerimeterScenery } from '../../town_navigator/environmentScenery';
 import { createPerimeterRailwayController } from '../../town_navigator/perimeterRailway';
 import { collectSceneWeatherMaterials } from '../../town_navigator/weatherAndTimeSystem';
@@ -85,6 +85,8 @@ export interface SkyHudTelemetrySnapshot {
 
 export interface SkyRally3DStageProps {
   townSeed: number;
+  /** Optional custom Mayor Mode TownLayout to fly over (SimCity 2000 -> SimCopter!) */
+  customLayout?: TownLayout | null;
   schoolId?: string;
   flightMode: SkyFlightMode;
   promptMode: SkyPromptMode;
@@ -138,6 +140,7 @@ const MAX_REMOTE_RENDERED_HOST = 18;
 
 export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
   townSeed,
+  customLayout = null,
   schoolId = 'futakotamagawa',
   flightMode,
   promptMode,
@@ -499,13 +502,20 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
           groundMat.dispose();
         });
 
-        // 1. Reuse existing statically-batched 3D Town (aerialMode skips street-level micro props)
-        const town: TownMap = generateRandomTown(townSeed, {
-          schoolId,
-          enableDynamicShadows: false,
-          lowPower: effectiveLowPower,
-          aerialMode: true,
-        });
+        // 1. Reuse existing statically-batched 3D Town (or student-built Mayor Mode town!)
+        const town: TownMap = customLayout
+          ? buildTownFromLayout(customLayout, {
+              schoolId,
+              enableDynamicShadows: false,
+              lowPower: effectiveLowPower,
+              aerialMode: true,
+            })
+          : generateRandomTown(townSeed, {
+              schoolId,
+              enableDynamicShadows: false,
+              lowPower: effectiveLowPower,
+              aerialMode: true,
+            });
         const townMaterials = collectSceneWeatherMaterials(town.buildingsGroup);
         for (let i = 0; i < townMaterials.roadMaterials.length; i++) {
           patchWetPuddleMaterial(townMaterials.roadMaterials[i], wetPuddleUniforms, {
@@ -1178,7 +1188,7 @@ export const SkyRally3DStage: React.FC<SkyRally3DStageProps> = ({
       particlesRef.current = null;
       aircraftRef.current = null;
     };
-  }, [townSeed, schoolId, lowPower]);
+  }, [townSeed, customLayout, schoolId, lowPower]);
 
   // Lightweight circular 2D All-Range Radar overlay (Zero extra WebGL contexts!)
   const renderRadar = showRadar && flightMode === 'ALL_RANGE' && cameraMode === 'PILOT_CHASE';

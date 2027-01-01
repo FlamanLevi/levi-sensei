@@ -1681,6 +1681,34 @@ export const StudentPortal: React.FC = () => {
                 </div>
               </button>
 
+              {/* 3D Town Mayor (MetropolisMania City Builder -> Explore & Fly!) */}
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsSoloModalOpen(false);
+                  launchGame('mayor_town');
+                }}
+                className="p-4 rounded-2xl border-2 border-emerald-300/80 dark:border-emerald-700/60 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md transition-all text-left flex items-start gap-3.5 cursor-pointer group active:scale-98"
+              >
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-600 to-sky-500 text-white flex items-center justify-center shadow-xs shrink-0 group-hover:scale-105 transition-transform text-2xl">
+                  🏙️
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                    <h4 className="font-black text-[13px] sm:text-sm text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors whitespace-nowrap truncate">
+                      {t("3D Town Mayor", <>3D まちづくり<ruby>市長<rt>しちょう</rt></ruby></>)}
+                    </h4>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 whitespace-nowrap shrink-0">
+                      NEW 3D
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                    {t("Walk your streets, fulfill resident requests, build your own town & fly over it!", "住人の英語リクエストで自分の3Dの町をつくろう！道案内や飛行機でも遊べるよ！")}
+                  </p>
+                </div>
+              </button>
+
               {/* Eigo Typing Race (Solo & 2-4P) */}
               <button
                 type="button"
